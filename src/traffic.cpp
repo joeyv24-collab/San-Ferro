@@ -74,14 +74,14 @@ static CarInput steerTo(Car &c, float tx, float tz, float want, float dt) {
     } else c.stuckT = 0;
     return in;
 }
-extern bool s_wheelman;
+extern bool s_wheelman, s_hot;
 static int routeDir(const Car &c, int ix, int iz, float tx, float tz, bool avoidCops);
 // pick the exit from intersection (ix,iz): random for traffic, toward target for pursuit
 static int choose(const Car &c, int ix, int iz, bool pursue, float tx, float tz) {
     int opts[4], n = 0, back = (c.dir + 2) & 3;
     for (int d = 0; d < 4; d++) if (d != back && validDir(ix, iz, d)) opts[n++] = d;
     if (!n) return validDir(ix, iz, back) ? back : back;
-    if (pursue || s_wheelman) { int d = routeDir(c, ix, iz, tx, tz, s_wheelman && c.goMode == 2); if (d >= 0) return d; }
+    if (pursue || s_wheelman) { int d = routeDir(c, ix, iz, tx, tz, s_wheelman && s_hot && c.ai == AI_CREW); if (d >= 0) return d; }
     if (pursue) {
         float cx = ix * 96 + 8.f, cz = iz * 96 + 8.f, best = 1e18f; int bd = opts[0];
         for (int i = 0; i < n; i++) {
@@ -95,6 +95,7 @@ static int choose(const Car &c, int ix, int iz, bool pursue, float tx, float tz)
     return opts[rand() % n];
 }
 static bool routeGuide = false;
+bool s_hot = false;        // ...and in a hurry: a getaway, or a cruiser on its way to you
 bool s_wheelman = false;   // a sister at the wheel: right lane, planned route, overtakes, rolls lights when it's clear
 // ---- route planner: distance-to-goal over the street grid. Junctions are nodes; the goal sits somewhere along an edge
 enum { GN = world::SIZE / 96 + 1 };
@@ -145,6 +146,11 @@ static int routeDir(const Car &c, int ix, int iz, float tx, float tz, bool avoid
     return bc < 1e7f ? best : -1;
 }
 static void getawayHome(float &x, float &z) { crew::getawayTarget(x, z); }   // laneDrive picks turns toward (tx,tz) but still drives by the rules
+static bool laneClear(const Car &c, int d) {   // nobody coming the other way, nobody alongside
+    float dx = DX[d], dz = DZ[d], lx = dz, lz = -dx;
+    for (auto &o : cars) { if (&o == &c) continue; float ox = o.x - c.x, oz = o.z - c.z, f = ox * dx + oz * dz, l = ox * lx + oz * lz; if (fabsf(l - 7) < 3 && f > -8 && f < 42) return false; }
+    return true;
+}
 static CarInput laneDrive(Car &c, float dt, bool pursue, float tx, float tz, float speed) {
     if (c.lockT > 0) c.lockT -= dt;
     // off the road grid (pushed onto a sidewalk, spawned oddly): head for the nearest intersection
@@ -155,7 +161,7 @@ static CarInput laneDrive(Car &c, float dt, bool pursue, float tx, float tz, flo
     }
     int ix, iz;
     float dist = ahead(c, c.dir, ix, iz);
-    if (c.nextDir < 0 && dist < 30 && c.lockT <= 0) c.nextDir = choose(c, ix, iz, pursue || routeGuide, tx, tz);
+    if (c.nextDir < 0 && dist < 36 && c.lockT <= 0) c.nextDir = choose(c, ix, iz, pursue || routeGuide, tx, tz);
     if (c.nextDir >= 0 && dist < 7 && c.lockT <= 0) { c.dir = c.nextDir; c.nextDir = -1; c.lockT = 1.5f; }
     int d = c.dir;
     float sp = fabsf(carSpeed(c)), look = 7 + sp * 0.55f;
@@ -174,7 +180,7 @@ static CarInput laneDrive(Car &c, float dt, bool pursue, float tx, float tz, flo
         }
         bool junction = dist < 26 + sp * 0.6f;
         if (c.passT > 0) c.passT -= dt;
-        else if (lead < reach && leadV < speed - (c.goMode == 2 ? 1.5f : 4.f) && leftClear && (!junction || c.goMode == 2) && c.lockT <= 0) c.passT = 1.1f + 12.f / std::max(6.f, sp);
+        else if (lead < reach && leadV < speed - (s_hot ? 1.5f : 4.f) && leftClear && (!junction || s_hot) && c.lockT <= 0) c.passT = 1.1f + 12.f / std::max(6.f, sp);
         if (c.passT > 0) off = 16 - off;
         if (lead < reach) {   // match their speed with a gap, unless we're already pulling out round them
             float gap = lead - 5.5f, v = std::max(0.f, leadV) + std::max(0.f, gap) * 0.75f;
@@ -182,14 +188,15 @@ static CarInput laneDrive(Car &c, float dt, bool pursue, float tx, float tz, flo
             speed = std::min(speed, c.passT > 0 && lead > 7 ? std::max(v, 7.f) : v);
             if (sp < 0.6f && leadV < 0.6f) { c.waitT += dt; if (c.waitT > 1.6f) { c.waitT = 0; if (leftClear) c.passT = 2.2f; else if (lead < 7) c.reverseT = 0.9f; } } else c.waitT = 0;   // stuck behind something parked: go round it
         }
-        for (auto &p : peds::list) if (p.state != PED_DEAD && p.state != PED_DOWN && c.goMode != 2) {   // she doesn't mow people down on the way to the shops
+        for (auto &p : peds::list) if (p.state != PED_DEAD && p.state != PED_DOWN && !s_hot) {   // she doesn't mow people down on the way to the shops
             float ox = p.x - c.x, oz = p.z - c.z, f = ox * dx + oz * dz, l = ox * lx + oz * lz; if (f > 1 && f < 5 + sp * 0.9f && fabsf(l) < 1.9f) speed = std::min(speed, std::max(0.f, (f - 4.f) * 0.9f)); }
     }
+    if (!s_wheelman && c.passT > 0) { c.passT -= dt; if (dist > 16) off = pursue ? off : 16 - off; else c.passT = 0; }   // going round something parked in the lane
     float tgx = vert ? cx + off : c.x + DX[d] * look;
     float tgz = vert ? c.z + DZ[d] * look : cz + off;
     if (s_wheelman && c.nextDir < 0 && dist < 55 && c.lockT <= 0) c.nextDir = choose(c, ix, iz, true, tx, tz);   // decide early, brake early
-    if (s_wheelman && c.nextDir >= 0 && c.nextDir != d) speed = std::min(speed, (c.nextDir == ((d + 2) & 3) ? 5.f : c.goMode == 2 ? 12.f : 9.5f) + std::max(0.f, dist - 10) * (c.goMode == 2 ? 0.7f : 0.55f));
-    else if (c.nextDir >= 0 && c.nextDir != d && dist < 26) speed = std::min(speed, pursue ? 13.f : 6.5f);
+    if (s_wheelman && c.nextDir >= 0 && c.nextDir != d) speed = std::min(speed, (c.nextDir == ((d + 2) & 3) ? 5.f : s_hot ? 12.f : 9.5f) + std::max(0.f, dist - 10) * (s_hot ? 0.7f : 0.55f));
+    else if (c.nextDir >= 0 && c.nextDir != d && dist < 34) speed = std::min(speed, (pursue ? 13.f : 6.5f) + std::max(0.f, dist - 11) * 0.45f);   // ease off into the turn
     // red light: stop at the line (pursuing cops blow straight through)
     bool atRed = false;
     if (!pursue && dist > 9.5f && dist < 30 && world::signalized(ix, iz)) {
@@ -198,8 +205,8 @@ static CarInput laneDrive(Car &c, float dt, bool pursue, float tx, float tz, flo
         if (stop && s_wheelman) {   // anyone coming across? if not she slows, looks and goes
             bool cross = false; float jx = ix * 96 + 8.f, jz = iz * 96 + 8.f;
             for (auto &o : cars) { if (&o == &c) continue; float ox = o.x - jx, oz = o.z - jz, cv = vert ? o.vx : o.vz, cp = vert ? ox : oz, al = vert ? oz : ox; if (fabsf(al) < 9 && fabsf(cp) < 30 && fabsf(cv) > 3 && cp * cv < 20) { cross = true; break; } }
-            stop = cross && c.goMode != 2;
-            if (c.goMode != 2) speed = std::min(speed, 10.f + std::max(0.f, dist - 10) * 0.4f); else if (cross) speed = std::min(speed, 14.f + std::max(0.f, dist - 10) * 0.5f);
+            stop = cross && !s_hot;
+            if (!s_hot) speed = std::min(speed, 10.f + std::max(0.f, dist - 10) * 0.4f); else if (cross) speed = std::min(speed, 14.f + std::max(0.f, dist - 10) * 0.5f);
         }
         if (stop) { speed = std::min(speed, std::max(0.f, (dist - 13.5f) * 0.9f)); atRed = true; }
     }
@@ -211,7 +218,7 @@ static CarInput laneDrive(Car &c, float dt, bool pursue, float tx, float tz, flo
         if (c.waitT < 0) c.waitT += dt; // impatience window: ignore and nudge through
         else if (ob < 3.5f + sp * 0.7f) {
             in.throttle = 0; in.brake = 1;
-            if (sp < 0.5f) { c.waitT += dt; if (c.waitT > 5) c.waitT = -1.5f; }
+            if (sp < 0.5f) { c.waitT += dt; if (c.waitT > 2.4f && c.passT <= 0 && dist > 34 && laneClear(c, d)) { c.passT = 3.f; c.waitT = -0.6f; } if (c.waitT > 5) c.waitT = -1.5f; }
         } else c.waitT = 0;
     }
     return in;
@@ -219,7 +226,7 @@ static CarInput laneDrive(Car &c, float dt, bool pursue, float tx, float tz, flo
 static CarInput pursuit(Car &c, float dt) {
     float tx, tz, pvx = 0, pvz = 0; bool live;
     police::chaseTarget(c, tx, tz, live);   // you if they can see you, else the search round your last known spot
-    if (!live) return laneDrive(c, dt, true, tx, tz, std::min(CAR_TYPES[c.type].top, 22.f));
+    if (!live) { s_wheelman = true; CarInput in = laneDrive(c, dt, false, tx, tz, 20.f); s_wheelman = false; return in; }   // searching: cruise the area, don't wreck it
     if (P.car >= 0) { pvx = cars[P.car].vx; pvz = cars[P.car].vz; }
     tx += pvx * 0.6f; tz += pvz * 0.6f;
     float dx = tx - c.x, dz = tz - c.z, dist = sqrtf(dx * dx + dz * dz);
@@ -255,10 +262,12 @@ static CarInput pursuit(Car &c, float dt) {
             float ox = c.x - pc.x, oz = c.z - pc.z, lat = ox * rx + oz * rz, lon = ox * fx + oz * fz, side = lat > 0 ? 1.f : -1.f;
             if (lon < 1.5f) { float off = lon < -4.5f ? 2.6f : 0.4f; tx = pc.x + pc.vx * 0.3f - fx * 1.4f + rx * side * off; tz = pc.z + pc.vz * 0.3f - fz * 1.4f + rz * side * off; }
         }
-        CarInput in = steerTo(c, tx, tz, playerSlow ? std::min(top, dist * 0.8f + 4) : top, dt);
+        float want = top; if (police::stars() == 2 && P.car >= 0) want = std::min(top, fabsf(carSpeed(cars[P.car])) + 5 + std::max(0.f, dist - 12) * 0.5f);   // two stars: they lean on you, they don't launch themselves at you
+        CarInput in = steerTo(c, tx, tz, playerSlow ? std::min(top, dist * 0.8f + 4) : want, dt);
         return in;
     }
-    return laneDrive(c, dt, true, tx, tz, std::min(top, 36.f));
+    s_wheelman = s_hot = true; CarInput in = laneDrive(c, dt, false, tx, tz, std::min(top, 34.f)); s_wheelman = s_hot = false;   // planned route, weaving through traffic
+    return in;
 }
 // gunfire nearby: civilian drivers floor it
 void panic(float x, float z, float r) {
@@ -322,7 +331,7 @@ static CarInput crewDrive(Car &c, float dt) {
         }
         // pinned (a tram, a wall of cruisers): a getaway driver doesn't sit there - back out hard and find a new line
         if (c.reverseT <= 0 && carSpeed(c) < 1.5f) { if ((c.stuckT += dt) > 0.7f) { c.stuckT = 0; c.reverseT = 1.3f; c.evadeT = 0; } }
-        s_wheelman = true; CarInput in = laneDrive(c, dt, false, c.goX, c.goZ, std::min(CAR_TYPES[c.type].top * 0.92f, 31.f)); s_wheelman = false;   // fast, in lane, weaving through gaps: a clean line beats top speed into a bus
+        s_wheelman = s_hot = true; CarInput in = laneDrive(c, dt, false, c.goX, c.goZ, std::min(CAR_TYPES[c.type].top * 0.92f, 31.f)); s_wheelman = s_hot = false;   // fast, in lane, weaving through gaps: a clean line beats top speed into a bus
         if (c.reverseT > 0) return in;
         {   // eyes up: thread through anything in our lane ahead - roadblocks, cop cars coming head-on, traffic
             float sp = sqrtf(c.vx * c.vx + c.vz * c.vz), look = 10 + sp * 1.5f, rx = cosf(c.h), rz = -sinf(c.h);

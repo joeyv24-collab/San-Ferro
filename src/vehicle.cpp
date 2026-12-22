@@ -20,8 +20,8 @@ const CarType CAR_TYPES[] = {
     {"Wavebug", 2.8f, 1.1f, 1.10f, 30, 13, 2.8f, 2.6f, 0.5f},   // jet ski
     {"Cable Car",8.6f,2.6f, 3.20f, 9,  2,  9.0f, 0.0f, 6.0f},  // runs on its rails (cable.cpp), never driven
 };
-static const RGB PALETTE[] = {rgb(200,40,40), rgb(40,80,170), rgb(235,235,230), rgb(30,30,35), rgb(70,140,80),
-                              rgb(230,150,40), rgb(120,120,130), rgb(150,40,120), rgb(60,170,190), rgb(190,170,120)};
+static const RGB PALETTE[] = {rgb(214,46,44), rgb(32,92,200), rgb(240,240,236), rgb(44,44,56), rgb(34,150,92),
+                              rgb(242,138,32), rgb(104,114,136), rgb(170,52,164), rgb(38,180,198), rgb(246,208,122)};
 
 RGB carColor(const Car &c) {
     if (c.wrecked) return rgb(48, 42, 42);
@@ -31,6 +31,200 @@ RGB carColor(const Car &c) {
     if (c.type == CAR_ENGINE) return rgb(205, 35, 30);
     if (c.type == CAR_AMBULANCE) return rgb(240, 240, 236);
     return PALETTE[c.color % 10];
+}
+// ---------------------------------------------------------------- shaped bodies
+// A car body is lofted through cross-sections from tail to nose. Each section: a sill, a flank that bows out to the shoulder,
+// a rounded shoulder and a crowned deck. Colour comes from the way each facet leans, with a darker skirt and a bright shoulder line.
+struct Sect { float z, w, y0, sh, deck; };   // half width, sill height, shoulder height, centre-line height
+static bool s_plain = false;                  // building the ink outline: shapes only, no trim
+static float carLight(V3 n) {                 // stronger contrast than the city: tops glow, sides fall away, so a car reads from above
+    n = norm(n); V3 l = norm(V3{0.42f, 1.f, 0.38f}); float d = dot(n, l);
+    return 0.50f + 0.66f * std::max(0.f, d) + 0.10f * std::max(0.f, -d);
+}
+static RGB lit(RGB c, float k) {              // past full brightness it goes towards white, like a highlight on paint
+    if (k <= 1) return shade(c, k); return mix(c, rgb(255, 255, 255), std::min(0.55f, (k - 1) * 1.9f));
+}
+static void face(MeshBuilder &m, V3 a, V3 b, V3 c, V3 d, RGB col, float ka = 1, float kb = 1, float kc = 1, float kd = 1) {   // a,b,c,d counter-clockwise from outside
+    float L = carLight(cross(b - a, d - a)); V3 p[4] = {a, b, c, d}; float k[4] = {ka, kb, kc, kd}; Vtx v[4];
+    for (int i = 0; i < 4; i++) { RGB q = lit(col, L * k[i]); v[i] = {p[i].x, p[i].y, p[i].z, 0, 0, q.r, q.g, q.b, 255}; }
+    m.v.push_back(v[0]); m.v.push_back(v[1]); m.v.push_back(v[2]); m.v.push_back(v[0]); m.v.push_back(v[2]); m.v.push_back(v[3]);
+}
+static void flat(MeshBuilder &m, V3 a, V3 b, V3 c, V3 d, RGB q) { m.quad(a, b, c, d, q); }
+enum { SP = 5 };
+static void ring(const Sect &s, V3 *o) {      // right-hand half, sill to centre line
+    o[0] = {s.w * 0.90f, s.y0, s.z}; o[1] = {s.w, s.y0 + (s.sh - s.y0) * 0.42f, s.z}; o[2] = {s.w * 0.985f, s.sh - 0.07f, s.z};
+    o[3] = {s.w * 0.86f, s.sh + (s.deck - s.sh) * 0.55f, s.z}; o[4] = {0, s.deck, s.z};
+}
+static void loft(MeshBuilder &m, const Sect *S, int n, RGB col) {
+    static const float K[SP] = {0.66f, 0.92f, 1.10f, 1.02f, 1.0f};
+    V3 a[SP], b[SP]; auto X = [](V3 v) { return V3{-v.x, v.y, v.z}; };
+    for (int i = 0; i + 1 < n; i++) {
+        ring(S[i], a); ring(S[i + 1], b);
+        for (int k = 0; k + 1 < SP; k++) {
+            face(m, b[k], a[k], a[k + 1], b[k + 1], col, K[k], K[k], K[k + 1], K[k + 1]);
+            face(m, X(a[k]), X(b[k]), X(b[k + 1]), X(a[k + 1]), col, K[k], K[k], K[k + 1], K[k + 1]);
+        }
+    }
+    for (int e = 0; e < 2; e++) {   // tail and nose caps
+        ring(S[e ? n - 1 : 0], a);
+        for (int k = 0; k + 1 < SP; k++) { if (e) face(m, X(a[k]), a[k], a[k + 1], X(a[k + 1]), col, K[k], K[k], 0.95f, 0.95f); else face(m, a[k], X(a[k]), X(a[k + 1]), a[k + 1], col, K[k], K[k], 0.95f, 0.95f); }
+    }
+}
+// the cabin: glass all round, leaning in; painted roof and pillars. b0..b1 = base, t0..t1 = roof (z)
+static void cabin(MeshBuilder &m, float wb, float wt, float yb, float yt, float b0, float t0, float t1, float b1, RGB col, float mid, bool solidRear = false) {
+    RGB g = rgb(44, 58, 86), gh = rgb(118, 148, 190); auto X = [](V3 v) { return V3{-v.x, v.y, v.z}; };
+    V3 A = {wb, yb, b1}, B = {wb, yb, b0}, C = {wt, yt, t0}, D = {wt, yt, t1};
+    if (s_plain) { face(m, A, B, C, D, g); face(m, X(B), X(A), X(D), X(C), g); face(m, X(A), A, D, X(D), g); face(m, B, X(B), X(C), C, g); face(m, X(D), D, C, X(C), col); return; }
+    auto G = [&](V3 a, V3 b, V3 c, V3 d) {   // sky in the glass: dark at the bottom, bright near the roof
+        Vtx v[4]; V3 p[4] = {a, b, c, d}; RGB k[4] = {g, g, gh, gh}; for (int i = 0; i < 4; i++) v[i] = {p[i].x, p[i].y, p[i].z, 0, 0, k[i].r, k[i].g, k[i].b, 255};
+        m.v.push_back(v[0]); m.v.push_back(v[1]); m.v.push_back(v[2]); m.v.push_back(v[0]); m.v.push_back(v[2]); m.v.push_back(v[3]);
+    };
+    G(X(A), A, D, X(D)); if (solidRear) face(m, B, X(B), X(C), C, col); else G(B, X(B), X(C), C); G(A, B, C, D); G(X(B), X(A), X(D), X(C));
+    // roof: a crowned slab that overhangs the glass a touch
+    float o = 0.03f; V3 c0 = {0, yt + 0.055f, t0 - o}, c1 = {0, yt + 0.055f, t1 + o}, r0 = {wt + o, yt, t0 - o}, r1 = {wt + o, yt, t1 + o};
+    face(m, c1, r1, r0, c0, col, 1.05f, 0.95f, 0.92f, 1.0f); face(m, X(r1), c1, c0, X(r0), col, 0.95f, 1.05f, 1.0f, 0.92f);
+    face(m, X(r1), r1, c1, c1, col); face(m, r0, X(r0), c0, c0, col);
+    // pillars, just proud of the glass
+    auto pillar = [&](float zb, float zt, float w) {
+        for (int sd = -1; sd <= 1; sd += 2) { float e = 0.012f; V3 p0 = {sd * (wb + e), yb, zb - w}, p1 = {sd * (wb + e), yb, zb + w}, p2 = {sd * (wt + e), yt + 0.005f, zt + w * 0.8f}, p3 = {sd * (wt + e), yt + 0.005f, zt - w * 0.8f}; if (sd > 0) face(m, p1, p0, p3, p2, col, 0.85f, 0.85f, 1, 1); else face(m, p0, p1, p2, p3, col, 0.85f, 0.85f, 1, 1); } };
+    pillar(b1 - 0.05f, t1 - 0.02f, 0.05f); pillar(b0 + 0.09f, t0 + 0.06f, 0.10f); pillar(mid, (t0 + t1) / 2 + (mid - (b0 + b1) / 2) * 0.6f, 0.045f);
+    // a streak of reflection across the windscreen
+    auto W = [&](float u, float v) { V3 p = X(A) * (1 - v) + X(D) * v, q = A * (1 - v) + D * v; V3 r = p * (1 - u) + q * u; r.z += 0.012f; r.y += 0.006f; return r; };
+    flat(m, W(0.14f, 0.12f), W(0.27f, 0.12f), W(0.40f, 0.92f), W(0.27f, 0.92f), rgb(160, 186, 220)); flat(m, W(0.31f, 0.12f), W(0.35f, 0.12f), W(0.48f, 0.92f), W(0.44f, 0.92f), rgb(140, 168, 206));
+}
+// wheel arches: a dark half-round cut-out with a painted lip over it
+static void arches(MeshBuilder &m, float w, float wz, float r, RGB col) {
+    if (s_plain) return;
+    for (int sd = -1; sd <= 1; sd += 2) for (int e = -1; e <= 1; e += 2) {
+        float x = sd * (w + 0.012f), x2 = sd * (w + 0.045f), cz = e * wz, y = r; const int N = 5; float R = r * 1.24f, Q = r * 1.42f;
+        for (int i = 0; i < N; i++) {
+            float a = -0.12f + (PI + 0.24f) * i / N, b = -0.12f + (PI + 0.24f) * (i + 1) / N;
+            V3 c = {x, y, cz}, p = {x, y + sinf(a) * R, cz + cosf(a) * R}, q = {x, y + sinf(b) * R, cz + cosf(b) * R};
+            if (sd > 0) m.tri(c, q, p, rgb(16, 15, 20)); else m.tri(c, p, q, rgb(16, 15, 20));
+            V3 p2 = {x2, p.y, p.z}, q2 = {x2, q.y, q.z}, p3 = {x, y + sinf(a) * Q, cz + cosf(a) * Q}, q3 = {x, y + sinf(b) * Q, cz + cosf(b) * Q};
+            RGB k = lit(col, 0.72f + 0.42f * std::max(0.f, sinf((a + b) / 2)));
+            if (sd > 0) m.quad(p2, q2, q3, p3, k); else m.quad(q2, p2, p3, q3, k);
+        }
+    }
+}
+// a thin line drawn on the deck (panel gaps, stripes): follows the body's height at two z's
+static void seam(MeshBuilder &m, float x0, float z0, float y0, float x1, float z1, float y1, float w, RGB c) {
+    if (s_plain) return; float dx = x1 - x0, dz = z1 - z0, l = sqrtf(dx * dx + dz * dz) + 1e-4f, nx = -dz / l * w / 2, nz = dx / l * w / 2, up = 0.012f;
+    V3 a = {x0 + nx, y0 + up, z0 + nz}, b = {x0 - nx, y0 + up, z0 - nz}, c2 = {x1 - nx, y1 + up, z1 - nz}, d = {x1 + nx, y1 + up, z1 + nz}; m.quad(a, b, c2, d, c); m.quad(d, c2, b, a, c);
+}
+static float deckAt(const Sect *S, int n, float z, float fx) {   // body height at z, fx = 0 centre .. 1 shoulder
+    for (int i = 0; i + 1 < n; i++) if (z <= S[i + 1].z || i + 2 == n) { float t = clampf((z - S[i].z) / (S[i + 1].z - S[i].z), 0, 1); float d = lerpf(S[i].deck, S[i + 1].deck, t), s = lerpf(S[i].sh, S[i + 1].sh, t); return lerpf(d, s + (d - s) * 0.55f, clampf(fx / 0.86f, 0, 1)); }
+    return 1;
+}
+// saloons, coupes, hatches: everything that isn't a van or a truck
+static void buildCar(MeshBuilder &m, int type, RGB body) {
+    const CarType &t = CAR_TYPES[type]; float L = t.len / 2, W = t.wid / 2, H = t.hgt; RGB ink = rgb(22, 18, 28), line = shade(body, 0.52f), chrome = rgb(214, 216, 224);
+    float wr = type == CAR_PICO ? 0.33f : 0.38f, wz = L * 0.68f;
+    Sect sedan[] = {{-L, W * 0.84f, 0.34f, 0.80f, 0.86f}, {-L + 0.22f, W * 0.96f, 0.27f, 0.90f, 0.97f}, {-L * 0.52f, W, 0.24f, 0.93f, 1.02f}, {0, W, 0.24f, 0.92f, 1.02f}, {L * 0.36f, W, 0.24f, 0.90f, 1.00f}, {L * 0.80f, W * 0.97f, 0.27f, 0.79f, 0.88f}, {L, W * 0.82f, 0.32f, 0.62f, 0.70f}};
+    Sect coupe[] = {{-L, W * 0.86f, 0.32f, 0.78f, 0.84f}, {-L + 0.25f, W * 0.98f, 0.24f, 0.87f, 0.93f}, {-L * 0.52f, W * 1.02f, 0.20f, 0.90f, 0.95f}, {-L * 0.05f, W * 0.97f, 0.20f, 0.80f, 0.88f}, {L * 0.36f, W * 0.99f, 0.20f, 0.79f, 0.84f}, {L * 0.74f, W, 0.21f, 0.68f, 0.70f}, {L, W * 0.76f, 0.24f, 0.42f, 0.48f}};
+    Sect hatch[] = {{-L, W * 0.88f, 0.32f, 0.84f, 0.90f}, {-L + 0.14f, W * 0.97f, 0.27f, 0.95f, 1.02f}, {-L * 0.5f, W, 0.24f, 0.96f, 1.05f}, {L * 0.1f, W, 0.24f, 0.95f, 1.04f}, {L * 0.5f, W * 0.99f, 0.25f, 0.92f, 1.00f}, {L * 0.84f, W * 0.94f, 0.28f, 0.80f, 0.88f}, {L, W * 0.80f, 0.32f, 0.62f, 0.70f}};
+    bool vela = type == CAR_VELA, pico = type == CAR_PICO, cab = type == CAR_CABBIE, cop = type == CAR_CRUISER; const Sect *S = vela ? coupe : pico ? hatch : sedan; const int n = 7;
+    RGB black = rgb(34, 34, 42);
+    if (cop) {   // black and white: black ends, white doors
+        loft(m, S, 3, black); loft(m, S + 2, 3, body); loft(m, S + 4, 3, black);
+    } else loft(m, S, n, body);
+    float wb = W * 0.86f, wt = W * 0.66f, yt = H - 0.06f, b0, t0, t1, b1, yb;
+    if (vela) { b0 = -L * 0.50f; t0 = -L * 0.16f; t1 = L * 0.10f; b1 = L * 0.42f; yb = 0.84f; wt = W * 0.60f; }
+    else if (pico) { b0 = -L * 0.94f; t0 = -L * 0.72f; t1 = L * 0.12f; b1 = L * 0.44f; yb = 0.98f; wt = W * 0.72f; }
+    else if (type == CAR_FEROCE) { b0 = -L * 0.56f; t0 = -L * 0.26f; t1 = L * 0.06f; b1 = L * 0.36f; yb = 0.94f; }
+    else { b0 = -L * 0.56f; t0 = -L * 0.36f; t1 = L * 0.10f; b1 = L * 0.36f; yb = 0.94f; wt = W * 0.70f; }
+    float mid = (b0 + b1) / 2 + 0.05f; cabin(m, wb, wt, yb, yt, b0, t0, t1, b1, body, mid);
+    arches(m, W * 0.99f, wz, wr, cop ? black : body);
+    if (s_plain) { if (vela) m.box(-W * 0.9f, 1.10f, -L, W * 0.9f, 1.15f, -L + 0.36f, ink); if (cop) m.box(-W * 0.66f, H, -0.17f, W * 0.66f, H + 0.2f, 0.17f, ink); if (cab) m.box(-0.42f, H, -0.16f, 0.42f, H + 0.3f, 0.16f, ink); return; }
+    auto Y = [&](float z, float f) { return deckAt(S, n, z, f); };
+    RGB seamC = cop ? rgb(12, 12, 16) : line;
+    // panel gaps you can see from above: bonnet edges, boot lid, doors
+    float hz0 = b1 + 0.10f, hz1 = L * 0.86f, hx = W * 0.70f;
+    for (int sd = -1; sd <= 1; sd += 2) { seam(m, sd * hx, hz0, Y(hz0, 0.7f), sd * hx * 0.88f, hz1, Y(hz1, 0.62f), 0.03f, seamC); if (!pico) seam(m, sd * hx, -L + 0.30f, Y(-L + 0.30f, 0.7f), sd * hx, b0 - 0.05f, Y(b0 - 0.05f, 0.7f), 0.03f, seamC); }
+    seam(m, -hx * 0.88f, hz1, Y(hz1, 0.35f), hx * 0.88f, hz1, Y(hz1, 0.35f), 0.03f, seamC);
+    if (!pico) seam(m, -hx, -L + 0.30f, Y(-L + 0.3f, 0.4f), hx, -L + 0.30f, Y(-L + 0.3f, 0.4f), 0.03f, seamC);
+    for (int sd = -1; sd <= 1; sd += 2) {   // bonnet creases catch the light
+        if (!vela) seam(m, sd * W * 0.36f, hz0 + 0.05f, Y(hz0, 0.36f), sd * W * 0.26f, hz1 - 0.08f, Y(hz1 - 0.08f, 0.26f), 0.045f, lit(cop ? black : body, 1.22f));
+        float x = sd * (W + 0.004f);         // doors, handles, side strip
+        auto side = [&](float z0, float y0, float z1, float y1, RGB c) { V3 a = {x, y0, z0}, b = {x, y0, z1}, d = {x, y1, z1}, e = {x, y1, z0}; if (sd > 0) m.quad(b, a, e, d, c); else m.quad(a, b, d, e, c); };
+        side(mid - 0.015f, 0.34f, mid + 0.015f, 0.88f, line); side(b1 - 0.06f, 0.34f, b1 - 0.03f, 0.86f, line); if (!vela && type != CAR_FEROCE) side(b0 + 0.22f, 0.5f, b0 + 0.25f, 0.86f, line);
+        side(mid - 0.30f, 0.72f, mid - 0.10f, 0.765f, chrome); if (!vela && type != CAR_FEROCE) side(b0 + 0.30f, 0.72f, b0 + 0.50f, 0.765f, chrome);
+        if (!vela) side(-L * 0.45f, 0.46f, L * 0.45f, 0.51f, cab ? ink : shade(body, 0.6f));
+        m.box(sd > 0 ? wb : -wb - 0.17f, yb + 0.02f, b1 - 0.22f, sd > 0 ? wb + 0.17f : -wb, yb + 0.14f, b1 - 0.08f, cop ? black : body);   // mirrors
+    }
+    // wipers in the scuttle, then the face of the car
+    seam(m, -wb * 0.8f, b1 + 0.03f, yb + 0.05f, wb * 0.8f, b1 + 0.03f, yb + 0.05f, 0.07f, ink);
+    float ny = S[n - 1].deck, nw = S[n - 1].w; RGB lampIn = rgb(255, 252, 226), tail = rgb(226, 26, 34);
+    if (vela) {
+        for (int sd = -1; sd <= 1; sd += 2) { float z = L * 0.86f; seam(m, sd * W * 0.40f, z - 0.02f, Y(z, 0.4f), sd * W * 0.74f, z - 0.22f, Y(z - 0.22f, 0.74f), 0.13f, lampIn); seam(m, sd * W * 0.30f, L * 0.44f, Y(L * 0.44f, 0.3f), sd * W * 0.44f, L * 0.62f, Y(L * 0.62f, 0.44f), 0.10f, ink); }
+        m.box(-nw * 0.8f, 0.24f, L - 0.05f, nw * 0.8f, 0.38f, L + 0.03f, ink); m.box(-W * 0.92f, 0.16f, L - 0.12f, W * 0.92f, 0.22f, L + 0.08f, ink);
+        for (int sd = -1; sd <= 1; sd += 2) { m.box(sd * W * 0.55f - 0.04f, 0.92f, -L + 0.12f, sd * W * 0.55f + 0.04f, 1.10f, -L + 0.24f, ink); m.box(sd * 0.32f - 0.08f, 0.24f, -L - 0.07f, sd * 0.32f + 0.08f, 0.36f, -L + 0.05f, chrome); }
+        m.box(-W * 0.9f, 1.10f, -L, W * 0.9f, 1.15f, -L + 0.36f, body);
+        for (int k = 0; k < 2; k++) for (int i = 1; i < n - 1; i++) { float x = k ? 0.13f : -0.13f; if (S[i].z < b0 - 0.02f || S[i].z > b1) { float z0 = S[i].z, z1 = std::min(S[i + 1].z, z0 < 0 ? b0 : 9.f); seam(m, x, z0, Y(z0, 0.13f), x, z1, Y(z1, 0.13f), 0.17f, rgb(250, 250, 250)); } }
+        for (int k = 0; k < 2; k++) { float x = k ? 0.13f : -0.13f; seam(m, x, t0, yt + 0.045f, x, t1, yt + 0.045f, 0.17f, rgb(250, 250, 250)); }
+        for (int i = 0; i < 3; i++) seam(m, -W * 0.42f, b0 - 0.10f - i * 0.13f, Y(b0 - 0.1f, 0.2f) + 0.01f, W * 0.42f, b0 - 0.10f - i * 0.13f, Y(b0 - 0.1f, 0.2f) + 0.01f, 0.05f, ink);   // engine louvres
+    } else {
+        for (int sd = -1; sd <= 1; sd += 2) {
+            float x0 = sd * nw * 0.52f, x1 = sd * nw * 1.0f; m.box(std::min(x0, x1), 0.46f, L - 0.08f, std::max(x0, x1), 0.62f, L + 0.025f, lampIn);            // headlamps, lit from above too
+            m.box(std::min(x1, x1 + sd * 0.09f), 0.47f, L - 0.24f, std::max(x1, x1 + sd * 0.09f), 0.60f, L - 0.06f, rgb(255, 164, 50));                       // corner indicators
+        }
+        m.box(-nw * 0.46f, 0.42f, L - 0.04f, nw * 0.46f, 0.60f, L + 0.02f, ink); if (!pico) for (int i = 0; i < 2; i++) m.box(-nw * 0.44f, 0.46f + i * 0.07f, L + 0.02f, nw * 0.44f, 0.485f + i * 0.07f, L + 0.03f, chrome);
+        m.box(-nw * 1.06f, 0.24f, L - 0.12f, nw * 1.06f, 0.40f, L + 0.10f, cab || type == CAR_FEROCE ? chrome : rgb(58, 56, 66)); (void)ny;
+    }
+    float tw = S[0].w, ty = S[0].sh;
+    for (int sd = -1; sd <= 1; sd += 2) { float x0 = sd * tw * 0.50f, x1 = sd * tw * 1.02f; m.box(std::min(x0, x1), ty - 0.24f, -L - 0.025f, std::max(x0, x1), ty - 0.06f, -L + 0.12f, tail); }
+    if (type == CAR_FEROCE) m.box(-tw * 0.5f, ty - 0.18f, -L - 0.02f, tw * 0.5f, ty - 0.12f, -L + 0.03f, shade(tail, 0.6f));
+    if (!vela) m.box(-tw * 1.03f, 0.26f, -L - 0.10f, tw * 1.03f, 0.42f, -L + 0.12f, cab || type == CAR_FEROCE ? chrome : rgb(58, 56, 66));
+    m.box(-0.26f, 0.46f, -L - 0.02f, 0.26f, 0.60f, -L + 0.03f, rgb(244, 242, 230)); m.box(-0.24f, 0.27f, L + 0.10f, 0.24f, 0.38f, L + 0.115f, rgb(244, 242, 230));
+    if (type == CAR_FEROCE) { m.box(-0.30f, Y(L * 0.55f, 0.1f) - 0.02f, L * 0.46f, 0.30f, Y(L * 0.50f, 0.1f) + 0.06f, L * 0.62f, body); m.box(-0.24f, Y(L * 0.60f, 0.1f), L * 0.62f, 0.24f, Y(L * 0.60f, 0.1f) + 0.05f, L * 0.63f, ink); }   // bonnet scoop
+    if (pico) for (int sd = -1; sd <= 1; sd += 2) m.box(sd * wt * 0.82f - 0.03f, yt + 0.03f, t0 + 0.1f, sd * wt * 0.82f + 0.03f, yt + 0.09f, t1 - 0.1f, ink);   // roof rails
+    if (cab) {
+        m.box(-0.42f, H, -0.16f, 0.42f, H + 0.28f, 0.16f, rgb(255, 250, 235)); m.box(-0.425f, H + 0.09f, -0.165f, 0.425f, H + 0.19f, 0.165f, ink);
+        for (int sd = -1; sd <= 1; sd += 2) for (int i = 0; i < 14; i++) for (int k = 0; k < 2; k++) if ((i + k) % 2) { float x = sd * (W + 0.008f), z0 = -L * 0.46f + i * L * 0.0657f, z1 = z0 + L * 0.0657f, y0 = 0.53f + k * 0.07f; V3 a = {x, y0, z0}, b = {x, y0, z1}, d = {x, y0 + 0.07f, z1}, e = {x, y0 + 0.07f, z0}; if (sd > 0) m.quad(b, a, e, d, ink); else m.quad(a, b, d, e, ink); }   // checkers
+    }
+    if (cop) {
+        m.box(-W * 0.66f, H, -0.17f, W * 0.66f, H + 0.06f, 0.17f, ink); m.box(-W * 0.64f, H + 0.06f, -0.15f, -0.12f, H + 0.21f, 0.15f, rgb(255, 40, 44)); m.box(0.12f, H + 0.06f, -0.15f, W * 0.64f, H + 0.21f, 0.15f, rgb(48, 104, 255)); m.box(-0.12f, H + 0.06f, -0.13f, 0.12f, H + 0.17f, 0.13f, chrome);
+        m.box(-nw * 0.8f, 0.30f, L + 0.09f, nw * 0.8f, 0.74f, L + 0.17f, rgb(26, 26, 32)); for (int sd = -1; sd <= 1; sd += 2) seam(m, sd * 0.10f, t0 + 0.08f, yt + 0.052f, sd * 0.10f, t0 + 0.46f, yt + 0.052f, 0.07f, black);   // push bar, roof number
+    }
+}
+// vans, pickups: a rounded cab with a box or a bed behind it
+static void buildTruck(MeshBuilder &m, int type, RGB body) {
+    const CarType &t = CAR_TYPES[type]; float L = t.len / 2, W = t.wid / 2, H = t.hgt; RGB ink = rgb(22, 18, 28), line = shade(body, 0.55f), chrome = rgb(214, 216, 224), lampIn = rgb(255, 252, 226), tail = rgb(226, 26, 34);
+    bool pick = type == CAR_BISON, amb = type == CAR_AMBULANCE; float wr = pick ? 0.45f : 0.38f, wz = L * 0.68f;
+    if (pick) {
+        float cz = -0.45f; Sect f[] = {{cz, W, 0.40f, 1.02f, 1.10f}, {L * 0.30f, W, 0.40f, 1.03f, 1.12f}, {L * 0.42f, W, 0.40f, 1.03f, 1.12f}, {L * 0.90f, W * 0.98f, 0.42f, 0.98f, 1.05f}, {L, W * 0.88f, 0.44f, 0.86f, 0.92f}}; loft(m, f, 5, body);
+        cabin(m, W * 0.88f, W * 0.72f, 1.06f, H - 0.06f, cz + 0.06f, cz + 0.22f, L * 0.18f, L * 0.42f, body, cz + 0.62f);
+        m.box(-W, 0.42f, -L, W, 0.62f, cz, s_plain ? ink : shade(body, 0.7f)); m.box(-W * 0.99f, 0.60f, -L, -W * 0.88f, 1.06f, cz, body); m.box(W * 0.88f, 0.60f, -L, W * 0.99f, 1.06f, cz, body); m.box(-W * 0.99f, 0.60f, -L, W * 0.99f, 1.06f, -L + 0.09f, body);
+        arches(m, W, wz, wr, body); if (s_plain) return;
+        for (int i = 0; i < 7; i++) seam(m, -W * 0.8f + i * W * 0.267f, -L + 0.14f, 0.62f, -W * 0.8f + i * W * 0.267f, cz - 0.05f, 0.62f, 0.05f, rgb(40, 38, 46));   // ribbed bed
+        for (int sd = -1; sd <= 1; sd += 2) { m.box(sd * W * 0.6f - 0.04f, 1.0f, cz - 0.10f, sd * W * 0.6f + 0.04f, H + 0.02f, cz - 0.02f, ink); float x0 = sd * W * 0.52f, x1 = sd * W * 0.86f; m.box(std::min(x0, x1), 0.68f, L - 0.06f, std::max(x0, x1), 0.86f, L + 0.03f, lampIn); m.box(sd > 0 ? W * 0.86f : -W, 0.66f, -L - 0.03f, sd > 0 ? W : -W * 0.86f, 1.0f, -L + 0.05f, tail);
+            m.box(sd > 0 ? W * 0.9f : -W - 0.12f, 1.08f, L * 0.24f, sd > 0 ? W + 0.12f : -W * 0.9f, 1.26f, L * 0.30f, ink); seam(m, sd * W * 0.62f, L * 0.46f, 1.075f, sd * W * 0.58f, L * 0.88f, 1.02f, 0.03f, line); seam(m, sd * W * 0.3f, L * 0.48f, 1.095f, sd * W * 0.26f, L * 0.86f, 1.05f, 0.05f, lit(body, 1.22f)); }
+        m.box(-W * 0.66f, H, cz - 0.10f, W * 0.66f, H + 0.06f, cz - 0.02f, ink); for (int i = 0; i < 3; i++) m.box(-0.40f + i * 0.32f, H + 0.06f, cz - 0.11f, -0.24f + i * 0.32f, H + 0.18f, cz - 0.01f, rgb(255, 214, 120));   // roll bar lamps
+        m.box(-W * 0.5f, 0.56f, L - 0.03f, W * 0.5f, 0.86f, L + 0.03f, ink); for (int i = 0; i < 3; i++) m.box(-W * 0.48f, 0.61f + i * 0.08f, L + 0.03f, W * 0.48f, 0.64f + i * 0.08f, L + 0.04f, chrome);
+        m.box(-W * 0.95f, 0.38f, L - 0.08f, W * 0.95f, 0.54f, L + 0.12f, chrome); m.box(-W * 0.95f, 0.38f, -L - 0.10f, W * 0.95f, 0.52f, -L + 0.04f, chrome); m.box(-0.26f, 0.7f, -L - 0.02f, 0.26f, 0.84f, -L, rgb(244, 242, 230));
+        return;
+    }
+    // the box, with bevelled top edges
+    float bz = L - 1.55f, e = 0.16f; auto X = [](V3 v) { return V3{-v.x, v.y, v.z}; };
+    { V3 a0 = {W, 0.34f, -L}, a1 = {W, 0.34f, bz}, b0 = {W, H - e, -L}, b1 = {W, H - e, bz}, c0 = {W - e, H, -L + e * 0.6f}, c1 = {W - e, H, bz - e * 0.4f};
+      face(m, a1, a0, b0, b1, body, 0.72f, 0.72f, 1.06f, 1.06f); face(m, X(a0), X(a1), X(b1), X(b0), body, 0.72f, 0.72f, 1.06f, 1.06f); face(m, b1, b0, c0, c1, body); face(m, X(b0), X(b1), X(c1), X(c0), body);
+      face(m, X(c1), c1, c0, X(c0), body); face(m, a0, X(a0), X(b0), b0, body, 0.75f, 0.75f, 1, 1); face(m, b0, X(b0), X(c0), c0, body); face(m, X(b1), b1, c1, X(c1), body); face(m, X(a1), a1, b1, X(b1), body); }
+    Sect f[] = {{bz, W * 0.98f, 0.32f, 1.16f, 1.24f}, {bz + 0.75f, W * 0.98f, 0.32f, 1.14f, 1.22f}, {L - 0.22f, W * 0.95f, 0.34f, 1.00f, 1.07f}, {L, W * 0.84f, 0.36f, 0.80f, 0.88f}}; loft(m, f, 4, body);
+    cabin(m, W * 0.90f, W * 0.78f, 1.18f, std::min(H - 0.22f, 2.05f), bz - 0.05f, bz - 0.02f, bz + 0.42f, L - 0.62f, body, bz + 0.12f, true);
+    arches(m, W, wz, wr, body); if (s_plain) { if (amb) m.box(-W * 0.8f, H, bz - 0.35f, W * 0.8f, H + 0.2f, bz - 0.1f, ink); return; }
+    for (int sd = -1; sd <= 1; sd += 2) {
+        float x = sd * (W + 0.006f); auto side = [&](float z0, float y0, float z1, float y1, RGB c) { V3 a = {x, y0, z0}, b = {x, y0, z1}, d = {x, y1, z1}, g = {x, y1, z0}; if (sd > 0) m.quad(b, a, g, d, c); else m.quad(a, b, d, g, c); };
+        if (amb) { side(-L + 0.02f, 1.02f, bz, 1.30f, rgb(226, 40, 44)); side(-L + 0.02f, 0.90f, bz, 0.96f, rgb(40, 90, 220)); } else { side(-L + 0.10f, 1.10f, bz - 0.12f, 1.14f, line); side(-L * 0.25f, 0.42f, -L * 0.25f + 0.03f, H - 0.3f, line); side(-L * 0.25f + 1.2f, 0.42f, -L * 0.25f + 1.23f, H - 0.3f, line); }
+        m.box(sd > 0 ? W * 0.9f : -W - 0.14f, 1.30f, L - 0.98f, sd > 0 ? W + 0.14f : -W * 0.9f, 1.58f, L - 0.90f, ink);
+        float x0 = sd * W * 0.50f, x1 = sd * W * 0.84f; m.box(std::min(x0, x1), 0.58f, L - 0.06f, std::max(x0, x1), 0.76f, L + 0.03f, lampIn); m.box(sd > 0 ? W * 0.86f : -W, 0.6f, -L - 0.03f, sd > 0 ? W : -W * 0.86f, 0.95f, -L + 0.04f, tail);
+        seam(m, sd * (W - 0.34f), -L + 0.25f, H, sd * (W - 0.34f), bz - 0.2f, H, 0.04f, lit(body, 0.82f));
+    }
+    m.quad({0.015f, 0.42f, -L - 0.006f}, {-0.015f, 0.42f, -L - 0.006f}, {-0.015f, H - 0.24f, -L - 0.006f}, {0.015f, H - 0.24f, -L - 0.006f}, line);
+    m.box(-W * 0.46f, 0.50f, L - 0.03f, W * 0.46f, 0.76f, L + 0.025f, ink); m.box(-W * 0.9f, 0.30f, L - 0.10f, W * 0.9f, 0.46f, L + 0.10f, rgb(58, 56, 66)); m.box(-W * 0.95f, 0.30f, -L - 0.10f, W * 0.95f, 0.44f, -L + 0.04f, rgb(58, 56, 66)); m.box(-0.26f, 0.32f, L + 0.10f, 0.26f, 0.44f, L + 0.115f, rgb(244, 242, 230));
+    if (amb) {
+        seam(m, -0.62f, -L * 0.30f, H + 0.005f, 0.62f, -L * 0.30f, H + 0.005f, 0.44f, rgb(226, 40, 44)); seam(m, 0, -L * 0.30f - 0.62f, H + 0.005f, 0, -L * 0.30f + 0.62f, H + 0.005f, 0.44f, rgb(226, 40, 44));
+        m.box(-W * 0.8f, H, bz - 0.35f, -0.1f, H + 0.2f, bz - 0.1f, rgb(255, 40, 44)); m.box(0.1f, H, bz - 0.35f, W * 0.8f, H + 0.2f, bz - 0.1f, rgb(48, 104, 255));
+    } else { m.box(-0.42f, H, -L * 0.35f, 0.42f, H + 0.10f, -L * 0.35f + 0.6f, shade(body, 0.8f)); m.box(-0.34f, H + 0.10f, -L * 0.35f + 0.08f, 0.34f, H + 0.11f, -L * 0.35f + 0.52f, ink); }   // roof vent
 }
 static int s_nWheel = 0;   // build() emits the wheels first; this is how many vertices they took
 static float wheelR(int type) { return type == CAR_ENGINE ? 0.55f : type == CAR_BISON ? 0.45f : type == CAR_PICO ? 0.33f : 0.38f; }
@@ -43,7 +237,7 @@ static void build(MeshBuilder &m, int type, RGB body) {
     // wheels: tyre, hubcap on the outside face, and a dark arch above
     bool wheels = !isBoat(type) && type != CAR_TRAM;
     for (int sx = -1; sx <= 1; sx += 2) for (int sz = -1; sz <= 1 && wheels; sz += 2) {
-        float cx = sx * W * 0.92f, cz = sz * wz;
+        float cx = sx * W * 0.87f, cz = sz * wz;
         m.box(cx - 0.18f, 0, cz - wr, cx + 0.18f, wr * 2, cz + wr, tyre);
         float hx = cx + sx * 0.18f;
         m.box(std::min(hx, hx + sx * 0.02f), wr * 0.55f, cz - wr * 0.45f, std::max(hx, hx + sx * 0.02f), wr * 1.45f, cz + wr * 0.45f, hub);
@@ -120,85 +314,8 @@ static void build(MeshBuilder &m, int type, RGB body) {
         m.cylinder({0, 2.4f, L - 2.9f}, 0.35f, 0.3f, 0.5f, 6, rgb(200, 200, 205));          // the water cannon turret
         m.box(-W + 0.3f, H, L - 1.6f, W - 0.3f, H + 0.25f, L - 1.2f, rgb(240, 30, 30));
         bumpers(0.45f, 0.85f); mirrors(2.6f, L - 0.6f); lights(1.0f, 0.15f, 0.45f);
-    } else if (type == CAR_AMBULANCE || type == CAR_MULE) {
-        m.box(-W, 0.35f, -L, W, H, L - 1.3f, body);
-        m.box(-W, 0.35f, L - 1.3f, W, 1.25f, L, body);
-        m.box(-W + 0.08f, 1.25f, L - 1.35f, W - 0.08f, H - 0.35f, L - 1.0f, glass);
-        m.box(-W - 0.02f, 1.25f, L - 1.25f, -W, H - 0.45f, L - 0.5f, glass);                // side windows of the cab
-        m.box(W, 1.25f, L - 1.25f, W + 0.02f, H - 0.45f, L - 0.5f, glass);
-        m.box(-0.02f, 0.4f, -L - 0.02f, 0.02f, H - 0.15f, -L, dark);                         // rear doors
-        m.box(-0.5f, 0.3f, L + 0.05f, 0.5f, 0.75f, L + 0.07f, trim);                          // grille
-        if (type == CAR_AMBULANCE) {
-            m.box(-W - 0.02f, 1.0f, -L, W + 0.02f, 1.3f, L - 1.3f, rgb(220, 40, 40));
-            m.box(-0.25f, H, -L + 1.2f, 0.25f, H + 0.03f, -L + 2.6f, rgb(220, 40, 40));   // red cross on the roof
-            m.box(-0.7f, H, -L + 1.65f, 0.7f, H + 0.03f, -L + 2.15f, rgb(220, 40, 40));
-            m.box(-W * 0.8f, H, L - 1.6f, 0, H + 0.2f, L - 1.35f, rgb(230, 30, 30));
-            m.box(0, H, L - 1.6f, W * 0.8f, H + 0.2f, L - 1.35f, rgb(30, 70, 240));
-        } else m.box(-W + 0.3f, H, -L + 0.4f, W - 0.3f, H + 0.05f, L - 1.6f, shade(body, 0.9f));
-        bumpers(0.3f, 0.6f); mirrors(1.5f, L - 1.1f); lights(0.7f, 0.12f, 0.4f);
-    } else if (type == CAR_BISON) {                                  // pickup: cab up front, open bed behind
-        float cabZ = -0.35f, belt = 1.05f;
-        m.box(-W, 0.35f, cabZ, W, belt, L, body);                    // cab + hood
-        m.box(-W + 0.1f, belt, cabZ + 0.05f, W - 0.1f, H - 0.08f, cabZ + 1.55f, glass);
-        m.box(-W + 0.16f, H - 0.08f, cabZ + 0.15f, W - 0.16f, H, cabZ + 1.4f, body);
-        m.box(-W, 0.35f, -L, W, 0.55f, cabZ, dark);                  // bed floor
-        m.box(-W, 0.55f, -L, -W + 0.1f, belt, cabZ, body); m.box(W - 0.1f, 0.55f, -L, W, belt, cabZ, body);
-        m.box(-W, 0.55f, -L, W, belt, -L + 0.1f, body);              // tailgate
-        m.box(-W + 0.1f, 0.55f, -L + 0.4f, W - 0.1f, 0.6f, cabZ - 0.2f, shade(dark, 0.8f));   // bed liner
-        m.box(-0.6f, belt, cabZ - 0.08f, 0.6f, belt + 0.35f, cabZ, trim);                       // headache rack
-        m.box(-0.55f, 0.4f, L + 0.05f, 0.55f, 0.9f, L + 0.08f, rgb(190, 190, 195));            // chrome grille
-        bumpers(0.3f, 0.6f); mirrors(1.15f, cabZ + 1.4f); lights(0.75f, 0.12f, 0.36f);
-    } else {
-        float low = type == CAR_VELA ? 0.85f : type == CAR_PICO ? 1.0f : 1.0f;
-        m.box(-W, 0.3f, -L, W, low, L, body);
-        m.box(-W + 0.05f, low - 0.06f, L * 0.4f, W - 0.05f, low + 0.04f, L - 0.05f, shade(body, 1.06f));   // hood crown
-        float c0 = type == CAR_VELA ? -L * 0.35f : type == CAR_PICO ? -L * 0.88f : -L * 0.45f;
-        float c1 = type == CAR_VELA ? L * 0.15f : type == CAR_PICO ? L * 0.3f : L * 0.25f;
-        m.box(-W + 0.12f, low, c0, W - 0.12f, H - 0.08f, c1, glass);
-        m.box(-W + 0.18f, H - 0.08f, c0 + 0.25f, W - 0.18f, H, c1 - 0.25f, body);
-        float pz = (c0 + c1) * 0.5f;                                   // B-pillars
-        m.box(-W + 0.1f, low, pz - 0.08f, -W + 0.13f, H - 0.08f, pz + 0.08f, body);
-        m.box(W - 0.13f, low, pz - 0.08f, W - 0.1f, H - 0.08f, pz + 0.08f, body);
-        m.box(-W - 0.01f, 0.45f, pz - 0.02f, -W + 0.01f, low - 0.08f, pz + 0.02f, dark);       // door seams
-        m.box(W - 0.01f, 0.45f, pz - 0.02f, W + 0.01f, low - 0.08f, pz + 0.02f, dark);
-        m.box(-W - 0.02f, 0.62f, c0, -W, 0.68f, c1, trim); m.box(W, 0.62f, c0, W + 0.02f, 0.68f, c1, trim);   // rub strips
-        if (type != CAR_VELA) m.box(-0.05f, low, c1 + 0.1f, 0.05f, low + 0.05f, L - 0.1f, dark);
-        m.box(-0.45f, 0.38f, L + 0.04f, 0.45f, 0.62f, L + 0.07f, trim);                        // grille
-        if (type == CAR_VELA) {
-            m.box(-W + 0.1f, low + 0.25f, -L, W - 0.1f, low + 0.3f, -L + 0.4f, dark);           // spoiler
-            m.box(-W + 0.1f, low, -L + 0.1f, -W + 0.2f, low + 0.25f, -L + 0.3f, dark);
-            m.box(W - 0.2f, low, -L + 0.1f, W - 0.1f, low + 0.25f, -L + 0.3f, dark);
-            m.box(-0.35f, low + 0.04f, 0, 0.35f, low + 0.05f, L, rgb(240, 240, 240));            // racing stripe
-            m.box(-0.35f, H, c0 + 0.25f, 0.35f, H + 0.01f, c1 - 0.25f, rgb(240, 240, 240));
-            m.box(-W + 0.3f, 0.22f, -L - 0.08f, -W + 0.5f, 0.32f, -L, rgb(150, 150, 155));     // twin exhausts
-            m.box(W - 0.5f, 0.22f, -L - 0.08f, W - 0.3f, 0.32f, -L, rgb(150, 150, 155));
-        }
-        if (type == CAR_PICO) m.box(-W + 0.25f, H, c0 + 0.4f, W - 0.25f, H + 0.06f, c1 - 0.5f, trim);   // roof rails
-        if (type == CAR_CABBIE) {
-            m.box(-0.45f, H, -0.25f, 0.45f, H + 0.32f, 0.25f, rgb(250, 250, 240));
-            m.box(-0.46f, H + 0.08f, -0.26f, 0.46f, H + 0.2f, 0.26f, rgb(30, 30, 30));
-            for (int i = 0; i < 8; i++) m.box(-W - 0.01f, 0.6f, -L + i * L / 4, W + 0.01f, 0.72f, -L + i * L / 4 + L / 8, rgb(20, 20, 20));
-        }
-        if (type == CAR_CRUISER) {
-            m.box(-W, 0.3f, -L, W, low + 0.01f, -L * 0.45f, rgb(25, 25, 30));
-            m.box(-W, 0.3f, L * 0.25f, W, low + 0.01f, L, rgb(25, 25, 30));
-            m.box(-W * 0.8f, H, -0.2f, 0, H + 0.22f, 0.2f, rgb(230, 30, 30));
-            m.box(0, H, -0.2f, W * 0.8f, H + 0.22f, 0.2f, rgb(30, 70, 240));
-            m.box(-W + 0.1f, 0.3f, L + 0.07f, W - 0.1f, 0.7f, L + 0.25f, rgb(20, 20, 22));       // push bar
-        }
-        bumpers(0.28f, 0.5f); mirrors(low + 0.08f, c1 - 0.1f);
-        lights(type == CAR_VELA ? 0.6f : 0.66f, 0.15f, 0.4f);
-        // finishing touches: plates, door handles, sill, windscreen glints (all inside the one static mesh)
-        m.box(-0.28f, 0.34f, L + 0.1f, 0.28f, 0.5f, L + 0.115f, rgb(240, 238, 225));
-        m.box(-0.28f, 0.34f, -L - 0.115f, 0.28f, 0.5f, -L - 0.1f, rgb(240, 238, 225));
-        for (int sd = -1; sd <= 1; sd += 2) {
-            float x0 = sd < 0 ? -W - 0.03f : W, x1 = sd < 0 ? -W : W + 0.03f;
-            m.box(x0, low - 0.2f, pz - 0.32f, x1, low - 0.14f, pz - 0.06f, rgb(205, 205, 210));        // door handle
-            m.box(x0 + (sd < 0 ? 0.01f : -0.01f), 0.3f, c0 - 0.2f, x1 + (sd < 0 ? 0.01f : -0.01f), 0.4f, c1 + 0.2f, dark);   // sill
-        }
-        m.box(-W + 0.28f, low + 0.1f, c1, -W + 0.5f, H - 0.18f, c1 + 0.015f, rgb(100, 120, 155));   // glints
-        m.box(-W + 0.55f, low + 0.1f, c1, -W + 0.62f, H - 0.18f, c1 + 0.015f, rgb(100, 120, 155));
-    }
+    } else if (type == CAR_AMBULANCE || type == CAR_MULE || type == CAR_BISON) buildTruck(m, type, body);
+    else buildCar(m, type, body);
 }
 void initCars() {}
 int trunkCap(int t) { static const int c[] = {2, 2, 1, 6, 2, 0, 3, 1, 4, 2, 0, 0}; return c[t]; }
@@ -212,7 +329,7 @@ void carCircles(const Car &c, float o[2][2], float &r) {
 }
 void damageCar(Car &c, float amount) {
     if (c.wrecked || amount <= 0) return;
-    c.health -= amount / CAR_TYPES[c.type].mass / c.armor * (c.driven || c.ai == AI_CREW ? 0.7f : 1.f);   // a partner at the wheel of your ride counts too   // the player's ride is a bit tougher (CTW): chases last longer than a few rams
+    c.health -= amount / CAR_TYPES[c.type].mass / c.armor * (c.ai == AI_CREW ? 0.5f : c.driven ? 0.7f : 1.f);   // a partner at the wheel of your ride counts too   // the player's ride is a bit tougher (CTW): chases last longer than a few rams
     if (c.health <= 0 && c.burnT <= 0) { c.health = 0; c.burnT = 4.f; } // catches fire, explodes when burnT runs out
 }
 // boats: no wheels, no slopes - thrust, drag, a rudder that only bites when moving, bob on the swell; land is the wall
@@ -357,7 +474,7 @@ static const CarMesh &comboFor(const Car &c) {
     auto it = combo.find(key);
     if (it != combo.end()) return it->second;
     const CarType &t = CAR_TYPES[c.type];
-    MeshBuilder out; build(out, c.type, rgb(0, 0, 0));
+    MeshBuilder out; s_plain = true; build(out, c.type, rgb(0, 0, 0)); s_plain = false;
     float sx = 1 + 0.22f / t.wid, sz = 1 + 0.22f / t.len;
     for (auto &v : out.v) { v.r = 12; v.g = 8; v.b = 20; v.a = 255; v.x *= sx; v.y -= 0.03f; v.z *= sz; }
     MeshBuilder body; build(body, c.type, carColor(c));
@@ -391,7 +508,7 @@ void updateWheels(float dt, float cx, float cz) {
         }
         if (!budget) continue; budget--; c.wheelsLive = true;
         M4 m = m4trans(c.x, c.y, c.z) * m4roty(c.h) * m4rotx(c.pitch) * m4rotz(c.roll);
-        float wz = t.len / 2 * 0.68f, wx = t.wid / 2 * 0.92f; RGB hub = c.type == CAR_VELA ? rgb(210, 210, 215) : c.type == CAR_CRUISER ? rgb(120, 120, 126) : rgb(165, 165, 170);
+        float wz = t.len / 2 * 0.68f, wx = t.wid / 2 * 0.87f; RGB hub = c.type == CAR_VELA ? rgb(236, 226, 190) : c.type == CAR_CRUISER ? rgb(150, 150, 158) : rgb(206, 208, 216);
         for (int sx = -1; sx <= 1; sx += 2) for (int sz = -1; sz <= 1; sz += 2) {
             float a = sz > 0 ? c.steerVis : 0, ca = cosf(a), sa = sinf(a), ox = sx * wx, oz = sz * wz;
             auto P3 = [&](float lx, float ly, float lz) { float X = ox + lx * ca + lz * sa, Y = r + ly, Z = oz - lx * sa + lz * ca;   // hub space -> world
@@ -401,10 +518,10 @@ void updateWheels(float dt, float cx, float cz) {
             for (int i = 0; i < N; i++) { float q = c.wheelRot + i * 2 * PI / N; e[i] = P3(out, cosf(q) * r, sinf(q) * r); f[i] = P3(in, cosf(q) * r, sinf(q) * r); }
             for (int i = 0; i < N; i++) { int j = (i + 1) % N; RGB k = i & 1 ? rgb(20, 20, 24) : rgb(36, 36, 41); tri(e[i], e[j], f[j], k); tri(e[i], f[j], f[i], k); }
             for (int i = 1; i + 1 < N; i++) tri(e[0], e[i], e[i + 1], rgb(25, 25, 28));
-            for (int b = 0; b < 2; b++) {   // two crossed spokes, so you can see it turn
-                float q = c.wheelRot + b * PI / 2, y = cosf(q) * r * 0.66f, z = sinf(q) * r * 0.66f, py = -sinf(q) * r * 0.2f, pz = cosf(q) * r * 0.2f, x = out + sx * (0.015f + b * 0.006f);
-                V3 A = P3(x, y + py, z + pz), B = P3(x, y - py, z - pz), C = P3(x, -y - py, -z - pz), D = P3(x, -y + py, -z + pz); RGB k = b ? hub : shade(hub, 0.86f);
-                tri(A, B, C, k); tri(A, C, D, k);
+            float x = out + sx * 0.012f, x2 = out + sx * 0.020f; V3 g[N];   // alloy: a bright disc with dark cut-outs, so you can see it turn
+            for (int i = 0; i < N; i++) { float q = c.wheelRot + i * 2 * PI / N; g[i] = P3(x, cosf(q) * r * 0.66f, sinf(q) * r * 0.66f); }
+            V3 mid = P3(x, 0, 0); for (int i = 0; i < N; i++) tri(mid, g[i], g[(i + 1) % N], hub);
+            for (int b = 0; b < 4; b++) { float q = c.wheelRot + b * PI / 2 + 0.4f, w = 0.30f; tri(P3(x2, cosf(q) * r * 0.20f, sinf(q) * r * 0.20f), P3(x2, cosf(q - w) * r * 0.55f, sinf(q - w) * r * 0.55f), P3(x2, cosf(q + w) * r * 0.55f, sinf(q + w) * r * 0.55f), rgb(48, 46, 56));
             }
         }
     }

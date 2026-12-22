@@ -30,6 +30,7 @@ bool isWater(float x, float z);
 // circle-vs-world collision. returns true if pushed; writes push-out vector.
 bool collide(float x, float z, float r, float maxStep, float y, float &px, float &pz);
 bool collideBoat(float x, float z, float r, float &px, float &pz);   // boats: everything but open water (and under bridges) is solid
+bool ready(float x, float z);              // is the ground there built yet?
 void stream(float x, float z, bool all);  // keep chunks around a point loaded
 void draw(V3 cam, float night);
 void drawNight(float night);              // emissive windows + lamp glows (call after night tint)

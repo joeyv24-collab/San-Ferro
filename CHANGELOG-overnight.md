@@ -50,3 +50,12 @@
 35. **Sisters on foot** walk round buildings (A*), move for a clear shot, fall back when hurt, and take an ATTACK order.
 36. Holding L near a sister no longer opens a talk menu, so lock-on always works.
 37. The log notes any freeze over 0.2 s and whether streaming caused it.
+
+## The big batch (Dec 21, near midnight)
+
+38. **Every car rebuilt**: shaped bodies with sloped bonnets, raked glass with reflections, pillars, wheel arches, proper lights, badges and trim. New alloys, brighter paint.
+39. **Every person rebuilt**: tapered limbs, rounded heads, real hair shapes, flared trousers, coats, hoods, caps and helmets. Cops, NOOSE, FIB and army too.
+40. **Gunfights**: cops, gangs and armed civilians use parked cars as cover, duck, peek after a beat, and flank. They walk round cars.
+41. **Police driving**: planned routes, weaving through traffic. Two-star cops lean on you instead of launching at you.
+42. **Switching sisters across town**: pull up, wipe to her colour, drop in on her. This removes the one-second freeze (the game used to stop and build everything the camera flew over).
+43. **Getting started**: eight short lessons, done by playing. Hold SELECT to skip.

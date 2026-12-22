@@ -2299,6 +2299,7 @@ float tallestNear(float x, float z, float r) {
 int loadedChunks() { int n = 0; for (auto &c : chunks) n += c.loaded; return n; }
 
 static float lastSX = -1, lastSZ = -1, velX = 0, velZ = 0;
+bool ready(float x, float z) { int i = (int)(x / CHUNK), j = (int)(z / CHUNK); return i < 0 || j < 0 || i >= NCH || j >= NCH || chunks[j * NCH + i].loaded; }
 void stream(float x, float z, bool all) {
     frameNo++;
     int ci = (int)(x / CHUNK), cj = (int)(z / CHUNK), R = 2;
@@ -2323,7 +2324,7 @@ void stream(float x, float z, bool all) {
     if (bi >= 0) {
         if (bi != jobI || bj != jobJ) jobBegin(bi, bj);   // (drops the old job)
         // budget: a sliver of the frame normally; more when a chunk next to the camera is missing; all of it if ours is
-        double budget = urgentD == 0 ? 1.0 : urgentD == 1 ? 0.008 : 0.003;
+        double budget = urgentD == 0 ? 0.026 : urgentD == 1 ? 0.009 : 0.004;   // never a visible stall: see the switch transition in main.cpp
         double t0 = plat_time();
         do { if (jobStepOnce()) break; } while (plat_time() - t0 < budget);
     } else if (jobI >= 0 && (abs(jobI - ci) > R || abs(jobJ - cj) > R)) dropJob();   // out of range

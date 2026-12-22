@@ -24,6 +24,7 @@ extern int day;
 void showPopup(const char *s);
 enum { EM_CHEER, EM_LAUGH, EM_SHRUG, EM_SURPRISE, EM_WAVE, EM_CROSS, EM_THINK, EM_FLIP, NEMOTES };
 void playerEmote(int e);
+bool playing();            // not wasted, not busted
 float cameraHeight();      // world-space height of the camera eye
 float cameraYaw();
 void star2D(float cx, float cy, float r, RGB c, uint8_t a);   // HUD star shape
@@ -42,6 +43,7 @@ void hurtPlayer(float dmg, float fromX, float fromZ, float knock);
 enum PedState { PED_WALK, PED_FLEE, PED_DOWN, PED_DEAD, PED_COP_CHASE, PED_COP_RETURN, PED_WANDER_OFF, PED_CROSS, PED_IDLE, PED_GANG,
                 PED_CALL, PED_FIGHT, PED_HANDSUP };   // witness phoning it in / a civilian who fights back / hands up at gunpoint
 struct Ped {
+    int tac = 0; float tacT = 0, coverX = 0, coverZ = 0, duck = 0;   // gunfights: what they're up to, for how long, where the cover is, how far they're crouched
     float x, z, y, h, speed = 0, animT = 0, stateT = 0;
     float vx = 0, vz = 0, vy = 0, lie = 0;
     int state = PED_WALK, dir = 0, look = 0;
@@ -357,9 +359,10 @@ int product(int g);                                         // the good a gang m
 }
 // ------------------------------------------------ the crew (phase 5)
 namespace crew { void debugSwap(int t); }
+namespace tutorial { extern unsigned mask; bool finished(); void update(const Input &in, float dt); void draw(); }
 namespace wheels {   // the two time-stopping wheels: SQUARE = weapons, D-PAD RIGHT = crew
 bool active();
-void openWeapons(); void openCrew();
+void openWeapons(); void openCrew(); extern int used;   // bit 0: picked something on the weapon wheel, bit 1: the crew wheel
 void update(const Input &in, float realDt);
 void draw(float realDt);
 }

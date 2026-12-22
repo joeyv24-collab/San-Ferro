@@ -186,6 +186,7 @@ bool save(int h) {
     for (int c = 0; c < econ::CREW; c++) for (auto &b : econ::carry[c]) w.put(b.marked);
     w.put((uint8_t)econ::who);   // crew: who you're playing
     { std::vector<uint8_t> blob; act::save(blob); w.put((int)blob.size()); w.d.insert(w.d.end(), blob.begin(), blob.end()); }   // phase 6
+    w.put((uint32_t)(0x54550000u | (tutorial::mask & 0xffu)));   // first-night tutorial
     lastH = h;
     return plat_write_save(w.d.data(), (int)w.d.size());
 }
@@ -239,7 +240,7 @@ bool load() {
             for (int c = 0; c < econ::CREW; c++) for (auto &b : cr[c]) { int k = r.get<int>(); if (r.ok) b.marked = k; }
             R r3 = r; uint8_t wh = r.get<uint8_t>(); if (r.ok && wh < econ::CREW) whoLoaded = wh; else { r = r3; r.ok = true; }
             R r4 = r; int bl = r.get<int>();   // phase 6 activity blob
-            if (r.ok && bl >= 0 && r.p + bl <= r.e) { act::load(r.p, r.p + bl); r.p += bl; } else { r = r4; r.ok = true; }
+            if (r.ok && bl >= 0 && r.p + bl <= r.e) { act::load(r.p, r.p + bl); r.p += bl; R r5 = r; uint32_t tu = r.get<uint32_t>(); if (r.ok && (tu >> 16) == 0x5455) tutorial::mask = tu & 0xff; else { r = r5; r.ok = true; } } else { r = r4; r.ok = true; }
         } else { r = r2; r.ok = true; }
     }
     money = m; minutes = mi; day = dy; P.health = hp > 0 ? hp : 100; lastH = h;

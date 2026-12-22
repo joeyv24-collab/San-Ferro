@@ -17,6 +17,7 @@ static WheelSlot S[8]; static int nS = 0;
 static const float PIE = 3.14159265f;
 
 bool active() { return mode != OFF; }
+int used = 0;
 static void fillWeapons() {
     static char ammo[weapons::NW][32]; static const int IC[] = {IC_FIST, IC_PISTOL, IC_SMG, IC_SHOTGUN}; static const char *NAMES[] = {"FISTS", "PISTOL", "SMG", "SHOTGUN"};
     nS = 6;
@@ -41,7 +42,7 @@ void openCrew() {
 static void close(int snd) { mode = OFF; audio::ui(snd); }
 static void pick() {
     if (sel < 0 || sel >= nS || !S[sel].ok) { denyT = 0.35f; audio::ui(2); return; }
-    int m = mode, i = sel, f = who(); close(1);
+    int m = mode, i = sel, f = who(); close(1); used |= m == WEAPONS ? 1 : 2;
     if (m == CREWW) { wheelPick(f, i); return; }
     if (i < weapons::NW) { weapons::inv.cur = i; showPopup(S[i].name); }
     else if (i == 4) rob::toggleMask(); else biz::openQuickLook();

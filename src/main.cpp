@@ -103,6 +103,7 @@ static void spawnCars() {
     }
 }
 void showPopup(const char *a) { plat_log("popup: %s", a); snprintf(popup2, sizeof popup2, "%s", a); popupT = 3.f; audio::popup(); hud::pushPopup(a); if (getenv("SF_LOG")) printf("POPUP: %s (in car: %d, bags %d, value %d)\n", a, P.car >= 0, (int)econ::mine().size(), econ::valueCarried()); }
+bool playing() { return gameState == ST_PLAY; }
 void shakeCamera(float a) { shake = std::max(shake, a); }
 static float hitStop = 0, hitStopWait = 0;   // a few frames of near-freeze when something connects
 static void freeze(float t) { if (hitStopWait > 0) return; if (getenv("SF_LOG")) printf("FREEZE %.3f\n", t); hitStop = t; hitStopWait = t + 0.12f; }
@@ -262,6 +263,11 @@ static void debugCmd(const char *s) {
     else if (sscanf(s, "wp %f %f", &a, &b) == 2) { ui::waypoint = true; ui::wpX = a; ui::wpZ = b; }
     else if (sscanf(s, "hurt %f", &a) == 1) hurtPlayer(a, P.x, P.z, 0);
     else if (sscanf(s, "wreck %f", &a) == 1) { if (P.car >= 0) damageCar(cars[P.car], a * 10); }
+    else if (sscanf(s, "carpark %f", &a) == 1) {   // test harness: one of everything, side by side
+        static const int T[] = {CAR_FEROCE, CAR_CABBIE, CAR_VELA, CAR_CRUISER, CAR_PICO, CAR_BISON, CAR_MULE, CAR_AMBULANCE, CAR_FEROCE, CAR_VELA, CAR_PICO, CAR_BISON};
+        for (int i = 0; i < 12; i++) { Car c; c.type = T[i]; c.color = i; c.h = a; c.x = P.x - 9 + (i % 6) * 3.7f; c.z = P.z - 3 - (i / 6) * 7.5f; c.y = world::height(c.x, c.z); c.cop = c.type == CAR_CRUISER; addCar(c); }
+    }
+    else if (!strcmp(s, "trafstat  ")) { int n = 0, st = 0, w8 = 0; float v = 0, hp = 0; for (auto &c : cars) if (c.ai == AI_TRAFFIC && c.hasDriver) { float q = sqrtf(c.vx * c.vx + c.vz * c.vz); n++; v += q; st += q < 0.5f; hp += c.health; } else if (c.wrecked) w8++; printf("TRAF n %d v %.1f stopped %d hp %.0f wrecks %d\n", n, v / (n + 1e-3f), st, hp / (n + 1e-3f), w8); }
     else if (sscanf(s, "car %31s", w) == 1) {
         Car c; c.type = atoi(w) % NCARTYPES; c.color = rand() % 10; c.h = P.h;
         c.x = P.x + sinf(P.h) * 4; c.z = P.z + cosf(P.h) * 4; c.y = world::height(c.x, c.z); c.cop = c.type == CAR_CRUISER; addCar(c);
@@ -808,6 +814,28 @@ static void respawn(bool busted) {
     gameState = ST_PLAY; for (auto &a : animr) a.respawn(); board = Board(); P.stagger = false;
 }
 static float lookX, lookZ;   // smoothed look-ahead offset
+// switching to someone across town (GTA V): pull up and away, wipe to her colour while her block gets built, drop in on her.
+// The city holds still meanwhile, so nothing stalls and nothing happens to you while you can't see
+static int trMode = 0; static float trT = 0, trA = 0;
+static bool transit(float realDt) {   // true = hold the game this frame
+    if (trMode == 0) {
+        static int whoWas = -1; bool swapped = whoWas >= 0 && whoWas != econ::who; whoWas = econ::who; float dx = camX - P.x, dz = camZ - P.z; if (!swapped || gameState != ST_PLAY || dx * dx + dz * dz < 300 * 300) return false;
+        trMode = 1; trT = 0;
+    }
+    trT += realDt;
+    if (trMode == 1) { camH += (40 + 260 * trT) * realDt; trA = clampf(trT / 0.42f, 0, 1); if (trT > 0.42f) { trMode = 2; trT = 0; camX = P.x; camZ = P.z; camY = P.y; lookX = lookZ = 0; camH = 105; } return true; }
+    if (trMode == 2) { trA = 1; if (trT > 0.25f && world::ready(P.x, P.z)) { trMode = 3; trT = 0; } return true; }
+    trA = 1 - clampf(trT / 0.45f, 0, 1); camH += (38 - camH) * clampf(3.2f * realDt, 0, 1); if (trT > 0.9f) trMode = 0;
+    return false;
+}
+static void drawTransit() {
+    if (trMode == 0 || trA <= 0) return; begin2D();
+    RGB c = crew::color(econ::who), d = shade(c, 0.45f); float w = (SCREEN_W + 260) * trA; int from = trMode == 3 ? 1 : 0;   // slanted bars sweep across, then off the other side
+    for (int i = 0; i < 6; i++) { float h = SCREEN_H / 6.f, x = from ? SCREEN_W + 130 - w * (0.75f + 0.05f * i + 0.0f) - 0.f : -130; float ww = trMode == 2 ? SCREEN_W + 260 : w * (0.75f + 0.05f * i); if (trMode == 2) x = -130; if (trMode == 3) x = SCREEN_W + 130 - ww; hud::slant2D(x, i * h, ww, h + 1, 26, i & 1 ? mix(d, c, 0.12f) : d); }
+    if (trA > 0.75f) { const char *n = crew::name(econ::who); float t = trT * 5; hud::comicText(SCREEN_W / 2 - textWidth(n, 7) / 2, SCREEN_H / 2 - 40, n, 7, rgb(255, 255, 255), 255, 0.15f, false);
+        for (int i = 0; i < 3; i++) circle2D(SCREEN_W / 2 - 26 + i * 26, SCREEN_H / 2 + 46, 6 + 2.5f * sinf(t - i * 0.9f), c, 255, 14); }
+    end2D();
+}
 static void updateCamera(float dt) {
     float tx = P.x, tz = P.z, wantH = 30, wlx = 0, wlz = 0;
     if (P.car >= 0) {
@@ -1376,6 +1404,7 @@ static void drawHUD(float dt) {
     jobs::drawHUD();
     act::drawHUD();
     rob::drawHUD();
+    if (!wheels::active() && trMode == 0) tutorial::draw();
     HP(6);
     if (hotCar) {
         float w = 380, x = SCREEN_W / 2 - w / 2, y = SCREEN_H - 230;
@@ -1397,7 +1426,7 @@ static void drawHUD(float dt) {
         text2D(x + 14, y + 74, "O: GIVE UP", 1.6f, rgb(170, 160, 200));
     }
     if (hintT > 0 && !jobs::active() && !rob::active() && !hotCar) {
-        const char *h1 = P.car < 0 ? "TRIANGLE: STEAL A CAR   X: SPRINT   DPAD: HOLD FOR HATS" : "R/X: GAS   L: BRAKE   O: HANDBRAKE";
+        const char *h1 = P.car < 0 ? "SQUARE: WEAPONS   O: ROLL   DPAD: CREW" : "R: GAS   L: BRAKE   X: HANDBRAKE";
         uint8_t a = (uint8_t)(255 * clampf(hintT, 0, 1));
         hud::drawPrompt(SCREEN_W / 2, 22, h1, 2.f, a);
         hintT -= dt;
@@ -1517,6 +1546,7 @@ int main() {
         if (menu) { if (ui::active()) ui::update(in); else if (act::modal()) act::updateModal(in, dt); else wheels::update(in, realDt); memset(&in, 0, sizeof in); dt = 0; animDt = 0; }
         else {
             bool selUsed = gameState == ST_PLAY && jobs::update(in, dt, camYaw);
+            tutorial::update(in, dt);
             if ((in.pressed & B_SELECT) && !selUsed) showDebug = !showDebug;
             if ((in.pressed & B_START) && gameState == ST_PLAY) { ui::openPDA(); in.pressed = 0; }
             {   // d-pad up/down still cycle weapons
@@ -1527,6 +1557,7 @@ int main() {
                 if (in.held & B_DOWN) downHold += dt; else { if (downHold > 0 && downHold < 0.35f) weapons::cycle(-1); downHold = 0; }
             }
         }
+        if (!menu && transit(realDt)) { menu = true; memset(&in, 0, sizeof in); dt = 0; animDt = 0; }
         clock_ += dt;
         if (gameState != ST_PLAY) { memset(&in, 0, sizeof in); stateT += dt; if (stateT > 4) respawn(gameState == ST_BUSTED); }
         if (in.held & B_LEFT) camYaw = wrapAngle(camYaw - 1.5f * dt);
@@ -1561,7 +1592,7 @@ int main() {
         { static int sndState = ST_PLAY; if (gameState != sndState) { if (gameState == ST_WASTED) audio::wasted(); else if (gameState == ST_BUSTED) audio::busted(); sndState = gameState; } }
         updateCamera(dt);
         audio::update();
-        { PROF_SCOPE(P_STREAM); double ts0 = plat_time(); world::stream(camX, camZ, false); double ts1 = plat_time(); spawnCars(); double ts2 = plat_time(); lgStream = (ts1 - ts0) * 1000; lgSpawn = (ts2 - ts1) * 1000; }
+        { PROF_SCOPE(P_STREAM); double ts0 = plat_time(); if (trMode != 1) world::stream(camX, camZ, false); double ts1 = plat_time(); spawnCars(); double ts2 = plat_time(); lgStream = (ts1 - ts0) * 1000; lgSpawn = (ts2 - ts1) * 1000; }
         prof::frame();
         int d = world::districtAt(P.x, P.z);
         if (d != lastDistrict && d >= 0) { lastDistrict = d; snprintf(popup, sizeof popup, "%s", world::districtName(d)); districtT = 3.5f; }
@@ -1646,7 +1677,7 @@ int main() {
         GP(7);
         cull::off();
         if (!hideHUD && !act::modal()) { drawHUD(dt); HP(7); crew::drawHUD(); HP(8); }
-        ui::draw(); wheels::draw(realDt);
+        ui::draw(); wheels::draw(realDt); drawTransit();
         HP(9);
         act::drawModal();
         GP(8);
