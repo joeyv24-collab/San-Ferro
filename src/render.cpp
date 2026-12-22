@@ -97,8 +97,10 @@ void Mesh::drawRange(int first, int count) const {
 void Mesh::unbind() { glBindBuffer(GL_ARRAY_BUFFER, 0); }
 static void rawDraw(const Vtx *v, int n) {
     perfDraws++; perfTris += n / 3;
-    setPointers((const char *)v);
-    glDrawArrays(GL_TRIANGLES, 0, n);
+    for (int at = 0; at < n; at += 30000) {   // vitaGL: keep each draw well inside 16-bit indices (30000 is a multiple of 3)
+        setPointers((const char *)(v + at));
+        glDrawArrays(GL_TRIANGLES, 0, n - at < 30000 ? n - at : 30000);
+    }
 }
 
 void SpatialMesh::build(const MeshBuilder &mb, float cell) {

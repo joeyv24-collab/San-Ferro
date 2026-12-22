@@ -223,6 +223,7 @@ static CarInput laneDrive(Car &c, float dt, bool pursue, float tx, float tz, flo
             if (sp < 0.5f) { c.waitT += dt; if (c.waitT > 2.4f && c.passT <= 0 && dist > 34 && laneClear(c, d)) { c.passT = 3.f; c.waitT = -0.6f; } if (c.waitT > 5) c.waitT = -1.5f; }
         } else c.waitT = 0;
     }
+    if (in.brake > 0 && in.throttle <= 0 && c.reverseT <= 0 && carSpeed(c) < 0.8f) { in.brake = 0; in.handbrake = true; c.stuckT = 0; }   // stopped means stopped: brake alone would select reverse
     return in;
 }
 static CarInput pursuit(Car &c, float dt) {
@@ -264,7 +265,7 @@ static CarInput pursuit(Car &c, float dt) {
             float ox = c.x - pc.x, oz = c.z - pc.z, lat = ox * rx + oz * rz, lon = ox * fx + oz * fz, side = lat > 0 ? 1.f : -1.f;
             if (lon < 1.5f) { float off = lon < -4.5f ? 2.6f : 0.4f; tx = pc.x + pc.vx * 0.3f - fx * 1.4f + rx * side * off; tz = pc.z + pc.vz * 0.3f - fz * 1.4f + rz * side * off; }
         }
-        float want = top; if (police::stars() == 2 && P.car >= 0) want = std::min(top, fabsf(carSpeed(cars[P.car])) + 5 + std::max(0.f, dist - 12) * 0.5f);   // two stars: they lean on you, they don't launch themselves at you
+        float want = top; if (P.car >= 0 && (police::stars() == 2 || P.passenger)) want = std::min(top, fabsf(carSpeed(cars[P.car])) + 5 + std::max(0.f, dist - 12) * 0.5f);   // two stars: they lean on you, they don't launch themselves at you
         CarInput in = steerTo(c, tx, tz, playerSlow ? std::min(top, dist * 0.8f + 4) : want, dt);
         return in;
     }

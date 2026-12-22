@@ -491,6 +491,7 @@ static bool updateBoard(const Input &in, float dt) {   // true while she's busy 
 }
 static void updatePlayer(const Input &in, float dt) {
     float fx = sinf(camYaw), fz = cosf(camYaw), rx = -cosf(camYaw), rz = sinf(camYaw);
+    bool busyWas = hotCar || board.kind;   // CIRCLE cancels these: the same press mustn't roll too
     if (hotCar || board.kind || P.car >= 0) P.rollT = 0;   // a roll ends when she gets busy with a car
     if (P.car < 0 && hotCar) {
         Car *hc = carById(hotCar);
@@ -543,7 +544,7 @@ static void updatePlayer(const Input &in, float dt) {
         float target = mag < 0.15f ? 0 : mag < 0.7f ? 1.6f + mag * 2.2f : ((in.held & B_CROSS) && act::canSprint() ? 7.6f : 5.4f);
         if (P.punchT > 0) target = std::min(target, 1.f);
         static float rollCool = 0; if (rollCool > 0) rollCool -= dt;
-        if ((in.pressed & B_CIRCLE) && !still && !board.kind && P.rollT <= 0 && rollCool <= 0 && !rob::hostageHeld() && !act::frozen()) {
+        if ((in.pressed & B_CIRCLE) && !busyWas && !still && !board.kind && P.rollT <= 0 && rollCool <= 0 && !rob::hostageHeld() && !act::frozen()) {
             P.rollH = mag > 0.15f ? atan2f(mx, mz) : P.h; P.rollT = 0.52f; P.rollN++; P.punchT = 0; rollCool = 0.68f; emote = -1; audio::punch(false, P.x, P.z);
         }
         bool rolling = P.rollT > 0 && !down; if (P.rollT > 0) P.rollT -= dt;
@@ -1567,7 +1568,9 @@ int main() {
         if (minutes >= 24 * 60) { minutes -= 24 * 60; day++; }
         weather::update(dt, P.x, P.z);
         if (!menu && gameState == ST_PLAY) {
+            bool wasLocked = rob::controlsLocked();
             { PROF_SCOPE(P_ROB); rob::update(dt, in); }
+            if (wasLocked) in.pressed &= ~B_CIRCLE;   // that press gave up on the safe: don't roll as well
             if (rob::controlsLocked()) { in.lx = in.ly = in.rx = in.ry = 0; in.pressed &= B_CIRCLE; in.held = 0; }
             if (rob::hostageHeld()) { in.lx *= 0.45f; in.ly *= 0.45f; in.held &= ~B_CROSS; }
             if (rob::consumedTriangle()) { in.pressed &= ~(B_TRIANGLE | B_SQUARE); in.held &= ~B_TRIANGLE; }

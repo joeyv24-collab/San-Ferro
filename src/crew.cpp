@@ -775,7 +775,7 @@ const char *prompt() {
     if (P.car >= 0) return 0;
     for (int i = 0; i < econ::CREW; i++) if (partner(i) && !M[i].inCar && dist(M[i].p.x, M[i].p.z, P.x, P.z) < 1.4f) {
         if (M[i].downT > 0) snprintf(b, sizeof b, "HOLD TRIANGLE: REVIVE %s", M[i].name);
-        else snprintf(b, sizeof b, "D-PAD RIGHT: CREW WHEEL   TRIANGLE: SWAP BAGS");
+        else snprintf(b, sizeof b, "DPAD: CREW WHEEL   TRIANGLE: SWAP BAGS");
         return b;
     }
     return 0;

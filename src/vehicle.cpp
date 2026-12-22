@@ -506,7 +506,7 @@ void updateWheels(float dt, float cx, float cz) {
             float yaw = wrapAngle(c.h - c.lastH) / dt, st = fabsf(v) > 0.8f ? clampf(atanf(yaw * t.len * 0.68f / v), -0.55f, 0.55f) : c.steerVis;
             c.steerVis += (st - c.steerVis) * clampf(12 * dt, 0, 1); c.wheelRot = fmodf(c.wheelRot + v * dt / r, 2 * PI); c.lastH = c.h;
         }
-        if (!budget) continue; budget--; c.wheelsLive = true;
+        if (!budget && !c.driven) continue; if (budget) budget--; c.wheelsLive = true;   // yours always gets them
         M4 m = m4trans(c.x, c.y, c.z) * m4roty(c.h) * m4rotx(c.pitch) * m4rotz(c.roll);
         float wz = t.len / 2 * 0.68f, wx = t.wid / 2 * 0.87f; RGB hub = c.type == CAR_VELA ? rgb(236, 226, 190) : c.type == CAR_CRUISER ? rgb(150, 150, 158) : rgb(206, 208, 216);
         for (int sx = -1; sx <= 1; sx += 2) for (int sz = -1; sz <= 1; sz += 2) {

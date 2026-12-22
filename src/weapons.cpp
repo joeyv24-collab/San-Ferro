@@ -112,7 +112,7 @@ static void shot(const Def &d, float x, float z, float y, float h, int by, uint3
     switch (kind) {
     case PED: hitPed(peds::list[idx], d.dmg, dx, dz, by); break;
     case CAR: {
-        Car &c = cars[idx]; damageCar(c, d.dmg * 0.55f * CAR_TYPES[c.type].mass); fx::sparks(b);
+        Car &c = cars[idx]; damageCar(c, d.dmg * (by == BY_COP && c.ai == AI_CREW ? 0.22f : 0.55f) * CAR_TYPES[c.type].mass); fx::sparks(b);
         if (by == BY_PLAYER) c.gunT = 4;
         if (by == BY_PLAYER && c.cop) police::crime(2, 0.3f, c.x, c.z, false);
         break;
