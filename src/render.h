@@ -1,4 +1,6 @@
 #pragma once
+#include <sys/types.h>
+#undef quad   // the Vita's newlib has "#define quad quad_t", which renames MeshBuilder::quad in some files and not others
 #include "gl_api.h"
 #include "mathx.h"
 #include <vector>
