@@ -146,7 +146,7 @@ void update(const Input &in) {
             if (cur == 0) {   // respray + repair; clears the wanted level if nobody saw you drive in
                 if (wallet::total() < 100) { say("NOT ENOUGH MONEY"); break; }
                 if (police::stars() > 0 && police::copSees(P.x, P.z, 70)) { say("COPS ARE WATCHING - LOSE THEM"); break; }
-                wallet::pay(100); police::forgetCar(c.id); c.color = (c.color + 3 + rand() % 6) % 10; c.health = 100; c.burnT = 0; c.gunT = 0; c.flat = false;
+                wallet::pay(100); police::forgetCar(c.id); c.color = (c.color + 3 + rand() % 6) % 10; c.health = 100; fixDents(c); c.burnT = 0; c.gunT = 0; c.flat = false;
                 if (c.personal >= 0) prop::pvs[c.personal].color = c.color;
                 if (police::stars() > 0) { police::clearUnseen(); minutes += 180; if (minutes >= 1440) { minutes -= 1440; day++; } showPopup("NEW PAINT, NO HEAT"); }
                 else showPopup("RESPRAYED & REPAIRED -$100");
@@ -161,7 +161,7 @@ void update(const Input &in) {
                 if (home < 0) { say("BUY A SAFEHOUSE WITH A GARAGE"); break; }
                 wallet::pay(cost);
                 prop::pvs.push_back({c.type, c.color, home, true, true, c.id, {}});
-                c.personal = (int)prop::pvs.size() - 1; c.health = 100;
+                c.personal = (int)prop::pvs.size() - 1; c.health = 100; fixDents(c);
                 char b[64]; snprintf(b, sizeof b, "REGISTERED -$%d  HOME: %s", cost, prop::houses[home].name); showPopup(b);
                 close();
             } else if (cur == 2) {   // sell (3 a day)

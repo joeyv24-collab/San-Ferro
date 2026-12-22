@@ -414,7 +414,7 @@ void updateCar(Car &c, const CarInput &in0, float dt) {
         float bite = in.handbrake ? (c.driven ? 0.30f : 0.16f) : 1.f - (c.driven ? 0.5f : 0.3f) * slideFrac * (in.throttle > 0 && !counter ? 1.f : 0.4f);   // on the gas you can hold a drift after letting go
         c.gripK = bite < c.gripK ? bite : approach(c.gripK, bite, (c.driven && in.throttle > 0 ? 1.9f : 2.6f) * dt);
         if (c.flat && sp > 4) c.spin += sinf(c.x * 0.7f + c.z * 0.5f) * 1.2f * dt;   // rims wander on the tarmac
-        float grip = t.grip * c.gripK * (c.flat ? 0.6f : 1.f) * (1.f - 0.35f * fabsf(in.steer) * clampf(sp / t.top, 0, 1));
+        float grip = t.grip * c.gripK * (c.flat ? 0.6f : 1.f) * (1.f - 0.22f * weather::wetness() * (c.driven ? 1.f : 0.4f)) * (1.f - 0.35f * fabsf(in.steer) * clampf(sp / t.top, 0, 1));
         float vrWas = vr; vr *= expf(-grip * dt);
         if (c.driven && in.throttle > 0 && vf > 3 && fabsf(vrWas) > 2) vf += std::min((fabsf(vrWas) - fabsf(vr)) * 0.75f, std::max(0.f, sqrtf(vf * vf + vrWas * vrWas) - vf));   // a drift bends your speed round the corner instead of throwing it away
         c.skid = clampf(fabsf(vr) / 5.f, 0, 1);
@@ -453,6 +453,7 @@ void updateCar(Car &c, const CarInput &in0, float dt) {
                     c.vx = nxn * hit * e + tx * vt; c.vz = nzn * hit * e + tz * vt;
                     c.bump = std::max(c.bump, hit * 0.08f);
                     if (hit > 6) damageCar(c, (hit - 6) * 1.6f);
+                    if (hit > 5) addDent(c, circ[i][0] - nxn * r, circ[i][1] - nzn * r, hit);
                     // clipping a corner with the front or back slews the car round
                     c.h = wrapAngle(c.h + (i == 0 ? 1 : -1) * (nxn * rx + nzn * rz) * vn * 0.006f);
                     if (hit > 9) c.gripK = std::min(c.gripK, 0.55f);
@@ -467,7 +468,7 @@ void updateCar(Car &c, const CarInput &in0, float dt) {
 }
 // CTW-style ink outline: a black copy of the body, a touch wider and longer, drawn first (depth writes off).
 // Outline and body share one VBO per type/colour: the outline's scale is baked in, so a car is one bind + two ranges.
-struct CarMesh { Mesh m; int nOut = 0, nWheel = 0; };
+struct CarMesh { Mesh m; int nOut = 0, nWheel = 0; std::vector<Vtx> src; };   // src: kept so a damaged copy can be bent out of it
 static std::map<int, CarMesh> combo;
 static const CarMesh &comboFor(const Car &c) {
     int key = c.type * 16 + (c.wrecked ? 15 : (c.cop && c.type == CAR_MULE) ? (c.unit == 3 ? 13 : 14) : c.color % 10);
@@ -480,13 +481,71 @@ static const CarMesh &comboFor(const Car &c) {
     MeshBuilder body; build(body, c.type, carColor(c));
     CarMesh &cm = combo[key]; cm.nOut = (int)out.v.size(); cm.nWheel = s_nWheel;
     out.v.insert(out.v.end(), body.v.begin(), body.v.end());
-    cm.m.upload(out);
+    cm.m.upload(out); cm.src.swap(out.v);
     return cm;
+}
+// ---------------------------------------------------------------- crash damage: the metal bends where it was hit
+void addDent(Car &c, float wx, float wz, float hit) {
+    if (isBoat(c.type) || c.type == CAR_TRAM || hit < 4) return;
+    float dx = wx - c.x, dz = wz - c.z, s = sinf(c.h), k = cosf(c.h), W = CAR_TYPES[c.type].wid / 2, L = CAR_TYPES[c.type].len / 2;
+    float x = clampf(dx * k - dz * s, -W, W), z = clampf(dx * s + dz * k, -L, L);
+    if (W - fabsf(x) < L - fabsf(z)) x = x > 0 ? W : -W; else z = z > 0 ? L : -L;   // out to the skin
+    int add = (int)clampf((hit - 3) * 2.4f, 5, 34), at = -1; float near = 0.8f;
+    for (int i = 0; i < c.nDent; i++) { float d = fabsf(c.dent[i].x * 0.05f - x) + fabsf(c.dent[i].z * 0.05f - z); if (d < near) { near = d; at = i; } }
+    if (at < 0) {
+        if (c.nDent < 6) at = c.nDent++; else { at = 0; for (int i = 1; i < 6; i++) if (c.dent[i].d < c.dent[at].d) at = i; if (c.dent[at].d > add) return; }   // full: the smallest gives way
+        c.dent[at] = {(int8_t)lroundf(x * 20 > 127 ? 127 : x * 20 < -127 ? -127 : x * 20), (int8_t)clampf(roundf(z * 20), -127, 127), 13, 0}; c.dentVer++;
+    }
+    int d = std::min(58, c.dent[at].d + add); if (d > c.dent[at].d + 2) { c.dent[at].d = (uint8_t)d; c.dentVer++; }
+}
+void fixDents(Car &c) { if (c.nDent) { c.nDent = 0; c.dentVer++; } }
+static void bend(Vtx &v, const Car &c, bool ink) {
+    float px = v.x, py = v.y, pz = v.z;
+    for (int i = 0; i < c.nDent; i++) {
+        const Dent &e = c.dent[i]; float ex = e.x * 0.05f, ez = e.z * 0.05f, dx = px - ex, dy = (py - e.y * 0.05f) * 0.75f, dz = pz - ez;
+        float R = 0.62f + e.d * 0.019f, q = (dx * dx + dy * dy + dz * dz) / (R * R); if (q >= 1) continue;
+        float n = (hash2((int)floorf(px * 14), (int)floorf(pz * 14), (int)floorf(py * 14)) & 255) / 255.f, f = (1 - q), w = f * e.d * 0.0125f * (0.55f + 0.9f * n);
+        bool side = fabsf(ex) / CAR_TYPES[c.type].wid > fabsf(ez) / CAR_TYPES[c.type].len;
+        if (side) v.x -= ex > 0 ? w : -w; else v.z -= ez > 0 ? w : -w;
+        v.y += py > 0.7f ? w * (n - 0.35f) * 0.8f : -w * 0.12f;                 // lids and wings buckle upward
+        if (ink) continue;
+        float g = f * (0.35f + 0.65f * n) * std::min(1.f, e.d / 22.f);          // scraped to primer and bare metal
+        bool glass = v.b > v.r + 24 && v.b > v.g + 8 && py > 0.85f;
+        RGB m = mix(rgb(v.r, v.g, v.b), glass ? rgb(214, 230, 240) : n > 0.72f ? rgb(168, 164, 172) : rgb(52, 46, 56), g * (glass ? 0.8f : 0.75f)); v.r = m.r; v.g = m.g; v.b = m.b;
+    }
+}
+// long edges near a dent are split first, or there'd be nothing there to bend. The choice depends on the edge alone, so
+// neighbouring triangles always agree and no cracks open up
+static void cut(std::vector<Vtx> &o, const Vtx &a, const Vtx &b, const Vtx &c, const Car &car, bool ink, int lvl) {
+    auto len = [&](const Vtx &p, const Vtx &q) {
+        float X = (p.x + q.x) / 2, Z = (p.z + q.z) / 2, l = sqrtf((p.x - q.x) * (p.x - q.x) + (p.y - q.y) * (p.y - q.y) + (p.z - q.z) * (p.z - q.z)); if (l < 0.42f) return 0.f;
+        for (int i = 0; i < car.nDent; i++) { float ex = X - car.dent[i].x * 0.05f, ez = Z - car.dent[i].z * 0.05f, r = 0.8f + car.dent[i].d * 0.015f + l / 2; if (ex * ex + ez * ez < r * r) return l; } return 0.f; };
+    float A = lvl ? len(a, b) : 0, B = lvl ? len(b, c) : 0, C = lvl ? len(c, a) : 0, m = std::max(A, std::max(B, C));
+    if (m <= 0) { Vtx t[3] = {a, b, c}; for (Vtx &v : t) { bend(v, car, ink); o.push_back(v); } return; }
+    const Vtx &p = A == m ? a : B == m ? b : c, &q = A == m ? b : B == m ? c : a, &r = A == m ? c : B == m ? a : b;
+    Vtx h = p; h.x = (p.x + q.x) / 2; h.y = (p.y + q.y) / 2; h.z = (p.z + q.z) / 2; h.r = (uint8_t)((p.r + q.r) / 2); h.g = (uint8_t)((p.g + q.g) / 2); h.b = (uint8_t)((p.b + q.b) / 2);
+    cut(o, p, h, r, car, ink, lvl - 1); cut(o, h, q, r, car, ink, lvl - 1);
+}
+struct Bent { CarMesh cm; uint32_t id = 0; int ver = -1, key = -1; int used = 0; };
+static Bent bent[14]; static int bentFrame = 0, bentBudget = 0;
+static const CarMesh &damagedMesh(const Car &c, const CarMesh &whole) {   // a private bent copy for cars near you; one rebuild a frame at most
+    float dx = c.x - P.x, dz = c.z - P.z; int key = c.type * 16 + (c.wrecked ? 15 : c.color % 10); Bent *b = 0, *old = &bent[0];
+    for (auto &q : bent) { if (q.id == c.id) b = &q; if (q.used < old->used) old = &q; }
+    if (b && b->ver == c.dentVer && b->key == key) { b->used = bentFrame; return b->cm; }
+    if (dx * dx + dz * dz > 75 * 75 || bentBudget <= 0) { if (b && b->key == key) { b->used = bentFrame; return b->cm; } return whole; }
+    if (!b) { if (old->used == bentFrame) return whole; b = old; }
+    bentBudget--; b->id = c.id; b->ver = c.dentVer; b->key = key; b->used = bentFrame;
+    static std::vector<Vtx> o; o.clear(); const std::vector<Vtx> &s = whole.src; int nw = whole.nWheel, no = whole.nOut;
+    o.insert(o.end(), s.begin(), s.begin() + nw); for (int i = nw; i + 2 < no; i += 3) cut(o, s[i], s[i + 1], s[i + 2], c, true, 5);
+    b->cm.nOut = (int)o.size(); b->cm.nWheel = nw;
+    o.insert(o.end(), s.begin() + no, s.begin() + no + nw); for (int i = no + nw; i + 2 < (int)s.size(); i += 3) cut(o, s[i], s[i + 1], s[i + 2], c, false, 5);
+    b->cm.m.upload(o.data(), (int)o.size());
+    return b->cm;
 }
 void drawCar(const Car &c) {
     M4 m = m4trans(c.x, c.y, c.z) * m4roty(c.h) * m4rotx(c.pitch) * m4rotz(c.roll);
     glPushMatrix(); glMultMatrixf(m.m);
-    const CarMesh &cm = comboFor(c);
+    const CarMesh &whole = comboFor(c), &cm = c.nDent ? damagedMesh(c, whole) : whole;
     cm.m.bind();
     int w = c.wheelsLive ? cm.nWheel : 0;   // live wheels are drawn separately, all cars in one batch
     glDepthMask(GL_FALSE); cm.m.drawRange(w, cm.nOut - w); glDepthMask(GL_TRUE);
@@ -496,7 +555,7 @@ void drawCar(const Car &c) {
 }
 static MeshBuilder wheelMB;
 void updateWheels(float dt, float cx, float cz) {
-    wheelMB.v.clear(); int budget = g_quality ? 6 : 12; float R2 = g_quality ? 26 * 26.f : 38 * 38.f;
+    bentFrame++; bentBudget = 1; wheelMB.v.clear(); int budget = g_quality ? 6 : 12; float R2 = g_quality ? 26 * 26.f : 38 * 38.f;
     for (auto &c : cars) {
         c.wheelsLive = false; float dx = c.x - cx, dz = c.z - cz;
         if (isBoat(c.type) || c.type == CAR_TRAM || c.wrecked) continue;

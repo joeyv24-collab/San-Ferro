@@ -755,6 +755,12 @@ static void person(const Ped &p, bool far) {
     if (p.dog && !down && !cower) { arL = -0.45f; elL = 0.35f; sprL = 0; }
     if (acc == 12 && !down && !cower) { arR *= 0.4f; elR = 0.1f; }        // briefcase swings less
     if (acc == 9 && !down && !cower && !phone) { arL *= 0.5f; arR *= 0.5f; elL = elR = 0.1f; sprL = -0.12f; sprR = 0.12f; }
+    // rain: about two in three had the sense to bring an umbrella; the rest hunch and hurry
+    bool brolly = false; float rainy = weather::rain();
+    if (rainy > 0.25f && !down && !cower && !aiming && !s_hands && !phone && !p.cop && p.gang < 0 && p.state != PED_FLEE && p.speed < 3.5f && p.lie <= 0 && acc != 9 && acc != 12) {
+        if (((L >> 7) % 100) < 66) { brolly = true; arR = -0.62f; elR = 1.35f; sprR = -0.10f; if (!chat) headTilt = 0; }
+        else { lean += 0.14f; headTilt += 0.22f; }
+    }
     if (aiming) { arR = -PI / 2; elR = 0; sprR = 0; }
     if (s_hands) { arL = arR = PI * 0.92f; elL = elR = 0; sprL = -0.15f; sprR = 0.15f; }
     // ------------------------------------------------------------ life: breathing, sway, twist, looking at you
@@ -852,6 +858,22 @@ static void person(const Ped &p, bool far) {
         { Ring r[] = {{-0.395f - du, 0.030f, 0.036f, 0.004f}, {-0.34f - du, 0.040f, 0.050f, 0.004f}, {-0.27f - du, 0.032f, 0.036f, 0}}; rings(fore[s], r, 3, skin); }
     }
     M4 &rf = fore[1], &lf = fore[0];
+    if (brolly) {   // open canopy over the head: eight panels in two tones, from the hand up
+        static const RGB UC[] = {rgb(228, 52, 66), rgb(250, 190, 40), rgb(44, 150, 220), rgb(36, 34, 52), rgb(240, 110, 170), rgb(60, 180, 130), rgb(36, 34, 52), rgb(245, 240, 230)};
+        RGB u = UC[(L >> 12) & 7], u2 = (L >> 15) & 1 ? shade(u, 0.84f) : mix(u, rgb(255, 250, 240), 0.55f);
+        V3 hand = m4xform(rf, v3(0, -0.34f - du, 0)); float k = PLAYER_SCALE, top2 = p.y + 2.22f * k * tall + 0.02f * sinf(s_clock * 3 + (L & 63)), R1 = 0.66f * k, R0 = 0.36f * k;
+        V3 tip = {lerpf(hand.x, p.x, 0.75f), top2, lerpf(hand.z, p.z, 0.75f)}; float cs[9], sn[9];
+        for (int i = 0; i <= 8; i++) { cs[i] = cosf(i * PI / 4 + p.h); sn[i] = sinf(i * PI / 4 + p.h); }
+        auto tri = [&](std::vector<Vtx> &o, V3 a, V3 b, V3 c, RGB q) { for (V3 v : {a, b, c}) o.push_back({v.x, v.y, v.z, 0, 0, q.r, q.g, q.b, 255}); };
+        for (int i = 0; i < 8; i++) {
+            auto at = [&](int j, float r, float y) { return v3(tip.x + cs[j] * r, tip.y - y * k, tip.z + sn[j] * r); };
+            V3 a = at(i, R0, 0.07f), b = at(i + 1, R0, 0.07f), c = at(i, R1, 0.25f), d = at(i + 1, R1, 0.25f);
+            RGB q = i & 1 ? u2 : u, q0 = shade(q, lightK(sunDot(cross(b - tip, a - tip)))), q1 = shade(q, lightK(sunDot(cross(b - a, c - a))));
+            tri(mb.v, tip, b, a, q0); tri(mb.v, a, b, d, q1); tri(mb.v, a, d, c, q1);
+            if (s_inkOn) { V3 e = at(i, R1 + 0.05f * k, 0.30f), f = at(i + 1, R1 + 0.05f * k, 0.30f); tri(s_ink, at(i, 0, 0.16f), f, e, rgb(14, 8, 24)); }
+        }
+        if (s_detail) { V3 e = {0.02f, 0, 0}; Vtx t[6], *tp = t; RGB q = rgb(60, 56, 66); putQuad(tp, hand - e, hand + e, tip + e, tip - e, q); mb.v.insert(mb.v.end(), t, t + 6); }
+    }
     if (aiming) part(rf, -0.05f, -0.51f, -0.12f, 0.05f, -0.33f, 0.02f, rgb(25, 25, 28));  // gun
     if (phone) part(rf, -0.065f, -0.46f, -0.04f, 0.065f, -0.26f, 0.07f, rgb(20, 20, 24));
     if (!down && !cower && !s_hands) {

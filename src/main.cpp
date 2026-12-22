@@ -83,23 +83,41 @@ static float nightFactor() {
     return 0;
 }
 static RGB ambient() { return weather::todAmbient(minutes / 60.f); }   // weather.cpp owns the palette
+// parked cars: every kerb spot of the loaded blocks is remembered, but only the ones near you hold a car
+struct Spot { world::Spawn s; uint32_t car = 0; bool gone = false; };
+static std::vector<Spot> spots;
 static void spawnCars() {
     auto &sp = world::pendingSpawns();
     for (auto &s : sp) {
-        if (cars.size() >= 56) break;
-        bool near = false;
-        for (auto &c : cars) if (fabsf(c.x - s.x) < 5 && fabsf(c.z - s.z) < 5) { near = true; break; }
-        if (near) continue;
-        Car c; c.type = s.type; c.color = (int)(s.seed % 10); c.x = s.x; c.z = s.z; c.h = s.heading;
-        c.y = world::height(c.x, c.z); c.lights = (s.seed >> 8) % 3 == 0; c.cop = c.type == CAR_CRUISER;
-        addCar(c);
+        bool dup = false; for (auto &q : spots) if (fabsf(q.s.x - s.x) < 5.5f && fabsf(q.s.z - s.z) < 5.5f) { dup = true; break; }
+        if (!dup) { Spot q; q.s = s; spots.push_back(q); }
     }
     sp.clear();
-    // drop far-away parked cars
+    const float IN = 150.f, OUT = 210.f;
+    for (size_t i = 0; i < spots.size();) {
+        Spot &q = spots[i]; float dx = q.s.x - P.x, dz = q.s.z - P.z, d2 = dx * dx + dz * dz;
+        if (d2 > 760.f * 760.f) { spots[i] = spots.back(); spots.pop_back(); continue; }   // its block is unloaded: comes back fresh next time
+        if (q.car) {
+            Car *c = carById(q.car);
+            if (!c || c->ai != AI_NONE || c->driven || c->personal >= 0) { q.car = 0; q.gone = true; }                   // taken
+            else if (d2 > OUT * OUT) {
+                bool moved = fabsf(c->x - q.s.x) + fabsf(c->z - q.s.z) > 3 || c->wrecked || c->health < 95; if (c->trunk.empty() && !c->job) { int k = (int)(c - &cars[0]); if (k != P.car) removeCar(k); q.car = 0; q.gone = moved; }
+            }
+        } else if (!q.gone && d2 < IN * IN && cars.size() < 78) {
+            bool near = false; for (auto &c : cars) if (fabsf(c.x - q.s.x) < 5.2f && fabsf(c.z - q.s.z) < 5.2f) { near = true; break; }
+            if (!near) {
+                Car c; c.type = q.s.type; c.color = (int)(q.s.seed % 10); c.x = q.s.x; c.z = q.s.z; c.h = q.s.heading;
+                c.y = world::height(c.x, c.z); c.lights = (q.s.seed >> 8) % 3 == 0; c.cop = c.type == CAR_CRUISER;
+                q.car = cars[addCar(c)].id;
+            }
+        }
+        i++;
+    }
+    // drop abandoned cars far away
     for (int i = (int)cars.size() - 1; i >= 0; i--) {
         if (i == P.car || cars[i].ai != AI_NONE || cars[i].personal >= 0 || !cars[i].trunk.empty() || cars[i].job) continue;
         float dx = cars[i].x - P.x, dz = cars[i].z - P.z;
-        if (dx * dx + dz * dz > 720.f * 720.f) removeCar(i);
+        if (dx * dx + dz * dz > 420.f * 420.f) removeCar(i);
     }
 }
 void showPopup(const char *a) { plat_log("popup: %s", a); snprintf(popup2, sizeof popup2, "%s", a); popupT = 3.f; audio::popup(); hud::pushPopup(a); if (getenv("SF_LOG")) printf("POPUP: %s (in car: %d, bags %d, value %d)\n", a, P.car >= 0, (int)econ::mine().size(), econ::valueCarried()); }
@@ -166,6 +184,7 @@ static void carCollisions() {
                 a.h = wrapAngle(a.h + (p == 0 ? 1 : -1) * rv * 0.006f); b.h = wrapAngle(b.h - (q == 0 ? 1 : -1) * rv * 0.006f);
                 float s = -rv * 0.06f; a.bump = std::max(a.bump, s); b.bump = std::max(b.bump, s);
                 if (-rv > 5) { damageCar(a, (-rv - 5) * 1.3f * mb); damageCar(b, (-rv - 5) * 1.3f * ma); }
+                if (-rv > 4) { addDent(a, cb[q][0], cb[q][1], -rv * wa * 1.7f + 1); addDent(b, ca[p][0], ca[p][1], -rv * wb * 1.7f + 1); }
                 bool pa = P.car >= 0 && &cars[P.car] == &a, pb = P.car >= 0 && &cars[P.car] == &b;
                 if (-rv > 4 && ((pa && b.cop) || (pb && a.cop)) && police::stars() == 0) police::crime(1, 0.2f, a.x, a.z, false);
             }
@@ -263,6 +282,8 @@ static void debugCmd(const char *s) {
     else if (sscanf(s, "wp %f %f", &a, &b) == 2) { ui::waypoint = true; ui::wpX = a; ui::wpZ = b; }
     else if (sscanf(s, "hurt %f", &a) == 1) hurtPlayer(a, P.x, P.z, 0);
     else if (sscanf(s, "wreck %f", &a) == 1) { if (P.car >= 0) damageCar(cars[P.car], a * 10); }
+    else if (!strcmp(s, "smash  ")) { int k = 0; for (auto &c : cars) if (fabsf(c.x - P.x) < 14 && fabsf(c.z - P.z) < 14) { float fx = sinf(c.h), fz = cosf(c.h); int m = k++ % 4;   // test harness: a different crash for each car around
+        if (m == 0) addDent(c, c.x + fz * 2, c.z - fx * 2, 14); else if (m == 1) addDent(c, c.x + fx * 4 + fz * 0.5f, c.z + fz * 4 - fx * 0.5f, 16); else if (m == 2) addDent(c, c.x - fx * 4, c.z - fz * 4, 10); else { addDent(c, c.x - fz * 2 + fx * 1.2f, c.z + fx * 2 + fz * 1.2f, 8); addDent(c, c.x + fx * 4, c.z + fz * 4, 20); } } }
     else if (sscanf(s, "carpark %f", &a) == 1) {   // test harness: one of everything, side by side
         static const int T[] = {CAR_FEROCE, CAR_CABBIE, CAR_VELA, CAR_CRUISER, CAR_PICO, CAR_BISON, CAR_MULE, CAR_AMBULANCE, CAR_FEROCE, CAR_VELA, CAR_PICO, CAR_BISON};
         for (int i = 0; i < 12; i++) { Car c; c.type = T[i]; c.color = i; c.h = a; c.x = P.x - 9 + (i % 6) * 3.7f; c.z = P.z - 3 - (i / 6) * 7.5f; c.y = world::height(c.x, c.z); c.cop = c.type == CAR_CRUISER; addCar(c); }
@@ -358,6 +379,7 @@ static void explode(Car &c) {
     plat_log("explosion: %s at %.0f %.0f", CAR_TYPES[c.type].name, c.x, c.z);
     V3 p = {c.x, c.y + 1, c.z};
     fx::explosion(p);
+    for (int i = 0; i < 5; i++) { float a = i * 1.257f + c.h; addDent(c, c.x + sinf(a) * 3, c.z + cosf(a) * 3, 9 + (rand() % 8)); }   // blown out all round
     c.wrecked = true; c.exploded = true; c.vy = 7; c.air = true; c.burnT = 0;
     shakeCamera(1.0f);
     for (auto &o : cars) if (&o != &c) {
@@ -1038,6 +1060,7 @@ static void drawCarLights(float night) {
                     {x-r,y,z-r,0,0,c.r,c.g,c.b,a},{x+r,y,z+r,1,1,c.r,c.g,c.b,a},{x-r,y,z+r,0,1,c.r,c.g,c.b,a}};
         v.insert(v.end(), q, q + 6);
     };
+    night = std::max(night, weather::gloom());   // wipers and lamps on in the murk
     float wet = weather::wetness(), tx = -sinf(camYaw), tz = -cosf(camYaw);   // wet roads mirror the lamps toward the camera
     auto streak = [&](float x, float z, float r, RGB c, uint8_t a) {
         if (wet < 0.05f) return;
@@ -1047,6 +1070,10 @@ static void drawCarLights(float night) {
                     {x-rx,y,z-rz,0,0,c.r,c.g,c.b,a},{ex+rx,y,ez+rz,1,1,c.r,c.g,c.b,a},{ex-rx,y,ez-rz,0,1,c.r,c.g,c.b,a}};
         v.insert(v.end(), q, q + 6);
     };
+    { float nf = nightFactor(); if (P.car < 0 && nf > 0.2f) {
+            const int N = 5; const float Rr = 5.5f; uint8_t a = (uint8_t)(nf * 62);
+            auto at = [&](int i, int j) { float u = i / (float)N, w = j / (float)N, x = P.x + (u * 2 - 1) * Rr, z = P.z + (w * 2 - 1) * Rr; return Vtx{x, world::height(x, z) + 0.22f, z, u, w, 255, 214, 176, a}; };
+            for (int i = 0; i < N; i++) for (int j = 0; j < N; j++) { Vtx p = at(i, j), q = at(i + 1, j), r = at(i + 1, j + 1), t = at(i, j + 1); Vtx k[6] = {p, q, r, p, r, t}; v.insert(v.end(), k, k + 6); } } }   // a soft pool under you, so you never lose yourself in the dark
     for (auto &c : cars) {
         if (c.wrecked) continue;
         float dx = c.x - P.x, dz = c.z - P.z; if (dx * dx + dz * dz > 160 * 160) continue;
@@ -1068,6 +1095,7 @@ static void drawCarLights(float night) {
     glDepthMask(GL_TRUE); glDisable(GL_BLEND); glDisable(GL_TEXTURE_2D);
 }
 static void drawHeadlights(float night) {
+    night = std::max(night, weather::gloom() * 0.6f);
     if (night < 0.05f) return;
     glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE); glDepthMask(GL_FALSE);
     static std::vector<Vtx> v; v.clear();

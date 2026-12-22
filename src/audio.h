@@ -12,6 +12,7 @@ void punch(bool hit, float x, float z);
 void explosion(float x, float z);
 void carBumps();                                 // crunches from Car::bump before it is cleared
 void playerInput(float throttle);                // player's car pedal, for the engine note
+void thunder(float delay, float vol);            // a crack and a long roll, after the flash
 void hose();                                     // call every frame the water cannon runs
 void pickup();
 void ui(int kind);                               // 0 move, 1 accept, 2 back

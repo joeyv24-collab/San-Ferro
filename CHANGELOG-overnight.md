@@ -61,3 +61,11 @@
 43. **Getting started**: eight short lessons, done by playing. Hold SELECT to skip.
 44. **Getaways**: she shoves past or squeezes round cars that box her in instead of queueing behind them.
 45. **Bug sweep** (nine fixes): enemies no longer shoot the car they're hiding behind or get stuck crouching; no driverless car after re-ordering a sister who's already driving; sisters don't get stranded in parked cars; no menus opening under the switch wipe; no switching halfway through a car door; rolls end when you start on a car; waypoints in the water work; drivers creep past people standing in the road.
+
+## The overnight look (Dec 22)
+
+46. **The city repainted**: flat, bold Chinatown Wars ground, warm pavements per district, coloured roofs with air-con, skylights and stair huts, richer facades, rounder trees.
+47. **Streets feel lived in**: parked cars line the kerbs around you wherever you go.
+48. **Crash dents**: cars crumple and scrape where they were hit, and it builds up. Explosions wreck them all round. A respray fixes it.
+49. **Weather you notice**: rain on about two days in three (rain on the first night, after sunset), heavier rain, umbrellas, headlights on, slicker roads, rain sound (duller inside a car) and thunder.
+50. **Day and night**: shadows soften under cloud and after dark, cloud shadows drift over the city, a soft light follows you at night, and each sunrise brings a forecast.

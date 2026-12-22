@@ -19,7 +19,7 @@ static const int RATE = 22050, BLOCK = 256, NVOICE = 16;
 static const float TAU = 6.2831853f;
 
 // ---------------------------------------------------------------- sound bank
-enum { S_PISTOL, S_SMG, S_SHOTGUN, S_PUNCH, S_WHOOSH, S_BOOM, S_CRUNCH, S_CHIME, S_CASH,
+enum { S_THUNDER, S_PISTOL, S_SMG, S_SHOTGUN, S_PUNCH, S_WHOOSH, S_BOOM, S_CRUNCH, S_CHIME, S_CASH,
        S_BLIP, S_ACCEPT, S_BACK, S_POPUP, S_WASTED, S_BUSTED, NSND };
 struct Sample { std::vector<int16_t> d; };
 static Sample bank[NSND];
@@ -110,6 +110,14 @@ static void buildBank() {
         }
         store(S_BOOM, f, 1.0f);
     }
+    {   // thunder: a crack, then a roll that tumbles away
+        auto f = buf(3.4f); LP a, b, c;
+        for (size_t i = 0; i < f.size(); i++) {
+            float t = i / (float)RATE, n = noise(), roll = (0.55f + 0.45f * sinf(TAU * (2.3f * t + 0.6f * sinf(t * 3.1f)))) * (0.7f + 0.3f * sinf(TAU * 5.7f * t));
+            f[i] = (c.run(b.run(n, lpA(170)), lpA(150)) * 6.f * roll * expf(-t / 1.1f) * fminf(1.f, t / 0.05f) + a.run(n, lpA(1800)) * expf(-t / 0.09f) * 0.7f) * fminf(1.f, (3.4f - t) / 0.5f);
+        }
+        store(S_THUNDER, f, 0.9f);
+    }
     {   // car crunch: thud, crumpling metal partials, glass tinkle
         auto f = buf(0.6f); LP a, b; float ph = 0;
         static const float M[6] = {317, 463, 702, 1031, 1497, 2210};
@@ -171,7 +179,7 @@ static void push(int snd, float gl, float gr, float pitch) {
     rHead.store(n, std::memory_order_release);
 }
 // loop targets, written by the game, read by the mixer (tearing is harmless)
-struct LoopParams { volatile float engG, engF, engBright, skidG, sirG, sirL, sirR, heliG, heliL, heliR, hoseG; };
+struct LoopParams { volatile float engG, engF, engBright, skidG, sirG, sirL, sirR, heliG, heliL, heliR, hoseG, rainG, rainBody; };
 static LoopParams LPm;
 
 // ---------------------------------------------------------------- mixer (mixer thread only)
@@ -182,7 +190,7 @@ struct LoopState {
     float skidG = 0, skidPh = 0, skidV = 0; LP skidLp, skidHp;
     float sirG = 0, sirL = 0, sirR = 0, sirPh = 0, sirT = 0;
     float heliG = 0, heliL = 0, heliR = 0, heliPh = 0; LP heliLp;
-    float hoseG = 0; LP hoseLp, hoseLp2;
+    float hoseG = 0; LP hoseLp, hoseLp2; float rainG = 0, rainBody = 0, drop = 0, dropPh = 0, dropF = 0; LP rnL, rnR, rnL2, rnR2;
 };
 static LoopState LS;
 
@@ -225,7 +233,7 @@ static void mix(int16_t *out, int n) {
     L.skidG = smoothTo(L.skidG, LPm.skidG, 0.2f);
     L.sirG = smoothTo(L.sirG, LPm.sirG, k); L.sirL = smoothTo(L.sirL, LPm.sirL, k); L.sirR = smoothTo(L.sirR, LPm.sirR, k);
     L.heliG = smoothTo(L.heliG, LPm.heliG, 0.08f); L.heliL = smoothTo(L.heliL, LPm.heliL, k); L.heliR = smoothTo(L.heliR, LPm.heliR, k);
-    L.hoseG = smoothTo(L.hoseG, LPm.hoseG, 0.25f);
+    L.hoseG = smoothTo(L.hoseG, LPm.hoseG, 0.25f); L.rainG = smoothTo(L.rainG, LPm.rainG, 0.06f); L.rainBody = smoothTo(L.rainBody, LPm.rainBody, 0.1f);
     if (L.engG > 0.002f) {
         float aLp = lpA(300 + 1400 * L.engB), f = L.engF;
         for (int i = 0; i < n; i++) {
@@ -270,6 +278,16 @@ static void mix(int16_t *out, int n) {
         for (int i = 0; i < n; i++) {
             float x = L.hoseLp.run(noise(), a1); float s = (x - L.hoseLp2.run(x, a2)) * L.hoseG * (0.9f + 0.1f * noise());
             acc[i * 2] += s; acc[i * 2 + 1] += s;
+        }
+    }
+    if (L.rainG > 0.002f) {   // rain: a wide hiss with drips in it; on a car roof it goes dull and drums
+        float a1 = lpA(5200 - 3900 * L.rainBody), a2 = lpA(420 - 260 * L.rainBody);
+        for (int i = 0; i < n; i++) {
+            float l = L.rnL.run(noise(), a1), r = L.rnR.run(noise(), a1); l -= L.rnL2.run(l, a2); r -= L.rnR2.run(r, a2);
+            if (noise() > 0.9994f - 0.0012f * L.rainBody) { L.drop = 0.5f + 0.5f * fabsf(noise()); L.dropF = (900 + 700 * noise()) * (1 - 0.75f * L.rainBody); }
+            L.drop *= 0.9975f; L.dropPh += L.dropF / RATE; L.dropPh -= floorf(L.dropPh);
+            float d = sinf(TAU * L.dropPh) * L.drop * (0.10f + 0.16f * L.rainBody), g = L.rainG * (1 + 0.8f * L.rainBody);
+            acc[i * 2] += (l + d) * g; acc[i * 2 + 1] += (r + d * 0.7f) * g;
         }
     }
     // soft limiter (tanh-ish) -> int16
@@ -335,6 +353,7 @@ static void backendFrame() {
 #endif
 
 // ---------------------------------------------------------------- game side
+static float boomT = -1, boomV;
 static float cashCool, crunchCool, punchCool, hoseT, throttle;
 static int lastMoney = -1; static bool soundThisFrame, popupPending;
 
@@ -377,6 +396,7 @@ void carBumps() {
 }
 void playerInput(float t) { throttle = t; }
 void hose() { hoseT = 0.12f; }
+void thunder(float delay, float vol) { boomT = delay; boomV = vol; }
 void pickup() { play2d(S_CHIME, 0.6f); }
 void ui(int kind) { if (kind < 0) return; play2d(kind == 1 ? S_ACCEPT : kind == 2 ? S_BACK : S_BLIP, 0.6f); }
 void popup() { popupPending = true; }
@@ -390,6 +410,7 @@ void update() {
     cashCool -= dt; crunchCool -= dt; punchCool -= dt; hoseT -= dt;
     if (lastMoney >= 0 && money > lastMoney && cashCool <= 0) { play2d(S_CASH, 0.6f); cashCool = 0.25f; }
     lastMoney = money;
+    if (boomT >= 0 && (boomT -= dt) < 0) { bool s = soundThisFrame; play2d(S_THUNDER, boomV, jitter(0.12f)); soundThisFrame = s; }
     if (popupPending && !soundThisFrame) play2d(S_POPUP, 0.45f);
     popupPending = soundThisFrame = false;
 
@@ -425,6 +446,7 @@ void update() {
     if (police::heliOn() && police::heliBlip(hx, hz) && !menu) { float gl, gr; place(hx, hz, 40, 350, gl, gr); LPm.heliL = gl; LPm.heliR = gr; LPm.heliG = 0.3f; }
     else LPm.heliG = 0;
     LPm.hoseG = hoseT > 0 && !menu ? 0.3f : 0;
+    LPm.rainG = weather::rain() * (menu ? 0.05f : 0.17f); LPm.rainBody = P.car >= 0 ? 1.f : 0.f;
     backendFrame();
 }
 }

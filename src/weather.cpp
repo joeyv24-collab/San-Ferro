@@ -5,7 +5,9 @@
 // player and a wet sheen on paved ground that dries slowly after the shower.
 #include "game.h"
 #include "world.h"
+#include "audio.h"
 #include <string.h>
+#include <stdio.h>
 
 #ifndef GL_FOG   // the Linux harness (and the Vita stub) don't declare fog; vitaGL does
 #define GL_FOG 0x0B60
@@ -31,12 +33,16 @@ static inline float h01(uint32_t h);
 
 // ---------------------------------------------------------------- schedule
 static bool rainSlot(int d, float h, float pad) {
-    if (hash2(d, 31) % 100 >= 32) return false;           // ~1 day in 3 gets a shower
-    uint32_t r = hash2(d, 7771);
-    float s = 7 + (r % 1500) / 100.f, l = 1.2f + ((r >> 11) % 180) / 100.f;
-    return h >= s - pad && h < s + l + pad * 0.75f;
+    if (d == 0) return h >= 21.4f - pad && h < 23.6f + pad * 0.75f;   // opening night: sunset first, then rain on the neon
+    for (int k = 0; k < 2; k++) {                          // a morning and an evening slot: about two days in three see some rain
+        if (hash2(d, 31 + k * 400) % 100 >= 42) continue;
+        uint32_t r = hash2(d, 7771 + k);
+        float s = (k ? 14.5f : 6.5f) + (r % 700) / 100.f, l = 1.6f + ((r >> 11) % 180) / 100.f;
+        if (h >= s - pad && h < s + l + pad * 0.75f) return true;
+    }
+    return false;
 }
-static bool eveningFog(int d) { return hash2(d, 59) % 100 < 35; }
+static bool eveningFog(int d) { return d != 0 && hash2(d, 59) % 100 < 35; }
 static int scheduled(int d, float m) {
     float h = m / 60.f;
     if (rainSlot(d, h, 0)) return RAIN;
@@ -51,6 +57,28 @@ static int scheduled(int d, float m) {
     return CLEAR;
 }
 
+float gloom() { return clampf(rainK * 0.75f + w[FOG] * 0.55f + w[OVERCAST] * 0.12f, 0, 0.75f); }
+float sun() {
+    float h = minutes / 60.f, up = clampf(std::min((h - 5.5f) / 1.5f, (20.f - h) / 1.8f), 0, 1);
+    return (0.42f + 0.58f * up) * (1 - clampf(w[RAIN] * 0.6f + w[OVERCAST] * 0.5f + w[FOG] * 0.55f, 0, 0.6f) * up);   // lamps and moon keep a soft one at night
+}
+// the sky gets a line of its own: what's rolling in, and a forecast at sunrise
+static void announce() {
+    static int said = -1, sday = -1; static float hold = 0;
+    int now = scheduled(day, minutes); if (forced >= 0) return;
+    if (sday != day || said < 0) { if (said < 0) said = now; }
+    if (now != said) { if (++hold > 60) {   // settled for a couple of seconds (a slept-through change says only where it ended up)
+        static const char *IN[] = {"SKIES CLEARING", "CLOUDS ROLLING IN", "FOG COMING IN OFF THE BAY", "HERE COMES THE RAIN"};
+        showPopup(said == RAIN && now == OVERCAST ? "RAIN EASING OFF" : IN[now]); said = now; hold = 0; } }
+    else hold = 0;
+    if (sday != day && minutes >= 6 * 60 && minutes < 9 * 60) {
+        static const char *DN[] = {"MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"};
+        const char *f = "CLEAR ALL DAY"; bool am = false, pm = false, fog = false;
+        for (float m = minutes; m < 1440; m += 20) { int k = scheduled(day, m); if (k == RAIN) (m < 780 ? am : pm) = true; if (k == FOG) fog = true; }
+        if (am && pm) f = "RAIN ON AND OFF"; else if (am) f = "WET MORNING"; else if (pm) f = "RAIN LATER"; else if (fog) f = "FOG, THEN SUN";
+        char b[64]; snprintf(b, sizeof b, "%s: %s", DN[day % 7], f); showPopup(b); sday = day;
+    } else if (sday != day && minutes >= 9 * 60) sday = day;
+}
 float wetness() { return wet; }
 float rain() { return rainK; }
 int state() { int b = 0; for (int i = 1; i < NSTATES; i++) if (w[i] > w[b]) b = i; return b; }
@@ -62,7 +90,7 @@ void force(int s) {
 }
 
 void update(float dt, float px, float pz) {
-    t_ += dt;
+    t_ += dt; if (dt > 0) announce();
     int target = forced >= 0 ? forced : scheduled(day, minutes);
     float step = dt / 45.f;                                // ~45 game minutes to blend fully
     for (int i = 0; i < NSTATES; i++) w[i] = approach(w[i], i == target ? 1.f : 0.f, step);
@@ -76,13 +104,13 @@ void update(float dt, float px, float pz) {
     }
     float sw = 0.75f + 0.25f * sinf(t_ * 0.05f) * sinf(t_ * 0.13f + 1.f);   // showers come in waves
     rainK = smooth(w[RAIN]) * sw;
-    wet = rainK > 0.15f ? approach(wet, 1, dt / 40.f) : approach(wet, 0, dt / 360.f);
+    wet = rainK > 0.15f ? approach(wet, 1, dt / 22.f) : approach(wet, 0, dt / 360.f);
     fogK = clampf(w[FOG] * (0.7f + 0.3f * coast) + coast * 0.2f * (w[FOG] + w[OVERCAST]) + w[RAIN] * 0.3f + w[OVERCAST] * 0.08f, 0, 1);
     fogK = smooth(fogK) * 0.4f + fogK * 0.6f;
     fogCol = mix(rgb(232, 236, 252), rgb(196, 214, 246), clampf(w[RAIN] + w[OVERCAST] * 0.5f, 0, 1));
     // lightning in a proper downpour: a double flicker every so often (game minutes)
     if (flashT > 0) flashT -= dt * 4;        // ~0.25 s per flash
-    else if (rainK > 0.6f && (nextBolt -= dt) <= 0) { flashT = 1; nextBolt = 9 + h01(hash2((int)(t_ * 10), 4441)) * 22; }
+    else if (rainK > 0.6f && (nextBolt -= dt) <= 0) { float q = h01(hash2((int)(t_ * 10), 4441)); flashT = 1; nextBolt = 9 + q * 20; audio::thunder(0.25f + q * 1.4f, 0.75f - q * 0.35f); }
 }
 
 void clearColor() {
@@ -176,7 +204,7 @@ void drawWorld(const M4 &view) {
         // ---- splashes near the player
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         glBindTexture(GL_TEXTURE_2D, ringTex);
-        int ns = (int)(44 * rainK);
+        int ns = (int)(90 * rainK);
         for (int k = 0; k < ns; k++) {
             float life = 0.4f + h01(hash2(k, 3)) * 0.2f, s = t_ / life + h01(hash2(k, 4));
             int cyc = (int)floorf(s); float f = s - cyc;
@@ -203,7 +231,7 @@ void drawWorld(const M4 &view) {
         const float B = 52, L = 3.8f, WX = 0.28f, WZ = 0.1f;
         float H = clampf(eye.y - gy - 14, 6, 30);           // keep streaks well below the lens (no giant beams)
         V3 wv = r * 0.1f;                                   // bold, readable streaks
-        int n = (int)(300 * clampf(rainK, 0, 1));
+        int n = (int)(520 * clampf(rainK, 0, 1));
         for (int i = 0; i < n; i++) {
             float spd = 24 + h01(hash2(i, 1)) * 8, s = t_ * spd / H + h01(hash2(i, 2));
             int cyc = (int)floorf(s); float fr = s - cyc;
@@ -226,9 +254,9 @@ void drawWorld(const M4 &view) {
 static RGB wmul(RGB amb) {   // the weather's share of the multiply
     float dayK = clampf((amb.g - 128) / 127.f, 0, 1);       // weather darkens days more than nights
     RGB m = rgb(255, 255, 255);
-    m = mix(m, rgb(222, 226, 242), w[OVERCAST]);
+    m = mix(m, rgb(204, 212, 236), w[OVERCAST]);
     m = mix(m, rgb(246, 246, 255), w[FOG]);
-    m = mix(m, rgb(178, 196, 246), w[RAIN] * (0.55f + 0.45f * dayK));   // cool, saturated blue, not grey
+    m = mix(m, rgb(150, 172, 232), w[RAIN] * (0.12f + 0.88f * dayK));   // cool, saturated blue, not grey
     return m;
 }
 static inline RGB mul(RGB a, RGB b) { return rgb(a.r * b.r / 255, a.g * b.g / 255, a.b * b.b / 255); }
@@ -280,7 +308,21 @@ bool drawGrade(const M4 &view, float hour) {
     lo = mul(lo, m); hi = mul(hi, mix(m, rgb(150, 166, 220), w[RAIN] * 0.5f));   // storms brood darker up top
     vig = clampf(vig + w[RAIN] * 0.1f + w[OVERCAST] * 0.04f - w[FOG] * 0.06f, 0, 0.6f);
     float psx, psy; playerScreen(view, psx, psy);
-    const int GX = 12, GY = 8;
+    // big soft cloud shadows sliding over the city by day, more of them when it's grey
+    float dayK = clampf(std::min((hour - 7.f) / 1.5f, (18.5f - hour) / 1.5f), 0, 1), cover = clampf(0.5f + 0.5f * sinf(t_ * 0.012f + day * 2.1f), 0, 1);
+    float cl = dayK * (w[CLEAR] * cover * 0.24f + w[OVERCAST] * 0.26f + w[RAIN] * 0.12f);
+    V3 rt = {view.m[0], view.m[4], view.m[8]}, up = {view.m[1], view.m[5], view.m[9]}, fw = {-view.m[2], -view.m[6], -view.m[10]};
+    V3 eye = {-(rt.x * view.m[12] + up.x * view.m[13] - fw.x * view.m[14]), -(rt.y * view.m[12] + up.y * view.m[13] - fw.y * view.m[14]), -(rt.z * view.m[12] + up.z * view.m[13] - fw.z * view.m[14])};
+    float th = tanf(19.f * PI / 180.f), as = (float)SCREEN_W / SCREEN_H;
+    auto cloudAt = [&](float x, float y) {
+        V3 d = fw + rt * ((x / SCREEN_W * 2 - 1) * th * as) + up * ((1 - y / SCREEN_H * 2) * th);
+        float t = d.y < -0.05f ? (eye.y - P.y) / -d.y : 400; if (t > 400) t = 400;
+        float X = (eye.x + d.x * t - t_ * 3.2f) / 46.f, Z = (eye.z + d.z * t - t_ * 1.7f) / 46.f;
+        int ix = (int)floorf(X), iz = (int)floorf(Z); float fx = smooth(X - ix), fz = smooth(Z - iz);
+        auto r = [&](int a, int b) { return (hash2(a, b, 515) & 1023) / 1023.f; };
+        float n = lerpf(lerpf(r(ix, iz), r(ix + 1, iz), fx), lerpf(r(ix, iz + 1), r(ix + 1, iz + 1), fx), fz);
+        return smooth(clampf((n - 0.5f) * 5.f, 0, 1)); };
+    const int GX = 20, GY = 12;
     static Vtx g[(GX + 1) * (GY + 1)];
     for (int j = 0; j <= GY; j++) for (int i = 0; i <= GX; i++) {
         float x = i * (float)SCREEN_W / GX, y = j * (float)SCREEN_H / GY;
@@ -290,6 +332,7 @@ bool drawGrade(const M4 &view, float hour) {
         RGB c = mix(lo, hi, k);
         float ex = x / SCREEN_W * 2 - 1, ey = y / SCREEN_H * 2 - 1, e2 = (ex * ex + ey * ey) * 0.5f;   // 0 centre .. 1 corner
         float vf = 1 - vig * smooth((e2 - 0.18f) / 0.82f);
+        if (cl > 0.02f) c = mul(c, mix(rgb(255, 255, 255), rgb(120, 126, 190), cl * 1.6f * cloudAt(x, y)));
         g[j * (GX + 1) + i] = {x, y, 0, 0, 0, (uint8_t)(c.r * vf), (uint8_t)(c.g * vf), (uint8_t)(c.b * vf), 255};
     }
     static std::vector<Vtx> v; v.clear();

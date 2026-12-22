@@ -186,7 +186,7 @@ static CarInput laneDrive(Car &c, float dt, bool pursue, float tx, float tz, flo
             float gap = lead - 5.5f, v = std::max(0.f, leadV) + std::max(0.f, gap) * 0.75f;
             if (gap < 0.3f && leadV < 1) v = 0;
             if (s_hot) {   // no queueing in a getaway: squeeze by on whichever side has room, or put a shoulder into it
-                float whole = speed; speed = std::min(speed, std::max(v, 17.f)); if (c.passT <= 0 && leadV < whole - 6 && lead < 16) off += off > 8 ? 2.6f : -2.6f;   // up on the kerb side
+                float whole = speed; speed = std::min(speed, std::max(v, 17.f)); if (c.passT <= 0 && leadV < whole - 6 && lead < 16) off += off > 8 ? 1.0f : -1.0f;   // up on the kerb side
             } else speed = std::min(speed, c.passT > 0 && lead > 7 ? std::max(v, 7.f) : v);
             if (sp < 0.6f && leadV < 0.6f) { c.waitT += dt; if (c.waitT > 1.6f) { c.waitT = 0; if (leftClear) c.passT = 2.2f; else if (lead < 7) c.reverseT = 0.9f; } } else c.waitT = 0;   // stuck behind something parked: go round it
         }

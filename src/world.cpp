@@ -131,29 +131,28 @@ static void genTextures() {
             float v = 1, r = 1, g = 1, b = 1;
             switch (m) {
             case G_ASPHALT: {
-                v = 0.86f + n1 * 0.1f + (spk > 0.93f ? 0.1f : spk < 0.06f ? -0.08f : 0);
+                v = n1 > 0.62f ? 0.965f : n1 < 0.2f ? 0.885f : 0.925f;        // three flat tones, like a painted backdrop
                 float crack = fabsf(sinf(x * 0.21f + n1 * 6) * 9 - (y - 32) * 0.4f);
-                if (crack < 0.5f && n2 > 0.55f) v -= 0.18f;                // the odd crack
-                if (n1 < 0.18f) v -= 0.07f;                                  // oil stains
+                if (crack < 0.5f && n2 > 0.72f) v -= 0.13f;                // the odd crack
             } break;
             case G_PAVING: {
                 int tx = x % 16, ty = y % 16;
                 float tile = 0.92f + ((hash2(x / 16, y / 16, 7) & 15) / 15.f) * 0.08f;
-                v = (tx == 0 || ty == 0) ? 0.8f : tile - n2 * 0.06f + (spk > 0.96f ? -0.08f : 0);
+                v = (tx == 0 || ty == 0) ? 0.84f : (tx == 1 || ty == 1) ? 1.f : tile * 0.985f;   // clean slabs: dark joint, bright edge
             } break;
             case G_GRASS: {
-                v = 0.78f + n1 * 0.16f + n2 * 0.08f + (spk > 0.7f ? 0.06f : 0);
+                v = (n1 > 0.58f ? 0.98f : n1 < 0.3f ? 0.84f : 0.91f) + (spk > 0.93f ? 0.06f : 0);
                 g = 1.02f; r = 0.97f + n1 * 0.06f; b = 0.94f;
                 if (spk > 0.985f) { r = 1.25f; g = 1.15f; b = 0.85f; }      // the odd flower / dry tuft
             } break;
-            case G_GRAVEL: v = 0.78f + spk * 0.22f * (0.6f + n1 * 0.4f); break;
+            case G_GRAVEL: v = (n1 > 0.6f ? 0.97f : n1 < 0.28f ? 0.85f : 0.91f) - (spk > 0.95f ? 0.1f : 0); break;
             case G_PLANKS: {
                 int py = y % 16; float grain = noise(x, y / 16 * 16 + 1, 77 + y / 16, 16);
                 v = py == 0 ? 0.55f : 0.84f + grain * 0.16f - (((x + (y / 16) * 23) % 64) == 0 ? 0.25f : 0);
             } break;
             case G_SAND: v = 0.9f + sinf(x * 0.3f + n1 * 5) * 0.03f + spk * 0.07f; break;
             case G_ROOF: {
-                v = 0.8f + spk * 0.12f + n1 * 0.08f;
+                v = n1 > 0.6f ? 0.98f : 0.93f;
                 if (y % 32 == 0 || x % 32 == 0) v -= 0.12f;                  // membrane seams
             } break;
             }
@@ -475,6 +474,24 @@ static void facadeWall(Gen &g, int st, V3 a, V3 b, V3 c, V3 d, RGB col, float w,
         g.lit[st].quad(a + o, b + o, c + o, d + o, lc, 255, 0, 0, w / 8.f, h / 7.f);
     }
 }
+static RGB roofPaint(float x0, float z0) {
+    static const RGB RP[] = {rgb(206, 108, 76), rgb(70, 146, 148), rgb(224, 172, 84), rgb(136, 104, 158), rgb(126, 160, 112), rgb(190, 176, 158), rgb(82, 104, 156), rgb(196, 88, 96)};
+    return RP[hash2((int)(x0 * 2), (int)(z0 * 2), 8181) & 7];
+}
+// air-con units, skylights, stair huts: chunky, two-tone, each with its own hard shadow
+static void roofItem(Gen &g, float x, float z, float y, int kind) {
+    auto sh = [&](float w, float d, float h) { float ox = -h * 0.62f, oz = -h * 0.52f; g.op.quad({x - w + ox, y + 0.055f, z + d}, {x + w, y + 0.055f, z + d}, {x + w, y + 0.055f, z - d + oz}, {x - w + ox, y + 0.055f, z - d + oz}, rgb(46, 38, 66)); };
+    if (kind == 0) {        // air-con: pale box, dark fan
+        sh(0.95f, 0.8f, 0.9f); g.op.box(x - 0.95f, y, z - 0.8f, x + 0.95f, y + 0.9f, z + 0.8f, rgb(214, 214, 220)); g.op.cylinder({x, y + 0.9f, z}, 0.62f, 0.62f, 0.05f, 8, rgb(62, 58, 78));
+        g.op.box(x - 0.6f, y + 0.95f, z - 0.07f, x + 0.6f, y + 0.99f, z + 0.07f, rgb(170, 170, 180));
+    } else if (kind == 1) { // skylight
+        sh(1.1f, 0.8f, 0.4f); g.op.box(x - 1.1f, y, z - 0.8f, x + 1.1f, y + 0.35f, z + 0.8f, rgb(240, 236, 226)); g.op.box(x - 0.9f, y + 0.35f, z - 0.6f, x - 0.06f, y + 0.4f, z + 0.6f, rgb(120, 196, 226)); g.op.box(x + 0.06f, y + 0.35f, z - 0.6f, x + 0.9f, y + 0.4f, z + 0.6f, rgb(150, 214, 236));
+    } else if (kind == 2) { // stair hut with a door
+        sh(1.2f, 1.2f, 2.1f); g.op.box(x - 1.2f, y, z - 1.2f, x + 1.2f, y + 2.1f, z + 1.2f, rgb(222, 204, 172)); g.op.box(x - 1.35f, y + 2.1f, z - 1.35f, x + 1.35f, y + 2.3f, z + 1.35f, rgb(176, 84, 66)); g.op.box(x - 0.45f, y, z + 1.2f, x + 0.45f, y + 1.7f, z + 1.24f, rgb(72, 84, 128));
+    } else {                // a pair of vents
+        for (int i = 0; i < 2; i++) { g.op.cylinder({x - 0.5f + i, y, z}, 0.2f, 0.2f, 0.8f, 5, rgb(190, 190, 200)); g.op.cylinder({x - 0.5f + i, y + 0.8f, z}, 0.36f, 0.1f, 0.25f, 5, rgb(230, 110, 60)); }
+    }
+}
 static void building(Gen &g, float x0, float z0, float x1, float z1, float h, RGB wall, RGB roof, int st, bool details = true, float baseOverride = -1e9f, bool parapet = true) {
     float base = groundMin(x0, z0, x1, z1) - 2.f, top = groundMax(x0, z0, x1, z1) + h;
     if (baseOverride > -1e8f) { base = baseOverride; top = base + h; }
@@ -485,6 +502,18 @@ static void building(Gen &g, float x0, float z0, float x1, float z1, float h, RG
     facadeWall(g, st, p[1], p[0], p[4], p[5], wall, x1 - x0, hh, litK);
     facadeWall(g, st, p[2], p[1], p[5], p[6], wall, z1 - z0, hh, litK);
     facadeWall(g, st, p[0], p[3], p[7], p[4], wall, z1 - z0, hh, litK);
+    if (abs(roof.r - roof.g) < 50 && abs(roof.g - roof.b) < 28 && roof.r - roof.b < 60) {   // plain grey: paint it. Neighbours differ, the city reads as a patchwork from above
+        roof = roofPaint(x0, z0); if (baseOverride > -1e8f) roof = shade(roof, 0.9f);
+        float e = 1.5f; if (parapet && x1 - x0 > 7 && z1 - z0 > 7) g.op.quad({x0 + e, top + 0.04f, z1 - e}, {x1 - e, top + 0.04f, z1 - e}, {x1 - e, top + 0.04f, z0 + e}, {x0 + e, top + 0.04f, z0 + e}, shade(roof, 1.16f));   // a lighter panel inside the parapet
+    }
+    if (parapet && x1 - x0 > 5 && z1 - z0 > 5) {   // the wall's own shadow, falling in from the sunny sides
+        RGB sd = shade(roof, 0.62f); float t2 = 0.6f, w = 0.75f, yy = top + 0.05f;
+        g.op.quad({x1 - t2 - w, yy, z1 - t2}, {x1 - t2, yy, z1 - t2}, {x1 - t2, yy, z0 + t2}, {x1 - t2 - w, yy, z0 + t2}, sd); g.op.quad({x0 + t2, yy, z1 - t2}, {x1 - t2, yy, z1 - t2}, {x1 - t2, yy, z1 - t2 - w}, {x0 + t2, yy, z1 - t2 - w}, sd);
+    }
+    if (parapet && x1 - x0 > 5.5f && z1 - z0 > 12) {   // own hash, so the city's layout stays exactly where it was
+        uint32_t rh2 = hash2((int)(x0 * 4), (int)(z0 * 4), 515); int n = (x1 - x0) * (z1 - z0) > 400 ? 4 : 2;
+        for (int i = 0; i < n; i++) { uint32_t q = hash2((int)rh2, i, 77); float fx = 0.26f + (q & 127) / 127.f * 0.48f, fz = (i + 0.3f + ((q >> 7) & 63) / 63.f * 0.4f) / n; if ((q >> 16) % 5 != 0) roofItem(g, lerpf(x0, x1, fx), lerpf(z0 + 1.5f, z1 - 1.5f, fz), top, (q >> 20) % 4); }
+    }
     { float S = 1.f / GROUND_SCALE[G_ROOF]; g.gr[G_ROOF].quadShaded(p[7], p[6], p[5], p[4], shade(roof, 1.1f), 255, x0 * S, z0 * S, x1 * S, z1 * S); }
     // parapet
     RGB rim = shade(wall, 0.92f); float t = 0.6f, rh = parapet ? 0.9f : 0.f;
@@ -544,10 +573,12 @@ namespace world {
 static void tree(Gen &g, float x, float z, float s) {
     if (act::clearZone(x, z)) return;   // stunt ramp run-off: keep the landing clear
     float y = height(x, z);
-    RGB leaf = mix(rgb(60, 120, 55), rgb(95, 150, 60), g.r.f());
-    g.op.cylinder({x, y, z}, 0.3f * s, 0.25f * s, 2.4f * s, 4, rgb(100, 70, 50));
-    g.op.cylinder({x, y + 1.9f * s, z}, 2.1f * s, 1.5f * s, 1.8f * s, 6, leaf, false);
-    g.op.cylinder({x, y + 3.7f * s, z}, 1.5f * s, 0.f, 2.6f * s, 6, shade(leaf, 1.1f));
+    RGB leaf = mix(rgb(64, 150, 66), rgb(134, 186, 62), g.r.f()); uint32_t th = hash2((int)(x * 3), (int)(z * 3), 616);
+    if (th % 7 == 0) leaf = rgb(246, 146, 176); else if (th % 11 == 0) leaf = rgb(240, 160, 60);   // cherry blossom, and the odd one on the turn
+    g.op.cylinder({x, y, z}, 0.3f * s, 0.24f * s, 2.4f * s, 4, rgb(118, 78, 56));
+    g.op.cylinder({x, y + 1.9f * s, z}, 1.5f * s, 2.25f * s, 0.9f * s, 7, shade(leaf, 0.72f), false);
+    g.op.cylinder({x, y + 2.8f * s, z}, 2.25f * s, 1.75f * s, 1.5f * s, 7, shade(leaf, 0.92f), false);
+    g.op.cylinder({x, y + 4.3f * s, z}, 1.75f * s, 0.7f * s, 1.0f * s, 7, shade(leaf, 1.08f));
     std::vector<V2> p;
     float hh = 5.5f * s;
     for (int i = 0; i < 6; i++) {
@@ -786,7 +817,7 @@ static void streetProps(Gen &g, int bx, int bz) {
     Rng r(hash2(bx, bz, 3131));
     int di = districtAt(bx * BLOCK + 56, bz * BLOCK + 56); if (di < 0) return;
     Style st = DISTRICTS[di].style;
-    float dens = st == S_TOWER ? 0.36f : st == S_MID ? 0.4f : st == S_ROW ? 0.3f : st == S_WARE ? 0.22f : st == S_SPARSE ? 0.12f : 0.05f;
+    float dens = st == S_TOWER ? 0.44f : st == S_MID ? 0.55f : st == S_ROW ? 0.5f : st == S_WARE ? 0.3f : st == S_SPARSE ? 0.2f : 0.05f;
     bool leafy = st == S_ROW || st == S_MID || st == S_SPARSE;
     auto ok = [&](const Face &f, float a0, float a1, float d0, float d1) {
         V3 p = fpt(f, a0, d0, 0), q = fpt(f, a1, d1, 0);
@@ -821,13 +852,13 @@ static void streetProps(Gen &g, int bx, int bz) {
         for (float a = 28 + r.r(0, 8); a < 82; a += r.r(15, 26)) {
             if (r.f() > dens) continue;
             float k = r.f(), y = faceGround(f, a - 1, a + 1);
-            if (leafy && k < 0.2f) {                                   // street tree in a pit
+            if (leafy && k < 0.38f) {                                   // street tree in a pit
                 if (!ok(f, a - 1, a + 1, 0.4f, 2.4f)) continue;
                 V3 c = fpt(f, a, 1.4f, 0);
                 g.op.quad(fpt(f, a - 0.9f, 0.5f, y + 0.08f), fpt(f, a + 0.9f, 0.5f, y + 0.08f), fpt(f, a + 0.9f, 2.3f, y + 0.08f), fpt(f, a - 0.9f, 2.3f, y + 0.08f), rgb(90, 70, 50));
                 tree(g, c.x, c.z, r.r(0.75f, 0.9f));
                 a += 4;
-            } else if (k < 0.45f) {                                    // hydrant
+            } else if (k < 0.50f) {                                    // hydrant
                 V3 c = fpt(f, a, 0.8f, 0);
                 g.op.box(c.x - 0.4f, y, c.z - 0.4f, c.x + 0.4f, y + 1.0f, c.z + 0.4f, rgb(230, 40, 30));
                 g.op.box(c.x - 0.28f, y + 1.0f, c.z - 0.28f, c.x + 0.28f, y + 1.25f, c.z + 0.28f, rgb(255, 210, 40));
@@ -995,6 +1026,8 @@ static void gableRoof(Gen &g, const Box &b, bool ridgeZ, RGB roofc, RGB wall, RG
         V3 l0 = {b.x0 - ov, y - 0.15f, b.z0 - ov}, l1 = {b.x0 - ov, y - 0.15f, b.z1 + ov}, r0 = {b.x1 + ov, y - 0.15f, b.z0 - ov}, r1 = {b.x1 + ov, y - 0.15f, b.z1 + ov};
         V3 t0 = {xc, y + rh, b.z0 - ov}, t1 = {xc, y + rh, b.z1 + ov};
         g.op.quad(l0, l1, t1, t0, shade(roofc, 0.82f)); g.op.quad(r1, r0, t0, t1, shade(roofc, 1.1f));
+        for (int i = 1; i < 5; i++) { float u = i / 5.f, yy = lerpf(y - 0.15f, y + rh, u) + 0.05f, e = 0.10f, xl = lerpf(b.x0 - ov, xc, u), xr = lerpf(b.x1 + ov, xc, u);   // tile courses
+            g.op.quad({xl - e, yy - e * 0.84f, b.z0 - ov}, {xl - e, yy - e * 0.84f, b.z1 + ov}, {xl + e, yy + e * 0.84f, b.z1 + ov}, {xl + e, yy + e * 0.84f, b.z0 - ov}, shade(roofc, 0.64f)); g.op.quad({xr + e, yy - e * 0.84f, b.z1 + ov}, {xr + e, yy - e * 0.84f, b.z0 - ov}, {xr - e, yy + e * 0.84f, b.z0 - ov}, {xr - e, yy + e * 0.84f, b.z1 + ov}, shade(roofc, 0.88f)); }
         g.op.quad({xc - 0.12f, y + rh + 0.02f, b.z0 - ov}, {xc + 0.12f, y + rh + 0.02f, b.z0 - ov}, {xc + 0.12f, y + rh + 0.02f, b.z1 + ov}, {xc - 0.12f, y + rh + 0.02f, b.z1 + ov}, INK);
         g.op.tri({b.x0, y, b.z1}, {b.x1, y, b.z1}, {xc, y + rh, b.z1}, frontK == 0 ? trim : wall);
         g.op.tri({b.x0, y, b.z0}, {b.x1, y, b.z0}, {xc, y + rh, b.z0}, frontK == 1 ? trim : shade(wall, 0.85f));
@@ -1003,6 +1036,8 @@ static void gableRoof(Gen &g, const Box &b, bool ridgeZ, RGB roofc, RGB wall, RG
         V3 l0 = {b.x0 - ov, y - 0.15f, b.z0 - ov}, l1 = {b.x1 + ov, y - 0.15f, b.z0 - ov}, r0 = {b.x0 - ov, y - 0.15f, b.z1 + ov}, r1 = {b.x1 + ov, y - 0.15f, b.z1 + ov};
         V3 t0 = {b.x0 - ov, y + rh, zc}, t1 = {b.x1 + ov, y + rh, zc};
         g.op.quad(l0, l1, t1, t0, shade(roofc, 0.82f)); g.op.quad(r1, r0, t0, t1, shade(roofc, 1.1f));
+        for (int i = 1; i < 5; i++) { float u = i / 5.f, yy = lerpf(y - 0.15f, y + rh, u) + 0.05f, e = 0.10f, zl = lerpf(b.z0 - ov, zc, u), zr = lerpf(b.z1 + ov, zc, u);
+            g.op.quad({b.x1 + ov, yy - e * 0.84f, zl - e}, {b.x0 - ov, yy - e * 0.84f, zl - e}, {b.x0 - ov, yy + e * 0.84f, zl + e}, {b.x1 + ov, yy + e * 0.84f, zl + e}, shade(roofc, 0.64f)); g.op.quad({b.x0 - ov, yy - e * 0.84f, zr + e}, {b.x1 + ov, yy - e * 0.84f, zr + e}, {b.x1 + ov, yy + e * 0.84f, zr - e}, {b.x0 - ov, yy + e * 0.84f, zr - e}, shade(roofc, 0.88f)); }
         g.op.quad({b.x0 - ov, y + rh + 0.02f, zc - 0.12f}, {b.x1 + ov, y + rh + 0.02f, zc - 0.12f}, {b.x1 + ov, y + rh + 0.02f, zc + 0.12f}, {b.x0 - ov, y + rh + 0.02f, zc + 0.12f}, INK);
         g.op.tri({b.x1, y, b.z0}, {b.x1, y, b.z1}, {b.x1, y + rh, zc}, frontK == 2 ? trim : shade(wall, 0.95f));
         g.op.tri({b.x0, y, b.z0}, {b.x0, y, b.z1}, {b.x0, y + rh, zc}, frontK == 3 ? trim : shade(wall, 0.9f));
@@ -1253,7 +1288,8 @@ static void neonSign(Gen &g, const Box &b) {
 }
 static RGB pick(Gen &g, const District &d) {
     float k = g.r.f(); RGB c = k < 0.4f ? d.a : k < 0.75f ? d.b : d.c;
-    return shade(c, g.r.r(0.88f, 1.08f));
+    c = shade(c, g.r.r(0.92f, 1.08f)); float l = (c.r + c.g + c.b) / 3.f; auto k2 = [&](int q) { return (int)clampf(l + (q - l) * 1.35f, 0, 255); };
+    return rgb(k2(c.r), k2(c.g), k2(c.b));   // richer paint
 }
 // bare ground between buildings: weeds, dirt patches, cones, crates, tyres and litter so lots don't read as flat grey
 static void lotLitter(Gen &g, int bx, int bz, size_t firstBox) {
@@ -1422,7 +1458,7 @@ static void lotBuildings(Gen &g, int bx, int bz) {
                 int frontK = alongX ? (row == 0 ? 1 : 0) : (row == 0 ? 3 : 2);
                 RGB roofCol = rgb(90, 90, 105);
                 if (gable) {
-                    static const RGB RF[] = {rgb(70, 95, 150), rgb(195, 80, 50), rgb(50, 130, 95), rgb(140, 60, 90), rgb(90, 90, 105)};
+                    static const RGB RF[] = {rgb(70, 95, 150), rgb(195, 80, 50), rgb(44, 146, 104), rgb(168, 66, 98), rgb(222, 146, 66)};
                     roofCol = (ladiesRow && row == 0) ? rgb(95, 85, 120) : RF[lr.i(0, 4)];
                     gableRoof(g, bb, alongX, roofCol, wc, lr.f() < 0.6f || (ladiesRow && row == 0) ? rgb(250, 248, 238) : shade(wc, 1.15f), frontK);
                 } else if (lr.f() < 0.2f) solarPanels(g, bb.x0 + 1, bb.z0 + 3, bb.x1 - 1, bb.z0 + 9, bb.top);
@@ -1476,7 +1512,7 @@ static void lotBuildings(Gen &g, int bx, int bz) {
             building(g, x0, z0, x1, z1, g.r.r(7, 13), pick(g, D), rgb(150, 152, 150), 2);
             float top = g.boxes.back().top;
             for (float x = x0 + 2; x < x1 - 2; x += 3) // corrugated roof ribs + skylights
-                g.op.box(x, top, z0 + 1.5f, x + 1.2f, top + 0.25f, z1 - 1.5f, ((int)(x - x0) / 3) % 4 == 1 ? rgb(170, 200, 215) : rgb(172, 172, 168));
+                g.op.box(x, top, z0 + 1.5f, x + 1.2f, top + 0.25f, z1 - 1.5f, ((int)(x - x0) / 3) % 4 == 1 ? rgb(150, 208, 228) : shade(roofPaint(x0, z0), 0.82f));
             Rng tr(hash2((int)x0, (int)z1, 2525));   // a rig backed up to the loading yard
             if (Z1 - z1 > 6.5f && x1 - x0 > 16 && tr.f() < 0.55f && lotOK(x0 + 1, z1 + 1, x0 + 16, z1 + 4.4f)) semiTruck(g, x0 + 1.2f, z1 + 2.7f, tr);
         }
@@ -1509,13 +1545,15 @@ static RGB cellColor(uint8_t t, int cx, int cz, int di) {
     uint32_t h = hash2(cx, cz, 99);
     float v = 0.95f + (h & 15) / 150.f;
     switch (t) {
-        case C_ROAD: return shade(rgb(78, 78, 86), v);
-        case C_WALK: return shade(rgb(168, 162, 152), ((cx + cz) & 1) ? 1.0f : 0.95f);
-        case C_LOT: return di >= 0 && DISTRICTS[di].style == S_ROW ? shade(rgb(100, 130, 80), v) : shade(rgb(112, 106, 98), v);
-        case C_PARK: return shade(rgb(88, 142, 70), v * (((cx / 2 + cz / 2) & 1) ? 1.0f : 0.94f));
+        case C_ROAD: return rgb(80, 77, 100);
+        case C_WALK: {   // every district has its own pavement
+            RGB p = rgb(212, 196, 168); if (di >= 0) { Style st = DISTRICTS[di].style; if (di == 10) p = rgb(214, 168, 140); else if (di == 6) p = rgb(224, 192, 138); else if (st == S_TOWER) p = rgb(186, 188, 208); else if (st == S_WARE) p = rgb(190, 182, 170); else if (st == S_MID) p = rgb(210, 190, 170); }
+            return shade(p, ((cx + cz) & 1) ? 1.0f : 0.955f); }
+        case C_LOT: return di >= 0 && DISTRICTS[di].style == S_ROW ? shade(rgb(112, 158, 76), v) : di >= 0 && DISTRICTS[di].style == S_TOWER ? shade(rgb(168, 160, 172), v) : shade(rgb(156, 138, 118), v);
+        case C_PARK: return shade(rgb(94, 166, 74), v * (((cx / 2 + cz / 2) & 1) ? 1.0f : 0.94f));
         case C_BEACH: return shade(rgb(226, 206, 152), v);
         case C_PIER: return shade(rgb(125, 95, 65), ((cz & 1) ? 1.0f : 0.9f));
-        case C_BRIDGE: return shade(rgb(84, 80, 88), v);
+        case C_BRIDGE: return rgb(86, 80, 100);
         case C_PLAZA: return shade(rgb(196, 176, 140), ((cx + cz) & 1) ? 1.0f : 0.92f);
     }
     return rgb(255, 0, 255);
@@ -1811,7 +1849,7 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
             if (pick < 2) {                                   // patched asphalt: a darker rectangle with an inked seam
                 float w = 2 + ((h >> 17) & 3), d = 1.5f + ((h >> 19) & 3) * 0.6f;
                 flat(rx - 0.08f, rz - 0.08f, rx + w + 0.08f, rz + d + 0.08f, rgb(36, 34, 42), 0.035f);
-                flat(rx, rz, rx + w, rz + d, rgb(64, 64, 72), 0.045f);
+                flat(rx, rz, rx + w, rz + d, rgb(68, 65, 86), 0.045f);
             } else if (pick < 4) {                            // a crack: three jagged ink strokes
                 float px = rx, pz = rz;
                 for (int k = 0; k < 3; k++) {
@@ -1831,7 +1869,7 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
             // kerb: a pale kerbstone band with an ink line on the road side, wherever the road meets the pavement
             {
                 auto walkish = [&](int ix, int iz) { if (ix < 0 || iz < 0 || ix >= NC || iz >= NC) return false; uint8_t q = C(ix, iz); return q == C_WALK || q == C_PLAZA; };
-                RGB kerb = rgb(176, 172, 164), ink = rgb(22, 18, 28);
+                RGB kerb = rgb(240, 230, 208), ink = rgb(22, 18, 28);
                 const float K = 0.38f, I = 0.12f;
                 if (walkish(cx, cz - 1)) { flat(x0, z0, x1, z0 + K, kerb, 0.06f); flat(x0, z0 + K, x1, z0 + K + I, ink, 0.06f); }
                 if (walkish(cx, cz + 1)) { flat(x0, z1 - K, x1, z1, kerb, 0.06f); flat(x0, z1 - K - I, x1, z1 - K, ink, 0.06f); }
@@ -1853,7 +1891,7 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
         if (t == C_ROAD) {
             int lx = (int)x0 % BLOCK, lz = (int)z0 % BLOCK;
             bool vr = lx < 16, hr = lz < 16;
-            RGB yl = rgb(230, 190, 60), wh = rgb(235, 235, 230);
+            RGB yl = rgb(255, 200, 48), wh = rgb(250, 248, 240);
             if (vr && !hr && lx == 0 && lz >= 24 && lz < 88) markQuad(g, x1 - 0.2f, z0 + 1, x1 + 0.2f, z0 + 5, yl);
             if (hr && !vr && lz == 0 && lx >= 24 && lx < 88) markQuad(g, x0 + 1, z1 - 0.2f, x0 + 5, z1 + 0.2f, yl);
             if (vr && !hr && (lz == 16 || lz == 88) && lx == 0)
@@ -1974,8 +2012,8 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
         // parked cars along the curbs
         Rng pr(hash2(bx, bz, 555));
         int di = districtAt(bx * BLOCK + 48, bz * BLOCK + 48);
-        for (int k = 0; k < 4; k++) {
-            if (pr.f() > 0.45f) continue;
+        for (int k = 0; k < 8; k++) {
+            if (pr.f() > 0.55f) continue;
             bool vert = pr.f() < 0.5f, far = pr.f() < 0.5f;
             float along = pr.r(28, 84), curb = far ? 14.7f : 1.3f;
             // right-hand traffic: west curb faces south, east curb north, south curb east, north curb west
@@ -2491,7 +2529,11 @@ void draw(V3 cam, float night) {
     glDisable(GL_TEXTURE_2D);
     drawWater();
     glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(GL_FALSE);
+    // hard sun, soft cloud, faint moon: a one-pixel texture scales every shadow at once
+    static GLuint soft[25]; int lv = (int)(clampf(weather::sun(), 0, 1) * 24 + 0.5f);
+    if (lv < 24) { if (!soft[lv]) { uint8_t px[4 * 16]; for (int i = 0; i < 64; i++) px[i] = i % 4 == 3 ? (uint8_t)(lv * 255 / 24) : 255; soft[lv] = makeTexture(4, 4, px, false, true); } glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, soft[lv]); }
     for (int v = 0; v < nVis; v++) drawSlot(chunks[visList[v]], 7);
+    glDisable(GL_TEXTURE_2D);
     glDepthMask(GL_TRUE); glDisable(GL_BLEND);
 }
 void drawNight(float night) {

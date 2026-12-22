@@ -12,7 +12,9 @@ extern const CarType CAR_TYPES[];
 enum { CAR_FEROCE, CAR_CABBIE, CAR_VELA, CAR_MULE, CAR_CRUISER, CAR_ENGINE, CAR_AMBULANCE, CAR_PICO, CAR_BISON, CAR_SPEEDER, CAR_JETSKI, CAR_TRAM, NCARTYPES };
 inline bool isBoat(int type) { return type == CAR_SPEEDER || type == CAR_JETSKI; }
 
+struct Dent { int8_t x, z; uint8_t y, d; };   // where on the body (5 cm steps), how deep (cm)
 struct Car {
+    Dent dent[6] = {}; uint8_t nDent = 0; uint16_t dentVer = 0;   // crash damage you can see; ver ticks when it changes
     int type = 0; int color = 0;
     float x = 0, z = 0, y = 0, vy = 0, h = 0, vx = 0, vz = 0;
     float pitch = 0, roll = 0, steerVis = 0, skid = 0, wheelRot = 0, lastH = 0; bool wheelsLive = false; float passT = 0;
@@ -50,6 +52,8 @@ struct CarInput { float throttle, brake, steer; bool handbrake; };
 void initCars();
 void updateCar(Car &c, const CarInput &in, float dt);
 void drawCar(const Car &c);
+void addDent(Car &c, float wx, float wz, float hit);   // world point of the blow, closing speed
+void fixDents(Car &c);
 void updateWheels(float dt, float cx, float cz);   // nearby cars get wheels that roll and steer
 void drawWheels();
 void drawCarShadow(const Car &c);

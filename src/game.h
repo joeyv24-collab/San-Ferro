@@ -471,6 +471,8 @@ void drawWorld(const M4 &view);              // wet sheen, splashes, rain streak
 RGB grade(RGB amb);                          // folds the weather tint into the time-of-day multiply
 float wetness();                             // 0..1 how wet the streets are (lingers after rain)
 float rain();                                // 0..1 current rainfall
+float gloom();                               // 0..1 dark enough that drivers switch their lamps on, whatever the hour
+float sun();                                 // 0..1 how hard the shadows are
 RGB todAmbient(float hour);                  // average time-of-day tint (haze, lights)
 bool drawGrade(const M4 &view, float hour);  // time-of-day gradient + vignette multiply; true if drawn
 void afterGrade();                           // additive passes after the grade fade to black, not grey
