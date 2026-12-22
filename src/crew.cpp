@@ -1,10 +1,5 @@
 // The crew: three playable characters (Neato, Nyx and Nexa: three sisters, one model each).
-// Controls follow GTA 6's partner system:
-//   hold D-PAD RIGHT   partner menu for the focused partner (portraits bottom-right). Options change with the
-//                      situation: YOU DRIVE / SPLIT UP / DISTRACT LAW / MEET UP on foot; PULL OVER / SPEED UP /
-//                      SPLIT UP & TAKE when they're driving you; robbery orders in a store. R switches to them,
-//                      L focuses the next partner.
-//   L next to a partner  address them: TRIANGLE hand over a bag, CIRCLE hurry, CROSS take one of theirs
+// D-PAD RIGHT stops time and opens the crew wheel (wheels.cpp): switch to them, follow / wait, drive, rob, fight, bags.
 // Partners read the situation: they follow, ride along, cover the clerk while you crack the safe, pin
 // down runners, shoot back at cops and guards, and get downed instead of dying - reach them in time.
 // Each character carries their own bags; whoever gets busted or wasted loses only theirs.
@@ -15,6 +10,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <algorithm>
+#include <vector>
 
 namespace crew {
 enum { M_FOLLOW, M_WAIT, M_GUARD, M_LEAVE, M_DRIVER, M_BOARD, M_DISTRACT, M_LOOT };
@@ -31,6 +27,8 @@ struct Member {
     float hurryT = 0, distractT = 0, meetT = 0;
     float detour = 0, detourT = 0;   // walking round an obstacle: which way (+/-) and for how long
     float calmT = 10, sideT = 0, side = 1;   // seconds since the last fight (callouts, healing up) / stepping out of your line of fire
+    float atkT = 0, blindT = 0;               // ATTACK order running / how long since they had a clean shot
+    std::vector<V3> path; float pathT = 0; bool boxed = false;   // a walked route round buildings, and when to re-plan it
     float lootT = 0;                          // GRAB LOOT: time spent on the current register / case / drawer / trolley
 };
 static bool holdFire = false;   // HOLD FIRE ON COPS: the crew won't shoot police (keeps the stars from climbing)
@@ -42,15 +40,12 @@ static Member M[econ::CREW] = {
     {"NYX",   rgb(170, 110, 255), rgb(215, 190, 255)},
     {"NEXA",  rgb(190, 150, 255), rgb(225, 205, 255)},
 };
-static bool menuHeld = false; static float menuT = 0; static bool wheel = false;   // wheel = the partner menu is open
-static int focus = -1;            // partner the menu / L prompts address
-static bool lHeld = false;        // L is addressing a nearby partner
-static bool ateFrame = false;     // the menu used this frame's buttons (it may have just closed)
+static int focus = -1;            // the partner last given an order
 static float switchT = 0;
 static uint32_t lastCar = 0;      // the car you last drove: first pick for a getaway driver
 
 const char *name(int i) { return M[i].name; }
-bool wheelOpen() { return wheel || ateFrame; }
+
 static float dist(float ax, float az, float bx, float bz) { return sqrtf((ax - bx) * (ax - bx) + (az - bz) * (az - bz)); }
 static int seats(int type) { return type == CAR_FEROCE || type == CAR_CABBIE || type == CAR_CRUISER || type == CAR_PICO ? 4 : type == CAR_ENGINE ? 3 : 2; }
 
@@ -206,12 +201,12 @@ void debugSwap(int t) { if (t >= 0 && t < econ::CREW && t != me()) swapTo(t); }
 
 // ---------------------------------------------------------------- partner AI
 static void partnerFire(Member &m, float tx, float tz, float dt) {
-    m.fireT -= dt;
+    m.fireT -= dt; if (m.blindT > 0) m.blindT -= dt;
     float h = atan2f(tx - m.p.x, tz - m.p.z);
     m.p.h = h; m.aimT = 0.4f;
     if (m.fireT > 0) return;
     int w = m.inv.cur == weapons::W_FISTS ? weapons::W_PISTOL : m.inv.cur;
-    if (!weapons::clearShot(m.p.x, m.p.z, tx, tz, m.p.y + 1.6f)) return;
+    if (!weapons::clearShot(m.p.x, m.p.z, tx, tz, m.p.y + 1.6f)) { m.blindT = 0.7f; m.fireT = 0.15f; return; }   // nothing to hit from here: move (see fighting)
     {   // you're in the way: don't shoot through you - step out to the side instead
         float fx = sinf(h), fz = cosf(h), dx = P.x - m.p.x, dz = P.z - m.p.z, along = dx * fx + dz * fz, side = fabsf(dx * fz - dz * fx);
         float tdist = dist(m.p.x, m.p.z, tx, tz);
@@ -229,6 +224,10 @@ static bool threatAt(float x, float z, float r, float &hx, float &hz) {
 }
 // whoever's on YOU comes first (they protect you), then whatever's closest to them
 static bool hostileNear(Member &m, float r, float &hx, float &hz) {
+    if (m.atkT > 0) {   // told to attack: the law counts at any heat, and they look further
+        if (police::stars() > 0 && (peds::nearestCop(P.x, P.z, 34, hx, hz) || peds::nearestCop(m.p.x, m.p.z, 34, hx, hz))) return true;
+        if (threatAt(P.x, P.z, 34, hx, hz) || threatAt(m.p.x, m.p.z, 34, hx, hz)) return true;
+    }
     if (dist(m.p.x, m.p.z, P.x, P.z) < r && threatAt(P.x, P.z, 14, hx, hz) && dist(hx, hz, m.p.x, m.p.z) < r + 8) return true;
     return threatAt(m.p.x, m.p.z, r, hx, hz);
 }
@@ -255,7 +254,44 @@ static void callout(Member &m, float hx, float hz) {   // a shout when trouble s
     char b[64]; snprintf(b, sizeof b, "%s: %s ON THE %s!", m.name, what, side < 0 ? "RIGHT" : "LEFT");
     showPopup(b);
 }
+// ---- walking round buildings: A* over a small grid between them and where they're headed, only when the straight line is blocked
+static bool walkable(float x, float z) { float px, pz; return !world::collide(x, z, 0.5f, 0.6f, world::height(x, z), px, pz); }
+static bool lineClear(float x0, float z0, float x1, float z1) {
+    float d = dist(x0, z0, x1, z1); int n = (int)(d / 0.9f) + 1;
+    for (int i = 1; i <= n; i++) { float t = i / (float)n; if (!walkable(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t)) return false; }
+    return true;
+}
+static void plan(Member &m, float tx, float tz) {
+    enum { N = 44 }; const float C = 1.4f;
+    m.path.clear();
+    float d = dist(m.p.x, m.p.z, tx, tz), lim = N * C * 0.36f; if (d > lim) { tx = m.p.x + (tx - m.p.x) / d * lim; tz = m.p.z + (tz - m.p.z) / d * lim; }
+    float ox = (m.p.x + tx) / 2 - N * C / 2, oz = (m.p.z + tz) / 2 - N * C / 2;
+    static uint8_t st[N * N]; static float g[N * N]; static short from[N * N];   // st: 0 unseen 1 open 2 closed 3 wall
+    memset(st, 0, sizeof st);
+    static std::vector<std::pair<float, int>> heap; heap.clear();
+    auto X = [&](int i) { return ox + (i % N + 0.5f) * C; }; auto Z = [&](int i) { return oz + (i / N + 0.5f) * C; };
+    auto H = [&](int i) { return dist(X(i), Z(i), tx, tz); };
+    int s = (int)((m.p.z - oz) / C) * N + (int)((m.p.x - ox) / C), best = s; if (s < 0 || s >= N * N) return;
+    g[s] = 0; from[s] = -1; st[s] = 1; heap.push_back({-H(s), s}); int seen = 0;
+    while (!heap.empty() && seen++ < 900) {
+        std::pop_heap(heap.begin(), heap.end()); int c = heap.back().second; heap.pop_back(); if (st[c] == 2) continue; st[c] = 2;
+        if (H(c) < H(best)) best = c; if (H(c) < C) break;
+        int cx = c % N, cz = c / N;
+        for (int k = 0; k < 8; k++) {
+            static const int DX8[8] = {1, -1, 0, 0, 1, 1, -1, -1}, DZ8[8] = {0, 0, 1, -1, 1, -1, 1, -1};
+            int nx = cx + DX8[k], nz = cz + DZ8[k]; if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue; int n = nz * N + nx;
+            if (st[n] >= 2) continue;
+            if (st[n] == 0 && !walkable(X(n), Z(n))) { st[n] = 3; continue; }
+            if (k > 3 && (st[cz * N + nx] == 3 || st[nz * N + cx] == 3)) continue;   // no cutting corners
+            float ng = g[c] + (k > 3 ? 1.414f : 1.f) * C; if (st[n] == 1 && ng >= g[n]) continue;
+            g[n] = ng; from[n] = (short)c; st[n] = 1; heap.push_back({-(ng + H(n)), n}); std::push_heap(heap.begin(), heap.end());
+        }
+    }
+    std::vector<V3> raw; for (int c = best; c >= 0; c = from[c]) raw.push_back({X(c), 0, Z(c)});
+    for (size_t i = raw.size(); i-- > 0;) m.path.push_back(raw[i]);
+}
 static void moveTo(Member &m, float tx, float tz, float dt, float arrive = 3.5f) {
+    if (m.pathT > 0) m.pathT -= dt;
     // into or out of a store: go through the door, not the wall
     bool targetIn = rob::inActiveRoom(tx, tz), selfIn = rob::inActiveRoom(m.p.x, m.p.z);
     if (targetIn != selfIn) {
@@ -272,6 +308,15 @@ static void moveTo(Member &m, float tx, float tz, float dt, float arrive = 3.5f)
     if (sp <= 0) { m.p.speed = approach(m.p.speed, 0, 20 * dt); return; }
     if (d > 14 && sp < 8.f) sp = 8.f;   // you're sprinting away: they sprint too
     m.p.speed = approach(m.p.speed, sp, 20 * dt);
+    if (d > 3 && m.pathT <= 0) {   // is there a wall in the way? then plan a way round it (staggered, never more than ~2 a second)
+        m.pathT = 0.45f + 0.1f * m.slot; float l = std::min(d, 14.f);
+        m.boxed = !lineClear(m.p.x, m.p.z, m.p.x + dx / d * l, m.p.z + dz / d * l);
+        if (m.boxed) plan(m, tx, tz); else m.path.clear();
+    }
+    if (m.boxed && m.path.size() > 1) {   // head for the furthest corner they can already see
+        while (m.path.size() > 1 && (dist(m.p.x, m.p.z, m.path[0].x, m.path[0].z) < 1.0f || lineClear(m.p.x, m.p.z, m.path[1].x, m.path[1].z))) m.path.erase(m.path.begin());
+        dx = m.path[0].x - m.p.x; dz = m.path[0].z - m.p.z;
+    }
     float want = atan2f(dx, dz);
     // feel round obstacles: probe a body-length ahead; if it's a wall, swing off to one side (and keep to that side a while)
     if (m.detourT > 0) { m.detourT -= dt; want += m.detour; }
@@ -410,6 +455,7 @@ static void updatePartner(int i, float dt) {
         return;
     }
     if (m.hurryT > 0) m.hurryT -= dt;
+    if (m.atkT > 0 && (m.atkT -= dt) <= 0) m.atkT = 0;
     if (m.mode == M_LOOT) {   // GRAB LOOT (GTA 6): they work the place themselves and fill their own bags
         float lx, lz; int kind, idx;
         char b[80];
@@ -481,7 +527,10 @@ static void updatePartner(int i, float dt) {
             if (m.sideT > 0) {   // stepping out of your line of fire
                 m.sideT -= dt; float a = atan2f(hx - p.x, hz - p.z) + m.side * PI / 2;
                 moveTo(m, p.x + sinf(a) * 3, p.z + cosf(a) * 3, dt, 0.3f);
-            } else if (m.mode == M_FOLLOW && dist(p.x, p.z, tx, tz) > 12) moveTo(m, tx, tz, dt);
+            } else if (m.atkT <= 0 && m.mode == M_FOLLOW && dist(p.x, p.z, tx, tz) > 12) moveTo(m, tx, tz, dt);
+            else if (m.blindT > 0 && m.mode != M_WAIT && dist(p.x, p.z, hx, hz) > 4) moveTo(m, hx, hz, dt, 3.f);          // can't see them from here: come round for a shot
+            else if (m.atkT > 0 && p.health > 35 && dist(p.x, p.z, hx, hz) > 13) { m.hurryT = std::max(m.hurryT, 0.2f); moveTo(m, hx, hz, dt, 11.f); }   // ATTACK: push up
+            else if (p.health < 35 && m.mode == M_FOLLOW && dist(p.x, p.z, P.x, P.z) > 5) moveTo(m, P.x - (hx - P.x) * 0.15f, P.z - (hz - P.z) * 0.15f, dt, 2.f);   // hurt: fall back behind you
             else if (m.mode != M_WAIT && coverSpot(m, hx, hz, cx2, cz2) && dist(p.x, p.z, cx2, cz2) > 0.8f) moveTo(m, cx2, cz2, dt, 0.4f);   // into cover behind a car
             else p.speed = approach(p.speed, 0, 20 * dt);
             if (peds::unarmedFighterAt(hx, hz)) {   // a civilian throwing punches: they step in and floor him, no shooting
@@ -523,44 +572,8 @@ void shotAt(float x, float z, float h, float range, float dmg) {
 // ---------------------------------------------------------------- partner menu (GTA 6)
 // context for the focused partner decides what the four face buttons do
 enum { O_NONE, O_YOU_DRIVE, O_SPLIT_UP, O_DISTRACT, O_MEET_UP, O_PULL_OVER, O_SPEED, O_SPLIT_TAKE, O_HOLD_ROOM, O_GETAWAY, O_WAIT, O_FOLLOW, O_TAKE_WHEEL, O_HAND_BAG,
-       O_HOLD_FIRE, O_TAKE_BACK, O_LOOT };
-static const char *ONAME[] = {"", "YOU DRIVE", "SPLIT UP", "DISTRACT LAW", "MEET UP", "PULL OVER", "SPEED UP", "SPLIT UP + TAKE", "HOLD THE ROOM", "GETAWAY DRIVER", "WAIT HERE", "FOLLOW ME", "SWITCH SEATS", "HAND OVER BAG",
-       "HOLD FIRE ON COPS", "SWITCH SEATS", "GRAB LOOT"};
-static const char *optName(int op) {   // toggles read as what pressing them will do
-    if (op == O_HOLD_FIRE) return holdFire ? "FIRE AT WILL" : "HOLD FIRE ON COPS";
-    if (op == O_LOOT && focus >= 0 && M[focus].mode == M_LOOT) return "STOP LOOTING";
-    return ONAME[op];
-}
-struct MenuOpts { int cross, tri, circle, square; };
+       O_HOLD_FIRE, O_TAKE_BACK, O_LOOT, O_SWITCH, O_ATTACK, O_TAKE_BAG };
 static Car *myCar() { return P.car >= 0 ? &cars[P.car] : 0; }
-static MenuOpts options(int f) {
-    MenuOpts o = {O_NONE, O_NONE, O_NONE, O_NONE};
-    if (f < 0) return o;
-    Member &mm = M[f];
-    if (!mm.inWorld) { o.tri = O_MEET_UP; return o; }
-    if (mm.downT > 0) return o;
-    if (mm.mode == M_LEAVE || mm.mode == M_DISTRACT) { o.tri = O_MEET_UP; return o; }
-    if (mm.driving) { Car *pc = carById(mm.carId); if (pc && pc->goMode == 4) { o.tri = O_MEET_UP; return o; } }
-    Car *mc = myCar();
-    if (mc && P.passenger && mm.driving && mm.carId == mc->id) {          // they're driving you
-        o.cross = O_PULL_OVER; o.square = O_TAKE_BACK; o.tri = O_SPLIT_TAKE; o.circle = O_HOLD_FIRE; return o;
-    }
-    if (mc && !P.passenger && mm.inCar && mm.carId == mc->id) {           // you're driving them: swap seats any time, even mid-chase
-        o.cross = O_TAKE_WHEEL; o.tri = O_SPLIT_UP; o.circle = O_HOLD_FIRE; return o;
-    }
-    if (dist(mm.p.x, mm.p.z, P.x, P.z) > 60 && !mm.driving) { o.tri = O_MEET_UP; o.cross = O_YOU_DRIVE; return o; }
-    // GTA 6: with a bag on you and them close, circle hands it over
-    bool canHand = P.car < 0 && !mm.inCar && !econ::mine().empty() && dist(mm.p.x, mm.p.z, P.x, P.z) < 8;
-    if (rob::active() || (P.car < 0 && rob::inActiveRoom(P.x, P.z))) {      // on a job
-        o.cross = O_HOLD_ROOM; o.tri = O_GETAWAY; o.square = O_LOOT;
-        o.circle = canHand ? O_HAND_BAG : police::stars() > 0 ? O_HOLD_FIRE : O_WAIT; return o;
-    }
-    o.cross = O_YOU_DRIVE;
-    o.tri = police::stars() > 0 ? O_DISTRACT : O_SPLIT_UP;
-    o.circle = canHand ? O_HAND_BAG : police::stars() > 0 ? O_HOLD_FIRE : mm.mode == M_WAIT ? O_FOLLOW : O_WAIT;
-    o.square = O_GETAWAY;
-    return o;
-}
 static void say(Member &mm, const char *what) { char b[64]; snprintf(b, sizeof b, "%s: %s", mm.name, what); showPopup(b); }
 static void meetUp(Member &mm, int i) {
     if (mm.inWorld && mm.driving) { Car *pc = carById(mm.carId); if (pc) { pc->goMode = 0; pc->goX = P.x; pc->goZ = P.z; } mm.meetUp = true; say(mm, "TURNING AROUND"); return; }
@@ -637,66 +650,101 @@ static void doOption(int f, int op) {
     case O_WAIT: stopDriving(mm); mm.inCar = false; mm.mode = M_WAIT; mm.waitX = mm.p.x; mm.waitZ = mm.p.z; say(mm, "WAITING HERE"); break;
     case O_FOLLOW: mm.mode = M_FOLLOW; say(mm, "RIGHT BEHIND YOU"); break;
     case O_HAND_BAG: { auto &mine = econ::mine(); if ((int)econ::carry[f].size() >= econ::MAX_CARRY) say(mm, "MY HANDS ARE FULL - 2 BAGS MAX"); else if (!mine.empty()) { econ::carry[f].push_back(mine.back()); mine.pop_back(); say(mm, "GOT IT"); } } break;
+    case O_TAKE_BAG: { auto &theirs = econ::carry[f]; if (theirs.empty()) break; if ((int)econ::mine().size() >= econ::MAX_CARRY) { showPopup("HANDS FULL - 2 BAGS MAX"); break; } econ::mine().push_back(theirs.back()); theirs.pop_back(); say(mm, "ALL YOURS"); } break;
+    case O_ATTACK: holdFire = false; mm.atkT = 25; mm.blindT = 0; if (mm.mode != M_FOLLOW) { stopDriving(mm); mm.inCar = false; mm.mode = M_FOLLOW; } say(mm, "ON IT - COVER ME"); break;
     default: break;
     }
+}
+// ---------------------------------------------------------------- the crew wheel's eight orders. Every order keeps its place on
+// the wheel, whatever's going on, so your thumb can learn it; the ones that make no sense right now go grey and say why
+static bool canSwitch(int f, const char *&why) {
+    if (P.downT > 0 || rob::controlsLocked() || rob::hostageHeld()) { why = "NOT RIGHT NOW"; return false; }
+    if (M[f].inWorld && M[f].downT > 0) { why = "SHE'S DOWN - GO AND HELP HER UP"; return false; }
+    return true;
+}
+static void slotsFor(int f, WheelSlot *o) {
+    Member &mm = M[f]; Car *mc = myCar(); float d = dist(mm.p.x, mm.p.z, P.x, P.z);
+    for (int i = 0; i < 8; i++) o[i] = {"", "", O_NONE, IC_NONE, false};
+    auto S = [&](int i, int ic, const char *n, const char *t, int op, bool ok = true) { o[i] = {n, t, op, ic, ok}; };
+    bool down = mm.inWorld && mm.downT > 0, here = mm.inWorld && !down && mm.mode != M_LEAVE && mm.mode != M_DISTRACT;
+    if (here && mm.driving) { Car *pc = carById(mm.carId); if (pc && pc->goMode == 4) here = false; }
+    bool drivesMe = mc && P.passenger && mm.driving && mm.carId == mc->id, ridesWithMe = mc && !P.passenger && mm.inCar && mm.carId == mc->id;
+    if (here && d > 60 && !mm.driving) here = false;
+    const char *away = down ? "SHE'S DOWN - GO AND HELP HER UP" : "SHE'S NOT WITH YOU - CALL HER OVER FIRST", *why = "";
+    bool robbing = rob::active() || (P.car < 0 && rob::inActiveRoom(P.x, P.z)), hot = police::stars() > 0;
+    bool sw = canSwitch(f, why); S(0, IC_SWITCH, "SWITCH", sw ? "PLAY AS HER, WHEREVER SHE IS" : why, O_SWITCH, sw);
+    // follow / wait / come here
+    if (down) S(1, IC_FOLLOW, "FOLLOW", away, O_NONE, false);
+    else if (!here) S(1, IC_CALL, "COME HERE", "SHE DRIVES OVER AND JOINS YOU", O_MEET_UP);
+    else if (drivesMe || ridesWithMe) S(1, IC_FOLLOW, "FOLLOW", "SHE'S ALREADY IN THE CAR WITH YOU", O_NONE, false);
+    else if (mm.mode != M_FOLLOW) S(1, IC_FOLLOW, "FOLLOW ME", "DROP WHAT SHE'S DOING AND STICK WITH YOU", O_FOLLOW);
+    else S(1, IC_WAIT, "WAIT HERE", "SHE HOLDS THIS SPOT UNTIL YOU CALL HER", O_WAIT);
+    // who drives
+    if (drivesMe) S(2, IC_WHEEL, "I'LL DRIVE", "TAKE THE WHEEL BACK - SHE RIDES AND SHOOTS", O_TAKE_BACK);
+    else if (ridesWithMe) S(2, IC_WHEEL, "YOU DRIVE", ui::waypoint ? "SHE TAKES THE WHEEL AND HEADS FOR YOUR WAYPOINT" : "SHE TAKES THE WHEEL - YOU'RE FREE TO SHOOT", O_TAKE_WHEEL);
+    else if (down) S(2, IC_WHEEL, "PICK ME UP", away, O_NONE, false);
+    else S(2, IC_WHEEL, "PICK ME UP", ui::waypoint ? "SHE BRINGS A CAR AND DRIVES YOU TO YOUR WAYPOINT" : "SHE BRINGS A CAR AND DRIVES YOU HOME", O_YOU_DRIVE);
+    // the car as a tool
+    if (drivesMe) S(3, IC_CAR, "PULL OVER", "STOP AT THE SIDE OF THE ROAD", O_PULL_OVER);
+    else if (ridesWithMe) S(3, IC_CAR, "GETAWAY", "SHE'S ALREADY IN THE CAR WITH YOU", O_NONE, false);
+    else S(3, IC_CAR, "GETAWAY", here ? "SHE WAITS OUTSIDE WITH THE ENGINE RUNNING" : away, O_GETAWAY, here);
+    // robbing, or how fast she drives
+    if (drivesMe) S(4, IC_FAST, mc->goFast ? "SLOW DOWN" : "STEP ON IT", mc->goFast ? "EASE OFF AND DRIVE NORMALLY" : "FORGET THE SPEED LIMIT", O_SPEED);
+    else if (here && mm.mode == M_LOOT) S(4, IC_LOOT, "STOP LOOTING", "SHE GOES BACK TO COVERING YOU", O_LOOT);
+    else S(4, IC_LOOT, "GRAB LOOT", !here ? away : robbing ? "SHE EMPTIES THE PLACE INTO HER OWN BAGS" : "ONLY DURING A ROBBERY", O_LOOT, here && robbing);
+    // guns
+    S(5, IC_HOLD, holdFire ? "FIRE AT WILL" : "HOLD FIRE", !here ? away : holdFire ? "THE CREW MAY SHOOT AT COPS AGAIN" : "NOBODY SHOOTS AT COPS - KEEPS THE HEAT DOWN", O_HOLD_FIRE, here);
+    // leave
+    if (drivesMe) S(6, IC_SPLIT, "SPLIT UP", "YOU HOP OUT, SHE TAKES THE CAR HOME", O_SPLIT_TAKE);
+    else if (hot) S(6, IC_SPLIT, "DISTRACT", here ? "SHE DRAWS THE COPS AWAY FROM YOU" : away, O_DISTRACT, here);
+    else S(6, IC_SPLIT, "SPLIT UP", here ? "SHE HEADS HOME" : away, O_SPLIT_UP, here);
+    // attack, or bags when you're close and it's quiet
+    float hx, hz; bool foes = hot || threatAt(P.x, P.z, 34, hx, hz), nearBy = here && !mm.inCar && P.car < 0 && d < 14;
+    if (foes || drivesMe || ridesWithMe) S(7, IC_ATTACK, "ATTACK", !here ? away : mm.inCar ? "SHE SHOOTS FROM THE CAR WHEN COPS GET CLOSE" : "SHE PUSHES UP AND TAKES THEM ON", O_ATTACK, here && !mm.inCar);
+    else if (!econ::mine().empty()) S(7, IC_BAG, "GIVE BAG", nearBy ? "HAND HER ONE OF YOUR BAGS" : "GET CLOSER TO HER", O_HAND_BAG, nearBy);
+    else if (!econ::carry[f].empty()) S(7, IC_BAG, "TAKE BAG", nearBy ? "TAKE ONE OF HER BAGS" : "GET CLOSER TO HER", O_TAKE_BAG, nearBy);
+    else S(7, IC_ATTACK, "ATTACK", here ? "THERE'S NOBODY TO FIGHT" : away, O_ATTACK, false);
+}
+// f = a crew member, or econ::CREW for both partners at once
+void wheelSlots(int f, WheelSlot *o) {
+    if (f < econ::CREW) { slotsFor(f, o); return; }
+    WheelSlot a[2][8]; int n = 0; for (int i = 0; i < econ::CREW && n < 2; i++) if (i != me()) slotsFor(i, a[n++]);
+    for (int k = 0; k < 8; k++) {
+        o[k] = a[0][k].ok ? a[0][k] : a[1][k];
+        if (k == 0 || k == 2 || k == 3) { o[k] = {k == 0 ? "SWITCH" : k == 2 ? "DRIVE" : "GETAWAY", "PICK ONE OF THEM FOR THIS", O_NONE, k == 0 ? IC_SWITCH : k == 2 ? IC_WHEEL : IC_CAR, false}; }
+        if (k == 7 && o[k].op != O_ATTACK) o[k] = {"ATTACK", "THERE'S NOBODY TO FIGHT", O_NONE, IC_ATTACK, false};
+    }
+}
+bool wheelPick(int f, int slot) {
+    WheelSlot s[8]; wheelSlots(f, s); if (slot < 0 || slot > 7 || !s[slot].ok) return false;
+    if (getenv("SF_LOG")) printf("ORDER %d %s\n", f, s[slot].name);
+    plat_log("order: %s -> %s", f < econ::CREW ? M[f].name : "BOTH", s[slot].name);
+    if (s[slot].op == O_SWITCH) { swapTo(f); focus = -1; return true; }
+    if (f < econ::CREW) { focus = f; doOption(f, s[slot].op); return true; }
+    int want = s[slot].op; bool once = want == O_HOLD_FIRE;
+    for (int i = 0; i < econ::CREW; i++) if (i != me()) { WheelSlot q[8]; slotsFor(i, q); if (q[slot].ok && q[slot].op == want) { doOption(i, want); if (once) break; } }
+    return true;
+}
+static int nearestPartner(float r);
+int defaultFocus() { int i = nearestPartner(1e9f); if (i < 0) i = (me() + 1) % econ::CREW; if (focus >= 0 && focus != me() && M[focus].inWorld) i = focus; return i; }
+float healthOf(int i) { return i == me() ? P.health / jobs::maxHealth() : !M[i].inWorld ? 1.f : M[i].downT > 0 ? 0.f : M[i].p.health / 100.f; }
+const char *status(int i) {
+    Member &f = M[i]; if (i == me()) return "YOU";
+    return !f.inWorld ? "AT HOME" : f.downT > 0 ? "DOWN!" : f.driving ? "DRIVING" : f.atkT > 0 ? "ATTACKING" : f.mode == M_WAIT ? "WAITING" : f.mode == M_DISTRACT ? "RUNNING" : f.mode == M_LEAVE ? "LEAVING" : f.mode == M_LOOT ? "LOOTING" : f.mode == M_DRIVER ? "GETTING A CAR" : f.inCar ? "IN THE CAR" : "WITH YOU";
 }
 static int nearestPartner(float r) {
     int b = -1; float bd = r;
     for (int i = 0; i < econ::CREW; i++) if (partner(i)) { float d = dist(M[i].p.x, M[i].p.z, P.x, P.z); if (M[i].inCar) d = 0.5f; if (d < bd) { bd = d; b = i; } }
     return b;
 }
-static void nextFocus() {
-    for (int k = 1; k <= econ::CREW; k++) { int i = (focus + k + econ::CREW) % econ::CREW; if (i != me()) { focus = i; return; } }
-}
 // ---------------------------------------------------------------- input
 static float reviveT = 0;
 bool update(float dt, const Input &in, bool squareFree) {
     (void)squareFree;
-    bool used = false; ateFrame = false;
+    bool used = false;
     if (switchT > 0) switchT -= dt;
     if (calloutT > 0) calloutT -= dt;
     if (P.car >= 0 && !P.passenger) lastCar = cars[P.car].id;
-    if (focus < 0 || focus == me()) { focus = nearestPartner(1e9f); if (focus < 0) { focus = me(); nextFocus(); } }
-    // hold D-pad right: the partner menu
-    if (in.pressed & B_RIGHT) { menuHeld = true; menuT = 0; }
-    if (menuHeld) {
-        menuT += dt;
-        if (menuT > 0.18f) wheel = true;
-        if (wheel) {
-            used = true;
-            if (in.pressed & B_L) nextFocus();
-            if ((in.pressed & B_R) && focus >= 0) {   // switch to them
-                if (P.downT > 0 || rob::controlsLocked() || rob::hostageHeld()) showPopup("CAN'T SWITCH RIGHT NOW");
-                else if (M[focus].inWorld && M[focus].downT > 0) showPopup("THEY'RE DOWN - GET TO THEM");
-                else { int t = focus; menuHeld = wheel = false; ateFrame = true; swapTo(t); focus = -1; return true; }
-            }
-            MenuOpts o = options(focus);
-            int op = (in.pressed & B_CROSS) ? o.cross : (in.pressed & B_TRIANGLE) ? o.tri : (in.pressed & B_CIRCLE) ? o.circle : (in.pressed & B_SQUARE) ? o.square : O_NONE;
-            if (op != O_NONE) { doOption(focus, op); menuHeld = wheel = false; ateFrame = true; }
-        }
-        if (!(in.held & B_RIGHT)) { menuHeld = false; wheel = false; }
-    }
-    // L next to a partner: address them (GTA 6's L2)
-    lHeld = false;
-    int near = -1;
-    if (P.car < 0 && !wheel && !rob::active()) { near = nearestPartner(7.5f); if (near >= 0 && M[near].inCar) near = -1; }
-    if (near >= 0 && (in.held & B_L)) {
-        lHeld = true; focus = near; used = true;
-        Member &mm = M[near];
-        if (in.pressed & B_TRIANGLE) {   // hand over a bag
-            auto &mine = econ::mine();
-            if (mine.empty()) showPopup("YOU'RE NOT CARRYING A BAG");
-            else if ((int)econ::carry[near].size() >= econ::MAX_CARRY) say(mm, "MY HANDS ARE FULL");
-            else { econ::carry[near].push_back(mine.back()); mine.pop_back(); say(mm, "GOT IT"); }
-        }
-        if (in.pressed & B_CROSS) {      // take one of theirs
-            auto &theirs = econ::carry[near];
-            if (theirs.empty()) say(mm, "I'M NOT CARRYING ANYTHING");
-            else if ((int)econ::mine().size() >= econ::MAX_CARRY) showPopup("HANDS FULL - 2 BAGS MAX");
-            else { econ::mine().push_back(theirs.back()); theirs.pop_back(); say(mm, "ALL YOURS"); }
-        }
-        if (in.pressed & B_CIRCLE) { mm.hurryT = 8; say(mm, "ALRIGHT, ALRIGHT!"); }
-    }
     // revive a downed partner: stand over them and hold triangle
     int down = -1;
     for (int i = 0; i < econ::CREW; i++) if (partner(i) && M[i].downT > 0 && P.car < 0 && dist(M[i].p.x, M[i].p.z, P.x, P.z) < 1.8f) down = i;
@@ -719,18 +767,15 @@ bool update(float dt, const Input &in, bool squareFree) {
         }
     }
     static int dbg; if (getenv("SF_CREWLOG") && ++dbg % 30 == 0) for (int i = 0; i < econ::CREW; i++) if (partner(i)) printf("CREW %s %.0f %.0f mode %d car %d down %.0f  P %.0f %.0f\n", M[i].name, M[i].p.x, M[i].p.z, M[i].mode, M[i].inCar, M[i].downT, P.x, P.z);
-    return used || lHeld;
+    return used;
 }
 bool chauffeur(uint32_t carId) { for (int i = 0; i < econ::CREW; i++) if (partner(i) && M[i].driving && M[i].carId == carId && M[i].chauffeur) return true; return false; }
-bool addressing() { return lHeld || wheel; }
 const char *prompt() {
     static char b[64];
-    if (wheel) return 0;
-    if (lHeld && focus >= 0) { snprintf(b, sizeof b, "TRIANGLE: HAND BAG  CROSS: TAKE BAG  CIRCLE: HURRY"); return b; }
     if (P.car >= 0) return 0;
     for (int i = 0; i < econ::CREW; i++) if (partner(i) && !M[i].inCar && dist(M[i].p.x, M[i].p.z, P.x, P.z) < 1.4f) {
         if (M[i].downT > 0) snprintf(b, sizeof b, "HOLD TRIANGLE: REVIVE %s", M[i].name);
-        else snprintf(b, sizeof b, "HOLD L: TALK TO %s   TRIANGLE: SWAP BAGS", M[i].name);
+        else snprintf(b, sizeof b, "D-PAD RIGHT: CREW WHEEL   TRIANGLE: SWAP BAGS");
         return b;
     }
     return 0;
@@ -804,50 +849,5 @@ void drawHUDInner() {
         text2D(x + 10, y + 7, t, 1.5f, rgb(170, 220, 255));
     }
     if (switchT > 0) rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(255, 255, 255), (uint8_t)(switchT / 0.6f * 160));   // swap flash
-    // GTA 6-style: an L chip with your nearest partner's name while you're together
-    int nb = nearestPartner(12);
-    if (nb >= 0 && !wheel && !M[nb].inCar && P.car < 0) {
-        char b[32]; snprintf(b, sizeof b, "L  %s", M[nb].name);
-        float w = textWidth(b, 1.8f) + 20;
-        rect2D(SCREEN_W - w - 18, SCREEN_H - 116, w, 24, rgb(20, 16, 40), 210);
-        rect2D(SCREEN_W - w - 18, SCREEN_H - 116, 4, 24, M[nb].col);
-        text2D(SCREEN_W - w - 6, SCREEN_H - 111, b, 1.8f, rgb(255, 255, 255));
-    }
-    if (!wheel || focus < 0) return;
-    // partner menu: portraits bottom-right, the focused one's options above
-    float px = SCREEN_W - 20, py = SCREEN_H - 150;
-    for (int k = econ::CREW - 1; k >= 0; k--) {
-        if (k == me()) continue;
-        Member &mm = M[k];
-        bool sel = k == focus, busy = mm.inWorld && mm.downT > 0;
-        float s = sel ? 74 : 58;
-        px -= s + 10;
-        rect2D(px + 4, py - s + 4, s, s, rgb(0, 0, 0), 120);
-        rect2D(px - 3, py - s - 3, s + 6, s + 6, sel ? rgb(255, 210, 40) : rgb(14, 8, 24));
-        rect2D(px, py - s, s, s, busy || !mm.inWorld ? rgb(60, 60, 70) : shade(mm.col, 0.55f));
-        char ini[2] = {"NYX"[(&mm - M) % 3], 0};
-        text2D(px + s / 2 - textWidth(ini, sel ? 5.f : 4.f) / 2, py - s + 8, ini, sel ? 5.f : 4.f, busy || !mm.inWorld ? rgb(130, 130, 140) : mm.col);
-        text2D(px + s / 2 - textWidth(mm.name, 1.5f) / 2, py - 16, mm.name, 1.5f, rgb(255, 255, 255));
-    }
-    Member &f = M[focus];
-    MenuOpts o = options(focus);
-    float w = 300, mx = SCREEN_W - w - 20, my = py - 96 - 172;
-    rect2D(mx + 5, my + 5, w, 162, rgb(0, 0, 0), 110);
-    rect2D(mx, my, w, 162, rgb(20, 16, 40));
-    rect2D(mx, my, w, 30, f.col);
-    text2D(mx + 12, my + 7, f.name, 2.2f, rgb(14, 8, 24));
-    const char *st = !f.inWorld ? "AT HOME" : f.downT > 0 ? "DOWN!" : f.driving ? "DRIVING" : f.mode == M_WAIT ? "WAITING" : f.mode == M_DISTRACT ? "RUNNING" : f.mode == M_LOOT ? "LOOTING" : f.inCar ? "IN THE CAR" : "WITH YOU";
-    text2D(mx + w - textWidth(st, 1.5f) - 10, my + 9, st, 1.5f, rgb(14, 8, 24));
-    int row = 0;
-    auto line = [&](const char *btn, int op) {
-        if (op == O_NONE) return;
-        const char *nm = op == O_SPEED ? ((P.car >= 0 && cars[P.car].goFast) ? "SLOW DOWN" : "SPEED UP") : optName(op);
-        text2D(mx + 12, my + 40 + row * 24, btn, 1.8f, rgb(255, 230, 90));
-        text2D(mx + 96, my + 40 + row * 24, nm, 1.8f, rgb(255, 255, 255));
-        row++;
-    };
-    line("X", o.cross); line("TRI", o.tri); line("O", o.circle); line("SQR", o.square);
-    if (!row) text2D(mx + 12, my + 40, f.downT > 0 ? "GET TO THEM - HOLD TRIANGLE" : "NOTHING TO SAY", 1.8f, rgb(200, 200, 220));
-    text2D(mx + 12, my + 162 - 22, "R SWITCH TO THEM   L NEXT", 1.6f, rgb(170, 160, 200));
 }
 }

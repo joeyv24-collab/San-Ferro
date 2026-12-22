@@ -15,7 +15,7 @@ inline bool isBoat(int type) { return type == CAR_SPEEDER || type == CAR_JETSKI;
 struct Car {
     int type = 0; int color = 0;
     float x = 0, z = 0, y = 0, vy = 0, h = 0, vx = 0, vz = 0;
-    float pitch = 0, roll = 0, steerVis = 0, skid = 0, wheelRot = 0, lastH = 0; bool wheelsLive = false;
+    float pitch = 0, roll = 0, steerVis = 0, skid = 0, wheelRot = 0, lastH = 0; bool wheelsLive = false; float passT = 0;
     bool driven = false, air = false, lights = false, braking = false;
     float bump = 0; // last impact strength (for camera shake)
     // phase 2: damage + AI

@@ -416,12 +416,12 @@ void draw() {
                 text2D(500, 362 + j * 23, a, 1.9f, g ? rgb(255, 210, 60) : rgb(140, 130, 170), 255, 0, false);
             }
         } else {   // HELP: the controls, so the first Vita test needs no README
-            static const char *ON[][2] = {{"L STICK", "MOVE"}, {"R STICK", "AIM (SOFT LOCK-ON)"}, {"X", "SPRINT"}, {"R", "FIRE / PUNCH"}, {"TRIANGLE", "STEAL CAR / USE / ENTER"}, {"CIRCLE", "MASK ON/OFF"},
-                                          {"D-PAD UP/DOWN", "SWITCH WEAPON"}, {"D-PAD LEFT", "ROTATE CAMERA"}, {"D-PAD RIGHT", "TAP: CAMERA  HOLD: PARTNER MENU"}, {"L (NEAR PARTNER)", "HOLD: TALK"}, {"START / SELECT", "PDA / DEBUG LINE (FPS)"}};
-            static const char *IN[][2] = {{"L STICK", "STEER"}, {"X / R", "GAS"}, {"L", "BRAKE / REVERSE"}, {"CIRCLE", "HANDBRAKE"}, {"TRIANGLE", "GET OUT"}, {"R STICK", "DRIVE-BY"}};
+            static const char *ON[][2] = {{"L STICK", "MOVE"}, {"R STICK", "AIM (SOFT LOCK-ON)"}, {"X", "SPRINT (HOLD)"}, {"R / L", "FIRE OR PUNCH / LOCK ON"}, {"TRIANGLE", "STEAL CAR / USE / ENTER"}, {"CIRCLE", "DODGE ROLL"},
+                                          {"SQUARE", "WEAPON WHEEL (+ MASK)"}, {"D-PAD LEFT", "ROTATE CAMERA"}, {"D-PAD RIGHT", "CREW WHEEL"}, {"D-PAD UP/DOWN", "HOLD: OUTFIT / DROP BAG"}, {"START / SELECT", "PDA / DEBUG LINE (FPS)"}};
+            static const char *IN[][2] = {{"L STICK", "STEER"}, {"R", "GAS"}, {"L", "BRAKE / REVERSE"}, {"X", "HANDBRAKE"}, {"TRIANGLE", "GET OUT"}, {"R STICK", "DRIVE-BY"}};
             text2D(60, 90, "ON FOOT", 2.4f, HI, 255, 0, false);
             for (int i = 0; i < 11; i++) { text2D(60, 122 + i * 27, ON[i][0], 1.8f, rgb(210, 40, 60), 255, 0, false); text2D(250, 122 + i * 27, ON[i][1], 1.8f, INK, 255, 0, false); }
-            text2D(60, 430, "SWITCH CREW: PARTNER MENU    FPS + LOG: ux0:data/SanFerro/log.txt", 1.6f, DIM, 255, 0, false);
+            text2D(60, 430, "SWITCH CREW: CREW WHEEL    FPS + LOG: ux0:data/SanFerro/log.txt", 1.6f, DIM, 255, 0, false);
             text2D(560, 90, "DRIVING", 2.4f, HI, 255, 0, false);
             for (int i = 0; i < 6; i++) { text2D(560, 122 + i * 27, IN[i][0], 1.8f, rgb(210, 40, 60), 255, 0, false); text2D(700, 122 + i * 27, IN[i][1], 1.8f, INK, 255, 0, false); }
             text2D(560, 300, "L / R IN THIS MENU: CHANGE TAB", 1.7f, DIM, 255, 0, false);

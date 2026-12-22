@@ -6,10 +6,10 @@
 
 namespace clip {
 enum { IDLE, WALK, JOG, RUN, AIMF, AIMB, AIML, AIMR, RUNSTART, RUNSTOP, PISTOL, SMG, SHOTGUN, PISTOLFIRE, SMGFIRE, SHOTGUNFIRE, DRAW, HOLSTER, GUARD,
-       PUNCHL, PUNCHR, PUNCHX, HITF, HITB, FALLB, FALLF, GETUPB, GETUPF, DEATH, CARIN, CAROUT, CARJACK, CARINR, CAROUTR, CARJACKR, SURPRISED, COUNT };
+       PUNCHL, PUNCHR, PUNCHX, HITF, HITB, FALLB, FALLF, GETUPB, GETUPF, DEATH, CARIN, CAROUT, CARJACK, CARINR, CAROUTR, CARJACKR, SURPRISED, ROLL, COUNT };
 static const char *NAME[COUNT] = {"Idle", "Walk", "Jog", "Run", "AimF", "AimB", "AimL", "AimR", "RunStart", "RunStop", "Pistol", "Smg", "Shotgun", "PistolFire", "SmgFire",
        "ShotgunFire", "Draw", "Holster", "Guard", "PunchL", "PunchR", "PunchX", "HitF", "HitB", "FallB", "FallF", "GetUpB", "GetUpF", "Death", "CarIn", "CarOut", "CarJack",
-       "CarInR", "CarOutR", "CarJackR", "Surprised"};
+       "CarInR", "CarOutR", "CarJackR", "Surprised", "Roll"};
 static int id[COUNT];
 static void init(const Model &m) { for (int i = 0; i < COUNT; i++) id[i] = m.find(NAME[i]); }
 }
@@ -21,7 +21,7 @@ struct AnimIn {
     bool aiming = false, down = false, dead = false, busted = false, stagger = false;
     float downLeft = 0;        // seconds until she's back in control
     float cool = 0;            // weapon cooldown: a jump upward means she just fired
-    int punchN = 0, punchKind = 0, hitN = 0; float hitDir = 0;   // counters tick when it happens; hitDir = where it came from, relative to her facing
+    int punchN = 0, punchKind = 0, hitN = 0, rollN = 0; float hitDir = 0;   // counters tick when it happens; hitDir = where it came from, relative to her facing
     int extra = -1; float extraT = 0;                             // a clip the game drives directly (emotes, car doors)
 };
 
@@ -31,7 +31,7 @@ struct Animator {
     int part = -1; float partT = 0;                                                    // flinch on the move: chest and arms only
     int wasExtra = -1; bool wasAim = false, wasBusted = false;
     float phase = 0, moveW = 0, aimW = 0, sprintT = 0, stillT = 1, fireT = 9, drawT = 9, holsterT = 9, guardT = 0, dir = 0, lastCool = 0, lx = 0, lz = 0;
-    int gun = 1, lastPunch = 0, lastHit = 0; float gunShow = 0, recoil = 0;
+    int gun = 1, lastRoll = 0, lastPunch = 0, lastHit = 0; float gunShow = 0, recoil = 0;
 
     float blinkT = 2, hurtT = 9, talkT = 0; V3 hairP = {0, 0, 0}, hairV = {0, 0, 0}; float lastH = 0;
     void cross(float len) { from = cur; fade = 0; fadeLen = len; }
@@ -45,7 +45,7 @@ struct Animator {
     void update(Model &M, const AnimIn &in, float dt) {
         using namespace clip;
         if (M.anims.empty()) return;
-        if (!started) { started = true; lx = in.x; lz = in.z; lastPunch = in.punchN; lastHit = in.hitN; M.sample(cur, id[IDLE], in.idleT); }
+        if (!started) { started = true; lx = in.x; lz = in.z; lastPunch = in.punchN; lastRoll = in.rollN; lastHit = in.hitN; M.sample(cur, id[IDLE], in.idleT); }
         float sp = in.speed / in.unit;                                   // model units a second
         // which way is she going, relative to where she's facing
         float mx = in.x - lx, mz = in.z - lz; lx = in.x; lz = in.z; float md = mx * mx + mz * mz;
@@ -74,6 +74,7 @@ struct Animator {
             if (fullT > L || (fullT > L * 0.72f && in.speed > 0.5f)) { cross(0.14f); full = -1; lying = false; }   // run out of it if she's already moving
         }
         if (in.punchN != lastPunch) { lastPunch = in.punchN; play(in.punchKind == 2 ? PUNCHX : in.punchKind == 1 ? PUNCHR : PUNCHL, 1.f, 0.05f); guardT = 1.1f; }
+        if (in.rollN != lastRoll) { lastRoll = in.rollN; if (id[ROLL] >= 0) play(ROLL, 1.05f, 0.04f); }
         if (in.speed > 6.6f) sprintT += dt; else if (in.speed > 5.f) sprintT = std::max(0.f, sprintT - 2 * dt);
         if (!lost && !in.aiming && full < 0 && in.extra < 0) {
             if (sprintT > 0.25f && in.speed < 4.9f) { play(RUNSTOP, 1.f, 0.05f); sprintT = 0; }
@@ -125,10 +126,10 @@ struct Animator {
         }
         if (full >= 0) {
             fullT += dt * fullRate; int a = id[full]; float L = M.len(a);
-            bool hold = lying || floored; bool run = full == RUNSTOP || full == HITF || full == HITB || full >= PUNCHL;
-            if (!hold && (fullT >= L || (run && in.speed > 1.5f && fullT > L * 0.5f) || (in.aiming && fullT > 0.1f) || in.extra >= 0 || in.busted)) { cross(full == RUNSTART ? 0.10f : 0.14f); full = -1; }
+            bool hold = lying || floored; bool roll = full == ROLL, run = !roll && (full == RUNSTOP || full == HITF || full == HITB || full >= PUNCHL);
+            if (!hold && (fullT >= L || (run && in.speed > 1.5f && fullT > L * 0.5f) || (in.aiming && !roll && fullT > 0.1f) || in.extra >= 0 || in.busted)) { cross(full == RUNSTART ? 0.10f : 0.14f); full = -1; }
             else M.sample(p, a, fullT);
-            if (hold) gunShow = 0;
+            if (hold || roll) gunShow = 0;
         }
         if (full < 0) {
             if (in.busted) { M.sample(p, id[SURPRISED], 0.9f); gunShow = 0; }
@@ -151,6 +152,7 @@ struct Animator {
         else if (in.busted) { e = 4; m = 9; b = 3; }
         else if (full == PUNCHL || full == PUNCHR || full == PUNCHX) { e = 5; m = 12; b = 2; }
         else if (in.aiming) { e = 5; m = fireT < 0.14f ? 12 : 10; b = 2; }
+        else if (full == ROLL) { e = 7; m = 12; b = 2; }
         else if (full == RUNSTOP) { e = 4; m = 3; b = 5; }
         else if (is("Laugh")) { e = 3; m = 4; }
         else if (is("Wave")) { e = 3; m = 5; }

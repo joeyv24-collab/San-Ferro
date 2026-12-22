@@ -275,25 +275,31 @@ void updateCar(Car &c, const CarInput &in0, float dt) {
             if (vf > 0.5f) vf -= 24 * in.brake * dt;
             else vf -= t.accel * 0.7f * in.brake * clampf(1 + vf / (t.top * 0.35f), 0, 1) * dt;
         }
-        if (in.handbrake) vf = approach(vf, 0, (in.throttle > 0 ? 4.f : 9.f) * dt);   // power-slide: throttle holds speed through it
+        if (in.handbrake) vf = approach(vf, 0, (c.driven ? (in.throttle > 0 ? 2.2f : 7.f) : in.throttle > 0 ? 4.f : 9.f) * dt);   // power-slide: throttle holds speed through it
         vf -= vf * 0.12f * dt + (vf > 0 ? 1 : vf < 0 ? -1 : 0) * 0.6f * dt * (in.throttle > 0 ? 0 : 1);
         if (fabsf(vf) < 0.05f && in.throttle == 0 && in.brake == 0) vf = 0;
         vf -= 9.8f * slope * 0.7f * dt;
         float sp = fabsf(vf);
         float yaw = in.steer * t.steer * clampf(sp / 5.f, 0, 1) * (1.f - 0.45f * clampf(sp / t.top, 0, 1)) * (vf >= 0 ? 1 : -1);
         // counter-steer into a slide and the nose answers quicker (catching a drift)
-        bool counter = fabsf(vr) > 2.5f && in.steer * vr > 0 && vf > 0;
+        bool counter = fabsf(vr) > 2.5f && in.steer * vr < 0 && vf > 0;
         if (counter) yaw *= 1.35f;
-        if (in.handbrake && sp > 6) yaw *= 1.5f;
+        if (in.handbrake && sp > 6) {
+            if (c.driven) {   // yours: the tail steps out at once, then settles at a held angle instead of spinning you round
+                float slip = atan2f(fabsf(vr), sp); bool deeper = in.steer * vr >= 0;   // steering further into the slide
+                yaw *= 1.9f * (deeper ? 1.f - 0.86f * clampf((slip - 0.30f) / 0.42f, 0, 1) : 1.f);
+            } else yaw *= 1.5f;
+        }
         c.h = wrapAngle(c.h - (yaw + c.spin) * dt);
         c.spin *= expf(-3.5f * dt); if (fabsf(c.spin) < 0.05f) c.spin = 0;
         // tyre bite: a handbrake or a big slide breaks traction, and it comes back over ~0.4 s, not instantly
         float slideFrac = clampf((fabsf(vr) - 5.f) / 7.f, 0, 1);
-        float bite = in.handbrake ? 0.16f : 1.f - 0.3f * slideFrac * (in.throttle > 0 && !counter ? 1.f : 0.4f);
-        c.gripK = bite < c.gripK ? bite : approach(c.gripK, bite, 2.6f * dt);
+        float bite = in.handbrake ? (c.driven ? 0.30f : 0.16f) : 1.f - (c.driven ? 0.5f : 0.3f) * slideFrac * (in.throttle > 0 && !counter ? 1.f : 0.4f);   // on the gas you can hold a drift after letting go
+        c.gripK = bite < c.gripK ? bite : approach(c.gripK, bite, (c.driven && in.throttle > 0 ? 1.9f : 2.6f) * dt);
         if (c.flat && sp > 4) c.spin += sinf(c.x * 0.7f + c.z * 0.5f) * 1.2f * dt;   // rims wander on the tarmac
         float grip = t.grip * c.gripK * (c.flat ? 0.6f : 1.f) * (1.f - 0.35f * fabsf(in.steer) * clampf(sp / t.top, 0, 1));
-        vr *= expf(-grip * dt);
+        float vrWas = vr; vr *= expf(-grip * dt);
+        if (c.driven && in.throttle > 0 && vf > 3 && fabsf(vrWas) > 2) vf += std::min((fabsf(vrWas) - fabsf(vr)) * 0.75f, std::max(0.f, sqrtf(vf * vf + vrWas * vrWas) - vf));   // a drift bends your speed round the corner instead of throwing it away
         c.skid = clampf(fabsf(vr) / 5.f, 0, 1);
         // velocity stays in the old frame: next tick the new heading sees it as sideways slip,
         // which grip then pulls back in line (handbrake = low grip = drift)

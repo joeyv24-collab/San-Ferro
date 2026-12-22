@@ -12,7 +12,7 @@ struct Player {
     float x = 3090, z = 1300, y = 0, h = PI, speed = 0, animT = 0, idleT = 0, walkW = 0;
     float health = 100, downT = 0, punchT = 0, bustT = 0, aimT = 0, steer = 0;
     float vx = 0, vz = 0;
-    float cool = 0, hitDir = 0; int punchN = 0, punchKind = 0, hitN = 0; bool stagger = false;   // for the animator: see animator.h
+    float cool = 0, hitDir = 0; int punchN = 0, punchKind = 0, hitN = 0, rollN = 0; float rollT = 0, rollH = 0; bool stagger = false;   // for the animator: see animator.h
     int car = -1;
     bool passenger = false;   // riding in a crew-driven car (getaway driver)
 };
@@ -293,6 +293,7 @@ struct Layout {
     }
 };
 extern int robbed;
+void toggleMask();
 extern bool maskOwned, maskOn;
 void init();
 int layoutCount();
@@ -356,11 +357,22 @@ int product(int g);                                         // the good a gang m
 }
 // ------------------------------------------------ the crew (phase 5)
 namespace crew { void debugSwap(int t); }
+namespace wheels {   // the two time-stopping wheels: SQUARE = weapons, D-PAD RIGHT = crew
+bool active();
+void openWeapons(); void openCrew();
+void update(const Input &in, float realDt);
+void draw(float realDt);
+}
 namespace crew {
 void init();
 bool update(float dt, const Input &in, bool squareFree);   // true if it used this frame's square/triangle
-bool wheelOpen();                            // the partner menu (hold D-pad right) is up
-bool addressing();
+enum { IC_NONE, IC_SWITCH, IC_FOLLOW, IC_WAIT, IC_CALL, IC_WHEEL, IC_CAR, IC_FAST, IC_LOOT, IC_HOLD, IC_SPLIT, IC_ATTACK, IC_BAG, IC_FIST, IC_PISTOL, IC_SMG, IC_SHOTGUN, IC_MASK, IC_HAT };
+struct WheelSlot { const char *name, *text; int op, icon; bool ok; };
+void wheelSlots(int f, WheelSlot *out8);     // the crew wheel's orders for partner f (econ::CREW = both)
+bool wheelPick(int f, int slot);
+int defaultFocus();
+float healthOf(int i);
+const char *status(int i);
 bool chauffeur(uint32_t carId);              // a YOU DRIVE partner is at this car's wheel                           // L held next to a partner
 const char *name(int i);
 RGB color(int i);

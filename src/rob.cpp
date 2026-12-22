@@ -211,6 +211,14 @@ static void spawnPeople(int si) {
 bool active() { return robbing; }
 bool hostageHeld() { return hostage >= 0 && hostage < (int)npcs.size() && npcs[hostage].state == N_HOSTAGE; }
 bool consumedTriangle() { return triUsed; }
+void toggleMask() {   // from the weapon wheel
+    if (!maskOwned) { showPopup("NO MASK - BUY ONE AT A 24/7"); return; }
+    maskOn = !maskOn;
+    if (maskOn) { showPopup("MASK ON"); return; }
+    if (police::stars() > 0 && police::copSees(P.x, P.z, 40)) { showPopup("THEY SAW YOUR FACE"); police::setKnown(360); }
+    else if (police::stars() > 0 && maskedRobbery && !incognitoUsed) { incognitoUsed = true; police::incognito(); showPopup("INCOGNITO - THEY'RE LOOKING FOR A MASK"); }
+    else showPopup("MASK OFF");
+}
 bool controlsLocked() { return locked; }
 
 // ---------------------------------------------------------------- reporting, heat, identification
@@ -498,23 +506,8 @@ static void openFence(int fi) {
 }
 void update(float dt, const Input &in0) {
     Input in = in0;
-    if (in.held & B_RIGHT) { in.pressed &= ~(B_CROSS | B_CIRCLE | B_SQUARE | B_TRIANGLE); }   // D-pad right: the partner menu owns the face buttons
     triUsed = false; promptTxt = 0;
     if (shoutT > 0) shoutT -= dt; if (shoutCool > 0) shoutCool -= dt; if (warnT > 0) warnT -= dt;
-    // mask: circle on foot
-    if (P.car < 0 && (in.pressed & B_CIRCLE) && !(in.held & (B_L | B_RIGHT)) && !cracking && P.downT <= 0) {
-        if (!maskOwned) showPopup("NO MASK - BUY ONE AT A 24/7");
-        else {
-            maskOn = !maskOn;
-            if (!maskOn) {
-                if (police::stars() > 0) {
-                    if (police::copSees(P.x, P.z, 40)) { showPopup("THEY SAW YOUR FACE"); police::setKnown(360); }
-                    else if (maskedRobbery && !incognitoUsed) { incognitoUsed = true; police::incognito(); showPopup("INCOGNITO - THEY'RE LOOKING FOR A MASK"); }
-                    else showPopup("MASK OFF");
-                } else showPopup("MASK OFF");
-            } else showPopup("MASK ON");
-        }
-    }
     // fences work anywhere: like GTA 6 each buyer has their own price per kind of loot, and it moves day to day
     for (int fi = 0; fi < (int)fences.size(); fi++) {
         Fence &f = fences[fi];
@@ -620,7 +613,7 @@ void update(float dt, const Input &in0) {
         for (int k = 0; k < 3; k++) { V3 tp = L.at(4.8f + k * 2.2f, -18.0f); if (!s.trolleyTaken[k] && dist(P.x, P.z, tp.x, tp.z) < 1.5f) { what = 4; idx = k; txt = "HOLD TRIANGLE: BAG THE VAULT CASH"; need = 3.0f; } }
     }
     if (what < 0 && L.type == MART && !robbing && weapons::inv.cur == weapons::W_FISTS && dist(P.x, P.z, reg.x, reg.z) < 2.6f && !npcs.empty() && npcs[0].state == N_IDLE) {
-        what = 5; txt = maskOwned ? "YOU'VE GOT A MASK ALREADY (CIRCLE)" : "TRIANGLE: BUY A MASK $60";
+        what = 5; txt = maskOwned ? "YOU'VE GOT A MASK ALREADY (WEAPON WHEEL)" : "TRIANGLE: BUY A MASK $60";
     }
     if (what < 0 && !robbing && armed() && !npcs.empty() && npcs[0].state == N_IDLE) txt = L.type == BANK ? "AIM AT A TELLER TO START" : "AIM AT THE CLERK TO START";
     if (txt) promptTxt = txt;
@@ -632,7 +625,7 @@ void update(float dt, const Input &in0) {
         if (!press) return;
         if (what == 0) { regState = 2; takeCash((int)regCash, "REGISTER"); if (!report) {} }
         else if (what == 2) { cracking = true; crackStep = 0; crackHold = 0; dial = 0; angValid = false; showPopup("SPIN THE RIGHT STICK - FEEL FOR THE CLICK"); }
-        else if (what == 5 && !maskOwned) { if (wallet::pay(60)) { maskOwned = true; showPopup("BOUGHT A MASK - CIRCLE TO WEAR IT"); } else showPopup("NOT ENOUGH CASH"); }
+        else if (what == 5 && !maskOwned) { if (wallet::pay(60)) { maskOwned = true; showPopup("BOUGHT A MASK - IT'S IN THE WEAPON WHEEL"); } else showPopup("NOT ENOUGH CASH"); }
         return;
     }
     if (!held) { holdT = 0; return; }

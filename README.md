@@ -459,20 +459,19 @@ Goods now travel in **bags**, not in your pockets.
 |---|---|---|
 | Left stick | move | steer |
 | Right stick | aim (soft lock-on) | drive-by shooting (fire engine: water cannon) |
-| ✕ | sprint (uses stamina) | gas |
+| ✕ | sprint (hold) | handbrake |
+| ○ | dodge roll (nothing hits you mid-roll) | |
 | R | fire / punch | gas |
-| L | shout (during a robbery) | brake / reverse |
-| ○ | mask on/off | handbrake |
-| △ | steal car / grab loot, dial or crack a safe (hold) / buy a mask / fence / open trunk / enter safehouse, garage, dealer, shop | get out / Pay 'n' Spray / store in garage |
-| □ | next to someone cowering in a robbery: grab a hostage | (in the partner menu: an option) |
-| D-pad ↑/↓ | switch weapon | switch weapon |
+| L | lock on / next target; shout in a robbery | brake / reverse |
+| △ | steal car, use, enter, pick up | get out / Pay 'n' Spray / garage |
+| □ | weapon wheel (time stops): weapons, mask, outfit. In a robbery next to someone cowering: hostage | weapon wheel |
+| D-pad → | crew wheel (time stops): switch, follow, drive, loot, attack, bags | same |
+| D-pad ↑/↓ | next / previous weapon; hold: outfit / drop bag | next / previous weapon |
 | D-pad ← | rotate camera | rotate camera |
-| D-pad ↓ (hold) | drop a bag | |
-| Touchscreen | optional for tattoos (the stick works everywhere) | |
-| D-pad → | tap: rotate camera · **hold: partner menu** | same |
-| L near a partner | hold: talk (△ hand bag, ✕ take bag, ○ hurry) | |
 | START | PDA | PDA |
-| SELECT | debug overlay | start/quit side job in a job vehicle (debug overlay otherwise) |
+| SELECT | debug overlay | start / quit a side job |
+
+Wheels: point with either stick and press ✕, or hold the button, point and let go. L / R changes sister on the crew wheel.
 
 ## Installing on the Vita
 

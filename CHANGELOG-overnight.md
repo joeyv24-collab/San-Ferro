@@ -40,3 +40,13 @@
 28. **Safehouses** go by their name: Mission Loft is a loft, Bayview Warehouse is a warehouse.
 29. **Faces.** Blinking, wincing when hit, eyes shut when knocked out, gritted teeth in a fight, narrowed eyes when aiming, and expressions for the emotes. All drawn from the original face sheets.
 30. **Crash log.** `ux0:data/SanFerro/log.txt` notes each change as it happens: loading steps, car, sister, weapon, heat, menus, safehouse, explosions, pop-ups. The run before it is kept as `log_previous.txt`.
+
+## After the first Vita playtest (Dec 21, late)
+
+31. **Driving buttons**: R gas, L brake / reverse, X handbrake. Counter-steering was backwards (it spun you further round); fixed, and drifts now hold an angle and keep your speed.
+32. **Dodge roll** on CIRCLE. Nothing hits you mid-roll. The mask moved to the weapon wheel.
+33. **Weapon wheel** (SQUARE) and **crew wheel** (D-pad right). Time stops while they're open. Orders keep their place on the wheel; ones that don't apply go grey and say why.
+34. **Sisters can drive**: a route planner over the street grid (they used to turn at random), right-hand lane, overtaking, slowing for corners and people, lights rolled only when clear. Getaways avoid junctions with cops. Police use the same planner.
+35. **Sisters on foot** walk round buildings (A*), move for a clear shot, fall back when hurt, and take an ATTACK order.
+36. Holding L near a sister no longer opens a talk menu, so lock-on always works.
+37. The log notes any freeze over 0.2 s and whether streaming caused it.

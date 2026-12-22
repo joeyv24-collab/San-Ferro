@@ -65,15 +65,21 @@ jobs:
           printf '0 time 13\n3 rob 1\n20 robtp 2.8 -1.4\n22 robaim 3.8 -4.4\n90 hold l\n91 release l\n330 aim 0 0\n335 robtp 2.8 -2.0\n337 hold triangle\n338 release triangle\n345 robcode\n350 robtp 5.6 -8.9\n352 hold triangle\n420 release triangle\n430 quit\n' > rob.txt
           SF_LOG=1 SF_SCRIPT=rob.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee rob.log
           grep -q "REGISTER +" rob.log && grep -q "SAFE +" rob.log
-          # crew (GTA 6 partner menu): hold d-pad right, TRIANGLE = meet up; L cycles to the other partner.
+          # crew : order them over (crew wheel slot 1 = come here / follow / wait)
           # they pull up by car, then one covers the clerk while you crack the safe
-          printf '0 time 13\n3 rob 1\n6 hold right\n18 hold triangle\n19 release triangle\n20 release right\n30 hold right\n42 hold l\n43 release l\n46 hold triangle\n47 release triangle\n48 release right\n750 robtp 2.8 -1.4\n752 robaim 3.8 -4.4\n800 aim 0 0\n802 robcode\n804 robtp 5.6 -8.9\n806 hold triangle\n860 release triangle\n1030 robtp 2.8 -2.0\n1032 hold triangle\n1033 release triangle\n1040 quit\n' > crew.txt
+          printf '0 time 13\n3 rob 1\n18 order 1 1\n46 order 2 1\n750 robtp 2.8 -1.4\n752 robaim 3.8 -4.4\n800 aim 0 0\n802 robcode\n804 robtp 5.6 -8.9\n806 hold triangle\n860 release triangle\n1030 robtp 2.8 -2.0\n1032 hold triangle\n1033 release triangle\n1040 quit\n' > crew.txt
           SF_LOG=1 SF_SCRIPT=crew.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee crew.log
           grep -q "PULLING UP NOW" crew.log && grep -q "IS HERE" crew.log && grep -q "REGISTER +" crew.log
-          # L next to a partner: hand over a bag, tell them to hurry
-          printf '0 time 13\n6 hold right\n18 hold triangle\n19 release triangle\n20 release right\n600 goto spray\n640 goods 0 3\n700 hold l\n705 hold triangle\n706 release triangle\n710 hold circle\n711 release circle\n720 release l\n730 quit\n' > hand.txt
+          # crew wheel: hand over a bag
+          printf '0 time 13\n18 order 1 1\n600 goto spray\n640 goods 0 3\n705 order 1 7\n730 quit\n' > hand.txt
           SF_LOG=1 SF_SCRIPT=hand.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee hand.log
           grep -q "NYX: GOT IT" hand.log
+          # both wheels by button: time stands still while they're open. Weapons: point right-down = SMG. Crew: top-right = come here
+          printf '0 time 13\n3 goto spray\n5 give 2\n10 hold square\n12 release square\n14 stick 0.87 0.5\n18 hold cross\n19 stick 0 0\n20 release cross\n30 hold right\n32 release right\n34 stick 0.7 -0.7\n40 hold cross\n41 stick 0 0\n42 release cross\n50 baginfo\n60 hold circle\n62 release circle\n90 pos  \n91 quit\n' > wheel.txt
+          SF_LOG=1 SF_SAVE=wheel.sav SF_SCRIPT=wheel.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee wheel.log
+          grep -q "POPUP: SMG" wheel.log && grep -q "NYX: PULLING UP NOW" wheel.log
+          # a sister drives you across town to your waypoint: she has to actually get there
+          printf '0 time 13\n3 goto spray\n5 car 0\n7 enter\n10 order 1 1\n700 wp 1500 2600\n701 order 1 2\n5400 quit\n' > ride.txt
           # phase 6: open-world activities
           printf '0 time 13\n3 goto tattoo\n5 tatshift\n6 tatauto\n100 tatauto\n200 tatauto\n300 tatauto\n400 tatauto\n500 quit\n' > tat.txt
           SF_LOG=1 SF_SCRIPT=tat.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee tat.log
@@ -131,15 +137,15 @@ jobs:
           SF_LOG=1 SF_SAVE=truck.sav SF_SCRIPT=truck.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee truck.log
           grep -q "THE VAULT'S OPEN" truck.log && grep -q "VAULT CASH" truck.log
           # crew in a chase: NYX takes the wheel at speed (you ride shotgun), hold fire on cops, swap back, swap again
-          printf '0 time 13\n3 gohome\n20 roomspot door\n24 hold triangle\n25 release triangle\n30 hold down\n31 release down\n34 hold cross\n35 release cross\n102 car 0\n104 enter\n200 hold right\n212 hold cross\n213 release cross\n214 release right\n230 wanted 2\n300 hold right\n312 hold circle\n313 release circle\n314 release right\n400 hold right\n412 hold square\n413 release square\n414 release right\n430 hold right\n442 hold cross\n443 release cross\n444 release right\n461 quit\n' > seats.txt
+          printf '0 time 13\n3 gohome\n20 roomspot door\n24 hold triangle\n25 release triangle\n30 hold down\n31 release down\n34 hold cross\n35 release cross\n102 car 0\n104 enter\n212 order 1 2\n230 wanted 2\n312 order 1 5\n412 order 1 2\n442 order 1 2\n461 quit\n' > seats.txt
           SF_LOG=1 SF_SAVE=seats.sav SF_SCRIPT=seats.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee seats.log
           grep -q "NYX: SCOOT OVER" seats.log && grep -q "HOLDING FIRE ON THE COPS" seats.log && grep -q "NYX: ALL YOURS" seats.log && grep -q "I'VE GOT IT - SHOOT" seats.log
           # character switch mid-chase: Neato driving -> switch to NYX in the passenger seat, Neato keeps driving the getaway
-          printf '0 time 13\n3 gohome\n20 roomspot door\n24 hold triangle\n25 release triangle\n30 hold down\n31 release down\n34 hold cross\n35 release cross\n102 car 0\n104 enter\n150 hold cross\n200 release cross\n230 wanted 2\n260 swapto 1\n700 pos  \n701 quit\n' > sw.txt
+          printf '0 time 13\n3 gohome\n20 roomspot door\n24 hold triangle\n25 release triangle\n30 hold down\n31 release down\n34 hold cross\n35 release cross\n102 car 0\n104 enter\n150 hold r\n200 release r\n230 wanted 2\n260 swapto 1\n700 pos  \n701 quit\n' > sw.txt
           SF_LOG=1 SF_SAVE=sw.sav SF_SCRIPT=sw.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee sw.log
           grep -q "NOW PLAYING: NYX" sw.log && grep "^POS car" sw.log | awk '{exit !($8 > 8)}'
           # GRAB LOOT: a partner waits for the clerk, then bags the register into their own bag
-          printf '0 time 13\n3 rob 1\n6 hold right\n18 hold triangle\n19 release triangle\n20 release right\n750 robtp 2.8 -1.4\n752 robaim 3.8 -4.4\n800 aim 0 0\n810 hold right\n822 hold square\n823 release square\n824 release right\n1300 baginfo\n1301 quit\n' > loot.txt
+          printf '0 time 13\n3 rob 1\n18 order 1 1\n750 robtp 2.8 -1.4\n752 robaim 3.8 -4.4\n800 aim 0 0\n822 order 1 4\n1300 baginfo\n1301 quit\n' > loot.txt
           SF_LOG=1 SF_SAVE=loot.sav SF_SCRIPT=loot.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee loot.log
           grep -q "NYX: REGISTER +" loot.log && grep -q "BAGS carry 0 ground 0 weapon 1  crew 0 1 0" loot.log
           printf '0 time 13\n3 goto spray\n8 vanspawn 1\n10 vanarrive\n200 quit\n' > tail.txt
