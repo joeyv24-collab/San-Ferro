@@ -1,0 +1,464 @@
+#pragma once
+// Shared game state for the systems that live in separate files.
+#include "render.h"
+#include "vehicle.h"
+#include "platform.h"
+#include <vector>
+
+static const float PLAYER_SCALE = 1.9f;   // characters drawn larger than life, CTW-style
+static const float PED_RADIUS = 0.75f;
+
+struct Player {
+    float x = 3090, z = 1300, y = 0, h = PI, speed = 0, animT = 0, idleT = 0, walkW = 0;
+    float health = 100, downT = 0, punchT = 0, bustT = 0, aimT = 0, steer = 0;
+    float vx = 0, vz = 0;
+    float cool = 0, hitDir = 0; int punchN = 0, punchKind = 0, hitN = 0; bool stagger = false;   // for the animator: see animator.h
+    int car = -1;
+    bool passenger = false;   // riding in a crew-driven car (getaway driver)
+};
+extern Player P;
+extern std::vector<Car> cars;
+extern int money;
+extern float minutes;     // time of day, 0..1440
+extern int day;
+void showPopup(const char *s);
+enum { EM_CHEER, EM_LAUGH, EM_SHRUG, EM_SURPRISE, EM_WAVE, EM_CROSS, EM_THINK, EM_FLIP, NEMOTES };
+void playerEmote(int e);
+float cameraHeight();      // world-space height of the camera eye
+float cameraYaw();
+void star2D(float cx, float cy, float r, RGB c, uint8_t a);   // HUD star shape
+void drawCrewBody(const Player &p, RGB tint, bool gun, int weapon, bool down, int who = -1);
+extern int g_quality;   // 0 = full, 1/2 = auto-reduced when the frame rate sags (draw distances and crowd size); see main loop
+extern float crewDrawScale;
+void debugTeleport(float x, float z);   // test harness: tp with streaming
+void debugEnterCar(int idx);
+void shakeCamera(float amount);
+Car *carById(uint32_t id);
+int addCar(const Car &c);         // returns index, assigns id
+void removeCar(int i);
+void hurtPlayer(float dmg, float fromX, float fromZ, float knock);
+
+// ------------------------------------------------ pedestrians
+enum PedState { PED_WALK, PED_FLEE, PED_DOWN, PED_DEAD, PED_COP_CHASE, PED_COP_RETURN, PED_WANDER_OFF, PED_CROSS, PED_IDLE, PED_GANG,
+                PED_CALL, PED_FIGHT, PED_HANDSUP };   // witness phoning it in / a civilian who fights back / hands up at gunpoint
+struct Ped {
+    float x, z, y, h, speed = 0, animT = 0, stateT = 0;
+    float vx = 0, vz = 0, vy = 0, lie = 0;
+    int state = PED_WALK, dir = 0, look = 0;
+    bool cop = false; uint32_t copCar = 0;
+    float fleeX = 0, fleeZ = 0;
+    float hp = 40, shootT = 0;
+    bool swat = false;
+    // ambient life / animation (peds.cpp)
+    float hitT = 0, cowerT = 0, lastHp = 40, gx = 0, gz = 0;
+    float dogX = 0, dogZ = 0, dogH = 0, dogSp = 0, dogPh = 0;
+    int act = 0; bool dog = false;
+    // gang members (gangs.cpp): hang around a post; fight when their gang is hostile or they're hit
+    int gang = -1; int post = -1; float postX = 0, postZ = 0; bool alert = false; uint8_t weapon = 1;
+    // civilian life (peds.cpp): witnesses, tough guys, muggings
+    bool tough = false, armed = false, mugged = false;
+    float callT = 0, callStars = 0, callAdd = 0, callX = 0, callZ = 0, aimHold = 0;
+    uint8_t unit = 0;   // cops: 0 LCPD, 1 NOOSE, 2 FIB, 3 army (CTW's ladder)
+    float hs = 1e9f;    // drawn heading: eases toward h so snap turns read as a turn
+};
+namespace peds {
+extern std::vector<Ped> list;
+void update(float dt);
+void draw();
+void drawShadows();
+void ejectDriver(const Car &c, bool cop);    // carjacking: driver hops out
+void flung(float x, float z, float vx, float vz);
+void spawnCops(Car &c, int n);
+void scare(float x, float z, float r);       // nearby peds run away
+bool reportCrime(float x, float z, float stars, float add);   // a civilian who saw it pulls out their phone (stop them and it never gets called in)
+void aimedAt(int idx);                       // the player has a gun on this ped this frame (hands up / mugging)
+bool nearestFighter(float x, float z, float r, float &hx, float &hz);
+extern float debugMugT;
+extern int debugLineup; extern float debugLineupH;
+bool unarmedFighterAt(float x, float z);
+bool subdue(float x, float z);             // a partner floors a civilian brawler (no crime)   // a civilian swinging at you (for the crew)
+int punch(float x, float z, float h);        // returns index hit or -1
+void clearCops();
+void drawFixture(float x, float z, float h, uint32_t look, float lie = 0, bool handsUp = false);
+void hose(float x, float z, float h, float range);   // fire-engine water knocks people over
+bool nearestCop(float x, float z, float r, float &cx, float &cz);
+Ped &spawnGang(float x, float z, int gang, int weapon);   // gangs.cpp hands these out
+}
+// ------------------------------------------------ traffic
+namespace traffic {
+void update(float dt);                       // spawning/despawn + AI driving for all AI cars
+void initLane(Car &c);                       // snap a freshly placed car onto its lane
+CarInput autopilot(Car &c, float dt);        // test harness: drive the player's car
+bool laneSpawn(float minR, float maxR, Car &out);
+int signal(int ix, int iz, int axis);        // 0 red, 1 green, 2 yellow; axis 0 = north-south
+void drawSignals(float cx, float cz);
+void panic(float x, float z, float r);       // gunfire: nearby civilian drivers flee
+}
+// ------------------------------------------------ police
+namespace police {
+int stars();
+float heat();
+void crime(float minStars, float add, float x, float z, bool needWitness);
+void copCarWrecked();
+void update(float dt);
+void reset();
+bool copSees(float x, float z, float r);
+int takedownsNeeded();
+int takedownsDone();
+bool probation();
+void clearUnseen();                          // Pay 'n' Spray
+void updateAir(float dt);                    // chopper (4+ stars) and roadblocks (3+)
+void drawAir(float t, float night);
+void shotAt(float x, float z, float h, float range, float dmg);
+bool heliOn();
+bool heliBlip(float &x, float &z);
+// GTA 6 police memory: what they've got on you (icons under the stars) + a heat zone that lingers after you lose them
+enum { ID_LOOK, ID_CAR, ID_PARTNER, ID_FACE, NIDS };
+bool idMatch(int k);                         // that icon is lit: you still match what they have
+bool idKnown(int k);                         // they have it at all (lit or crossed out)
+bool heatZone(float &x, float &z, float &r, float &left);
+bool searchArea(float &x, float &z, float &r);           // while they hunt for you: the red perimeter   // lingering heat after the stars drop
+float suspicion();                           // 0..1: a cop's taking a long look at you (zone / plate match)
+void forgetCar(uint32_t id);                 // Pay 'n' Spray: new paint, the plate's no longer a match
+void setTracker(float sec);                  // stolen vehicle tracker: they know where you are
+void setKnown(float sec);                    // your face is on file (unmasked robbery)
+float known();
+void incognito();                            // masked: lose the mask out of sight, shed a star
+void distract();                             // a crew member draws them off
+void tickKnown(float dt);
+bool seen();                                 // a cop (or the chopper's light) has eyes on you right now
+bool searching();                            // wanted but unseen: they're combing the area
+float unseenTime();
+void chaseTarget(const Car &c, float &tx, float &tz, bool &live);   // where a pursuer heads (you, or the search)
+}
+// ------------------------------------------------ weapons
+namespace weapons {
+enum { W_FISTS, W_PISTOL, W_SMG, W_SHOTGUN, NW, PICK_HEALTH = 9 };
+enum { BY_PLAYER, BY_COP };
+struct Def { const char *name; float dmg, rate, spread, range; int pellets, pickupAmmo; bool autoFire; RGB col; };
+extern const Def DEFS[NW];
+struct Inventory { int cur = W_PISTOL; int ammo[NW] = {0, 48, 0, 0}; float cool = 0; };
+extern Inventory inv;
+// fire weapon w from (x,z) at height y toward angle h; ignoreCar = id of the shooter's own car
+void fire(int w, float x, float z, float y, float h, int by, uint32_t ignoreCar, float extraSpread = 0);
+bool clearShot(float x0, float z0, float x1, float z1, float y);
+int autoTarget(float x, float z, float h, float range);  // ped index or -1
+void cycle(int dir);
+void update(float dt);
+void draw();
+void spawnPickup(float x, float z, int type, int amount, uint32_t key);
+void drawPickups(float t);
+void reset();
+}
+// ------------------------------------------------ goods economy (CTW dealing, with goods)
+namespace econ {
+enum { NGOODS = 6, NDEALERS = 48, NCAMS = 100, NDRUGS = 4 };   // goods 0-3: street product (dealers); 4-5: electronics + jewelry (fences)
+inline bool fenceGood(int g) { return g >= NDRUGS; }
+struct Good { const char *name; int base; RGB col; };
+extern const Good GOODS[NGOODS];
+struct Dealer { float x, z, h; int district, sells, prefers, extra; bool found; uint32_t look; };
+struct Mail { int dealer, good; float mult; bool cheap; int expiresDay; float expiresMin; bool read; char text[72]; };
+extern std::vector<Dealer> dealers;
+extern std::vector<Mail> mail;
+extern int stash[NGOODS];
+extern int stashMarked;                  // marked bank bills kept in the safehouse stash (shared by every safehouse, CTW-style)
+// duffel bags: each crew member carries up to MAX_CARRY bags of BAG_CAP goods
+enum { MAX_CARRY = 2, CREW = 3 };
+extern int bagCap;                       // 25, upgradable later (CTW's holdall upgrade)
+extern std::vector<Bag> carry[CREW];     // per character; [who] is the one you control
+extern int who;
+std::vector<Bag> &mine();
+int have(int g);                         // units of good g across your bags
+bool addGoods(int g);                    // into a bag with room (grabs a new bag if allowed)
+bool takeGoods(int g);
+int capacity();
+int units(const Bag &b);
+int value(const Bag &b);                 // street value: goods at base price + cash
+int valueCarried();
+void tidy(std::vector<Bag> &v);          // drop empty bags
+extern bool camDead[NCAMS];
+void init();
+void update(float dt);
+int nearDealer(float x, float z, float r);
+int sellPrice(int dealer, int good);   // dealer sells to you; 0 = not stocked
+int buyPrice(int dealer, int good);    // dealer buys from you
+int carried();   // units across your bags
+float cameraDiscount();
+int camerasDestroyed();
+int camerasNear(float x, float z, float r);
+float rayCamera(float x, float z, float dx, float dz, float maxT, int &idx);
+void destroyCamera(int i);
+void finishDeal(int dealer, int value);   // raid roll
+void drawWorld(float t);
+int gangOf(int district, const char **name);
+void tickDealersFound();
+}
+// ------------------------------------------------ property: safehouses, garages, Pay 'n' Spray, dealership
+namespace prop {
+struct House { const char *name; float sx, sz; int price; bool garage; float x, z, gx, gz; bool owned; };
+struct Spray { float x, z; bool vertical; };
+struct PV { int type, color, house; bool out, alive; uint32_t carId; std::vector<Bag> trunk; };   // personal (registered) vehicle
+extern std::vector<House> houses;
+extern std::vector<Spray> sprays;
+extern std::vector<PV> pvs;
+extern float dealershipX, dealershipZ;
+extern int soldToday, soldDay;
+void init();
+void update(float dt);
+void drawWorld(float t);
+int slots();                 // total garage spaces owned
+int freeSlots();
+int atHouse(float x, float z), atGarage(float x, float z), atSpray(float x, float z);
+bool atDealership(float x, float z);
+int registerCost(int type);
+int sellValue(int type);
+void spawnPV(int i, float x, float z, float h);
+bool save(int house);
+bool load();
+int lastHouse();
+}
+// ------------------------------------------------ money: pocket cash (lost when wasted/busted) vs the bank (safe)
+namespace wallet {
+extern int bank;
+void dropCash(float x, float z, int n);      // a pile of bills on the ground anyone can grab
+const int CAP = 50000;                       // what one person can carry in their pockets; the bank has no limit
+extern int pocket[4];                        // each crew member's own cash (the active one's lives in `money`)
+int earn(int n);                             // into your pocket up to CAP; the rest drops as a cash pile anyone can grab
+void switchTo(int from, int to);             // character swap: pockets go with the person
+int total();                                 // pocket + bank
+bool pay(int n);                             // shops take cards: pocket first, then the bank; false if you can't cover it
+void charge(int n);                          // fines/bail: as much as you have, never below zero
+void init();
+bool update(float dt, const Input &in);      // ATMs (triangle)
+void drawWorld(float t);
+const char *prompt();
+bool nearestATM(float x, float z, float &ax, float &az);
+int atmCount(); void atmPos(int i, float &x, float &z);
+bool venmooOK(int dealer);                   // some dealers are cash only
+void venmooDone(int dealer, int bought, int sold);   // receipt + paper trail
+float trailRisk();                           // extra raid chance from the paper trail
+bool debug(const char *s);
+}
+// ------------------------------------------------ menus + PDA
+namespace ui {
+bool active();
+void openPDA();
+void openHouse(int h);
+void openBuyHouse(int h);
+void openGarage(int h);
+void openSpray();
+void openTrade(int d);
+void openDealership();
+void openTrunk(uint32_t carId);
+void openCrewBags(int member);
+void openStash();                        // straight to the stash box (safehouse rooms)
+void update(const Input &in);
+void draw();
+extern bool waypoint; extern float wpX, wpZ;
+}
+// ------------------------------------------------ side jobs
+enum { J_TAXI, J_VIG, J_FIRE, J_MED, J_NOODLE, J_AMMU, NJOBS };
+enum { OLD_NJOBS = 4 };   // saves before phase 6 hold 4 job records
+enum { JT_TARGET = 1, JT_FIRE = 2, JT_AMBUSH = 3 };
+namespace jobs {
+extern int best[NJOBS];
+bool update(const Input &in, float dt, float camYaw);   // true if it used SELECT
+bool active();
+void cancel();
+bool gold(int j);
+int goldMark(int j);
+const char *name(int j);
+const char *perk(int j);
+float maxHealth();
+const char *prompt();
+int markers(float *xz, RGB *col, int max);
+bool depot(int i, float &x, float &z, RGB &c, const char *&ch);
+void drawWorld(float t);
+void drawHUD();
+void addTimeForTest(float s);
+}
+// ------------------------------------------------ robberies
+namespace rob {
+// store types; interiors are real rooms carved into the city (roof cut away for the camera)
+enum { GAS, MART, PAWN, JEWEL, BANK, NTYPES };
+struct Layout {
+    int type;
+    float x, z;          // door centre, on the line between sidewalk and lot
+    float h;             // outward direction (towards the street)
+    float w, d;          // room width (along the street) and depth (into the lot)
+    float floorY;
+    V3 at(float lx, float lz, float y = 0) const {   // local (right, out) -> world
+        float fx = sinf(h), fz = cosf(h), rx = cosf(h), rz = -sinf(h);
+        return {x + rx * lx + fx * lz, floorY + y, z + rz * lx + fz * lz};
+    }
+};
+extern int robbed;
+extern bool maskOwned, maskOn;
+void init();
+int layoutCount();
+const Layout &layout(int i);
+bool blocksLot(float x0, float z0, float x1, float z1);   // world gen: keep buildings out of store rooms
+void update(float dt, const Input &in);
+bool consumedTriangle();           // this frame's triangle press was used by a robbery interaction
+bool controlsLocked();             // safe-cracking: the sticks belong to the dial
+bool hostageHeld();                // cops hold fire, you move slowly
+void onShot();
+void shotAt(float x, float z, float y, float h, float range, float dmg);   // player bullets vs staff, cameras, cases
+void punchAt(float x, float z, float h);
+bool active();                     // a robbery is under way
+void cancel();
+int bankCash();                    // safehouse: launder dirty cash (not marked bills)
+void drawWorld(float t);
+void drawPlayerMask(V3 headLo, V3 headHi);
+void drawHUD();
+const char *prompt();
+bool blip(int i, float &x, float &z, RGB &c, const char *&ch);
+void debugGoto(float &x, float &z, int type);
+bool debugLocal(float lx, float lz, float &x, float &z);   // test harness: nearest store's local frame
+bool hostileNear(float x, float z, float r, float &hx, float &hz);   // staff shooting at us
+bool inActiveRoom(float x, float z);
+bool doorPoints(float &ox, float &oz, float &ix, float &iz);
+bool coverSpot(int slot, float &x, float &z, float &h);      // where a partner stands to hold the room
+void debugCode();
+int count();
+// armoured truck deliveries (heists.cpp drives the real truck): the vault is open while it's parked out front
+bool crewWaitSpot(float &lx, float &lz);
+bool crewLootSpot(float x, float z, float &lx, float &lz, int &kind, int &idx);   // nearest thing a partner can bag
+float crewLootTime(int kind);
+bool crewTake(int kind, int idx, std::vector<Bag> &bags, char *what, int n);
+int deliveryDue(float x, float z, float r, float soonMin);   // a bank near (x,z) whose truck is due within soonMin game minutes (claims the slot)
+void truckParked(int store, bool on, bool tailed);          // on: vault open (tailed: you know the drop - fatter trolleys)
+void cancelDelivery(int store);                            // truck hijacked / spooked: no delivery this slot
+void frontRoad(int store, float &x, float &z, float &h);   // where a truck pulls up
+const char *storeName(int store);
+}
+// ------------------------------------------------ gangs, turf + hideouts (gangs.cpp)
+namespace gangs {
+enum { NGANGS = 6, CREW_TURF = 6 };
+RGB color(int g);
+const char *name(int g);
+int owner(int district);                      // gang index, or CREW_TURF once you've taken it
+bool hostile(int g, float x, float z);        // will their members open fire on sight here?
+void provoke(int g);                          // you hit one of theirs
+void onKill(const Ped &p);
+bool hostileNear(float x, float z, float r, float &hx, float &hz);
+float priceMod(int district, bool youSell);   // dealing: your turf pays better
+void onDeal(int district, int value);         // selling on someone else's turf has consequences
+int hideoutCount();
+const rob::Layout &hideout(int i);
+bool blocksLot(float x0, float z0, float x1, float z1);
+void mapInfo(int district, RGB &c, const char *&name);
+const char *hideoutName(int i);
+int hideoutGang(int i);
+void hideoutRoad(int i, float &x, float &z);                // where a supply van pulls up
+void shipment(int i);                                       // a van you tailed dropped a fresh load: restocked + double score
+int product(int g);                                         // the good a gang moves
+}
+// ------------------------------------------------ the crew (phase 5)
+namespace crew { void debugSwap(int t); }
+namespace crew {
+void init();
+bool update(float dt, const Input &in, bool squareFree);   // true if it used this frame's square/triangle
+bool wheelOpen();                            // the partner menu (hold D-pad right) is up
+bool addressing();
+bool chauffeur(uint32_t carId);              // a YOU DRIVE partner is at this car's wheel                           // L held next to a partner
+const char *name(int i);
+RGB color(int i);
+bool partner(int i);
+bool armedPartnerNear(float x, float z, float r);
+int partnerAt(float x, float z, float r);
+bool downedNear(float x, float z);
+void onEnterCar(int carIdx);
+void onExitCar();
+void onRespawn();
+void sendHome();
+void getawayTarget(float &x, float &z);
+void enterCarFromCrew(int idx);
+void shotAt(float x, float z, float h, float range, float dmg);
+bool atHome(int i);                          // safehouse rooms: hanging out inside
+void comeInside(float x, float z);
+void joinFromHome(int i, float x, float z);
+void homeSwap(int t);
+const char *prompt();
+void draw();
+void drawHUD();
+bool blip(int i, float &x, float &z, RGB &c);
+}
+// ------------------------------------------------ open-world activities (phase 6: act.cpp + tattoo/extras/biz/cable/boats)
+namespace act {
+struct Item { char label[44]; char right[24]; bool enabled; };
+typedef void (*MenuFn)(int choice);               // -1 = backed out
+void openMenu(const char *title, const std::vector<Item> &items, MenuFn fn, const char *hint = 0);
+void init();
+bool modal();                                     // a full-screen activity (menu, tattoo chair) owns input
+void updateModal(const Input &in, float dt);
+void drawModal();
+bool update(float dt, const Input &in);           // world interactions; true = used this frame's triangle
+void drawWorld(float t);
+void drawHUD();
+const char *prompt();
+void blips(void (*add)(float x, float z, RGB c, const char *ch));
+int markers(float *xz, RGB *col, int max);
+void save(std::vector<uint8_t> &out);
+void load(const uint8_t *p, const uint8_t *e);
+bool debug(const char *cmd);
+void onKill(float x, float z);
+bool clearZone(float x, float z);                  // world gen: no trees on a ramp's landing
+float rampH(float x, float z);                     // stunt ramps raise the ground (world::height adds this)
+bool canSprint();
+bool riding();                                     // on a cable car
+bool frozen();                                     // a stick minigame owns the sticks
+void ride(const Input &in, float dt);
+void stats(char out[][48], int &n);                // PDA stats lines
+GLuint outfitTex(int who);                         // recoloured clothes/hair texture for a crew member (0 = default)
+}
+// ------------------------------------------------ safehouse rooms (home.cpp)
+namespace home {
+void enter(int house);
+bool active();
+void update(const Input &in, float dt);
+void draw();
+bool debug(const char *s);
+}
+// ------------------------------------------------ effects
+namespace fx {
+void init();
+void smoke(V3 p, float size);
+void fire(V3 p, float size);
+void explosion(V3 p);
+void update(float dt);
+void draw(V3 camRight, V3 camUp);
+void drawSirens(float t);
+void blood(V3 p);
+void sparks(V3 p);
+void dust(V3 p);
+void muzzle(V3 p);
+void water(V3 p, V3 v);
+void steam(V3 p);
+void scorch(float x, float z, float r);
+void drawScorches();
+void casing(V3 p, float h);
+GLuint texture();
+void skid(V3 a0, V3 a1, V3 b0, V3 b1);
+void drawSkids();
+}
+// ------------------------------------------------ weather + atmosphere (weather.cpp)
+namespace weather {
+enum { CLEAR, OVERCAST, FOG, RAIN, NSTATES };
+void update(float dt, float px, float pz);   // advances the state machine with game time
+int state();                                 // dominant state
+float intensity();                           // 0..1 weight of the dominant state
+float amount(int s);                         // blended weight of a state
+void force(int s);                           // debug: pin a state (-1 = automatic)
+void clearColor();                           // sets glClearColor to suit the weather
+void fogBegin(V3 eye, float px, float py, float pz);   // GL fog for the 3D scene (before world::draw)
+void drawWorld(const M4 &view);              // wet sheen, splashes, rain streaks (before the grade)
+RGB grade(RGB amb);                          // folds the weather tint into the time-of-day multiply
+float wetness();                             // 0..1 how wet the streets are (lingers after rain)
+float rain();                                // 0..1 current rainfall
+RGB todAmbient(float hour);                  // average time-of-day tint (haze, lights)
+bool drawGrade(const M4 &view, float hour);  // time-of-day gradient + vignette multiply; true if drawn
+void afterGrade();                           // additive passes after the grade fade to black, not grey
+void drawHaze(const M4 &view, RGB amb);      // soft screen haze around the player; turns GL fog off
+void drawIcon(float rightX, float y);        // tiny HUD icon left of the clock
+}

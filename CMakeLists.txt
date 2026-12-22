@@ -1,0 +1,43 @@
+cmake_minimum_required(VERSION 3.16)
+
+if(NOT DEFINED CMAKE_TOOLCHAIN_FILE)
+  if(DEFINED ENV{VITASDK})
+    set(CMAKE_TOOLCHAIN_FILE "$ENV{VITASDK}/share/vita.toolchain.cmake" CACHE PATH "toolchain file")
+  else()
+    message(FATAL_ERROR "Please define VITASDK to point to your SDK path!")
+  endif()
+endif()
+
+project(san-ferro C CXX)
+include("$ENV{VITASDK}/share/vita.cmake" REQUIRED)
+
+set(VITA_APP_NAME "San Ferro")
+set(VITA_TITLEID  "SNFR00001")
+set(VITA_VERSION  "01.00")
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O2 -ffast-math -Wall -Wno-misleading-indentation")
+
+add_executable(${PROJECT_NAME}
+  src/main.cpp src/render.cpp src/world.cpp src/model.cpp src/vehicle.cpp
+  src/traffic.cpp src/peds.cpp src/police.cpp src/fx.cpp src/weapons.cpp src/econ.cpp src/prop.cpp src/ui.cpp src/jobs.cpp src/rob.cpp src/crew.cpp src/act.cpp src/tattoo.cpp src/extras.cpp src/biz.cpp src/cable.cpp src/boats.cpp src/gangs.cpp src/bags.cpp src/home.cpp src/wallet.cpp src/heists.cpp src/audio.cpp src/weather.cpp src/platform_vita.cpp)
+
+target_link_libraries(${PROJECT_NAME}
+  vitaGL vitashark SceShaccCgExt mathneon taihen_stub SceShaccCg_stub
+  SceKernelDmacMgr_stub SceGxm_stub SceDisplay_stub SceCtrl_stub SceTouch_stub
+  SceAppMgr_stub SceAppUtil_stub SceCommonDialog_stub SceIme_stub SceSysmodule_stub
+  SceIofilemgr_stub ScePower_stub SceAudio_stub SceLibKernel_stub SceKernelThreadMgr_stub
+  pthread stdc++ m)
+
+vita_create_self(eboot.bin ${PROJECT_NAME} UNSAFE)
+vita_create_vpk(${PROJECT_NAME}.vpk ${VITA_TITLEID} eboot.bin
+  VERSION ${VITA_VERSION}
+  NAME ${VITA_APP_NAME}
+  FILE sce_sys/icon0.png sce_sys/icon0.png
+  FILE sce_sys/livearea/contents/bg.png sce_sys/livearea/contents/bg.png
+  FILE sce_sys/livearea/contents/startup.png sce_sys/livearea/contents/startup.png
+  FILE sce_sys/livearea/contents/template.xml sce_sys/livearea/contents/template.xml
+  FILE assets/neato.mdl assets/neato.mdl
+  FILE assets/nyx.mdl assets/nyx.mdl
+  FILE assets/nexa.mdl assets/nexa.mdl
+)

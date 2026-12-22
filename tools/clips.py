@@ -1,0 +1,325 @@
+"""Gameplay clips for the three sisters, authored as code.
+
+Every clip is a list of key poses (or a function of the stride phase). A small solver turns each pose into bone rotations
+for a given skeleton: two-bone IK for arms and legs, soles kept on the ground, so the same clip fits short Nyx and tall Nexa.
+
+Space: model units, Y up, facing +Z, her left is +X. Angles in degrees: yaw + turns left, pitch + leans forward, roll + drops the right side.
+Lengths are in leg lengths (legs, body) or arm lengths (hands).
+"""
+import math
+import numpy as np
+
+SPINE = ['spine', 'spine.001', 'spine.002', 'spine.003', 'spine.004', 'spine.005', 'spine.006']
+PARENT = {'spine': None, 'pelvis.L': 'spine', 'pelvis.R': 'spine', 'eye.l': 'spine.006', 'eye.r': 'spine.006'}
+for _a, _b in zip(SPINE[1:], SPINE): PARENT[_a] = _b
+for _s in 'LR':
+    _c = 'spine.003'
+    for _n in ('shoulder.', 'upper_arm.', 'upper_arm.%s.001', 'forearm.', 'forearm.%s.001', 'hand.'):
+        _n = _n % _s if '%' in _n else _n + _s
+        PARENT[_n] = _c; _c = _n
+    _c = 'spine'
+    for _n in ('thigh.', 'thigh.%s.001', 'shin.', 'shin.%s.001', 'foot.', 'toe.'):
+        _n = _n % _s if '%' in _n else _n + _s
+        PARENT[_n] = _c; _c = _n
+ORDER = []
+def _add(n):
+    ORDER.append(n)
+    for k, p in PARENT.items():
+        if p == n: _add(k)
+_add('spine')
+def upper_mask(n):   # how much of a bone an upper-body layer (aiming, firing) owns
+    if n.startswith(('thigh', 'shin', 'foot', 'toe', 'pelvis')) or n == 'spine': return 0.0
+    return {'spine.001': 0.35, 'spine.002': 0.8}.get(n, 1.0)
+
+V = lambda *a: np.array(a, float)
+def unit(v): return v / max(1e-9, np.linalg.norm(v))
+def rx(d): a = math.radians(d); c, s = math.cos(a), math.sin(a); return np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
+def ry(d): a = math.radians(d); c, s = math.cos(a), math.sin(a); return np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
+def rz(d): a = math.radians(d); c, s = math.cos(a), math.sin(a); return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+def ypr(y=0, p=0, r=0): return ry(y) @ rx(p) @ rz(r)
+def m2q(m):
+    K = np.array([[m[0,0]-m[1,1]-m[2,2], 0, 0, 0], [m[0,1]+m[1,0], m[1,1]-m[0,0]-m[2,2], 0, 0],
+                  [m[0,2]+m[2,0], m[1,2]+m[2,1], m[2,2]-m[0,0]-m[1,1], 0], [m[2,1]-m[1,2], m[0,2]-m[2,0], m[1,0]-m[0,1], m[0,0]+m[1,1]+m[2,2]]]) / 3
+    w, v = np.linalg.eigh(K); q = v[:, -1]
+    return q if q[3] >= 0 else -q      # x y z w
+def q2m(q):
+    x, y, z, w = q / np.linalg.norm(q)
+    return np.array([[1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)], [2*(x*y+z*w), 1-2*(x*x+z*z), 2*(y*z-x*w)], [2*(x*z-y*w), 2*(y*z+x*w), 1-2*(x*x+y*y)]])
+def frame(d, pole):
+    d = unit(d); p = pole - d * (pole @ d)
+    if np.linalg.norm(p) < 1e-4: p = np.cross(d, V(1, 0, 0))
+    p = unit(p); return np.stack([d, p, np.cross(d, p)], 1)
+
+class Skel:
+    """bind joint positions (normalised units) + sole vertices of each foot"""
+    def __init__(s, heads, soles):
+        s.h = heads; s.soles = soles; s.leg = {}; s.arm = {}
+        for k in 'LR':
+            s.leg[k] = (np.linalg.norm(heads['shin.'+k] - heads['thigh.'+k]), np.linalg.norm(heads['foot.'+k] - heads['shin.'+k]))
+            s.arm[k] = (np.linalg.norm(heads['forearm.'+k] - heads['upper_arm.'+k]), np.linalg.norm(heads['hand.'+k] - heads['forearm.'+k]))
+        s.L = sum(s.leg['L']); s.A = sum(s.arm['R'])
+        s.hipY = (heads['thigh.L'][1] + heads['thigh.R'][1]) / 2
+        s.out = {'L': 1.0, 'R': -1.0}
+
+def ik(a, target, l1, l2, pole):
+    d = target - a; D = np.linalg.norm(d); D = min(max(D, abs(l1 - l2) + 1e-3), (l1 + l2) * 0.999); u = unit(d)
+    x = (l1*l1 - l2*l2 + D*D) / (2*D); y = math.sqrt(max(0, l1*l1 - x*x))
+    p = pole - u * (pole @ u); p = unit(p) if np.linalg.norm(p) > 1e-5 else unit(np.cross(u, V(1, 0, 0)))
+    return a + u*x + p*y, a + u*D
+
+# ---------------------------------------------------------------------------------------------------------- pose -> solved controls
+# key pose fields (all optional):
+#  root=(x,y,z) in legs   pel=(yaw,pitch,roll)   ch=(yaw,pitch,roll) chest relative to the pelvis   hd=(yaw,pitch,roll) absolute, or hr=... relative to the chest
+#  fL/fR=(out, clearance, fwd, pitch, yaw_out) foot on or above the ground     lL/lR=(hip_flex, spread, knee, foot) leg by angles from the pelvis
+#  aL/aR=(swing_fwd, spread, elbow[, twist_in]) arm by angles from the chest
+#  hL/hR=(out, up, fwd) hand from its shoulder in chest axes   wL/wR= same in world axes   eL/eR = elbow direction (out, up, fwd)
+#  l2r=(x,y,z) left hand placed relative to the right one, world axes      ry = yaw everything about the root
+def controls(sk, k):
+    R0 = ry(k.get('ry', 0)); c = {}
+    root = R0 @ (V(*k.get('root', (0, 0, 0))) * sk.L)
+    pel = R0 @ ypr(*k.get('pel', (0, 0, 0))); ch = pel @ ypr(*k.get('ch', (0, 0, 0)))
+    hd = ch @ ypr(*k['hr']) if 'hr' in k else R0 @ ypr(*k.get('hd', (0, 0, 0)))
+    c['root'] = root; c['pel'] = m2q(pel); c['ch'] = m2q(ch); c['hd'] = m2q(hd)
+    P = torso(sk, root, pel, ch, hd)[1]
+    for s in 'LR':
+        o = sk.out[s]
+        if 'l'+s in k:
+            hip, spread, knee, foot = k['l'+s]
+            T = pel @ rz(o*spread) @ rx(-hip); S = T @ rx(knee); F = S @ rx(foot)
+            a = P['thigh.'+s] + T @ V(0, -sk.leg[s][0], 0) + S @ V(0, -sk.leg[s][1], 0)
+            c['ank'+s] = a; c['foot'+s] = m2q(F); c['kp'+s] = unit(T @ V(0, 0, 1)); c['toe'+s] = np.array([0.0])
+        else:
+            x, cl, z, pit, yaw = (list(k.get('f'+s, (0.0, 0, 0, 0, 4))) + [4])[:5]
+            F = R0 @ ry(o*yaw) @ rx(pit)
+            base = R0 @ V(sk.h['thigh.'+s][0] + o*x*sk.L, 0, sk.h['foot.'+s][2] + z*sk.L)
+            low = (sk.soles[s] @ F.T)[:, 1].min()
+            c['ank'+s] = V(base[0], cl*sk.L - low, base[2]); c['foot'+s] = m2q(F)
+            c['kp'+s] = unit(R0 @ ry(o*yaw*0.6 + k.get('pel', (0, 0, 0))[0]*0.5) @ V(o*k.get('kn', 0.06), 0, 1)); c['toe'+s] = np.array([float(k.get('toe'+s, 0))])
+    ex = lambda s, v: V(sk.out[s]*v[0], v[1], v[2])
+    for s in 'RL':
+        sh = P['upper_arm.'+s]; o = sk.out[s]
+        if 'a'+s in k:
+            sw, sp, el, *tw = k['a'+s]; tw = tw[0] if tw else 0
+            U = ch @ rz(o*sp) @ rx(-sw) @ ry(-o*tw); F = U @ rx(-el)
+            h = sh + U @ V(0, -sk.arm[s][0], 0) + F @ V(0, -sk.arm[s][1], 0); pole = U @ V(0, 0, -1)
+        else:
+            if s == 'L' and 'l2r' in k: h = c['_hR'] + R0 @ (V(*k['l2r']) * sk.A)
+            elif 'w'+s in k: h = sh + R0 @ (ex(s, k['w'+s]) * sk.A)
+            else: h = sh + ch @ (ex(s, k.get('h'+s, (0.18, -0.93, 0.08))) * sk.A)
+            e = ex(s, k.get('e'+s, (0.35, -0.6, -0.7))); pole = unit((R0 if ('w'+s in k or 'l2r' in k) else ch) @ e)
+        c['_h'+s] = h
+        c['hand'+s] = ch.T @ (h - sh); c['ep'+s] = ch.T @ pole
+    del c['_hR'], c['_hL']
+    return c
+
+def torso(sk, root, pel, ch, hd):
+    h = sk.h; Q = {'spine': pel}; P = {'spine': h['spine'] + root}
+    qp, qc, qh = m2q(pel), m2q(ch), m2q(hd)
+    Q['spine.001'] = q2m(nlerp(qp, qc, 0.33)); Q['spine.002'] = q2m(nlerp(qp, qc, 0.7)); Q['spine.003'] = ch
+    Q['spine.004'] = q2m(nlerp(qc, qh, 0.4)); Q['spine.005'] = q2m(nlerp(qc, qh, 0.7)); Q['spine.006'] = hd
+    for n in ORDER:
+        if n in P: continue
+        if n not in Q: Q[n] = Q[PARENT[n]]
+        P[n] = P[PARENT[n]] + Q[PARENT[n]] @ (h[n] - h[PARENT[n]])
+    return Q, P
+
+def nlerp(a, b, t):
+    if a @ b < 0: b = -b
+    q = a + (b - a) * t; return q / np.linalg.norm(q)
+
+def solve(sk, c):
+    """controls -> {bone: (rotation 3x3, head position)}"""
+    pel, ch, hd = q2m(c['pel']), q2m(c['ch']), q2m(c['hd']); h = sk.h
+    Q, P = torso(sk, c['root'], pel, ch, hd)
+    for s in 'LR':
+        # leg
+        a = P['thigh.'+s]; k, f = ik(a, c['ank'+s], *sk.leg[s], c['kp'+s])
+        T = frame(k - a, c['kp'+s]) @ frame(h['shin.'+s] - h['thigh.'+s], V(0, 0, 1)).T
+        S = frame(f - k, c['kp'+s]) @ frame(h['foot.'+s] - h['shin.'+s], V(0, 0, 1)).T
+        F = q2m(c['foot'+s])
+        for n, q in (('thigh.'+s, T), ('thigh.%s.001' % s, T), ('shin.'+s, S), ('shin.%s.001' % s, S), ('foot.'+s, F), ('toe.'+s, F @ rx(-float(c['toe'+s][0])))): Q[n] = q
+        # arm: the collarbone follows a raised arm a little
+        sh = P['upper_arm.'+s]; tgt = sh + ch @ c['hand'+s]
+        up = max(0.0, unit(tgt - sh) @ (ch @ V(0, 1, 0)) + 0.15)
+        Q['shoulder.'+s] = ch @ rz(sk.out[s] * 16 * up)
+        a = P['upper_arm.'+s] = P['shoulder.'+s] + Q['shoulder.'+s] @ (h['upper_arm.'+s] - h['shoulder.'+s])
+        pole = ch @ c['ep'+s]; e, w = ik(a, tgt, *sk.arm[s], pole)
+        U = frame(e - a, pole) @ frame(h['forearm.'+s] - h['upper_arm.'+s], V(0, 0, -1)).T
+        W = frame(w - e, pole) @ frame(h['hand.'+s] - h['forearm.'+s], V(0, 0, -1)).T
+        for n, q in (('upper_arm.'+s, U), ('upper_arm.%s.001' % s, U), ('forearm.'+s, W), ('forearm.%s.001' % s, W), ('hand.'+s, W)): Q[n] = q
+    for n in ORDER:
+        if PARENT[n]: P[n] = P[PARENT[n]] + Q[PARENT[n]] @ (h[n] - h[PARENT[n]])
+    return {n: (Q[n], P[n]) for n in ORDER}
+
+# ---------------------------------------------------------------------------------------------------------- interpolation
+QK = ('pel', 'ch', 'hd', 'footL', 'footR')
+def between(cs, ts, t):
+    """cubic through the key controls (rests at the ends, flows through the middle)"""
+    if t <= ts[0]: return cs[0]
+    if t >= ts[-1]: return cs[-1]
+    i = max(j for j in range(len(ts)) if ts[j] <= t); u = (t - ts[i]) / (ts[i+1] - ts[i])
+    def tan(j, f):
+        if j == 0 or j == len(ts) - 1: return 0
+        return (f(cs[j+1]) - f(cs[j-1])) / (ts[j+1] - ts[j-1])
+    dt = ts[i+1] - ts[i]; h00, h10, h01, h11 = 2*u**3 - 3*u*u + 1, u**3 - 2*u*u + u, -2*u**3 + 3*u*u, u**3 - u*u
+    out = {}
+    for k in cs[0]:
+        ref = cs[i][k]
+        f = (lambda c, k=k, ref=ref: c[k] if c[k] @ ref >= 0 else -c[k]) if k in QK else (lambda c, k=k: c[k])
+        v = h00*f(cs[i]) + h10*dt*tan(i, f) + h01*f(cs[i+1]) + h11*dt*tan(i+1, f)
+        out[k] = v / np.linalg.norm(v) if k in QK else v
+    return out
+
+def mirror(k):
+    m = {}
+    for n, v in k.items():
+        if n in ('pel', 'ch', 'hd', 'hr'): v = (-v[0], v[1], -v[2])
+        elif n == 'root': v = (-v[0], v[1], v[2])
+        elif n == 'ry': v = -v
+        elif n[-1] in 'LR' and n != 'l2r': n = n[:-1] + ('R' if n[-1] == 'L' else 'L')
+        m[n] = v
+    return m
+def up(base, **kw): d = dict(base); d.update(kw); return d
+
+# ---------------------------------------------------------------------------------------------------------- locomotion
+def ss(x): x = min(1, max(0, x)); return x*x*(3 - 2*x)
+def gait(phase, stride, duty, lift, heading=0, lean=10, bounce=0.03, crouch=0.05, arm=42, elbow=95, spread=10, twist=8, drop=0.0, turn=0, width=-0.05, kick=62):
+    """one instant of a running stride. phase 0 = left foot lands. heading: which way the ground goes by, relative to where she faces"""
+    k = {}; hs, hc = math.sin(math.radians(heading)), math.cos(math.radians(heading)); back = hc < -0.3
+    for s, p in (('L', phase % 1), ('R', (phase + 0.5) % 1)):
+        reach = stride * duty / 2
+        if p < duty:
+            u = p / duty; d = reach * (1 - 2*u); c = 0; pit = -6*(1 - ss(u*4)) + 42*ss((u - 0.55)/0.45)
+            c = 0
+        else:
+            u = (p - duty) / (1 - duty); d = -reach + 2*reach*(ss(u)*0.75 + u*0.25); c = lift * math.sin(math.pi * u**0.8)
+            pit = 42 + (kick - 42)*math.sin(math.pi*min(1, u*2)*0.5) if u < 0.4 else kick*(1 - ss((u - 0.4)/0.5)) - 6*ss((u - 0.6)/0.4)
+        if back: pit = -pit*0.25 + 12*ss((p - duty)/0.2 if p > duty else 0)
+        if abs(hs) > 0.5: pit *= 0.55
+        o = 1 if s == 'L' else -1
+        fx = o*(d*hs); fz = d*hc
+        if abs(hs) > 0.5: fz += (0.10 if o*hs > 0 else -0.10)     # sideways: one foot tracks in front of the other so the legs never pass through
+        k['f'+s] = (width + fx, c, fz + 0.02, pit, 4 + o*turn*0.85); k['toe'+s] = max(0, pit)*0.75 if p < duty else 0
+    w = 2*math.pi*phase; land = math.cos(2*(w - 2*math.pi*duty/2))     # + at mid stance
+    k['root'] = (0, -crouch - bounce*land, 0); sw = math.cos(w)        # + when the left leg is forward
+    k['pel'] = (turn - twist*sw*(1 if hc > -0.3 else -1), lean*0.7, 3.5*math.sin(w)); k['ch'] = (-turn + twist*2.1*sw*(1 if hc > -0.3 else -1), lean*0.45, -3*math.sin(w))
+    k['hd'] = (0, lean*0.25 + 1.5*land, 0)
+    for s, a in (('L', -sw), ('R', sw)): k['a'+s] = (arm*a + 4, spread, elbow + 14*a, 8)
+    return k
+
+RELAX = dict(root=(0, -0.012, 0), fL=(0, 0, 0.02, 0, 7), fR=(0, 0, -0.02, 0, 9), aL=(2, 9, 14), aR=(4, 9, 16))
+READY = dict(root=(0, -0.07, 0), pel=(0, 4, 0), ch=(0, 3, 0), hd=(0, 2, 0), fL=(0.03, 0, 0.17, 0, 6), fR=(0.05, 0, -0.2, 6, 22))    # feet planted, left foot leading
+
+# ---- guns (the right hand holds it; she faces what she shoots)
+PISTOL = up(READY, ch=(10, 1, 0), pel=(12, 3, 0), hd=(0, 2, 0), wR=(-0.10, 0.02, 0.93), eR=(0.55, -0.8, 0), aL=(10, 24, 62, 20))
+SMG = up(READY, ch=(18, 5, 0), pel=(12, 4, 0), hd=(0, 5, -3), wR=(-0.18, -0.15, 0.60), eR=(0.75, -0.65, 0), l2r=(0.05, -0.02, 0.32), eL=(0.45, -0.85, 0))
+SHOTGUN = up(READY, ch=(26, 6, 0), pel=(16, 5, 0), hd=(0, 7, -6), wR=(-0.16, -0.13, 0.50), eR=(0.9, -0.4, 0), l2r=(0.07, 0.0, 0.50), eL=(0.4, -0.9, 0))
+
+def one(*keys): return dict(keys=keys)
+
+def clip_list():
+    C = {}
+    # ---- running
+    C['Jog'] = dict(cycle=lambda p: gait(p, 1.50, 0.40, 0.20, lean=8, arm=34, elbow=88, bounce=0.028, crouch=0.045, kick=52), stride=1.50, n=20)
+    C['Run'] = dict(cycle=lambda p: gait(p, 2.05, 0.30, 0.34, lean=17, arm=55, elbow=100, bounce=0.036, crouch=0.06, twist=10, kick=78), stride=2.05, n=20)
+    C['AimF'] = dict(cycle=lambda p: gait(p, 1.40, 0.44, 0.15, lean=5, arm=0, elbow=80, bounce=0.016, crouch=0.09, twist=5, kick=40), stride=1.40, n=20)
+    C['AimB'] = dict(cycle=lambda p: gait(p, 1.15, 0.48, 0.13, heading=180, lean=2, arm=0, elbow=80, bounce=0.015, crouch=0.09, twist=4, kick=30), stride=1.15, n=20)
+    C['AimL'] = dict(cycle=lambda p: gait(p, 1.05, 0.46, 0.13, heading=90, lean=4, arm=0, elbow=80, bounce=0.016, crouch=0.10, twist=3, turn=38, width=0.0, kick=30), stride=1.05, n=20)
+    C['AimR'] = dict(cycle=lambda p: gait(p, 1.05, 0.46, 0.13, heading=-90, lean=4, arm=0, elbow=80, bounce=0.016, crouch=0.10, twist=3, turn=-38, width=0.0, kick=30), stride=1.05, n=20)
+    C['RunStart'] = one((0, RELAX), (0.08, dict(root=(0, -0.13, -0.02), pel=(0, 16, 0), ch=(-8, 12, 0), hd=(0, 4, 0), fL=(0, 0, 0.10, 0, 4), fR=(0, 0, -0.14, 18, 6), aL=(-28, 12, 70), aR=(24, 10, 60))),
+                        (0.22, up(gait(0.02, 2.05, 0.30, 0.34, lean=24, arm=55, elbow=100))))
+    skid = dict(root=(0, -0.20, -0.16), pel=(-14, -15, 0), ch=(10, 2, 0), hd=(0, 6, 0), fL=(0.03, 0, 0.42, -16, 8), fR=(0.05, 0, 0.02, 22, 24), aL=(48, 46, 40), aR=(-22, 52, 48))
+    C['RunStop'] = one((0, gait(0.0, 2.05, 0.30, 0.34, lean=10, arm=50)), (0.10, skid), (0.22, up(skid, root=(0, -0.17, -0.10), pel=(-10, -8, 0))),
+                       (0.36, up(RELAX, root=(0, -0.05, 0.02), pel=(-2, 7, 0), ch=(2, 5, 0), fL=(0, 0, 0.12, 0, 7), aL=(16, 20, 34), aR=(6, 18, 30))), (0.5, RELAX))
+    # ---- guns: held, fired, drawn, put away (upper-body layers; the legs come from the running clips or the stance here)
+    def breathe(p, a=0.006): return (dict(p), up(p, root=(0, p['root'][1] - a, 0), ch=(p['ch'][0], p['ch'][1] + 1.2, 0)), dict(p))
+    for n, p in (('Pistol', PISTOL), ('Smg', SMG), ('Shotgun', SHOTGUN)):
+        a, b, _ = breathe(p); C[n] = dict(keys=((0, a), (0.8, b), (1.6, a)), loop=True)
+    C['PistolFire'] = one((0, PISTOL), (0.045, up(PISTOL, wR=(-0.06, 0.17, 0.82), eR=(0.7, -0.6, 0), ch=(4, -4, 0), hd=(0, -1, 0), aL=(4, 30, 66, 20))), (0.13, up(PISTOL, wR=(-0.09, 0.05, 0.90))), (0.24, PISTOL))
+    C['SmgFire'] = one((0, SMG), (0.03, up(SMG, wR=(-0.17, -0.11, 0.53), ch=(15, 2, 0), hd=(0, 4, -3))), (0.09, SMG))
+    kick = up(SHOTGUN, wR=(-0.10, 0.00, 0.36), ch=(16, -9, 0), pel=(12, -2, 0), root=(0, -0.09, -0.05), hd=(0, -3, -4), l2r=(0.06, 0.10, 0.50))
+    C['ShotgunFire'] = one((0, SHOTGUN), (0.06, kick), (0.22, up(SHOTGUN, wR=(-0.16, -0.17, 0.47))), (0.34, up(SHOTGUN, wR=(-0.16, -0.20, 0.47), l2r=(0.07, -0.01, 0.30), ch=(30, 7, 0))),
+                           (0.46, up(SHOTGUN, wR=(-0.16, -0.19, 0.47), l2r=(0.07, 0.0, 0.52))), (0.60, SHOTGUN))
+    hip = up(RELAX, root=(0, -0.05, 0), ch=(-10, 6, 0), hd=(0, 4, 0), hR=(0.20, -0.72, -0.10), eR=(0.5, 0.1, -1), aL=(12, 22, 40), fL=(0.02, 0, 0.10, 0, 6), fR=(0.03, 0, -0.10, 0, 14))
+    C['Draw'] = one((0, RELAX), (0.09, hip), (0.17, up(PISTOL, wR=(0.02, -0.32, 0.55), eR=(0.6, -0.6, -0.4))), (0.28, PISTOL))
+    C['Holster'] = one((0, PISTOL), (0.14, up(PISTOL, wR=(0.06, -0.50, 0.42), eR=(0.6, -0.4, -0.7), ch=(0, 5, 0))), (0.28, hip), (0.45, RELAX))
+    # ---- fists. Jab (left), cross (right), then a spinning hook with everything behind it
+    GUARD = up(READY, root=(0, -0.09, 0), pel=(-18, 5, 0), ch=(-10, 8, 0), hd=(0, 6, 0), hL=(-0.10, -0.12, 0.44), hR=(-0.14, -0.14, 0.36), eL=(0.5, -0.9, 0), eR=(0.5, -0.9, 0))
+    C['PunchL'] = one((0, GUARD), (0.07, up(GUARD, pel=(-26, 5, 0), ch=(-18, 6, 0), hL=(0.02, -0.18, 0.28), root=(0, -0.10, -0.04))),
+                      (0.15, up(GUARD, pel=(-34, 9, 0), ch=(-30, 6, 0), root=(0, -0.11, 0.10), wL=(-0.10, 0.03, 0.98), eL=(0.8, -0.5, 0), fL=(0.03, 0, 0.32, 0, 4), hR=(-0.16, -0.06, 0.34))),
+                      (0.21, up(GUARD, pel=(-33, 9, 0), ch=(-29, 6, 0), root=(0, -0.11, 0.10), wL=(-0.12, 0.02, 0.96), eL=(0.8, -0.5, 0), fL=(0.03, 0, 0.32, 0, 4), hR=(-0.16, -0.06, 0.34))), (0.34, GUARD))
+    C['PunchR'] = one((0, GUARD), (0.08, up(GUARD, pel=(-34, 3, 0), ch=(-26, 4, 0), hR=(0.12, -0.20, 0.10), root=(0, -0.11, -0.06))),
+                      (0.17, up(GUARD, pel=(26, 12, 0), ch=(34, 8, 0), root=(0, -0.13, 0.16), wR=(-0.16, 0.04, 0.99), eR=(0.9, -0.3, 0), hL=(-0.06, -0.10, 0.28), fL=(0.03, 0, 0.34, 0, 4), fR=(0.03, 0, -0.18, 34, 6), toeR=26)),
+                      (0.24, up(GUARD, pel=(28, 12, 0), ch=(36, 8, 0), root=(0, -0.13, 0.16), wR=(-0.20, 0.02, 0.96), eR=(0.9, -0.3, 0), hL=(-0.06, -0.10, 0.28), fL=(0.03, 0, 0.34, 0, 4), fR=(0.03, 0, -0.18, 34, 6), toeR=26)), (0.40, GUARD))
+    C['PunchX'] = one((0, GUARD), (0.12, up(GUARD, pel=(-46, 8, 0), ch=(-40, 12, 0), hd=(-6, 8, 0), root=(0, -0.20, -0.08), hR=(0.35, -0.55, -0.12), eR=(0.6, -0.3, -0.8), hL=(-0.05, -0.02, 0.42))),
+                      (0.22, up(GUARD, pel=(20, 4, 0), ch=(34, -4, 0), root=(0, -0.05, 0.20), wR=(-0.05, 0.28, 0.80), eR=(1, -0.3, 0.2), hL=(0.10, -0.30, 0.20), fL=(0.03, 0, 0.36, 0, 4), fR=(0.03, 0, -0.10, 40, 4), toeR=30)),
+                      (0.31, up(GUARD, pel=(48, -4, 0), ch=(48, -10, 0), hd=(14, -4, 0), root=(0, 0.0, 0.22), wR=(-0.75, 0.62, 0.35), eR=(0.6, 0.1, 0.8), hL=(0.24, -0.42, 0.02), fL=(0.03, 0, 0.36, 4, 8), fR=(0.02, 0, 0.0, 44, 0), toeR=32)),
+                      (0.46, up(GUARD, pel=(14, 6, 0), ch=(12, 4, 0), root=(0, -0.10, 0.12), fL=(0.03, 0, 0.30, 0, 6), fR=(0.05, 0, -0.10, 14, 18))), (0.62, GUARD))
+    C['Guard'] = dict(keys=((0, GUARD), (0.35, up(GUARD, root=(0, -0.075, 0.01), hL=(-0.10, -0.10, 0.45))), (0.7, GUARD)), loop=True)
+    # ---- getting hurt
+    C['HitF'] = one((0, RELAX), (0.06, dict(root=(0, -0.08, -0.10), pel=(8, -9, 0), ch=(16, -20, 4), hd=(6, 12, 6), fL=(0.02, 0, 0.10, -8, 6), fR=(0.04, 0, -0.20, 8, 18), aL=(34, 34, 58), aR=(18, 44, 50))),
+                    (0.18, dict(root=(0, -0.12, -0.10), pel=(5, 4, 0), ch=(8, 12, 2), hd=(4, 14, 2), fL=(0.02, 0, 0.06, 0, 6), fR=(0.04, 0, -0.24, 8, 18), hR=(-0.34, -0.42, 0.30), aL=(20, 24, 40))), (0.38, RELAX))
+    C['HitB'] = one((0, RELAX), (0.06, dict(root=(0, -0.07, 0.10), pel=(-6, 10, 0), ch=(-10, -22, 0), hd=(0, -20, 0), fL=(0.02, 0, 0.20, 0, 6), fR=(0.03, 0, -0.06, 20, 14), aL=(-38, 40, 40), aR=(-46, 36, 36))),
+                    (0.18, dict(root=(0, -0.13, 0.12), pel=(-3, 14, 0), ch=(-4, 14, 0), hd=(0, 10, 0), fL=(0.02, 0, 0.24, 0, 6), fR=(0.03, 0, -0.08, 18, 14), aL=(26, 24, 30), aR=(20, 24, 34))), (0.38, RELAX))
+    # lying on her back / on her front. The body rests on the floor: see settle()
+    BACK = dict(floor=1, root=(0, -0.86, -0.10), pel=(0, -88, 0), ch=(0, -2, 0), hr=(18, 6, 0), lL=(26, 8, 48, 30), lR=(4, 12, 10, 30), aL=(20, 62, 40), aR=(-4, 40, 24))
+    FRONT = dict(floor=1, root=(0, -0.88, 0.10), pel=(0, 88, 0), ch=(4, -4, 0), hr=(42, -8, 0), lL=(4, 10, 14, 52), lR=(30, 26, 62, 40), aL=(150, 30, 70), aR=(20, 34, 30))
+    C['FallB'] = one((0, RELAX), (0.10, dict(root=(0, -0.10, -0.14), pel=(6, -26, 0), ch=(4, -10, 0), hr=(0, 22, 0), fL=(0.02, 0.12, 0.26, -20, 6), fR=(0.04, 0, -0.04, -4, 14), aL=(64, 48, 30), aR=(52, 56, 34))),
+                     (0.28, dict(root=(0, -0.52, -0.30), pel=(4, -58, 0), ch=(0, 6, 0), hr=(0, 30, 0), lL=(78, 8, 62, 6), lR=(62, 12, 40, 6), aL=(20, 72, 30), aR=(10, 76, 24))),
+                     (0.42, up(BACK, root=(0, -0.86, -0.22), ch=(0, 4, 0), hr=(6, 16, 0), lL=(58, 10, 46, 20), lR=(44, 14, 24, 20))),
+                     (0.54, up(BACK, root=(0, -0.83, -0.18), lL=(36, 9, 50, 30))), (0.70, up(BACK, root=(0, -0.86, -0.18))))
+    C['FallF'] = one((0, RELAX), (0.10, dict(root=(0, -0.12, 0.12), pel=(-4, 30, 0), ch=(0, 12, 0), hr=(0, -22, 0), fL=(0.02, 0, 0.16, 0, 6), fR=(0.03, 0.04, -0.22, 34, 8), aL=(66, 26, 34), aR=(58, 30, 40))),
+                     (0.26, dict(root=(0, -0.50, 0.30), pel=(0, 62, 0), ch=(0, 4, 0), hr=(0, -30, 0), fL=(0.02, 0, -0.30, 52, 4), fR=(0.04, 0, -0.42, 60, 6), aL=(100, 26, 40), aR=(96, 28, 44))),
+                     (0.40, up(FRONT, root=(0, -0.85, 0.30), hr=(16, -20, 0), aL=(140, 34, 80), aR=(120, 40, 70))), (0.52, up(FRONT, root=(0, -0.83, 0.28))), (0.68, up(FRONT, root=(0, -0.88, 0.28))))
+    # getting up: sit, plant a hand, one knee, stand
+    C['GetUpB'] = one((0, up(BACK, root=(0, -0.86, -0.18))), (0.16, up(BACK, root=(0, -0.86, -0.16), hr=(0, 26, 0), lL=(62, 12, 96, 0), lR=(20, 12, 30, 20), aL=(-10, 40, 60), aR=(-14, 40, 60))),
+                      (0.38, dict(root=(0, -0.80, -0.14), pel=(8, -34, 0), ch=(6, 34, 0), hd=(0, 8, 0), fL=(0.06, 0, 0.44, 0, 8), fR=(0.10, 0, 0.62, -4, 14), wR=(0.34, -0.66, -0.44), eR=(0.6, 0, -0.6), aL=(56, 20, 40))),
+                      (0.62, dict(root=(0, -0.50, 0.08), pel=(6, 26, 0), ch=(4, 18, 0), hd=(0, 8, 0), fL=(0.04, 0, 0.34, 0, 6), fR=(0.02, 0, -0.30, 50, 6), toeR=36, hL=(-0.10, -0.62, 0.52), aR=(12, 26, 30))),
+                      (0.82, dict(root=(0, -0.17, 0.06), pel=(2, 18, 0), ch=(0, 12, 0), hd=(0, 8, 0), fL=(0.02, 0, 0.16, 0, 6), fR=(0.03, 0, -0.10, 10, 8), aL=(14, 18, 34), aR=(12, 20, 30))), (1.0, RELAX))
+    C['GetUpF'] = one((0, up(FRONT, root=(0, -0.88, 0.28))), (0.18, up(FRONT, root=(0, -0.84, 0.24), hr=(4, -26, 0), lR=(20, 14, 40, 40), aL=(62, 30, 100), aR=(62, 30, 100))),
+                      (0.36, dict(root=(0, -0.62, 0.04), pel=(0, 66, 0), ch=(0, 4, 0), hr=(0, -30, 0), fL=(0.02, 0, -0.30, 62, 4), fR=(0.04, 0, -0.36, 62, 6), toeL=40, toeR=40, wL=(0.10, -0.84, 0.36), wR=(0.10, -0.84, 0.36))),
+                      (0.58, dict(root=(0, -0.50, 0.06), pel=(4, 34, 0), ch=(4, 14, 0), hd=(0, 6, 0), fL=(0.04, 0, 0.34, 0, 6), fR=(0.02, 0, -0.32, 54, 6), toeR=38, hL=(-0.10, -0.62, 0.52), aR=(20, 22, 26))),
+                      (0.80, dict(root=(0, -0.17, 0.06), pel=(2, 18, 0), ch=(0, 12, 0), hd=(0, 8, 0), fL=(0.02, 0, 0.16, 0, 6), fR=(0.03, 0, -0.10, 10, 8), aL=(14, 18, 34), aR=(12, 20, 30))), (0.98, RELAX))
+    # wasted: hit, stagger, knees, down
+    C['Death'] = one((0, RELAX), (0.08, dict(root=(0, -0.08, -0.08), pel=(10, -8, 0), ch=(20, -18, 6), hd=(8, -16, 8), fL=(0.02, 0, 0.12, -6, 6), fR=(0.04, 0, -0.18, 8, 18), aL=(30, 50, 40), aR=(20, 56, 36))),
+                     (0.34, dict(root=(0.02, -0.18, -0.04), pel=(6, 10, 3), ch=(6, 22, 4), hd=(6, 34, 6), fL=(0.04, 0, 0.10, 0, 8), fR=(0.04, 0, -0.24, 16, 18), hR=(-0.34, -0.44, 0.28), hL=(-0.26, -0.50, 0.28))),
+                     (0.62, dict(root=(0.02, -0.56, 0.02), pel=(4, 8, 2), ch=(4, 20, 6), hd=(4, 44, 8), fL=(0.06, 0, -0.42, 70, 4), fR=(0.06, 0, -0.46, 70, 4), toeL=50, toeR=50, hR=(-0.30, -0.50, 0.28), aL=(8, 14, 20))),
+                     (0.86, dict(root=(0.02, -0.66, 0.16), pel=(0, 48, 0), ch=(0, 12, 0), hr=(20, 14, 0), fL=(0.06, 0, -0.52, 78, 4), fR=(0.06, 0, -0.56, 78, 4), aL=(28, 20, 20), aR=(14, 24, 24))),
+                     (1.04, up(FRONT, root=(0, -0.88, 0.34), aL=(120, 36, 50), aR=(-10, 30, 16))), (1.14, up(FRONT, root=(0, -0.855, 0.34), aL=(128, 34, 60), aR=(-6, 34, 20))), (1.30, up(FRONT, root=(0, -0.88, 0.34), aL=(128, 34, 60), aR=(-6, 34, 20))))
+    # ---- cars. She stands at the door facing the way the car points; the seat is to her right (-X). Passenger side = the mirror image
+    door = dict(root=(0, -0.10, 0), pel=(-26, 8, 0), ch=(-14, 8, 0), hd=(-30, 10, 0), fL=(0.02, 0, 0.10, 0, 4), fR=(0.03, 0, -0.04, 0, 20), wR=(0.40, -0.40, 0.42), eR=(0.6, -0.6, -0.4), aL=(6, 14, 24))
+    pull = up(door, root=(0.10, -0.14, -0.10), pel=(-20, 0, 0), ch=(-6, -4, 0), wR=(0.24, -0.42, 0.20), fL=(0.12, 0, 0.04, 0, 6), aL=(-10, 34, 40))
+    duck = dict(root=(-0.34, -0.34, 0.02), pel=(-14, 18, 10), ch=(-10, 22, 10), hd=(-16, 16, 6), fL=(-0.02, 0, 0.02, 14, 6), fR=(0.56, 0.16, 0.26, 0, 8), wR=(0.40, -0.30, 0.52), wL=(0.10, 0.10, 0.55), eL=(0.7, -0.4, -0.3))
+    seat = dict(root=(-0.92, -0.44, -0.06), pel=(-2, -14, 0), ch=(0, 6, 0), hd=(0, 4, 0), lL=(84, 6, 74, 6), lR=(82, 8, 66, 6), wR=(-0.02, -0.18, 0.66), wL=(-0.02, -0.18, 0.66), eL=(0.6, -0.8, 0), eR=(0.6, -0.8, 0))
+    into = up(seat, root=(-0.66, -0.42, -0.02), pel=(-6, -6, 6), lL=(40, 2, 62, 10), lR=(80, 8, 66, 6), wL=(0.22, 0.02, 0.50))
+    C['CarIn'] = one((0, RELAX), (0.12, door), (0.24, pull), (0.42, duck), (0.56, into), (0.70, seat))
+    C['CarOut'] = one((0, seat), (0.14, into), (0.28, up(duck, wR=(0.30, -0.4, 0.3))), (0.42, up(door, root=(-0.04, -0.12, 0.04), pel=(6, 10, 0), ch=(4, 6, 0), hd=(0, 4, 0), wR=(0.46, -0.34, 0.10))), (0.60, RELAX))
+    # carjack: rip the door open, grab a collar with both hands, haul them out past her, climb in
+    grab = dict(root=(-0.16, -0.22, 0.04), pel=(-48, 18, 0), ch=(-20, 16, 0), hd=(-66, 14, 0), fL=(0.0, 0, 0.18, 0, -20), fR=(0.06, 0, -0.16, 0, 50), wR=(0.80, -0.16, 0.30), wL=(-0.66, -0.20, 0.42), eR=(0.2, -1, 0), eL=(0.3, -1, 0))
+    haul = dict(root=(0.16, -0.20, -0.16), pel=(30, -4, 0), ch=(34, 2, 0), hd=(26, 10, 0), fL=(0.22, 0, 0.12, 0, 30), fR=(0.02, 0, -0.14, 12, 10), wR=(-0.50, -0.40, 0.30), wL=(0.62, -0.40, -0.04), eR=(0.4, -0.8, 0.2), eL=(0.4, -0.6, -0.6))
+    C['CarJack'] = one((0, RELAX), (0.10, door), (0.20, pull), (0.34, grab), (0.42, up(grab, root=(-0.14, -0.26, 0.0))), (0.60, haul), (0.72, up(haul, root=(0.12, -0.16, -0.12), aL=(-20, 60, 20))), (0.90, up(door, wR=(0.42, -0.2, 0.40))), (1.04, duck), (1.18, into), (1.30, seat))
+    for n in ('CarIn', 'CarOut', 'CarJack'): C[n + 'R'] = one(*[(t, mirror(k)) for t, k in C[n]['keys']])
+    return C
+
+def settle(sk, pose, body):
+    """a lying pose rests on the floor: drop or lift the whole body so its lowest part (not hair or hems) touches"""
+    lo = min((q @ (v - sk.h[n]) + p)[1] for n, pts in body.items() for q, p in (pose[n],) for v in pts)
+    return {n: (q, p - V(0, lo, 0)) for n, (q, p) in pose.items()}
+
+def build(sk, body, fps=30.0):
+    """-> [(name, loop, fps, stride in model units, [ {bone: (R, p)} per frame ])]"""
+    out = []
+    for name, c in clip_list().items():
+        if 'cycle' in c:
+            n = c['n']; fr = [solve(sk, controls(sk, c['cycle'](i / n))) for i in range(n)]
+            out.append((name, True, fps, c['stride'] * sk.L, fr)); continue
+        ts = [t for t, _ in c['keys']]; cs = [controls(sk, k) for _, k in c['keys']]
+        fl = [k.get('floor', 0) for _, k in c['keys']]
+        n = int(round(ts[-1] * fps)); loop = c.get('loop', False); fr = []
+        for i in range(n if loop else n + 1):
+            t = ts[-1] * i / n; p = solve(sk, between(cs, ts, t)); g = float(np.interp(t, ts, fl))
+            q = settle(sk, p, body); lift = q['spine'][1][1] - p['spine'][1][1]
+            if lift > 0 and g <= 0 and not name.startswith('Car'): g = min(1.0, max(fl)) if max(fl) else 0   # never sink through the floor on the way
+            fr.append({b: (r, x + V(0, lift * g, 0)) for b, (r, x) in p.items()})
+        out.append((name, loop, fps, 0.0, fr))
+    return out

@@ -1,0 +1,42 @@
+# Overnight changes (Mon 2026-12-21, 1am to 8am)
+
+1. **Nexa is playable** (crew slot 3, replaces JUNO): her own model from nexa.blend, 3.4k tris, same rig and animations. Taller than Neato; Nyx is shorter (model scale per character).
+2. **Nyx model** converted from the live Blender scene (earlier tonight); crew slot 2 (replaces VEX).
+3. **Cops rebuilt** with sturdier proportions (blocked out in Blender first): longer legs, broad shoulders, slightly smaller heads.
+4. **Fixed the purple see-through wash** on the player character (existed before tonight: the x-ray silhouette was drawing over her own body in the open).
+5. **Vita diagnostics log**: `ux0:data/SanFerro/log.txt` is rewritten each launch with boot timings, model vertex counts and a line every 10 s (fps, worst frame, draws, tris, peds, cars, stars, position). Send it back after the first test.
+6. **Smaller model files**: new int16 format (`--q16`), 16 MB per sister instead of 50.
+7. **Cars**: number plates, door handles, sill strips and windscreen glints on road cars.
+8. **Lots**: weeds, dirt and grass patches, cones, crates, tyre stacks, bins and litter scattered on bare ground.
+9. **Explosions** scale down their particle count when the pool is busy (chain reactions).
+10. **PDA HELP tab** (START, then L/R): every control for on foot and driving, plus where the log file is.
+11. **Auto quality governor**: if the frame rate averages under 25 for 4 s the game drops to quality 1, then 2 (smaller crowd, shorter draw distance for outlines and faces on people). It climbs back when the frame rate recovers above 40. Each change is written to the log. Set `SF_FORCEQ=n` on desktop to test.
+12. **Crew chips and partner wheel** now show N / Y / X (all three names started with N).
+
+## Model fixes (Dec 21, evening)
+
+13. **Nyx's textures**: the first export used an outdated texture set. She now has her bat jacket, ripped stockings and boots.
+14. **Faces**: eyes, pupils, mouths and brows show one proper expression. Before, the whole expression strip was squashed onto the face. All three sisters.
+15. **Knockdowns**: Nyx and Nexa now fall down. The stretched white spike on everyone's shoulder is gone (skin weights are normalised in `fbx2mdl.py`).
+16. **Nexa's arms**: her arm bones have different rest axes, so every arm clip is transferred from Nyx's rig. She aims, waves, punches and emotes correctly.
+17. **Purple wash**: the see-through silhouette is now drawn before the player, so it only appears behind buildings.
+18. **Crew tint removed**: partners show their real outfits. The coloured ring at their feet still tells them apart.
+
+## Gameplay animations (Dec 21, night)
+
+19. **Bone animation (SFM4)**: the sisters are skinned models now, so clips blend, layer (legs run while arms aim) and cost almost no memory. Model files: 43 MB -> 6 MB.
+20. **33 new clips** in `tools/clips.py`, fitted to each sister's proportions: jog, sprint, start, skid; aimed run, backpedal and strafes; pistol, SMG and shotgun stances and recoil (with pump); draw, holster;
+    left / right / hook combo and guard; flinch front and back; fall, get up (both ways), death; car in, out and carjack, from either side.
+21. **Feet follow the ground**: stride speed comes from distance covered, so there's no skating at any speed.
+22. **Car doors**: she runs to the nearer door, opens it, hauls the driver out if there is one, and climbs in. CIRCLE cancels before the grab. Cars moving faster than a crawl are still entered instantly.
+23. **Punches** chain left, right, hook, and land when the fist does. Fists and nightsticks now stagger you briefly instead of flooring you; cars and explosions still put you on your back.
+
+## Before the first Vita playtest (Dec 21, evening)
+
+24. **Wheels.** Nearby cars have round wheels that roll with speed and front wheels that steer. The closest 12 cars get them (6 when the quality governor steps down); farther ones keep the plain wheels.
+25. **Impact.** Landing a punch freezes the action for a couple of frames and kicks the camera, more on the combo finisher. Hard car crashes freeze briefly too.
+26. **Nexa's hair** trails on a spring: streams back in a run, swings on when she stops or turns.
+27. **Ski mask** is now a knit cap and a bandana, sized to her face. **Hats and glasses** are measured from the eyes and ride on the head bone, so they fit all three sisters and tilt with the head.
+28. **Safehouses** go by their name: Mission Loft is a loft, Bayview Warehouse is a warehouse.
+29. **Faces.** Blinking, wincing when hit, eyes shut when knocked out, gritted teeth in a fight, narrowed eyes when aiming, and expressions for the emotes. All drawn from the original face sheets.
+30. **Crash log.** `ux0:data/SanFerro/log.txt` notes each change as it happens: loading steps, car, sister, weapon, heat, menus, safehouse, explosions, pop-ups. The run before it is kept as `log_previous.txt`.

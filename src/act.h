@@ -1,0 +1,78 @@
+#pragma once
+// Phase 6: open-world activities. act.cpp is the hub (menus, stamina, save blob, dispatch);
+// each activity lives in its own file and plugs in through these small interfaces.
+#include "game.h"
+#include "world.h"
+#include <vector>
+#include <string.h>
+#include <stdio.h>
+
+struct ByteW {
+    std::vector<uint8_t> &d;
+    template <class T> void put(const T &v) { const uint8_t *p = (const uint8_t *)&v; d.insert(d.end(), p, p + sizeof v); }
+};
+struct ByteR {
+    const uint8_t *p, *e; bool ok = true;
+    template <class T> T get() { T v{}; if (p + sizeof v > e) { ok = false; return v; } memcpy(&v, p, sizeof v); p += sizeof v; return v; }
+};
+typedef void (*BlipFn)(float x, float z, RGB c, const char *ch);
+
+namespace act {
+inline float rnd() { return (rand() & 1023) / 1023.f; }
+inline float dist(float ax, float az, float bx, float bz) { return sqrtf((ax - bx) * (ax - bx) + (az - bz) * (az - bz)); }
+inline uint32_t hashi(int a, int b, int c) { uint32_t h = (uint32_t)a * 73856093u ^ (uint32_t)b * 19349663u ^ (uint32_t)c * 83492791u; h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15; return h; }
+// world markers drawn in the CTW style: glowing ring + bobbing icon column
+void ring(float x, float z, float r, RGB c, uint8_t a = 210);
+void column(float x, float z, float w, float h, RGB c, uint8_t a = 150);
+void flushMarkers();
+MeshBuilder &mesh();
+bool near(float x, float z, float r);        // player on foot within r of (x,z)
+bool visible(float x, float z, float r = 200);
+// the sidewalk curb in front of a lot cell near (x,z): where a shop door goes
+bool shopSpot(float x, float z, float &ox, float &oz, float &h);
+float stam();
+}
+namespace tattoo {
+void init(); bool active(); void update(const Input &in, float dt); void draw();
+bool tri(); const char *prompt(); void drawWorld(float t); void blips(BlipFn f); void hud();
+void save(ByteW &w); void load(ByteR &r); bool debug(const char *s); int done();
+}
+namespace extras {
+void init(); bool update(float dt, const Input &in); void drawWorld(float t); void hud(); const char *prompt();
+void blips(BlipFn f); void save(ByteW &w); void load(ByteR &r); bool debug(const char *s); void onKill(float x, float z);
+bool digging(); float rampH(float x, float z); bool clearZone(float x, float z); int markers(float *xz, RGB *c, int max); bool busy();
+void stats(char out[][48], int &n);
+}
+namespace biz {
+void init(); bool update(float dt, const Input &in); void drawWorld(float t); const char *prompt(); void blips(BlipFn f);
+void save(ByteW &w); void load(ByteR &r); bool debug(const char *s); void applyLook(int who); void stats(char out[][48], int &n);
+GLuint outfitTex(int who); void openWardrobe();
+// hats + glasses (GTA 6: the quickest way to stop matching the description)
+uint32_t lookKey(int who);                    // everything visible: clothes, hair, hat, glasses
+int hat(int who); int glasses(int who);
+void drawAccessories(int who, V3 headCentre, V3 lo, V3 hi);   // model space, inside the character's matrix
+void openQuickLook();                         // hold D-pad up: swap hats/glasses on the spot
+void saveAcc(ByteW &w); void loadAcc(ByteR &r);
+}
+namespace wallet { void blips(BlipFn f); void save(ByteW &w); void load(ByteR &r); }
+namespace heists {   // CTW van hijacks (crack them open at a lockup) + GTA 6 tails: gang vans to hideouts, money trucks to banks
+void init(); bool update(float dt, const Input &in); void drawWorld(float t); void hud(); const char *prompt(); void blips(BlipFn f);
+bool active(); void updateModal(const Input &in, float dt); void draw();   // the crack-it-open stick minigame
+void onCarjack(Car &c);                       // you took one of their vehicles
+bool debug(const char *s); void stats(char out[][48], int &n);
+}
+namespace cable {
+void init(); void update(float dt); bool riding(); void ride(const Input &in, float dt); bool tryBoard(); const char *prompt();
+void drawWorld(float t); void blips(BlipFn f); bool debug(const char *s);
+}
+namespace gangs {
+void init(); bool update(float dt, const Input &in); void drawWorld(float t); void hud(); const char *prompt(); void blips(BlipFn f);
+void save(ByteW &w); void load(ByteR &r); bool debug(const char *s); void stats(char out[][48], int &n); bool drilling();
+}
+namespace bags {
+void update(float dt, const Input &in, bool &used); void drawWorld(float t); const char *prompt(); void blips(BlipFn f); void hud();
+void dropAll(float x, float z, std::vector<Bag> &from); bool debug(const char *s);
+}
+namespace boats {
+void init(); void update(float dt); void blips(BlipFn f); bool debug(const char *s);
+}

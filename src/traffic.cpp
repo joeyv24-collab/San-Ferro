@@ -1,0 +1,405 @@
+#include <cstdio>
+#include <cstdlib>
+// Traffic: right-hand lane driving on San Ferro's road grid, plus the grid
+// navigation police cruisers use to chase the player.
+#include "game.h"
+#include "world.h"
+#include <stdlib.h>
+#include <algorithm>
+
+namespace traffic {
+static const float DX[4] = {0, 1, 0, -1}, DZ[4] = {-1, 0, 1, 0}; // N E S W  (north = -z)
+static float rnd() { return (rand() & 1023) / 1023.f; }
+static float tclock;
+// 20 s cycle per intersection: N-S green 8 s, yellow 2 s, then E-W the same
+int signal(int ix, int iz, int axis) {
+    float t = fmodf(tclock + (hash2(ix, iz, 77) % 200) / 10.f, 20.f);
+    int ns = t < 8 ? 1 : t < 10 ? 2 : 0, ew = (t >= 10 && t < 18) ? 1 : t >= 18 ? 2 : 0;
+    return axis == 0 ? ns : ew;
+}
+static float dirHeading(int d) { return atan2f(DX[d], DZ[d]); }
+static int headingDir(float h) {
+    float fx = sinf(h), fz = cosf(h);
+    if (fabsf(fx) > fabsf(fz)) return fx > 0 ? 1 : 3;
+    return fz > 0 ? 2 : 0;
+}
+static bool roadAt(float x, float z) { return world::cellAt(x, z) == world::C_ROAD; }
+static bool validDir(int ix, int iz, int d) {
+    float cx = ix * 96 + 8.f, cz = iz * 96 + 8.f;
+    for (float s : {20.f, 50.f, 80.f}) if (!roadAt(cx + DX[d] * s, cz + DZ[d] * s)) return false;
+    return true;
+}
+// lane centre offset inside the 16 m road, right-hand traffic
+static float laneOff(int d, bool centre) {
+    if (centre) return 8;
+    return d == 2 ? 4.5f : d == 0 ? 11.5f : d == 1 ? 11.5f : 4.5f;
+}
+// distance to the next intersection centre ahead, and its grid index
+static float ahead(const Car &c, int d, int &ix, int &iz) {
+    bool vert = d == 0 || d == 2; float a = vert ? c.z : c.x;
+    float k = (a - 8) / 96.f, cen; int idx;
+    if (d == 1 || d == 2) { idx = (int)ceilf(k - 0.0001f); cen = idx * 96 + 8.f; }
+    else { idx = (int)floorf(k + 0.0001f); cen = idx * 96 + 8.f; }
+    float dist = fabsf(cen - a);
+    if (vert) { iz = idx; ix = (int)floorf((c.x - 8) / 96.f + 0.5f); }
+    else { ix = idx; iz = (int)floorf((c.z - 8) / 96.f + 0.5f); }
+    return dist;
+}
+static float obstacle(const Car &c, float look) {
+    float fx = sinf(c.h), fz = cosf(c.h), rx = cosf(c.h), rz = -sinf(c.h), best = 1e9f;
+    auto test = [&](float x, float z, float w) {
+        float dx = x - c.x, dz = z - c.z, f = dx * fx + dz * fz;
+        if (f < 1.5f || f > look) return;
+        float l = dx * rx + dz * rz;
+        if (fabsf(l) < w) best = std::min(best, f);
+    };
+    for (auto &o : cars) if (&o != &c) { float dx = o.x - c.x, dz = o.z - c.z; if (dx * dx + dz * dz < look * look + 40) test(o.x, o.z, 2.3f); }
+    if (P.car < 0) test(P.x, P.z, 2.0f);
+    for (auto &p : peds::list) if (p.state != PED_DEAD && p.state != PED_DOWN) test(p.x, p.z, 1.8f);
+    return best;
+}
+static CarInput steerTo(Car &c, float tx, float tz, float want, float dt) {
+    CarInput in = {0, 0, 0, false};
+    float sp = carSpeed(c);
+    float d = wrapAngle(atan2f(tx - c.x, tz - c.z) - c.h);
+    if (c.reverseT > 0) { c.reverseT -= dt; in.brake = 1; in.steer = d > 0 ? 1.f : -1.f; return in; }
+    in.steer = clampf(-d * 2.4f, -1, 1);
+    if (fabsf(d) > 1.0f) want = std::min(want, 7.f);
+    if (sp < want) in.throttle = clampf((want - sp) / 4.f, 0.25f, 1);
+    else if (sp > want + 2) in.brake = clampf((sp - want) / 6.f, 0, 1);
+    if (in.throttle > 0 && fabsf(sp) < 0.6f) {
+        c.stuckT += dt;
+        if (c.stuckT > 1.8f) { c.reverseT = 1.1f; c.stuckT = 0; }
+    } else c.stuckT = 0;
+    return in;
+}
+// pick the exit from intersection (ix,iz): random for traffic, toward target for pursuit
+static int choose(const Car &c, int ix, int iz, bool pursue, float tx, float tz) {
+    int opts[4], n = 0, back = (c.dir + 2) & 3;
+    for (int d = 0; d < 4; d++) if (d != back && validDir(ix, iz, d)) opts[n++] = d;
+    if (!n) return validDir(ix, iz, back) ? back : back;
+    if (pursue) {
+        float cx = ix * 96 + 8.f, cz = iz * 96 + 8.f, best = 1e18f; int bd = opts[0];
+        for (int i = 0; i < n; i++) {
+            float nx = cx + DX[opts[i]] * 96, nz = cz + DZ[opts[i]] * 96;
+            float s = (nx - tx) * (nx - tx) + (nz - tz) * (nz - tz) - (opts[i] == c.dir ? 400.f : 0.f);
+            if (s < best) { best = s; bd = opts[i]; }
+        }
+        return bd;
+    }
+    for (int i = 0; i < n; i++) if (opts[i] == c.dir && rnd() < 0.55f) return opts[i];
+    return opts[rand() % n];
+}
+static bool routeGuide = false;
+static void getawayHome(float &x, float &z) { crew::getawayTarget(x, z); }   // laneDrive picks turns toward (tx,tz) but still drives by the rules
+static CarInput laneDrive(Car &c, float dt, bool pursue, float tx, float tz, float speed) {
+    if (c.lockT > 0) c.lockT -= dt;
+    // off the road grid (pushed onto a sidewalk, spawned oddly): head for the nearest intersection
+    if (!roadAt(c.x, c.z)) {
+        float ix = floorf((c.x - 8) / 96.f + 0.5f) * 96 + 8, iz = floorf((c.z - 8) / 96.f + 0.5f) * 96 + 8;
+        if (fabsf(c.x - ix) < 12 && fabsf(c.z - iz) < 12) c.dir = headingDir(c.h);
+        return steerTo(c, ix, iz, 6, dt);
+    }
+    int ix, iz;
+    float dist = ahead(c, c.dir, ix, iz);
+    if (c.nextDir < 0 && dist < 30 && c.lockT <= 0) c.nextDir = choose(c, ix, iz, pursue || routeGuide, tx, tz);
+    if (c.nextDir >= 0 && dist < 7 && c.lockT <= 0) { c.dir = c.nextDir; c.nextDir = -1; c.lockT = 1.5f; }
+    int d = c.dir;
+    float sp = fabsf(carSpeed(c)), look = 7 + sp * 0.55f;
+    bool vert = d == 0 || d == 2;
+    float cx = floorf((c.x - 8) / 96.f + 0.5f) * 96, cz = floorf((c.z - 8) / 96.f + 0.5f) * 96;
+    float tgx = vert ? cx + laneOff(d, pursue) : c.x + DX[d] * look;
+    float tgz = vert ? c.z + DZ[d] * look : cz + laneOff(d, pursue);
+    if (c.nextDir >= 0 && c.nextDir != d && dist < 26) speed = std::min(speed, pursue ? 13.f : 6.5f);
+    // red light: stop at the line (pursuing cops blow straight through)
+    bool atRed = false;
+    if (!pursue && dist > 9.5f && dist < 30 && world::signalized(ix, iz)) {
+        int st = signal(ix, iz, vert ? 0 : 1);
+        if (st == 0 || (st == 2 && dist > 16)) { speed = std::min(speed, std::max(0.f, (dist - 13.5f) * 0.9f)); atRed = true; }
+    }
+    CarInput in = steerTo(c, tgx, tgz, speed, dt);
+    if (atRed && dist < 15) { in.throttle = 0; in.brake = 1; c.stuckT = 0; }
+    // brake for things in our lane (pursuers only care when slow)
+    if (!pursue) {   // pursuing cops shove through traffic instead of queueing
+        float ob = obstacle(c, 6 + sp * 1.1f);
+        if (c.waitT < 0) c.waitT += dt; // impatience window: ignore and nudge through
+        else if (ob < 3.5f + sp * 0.7f) {
+            in.throttle = 0; in.brake = 1;
+            if (sp < 0.5f) { c.waitT += dt; if (c.waitT > 5) c.waitT = -1.5f; }
+        } else c.waitT = 0;
+    }
+    return in;
+}
+static CarInput pursuit(Car &c, float dt) {
+    float tx, tz, pvx = 0, pvz = 0; bool live;
+    police::chaseTarget(c, tx, tz, live);   // you if they can see you, else the search round your last known spot
+    if (!live) return laneDrive(c, dt, true, tx, tz, std::min(CAR_TYPES[c.type].top, 22.f));
+    if (P.car >= 0) { pvx = cars[P.car].vx; pvz = cars[P.car].vz; }
+    tx += pvx * 0.6f; tz += pvz * 0.6f;
+    float dx = tx - c.x, dz = tz - c.z, dist = sqrtf(dx * dx + dz * dz);
+    float top = CAR_TYPES[c.type].top;
+    bool playerSlow = P.car < 0 || fabsf(carSpeed(cars[P.car])) < 2.f;
+    // close enough to bail out and arrest
+    if (playerSlow && dist < 16 && c.crewOut == 0 && fabsf(carSpeed(c)) < 9) {
+        peds::spawnCops(c, police::stars() >= 3 ? 2 : 1);
+        c.ai = AI_IDLE;
+        return CarInput{0, 1, 0, true};
+    }
+    // open road all the way to them: go straight at them (ramming), otherwise navigate the grid
+    bool direct = dist < 120;
+    if (direct) {
+        int n = (int)(dist / 3.f);
+        for (int i = 1; i < n && direct; i++) {
+            float t = i / (float)n, x = c.x + dx * t, z = c.z + dz * t;
+            uint8_t cell = world::cellAt(x, z);
+            bool open = cell == world::C_ROAD || cell == world::C_BRIDGE || cell == world::C_PLAZA;
+            if (!open && (dist * (1 - t) > 14 || world::blocksShot(x, z, c.y + 1))) direct = false;
+        }
+    }
+    if (direct && police::stars() == 1 && P.car >= 0 && !playerSlow) {   // CTW one star: they tail you at a distance, no ramming
+        Car &pc = cars[P.car];
+        float psp = fabsf(carSpeed(pc)), bx = pc.x - sinf(pc.h) * 11, bz = pc.z - cosf(pc.h) * 11;
+        float ex = bx - c.x, ez = bz - c.z, ed = sqrtf(ex * ex + ez * ez);
+        return steerTo(c, bx, bz, std::min(top * 0.7f, psp + std::min(ed * 0.4f, 8.f)), dt);
+    }
+    if (direct) {
+        if (police::stars() >= 3 && P.car >= 0 && !playerSlow && dist < 24) {   // line up on your back wheel, then cut in (PIT)
+            Car &pc = cars[P.car];
+            float fx = sinf(pc.h), fz = cosf(pc.h), rx = cosf(pc.h), rz = -sinf(pc.h);
+            float ox = c.x - pc.x, oz = c.z - pc.z, lat = ox * rx + oz * rz, lon = ox * fx + oz * fz, side = lat > 0 ? 1.f : -1.f;
+            if (lon < 1.5f) { float off = lon < -4.5f ? 2.6f : 0.4f; tx = pc.x + pc.vx * 0.3f - fx * 1.4f + rx * side * off; tz = pc.z + pc.vz * 0.3f - fz * 1.4f + rz * side * off; }
+        }
+        CarInput in = steerTo(c, tx, tz, playerSlow ? std::min(top, dist * 0.8f + 4) : top, dt);
+        return in;
+    }
+    return laneDrive(c, dt, true, tx, tz, std::min(top, 36.f));
+}
+// gunfire nearby: civilian drivers floor it
+void panic(float x, float z, float r) {
+    for (auto &c : cars) {
+        if (c.ai != AI_TRAFFIC || !c.hasDriver || c.cop || c.driven || c.siren) continue;
+        float dx = c.x - x, dz = c.z - z;
+        if (dx * dx + dz * dz < r * r) { c.ai = AI_FLEE; c.panicT = 6 + (rand() % 100) / 25.f; }
+    }
+}
+// vigilante targets: run away from the player, blowing every light
+static CarInput flee(Car &c, float dt) {
+    float dx = c.x - P.x, dz = c.z - P.z, l = sqrtf(dx * dx + dz * dz) + 1e-3f;
+    float tx = c.x + dx / l * 600, tz = c.z + dz / l * 600;
+    float sp = l < 60 ? 34.f : l < 140 ? 26.f : 18.f;
+    return laneDrive(c, dt, true, tx, tz, std::min(sp, CAR_TYPES[c.type].top * 0.92f));
+}
+// gang cars (ambushes): like a pursuit, but they never get out - they ram and their passenger shoots (jobs/extras)
+static CarInput gangChase(Car &c, float dt) {
+    float tx = P.x, tz = P.z;
+    if (P.car >= 0) { tx += cars[P.car].vx * 0.5f; tz += cars[P.car].vz * 0.5f; }
+    float dx = tx - c.x, dz = tz - c.z, d = sqrtf(dx * dx + dz * dz), top = CAR_TYPES[c.type].top;
+    if (d < 70) return steerTo(c, tx, tz, std::min(top, d * 0.7f + 8), dt);
+    return laneDrive(c, dt, true, tx, tz, std::min(top, 34.f));
+}
+// a crew member at the wheel: drive to (goX,goZ) and wait. On a getaway they're a wheelman: they read where the
+// cops are, pick a line away from them, re-pick when it closes up, flat out, and swerve off anyone trying to PIT them
+static CarInput crewDrive(Car &c, float dt) {
+    float dx = c.goX - c.x, dz = c.goZ - c.z, d = sqrtf(dx * dx + dz * dz);
+    if (c.goMode == 1 || (c.goMode == 0 && d < 9)) {   // parked up, engine running
+        c.goMode = c.goMode == 0 ? 1 : c.goMode;
+        CarInput in = {0, 1, 0, true}; return in;
+    }
+    bool run = c.goMode == 2, wanted = police::stars() > 0;
+    if (run && wanted) {
+        c.evadeT -= dt;
+        // where are they? weight the cop cars by how close they are
+        float cx = 0, cz = 0, wsum = 0, nearAhead = 1e9f;
+        float fx = sinf(c.h), fz = cosf(c.h);
+        for (auto &o : cars) {
+            if (!o.cop || o.wrecked || &o == &c) continue;
+            float ox = o.x - c.x, oz = o.z - c.z, od2 = ox * ox + oz * oz;
+            if (od2 > 220 * 220) continue;
+            float w = 1.f / (20 + sqrtf(od2)); cx += o.x * w; cz += o.z * w; wsum += w;
+            float od = sqrtf(od2); if ((ox * fx + oz * fz) / (od + 1e-3f) > 0.7f && od < nearAhead) nearAhead = od;   // one in front of us
+        }
+        float sx, sz, sr; bool haveSearch = police::searchArea(sx, sz, sr);
+        if (wsum <= 0 && haveSearch) { cx = sx; cz = sz; wsum = 1; }
+        bool closed = d < 70 || nearAhead < 60;
+        if (c.evadeT <= 0 || (closed && c.evadeT < 4.f)) {   // commit to a line for a beat - no dithering
+            float ax, az;
+            if (wsum > 0) { ax = c.x - cx / wsum; az = c.z - cz / wsum; }
+            else { ax = fx; az = fz; }
+            float l = sqrtf(ax * ax + az * az) + 1e-3f; ax /= l; az /= l;
+            if (nearAhead < 60) { float t = ax; ax = -az * (rand() & 1 ? 1 : -1); az = t * (ax > 0 ? 1 : -1); }   // blocked ahead: break left or right
+            float tx = clampf(c.x + ax * 480, 120, world::SIZE - 120), tz = clampf(c.z + az * 480, 120, world::SIZE - 120), rx, rz;
+            if (world::nearestCell(tx, tz, world::C_ROAD, 90, rx, rz)) { c.goX = rx; c.goZ = rz; }
+            c.evadeT = 5 + (rand() % 30) / 10.f;
+        }
+        // pinned (a tram, a wall of cruisers): a getaway driver doesn't sit there - back out hard and find a new line
+        if (c.reverseT <= 0 && carSpeed(c) < 1.5f) { if ((c.stuckT += dt) > 0.7f) { c.stuckT = 0; c.reverseT = 1.3f; c.evadeT = 0; } }
+        CarInput in = laneDrive(c, dt, true, c.goX, c.goZ, CAR_TYPES[c.type].top * 0.96f);
+        if (c.reverseT > 0) return in;
+        {   // eyes up: thread through anything in our lane ahead - roadblocks, cop cars coming head-on, traffic
+            float sp = sqrtf(c.vx * c.vx + c.vz * c.vz), look = 10 + sp * 1.5f, rx = cosf(c.h), rz = -sinf(c.h);
+            float best = 1e9f, bside = 0; bool stopped = false;
+            for (auto &o : cars) {
+                if (&o == &c || o.wrecked) continue;
+                float ox = o.x - c.x, oz = o.z - c.z, ahead = ox * fx + oz * fz;
+                if (ahead < 2 || ahead > look + 15) continue;
+                float tt = clampf(ahead / (sp + 1), 0, 1.2f);        // where it'll be when we get there (cross traffic, trams)
+                ox += o.vx * tt; oz += o.vz * tt; ahead = ox * fx + oz * fz;
+                if (ahead < 2 || ahead > look) continue;
+                float side = ox * rx + oz * rz;
+                // a car coming at us needs a wider berth than one going our way, a cable car the widest
+                float close = -((o.vx - c.vx) * fx + (o.vz - c.vz) * fz), lane = 2.6f + (close > 8 ? 1.2f : 0) + CAR_TYPES[o.type].wid * 0.5f - 0.95f + (o.ai == AI_CABLE ? 2.5f : 0);
+                if (fabsf(side) > lane || ahead >= best) continue;
+                best = ahead; bside = side; stopped = o.vx * o.vx + o.vz * o.vz < 4 || o.ai == AI_CABLE || CAR_TYPES[o.type].mass > 2.5f;
+            }
+            if (best < 1e8f) {
+                float urgency = 1 - best / look;
+                in.steer = clampf(in.steer + (bside > 0 ? -1.f : 1.f) * (0.5f + urgency), -1, 1);   // go round the side it isn't on
+                if (stopped && best < 6 + sp * 0.5f) { in.throttle = 0; in.brake = 1; }   // wall of cars: scrub speed, then swerve
+                if (stopped && best < 12 && sp < 4) {   // dead end (tram, roadblock): back out and turn round
+                    c.reverseT = 1.4f; c.stuckT = 0;
+                    float tx = clampf(c.x - fx * 320, 120, world::SIZE - 120), tz = clampf(c.z - fz * 320, 120, world::SIZE - 120), rx2, rz2;
+                    if (world::nearestCell(tx, tz, world::C_ROAD, 90, rx2, rz2)) { c.goX = rx2; c.goZ = rz2; }
+                    c.evadeT = 6;
+                }
+                else if (stopped && best < 40 && c.evadeT > 1.5f && c.evadeT < 4.f) c.evadeT = 1.5f;   // and find another way round soon
+            }
+        }
+        for (auto &o : cars) {   // someone alongside trying to PIT us: flick away from them
+            if (!o.cop || o.wrecked || &o == &c) continue;
+            float ox = o.x - c.x, oz = o.z - c.z, od2 = ox * ox + oz * oz;
+            if (od2 > 8 * 8) continue;
+            float side = ox * cosf(c.h) - oz * sinf(c.h);
+            in.steer = clampf(in.steer + (side > 0 ? -0.45f : 0.45f), -1, 1);
+            break;
+        }
+        return in;
+    }
+    if (run && !wanted) { c.goMode = 3; getawayHome(c.goX, c.goZ); if (ui::waypoint) { c.goX = ui::wpX; c.goZ = ui::wpZ; } showPopup("WE LOST THEM - TAKING IT EASY NOW"); }
+    if (c.goMode == 3 && d < 14) { c.goMode = 1; c.goFast = false; showPopup("WE'RE HERE"); CarInput in = {0, 1, 0, true}; return in; }
+    if (c.goMode == 3 && wanted) { c.goMode = 2; c.evadeT = 0; }          // cops showed up: it's a getaway now
+    float sp = 16.f;
+    if (c.goFast) sp = std::max(sp, 30.f);
+    if (d < 40) sp = std::min(sp, 6 + d * 0.4f);
+    return laneDrive(c, dt, c.goFast || d < 60, c.goX, c.goZ, std::min(sp, CAR_TYPES[c.type].top * 0.9f));
+}
+// delivery runs (heists.cpp): drive to (goX,goZ) obeying lights and queues, then pull up and park (goMode 1).
+// goMode 2: they've made you - floor it toward goX/goZ (set to an escape point), lights be damned
+static CarInput routeDrive(Car &c, float dt) {
+    float dx = c.goX - c.x, dz = c.goZ - c.z, d = sqrtf(dx * dx + dz * dz);
+    if (c.goMode == 1) { CarInput in = {0, 1, 0, true}; return in; }
+    if (c.goMode == 2) return laneDrive(c, dt, true, c.goX, c.goZ, std::min(CAR_TYPES[c.type].top * 0.9f, 32.f));
+    if (d < 7) { c.goMode = 1; CarInput in = {0, 1, 0, true}; return in; }
+    if (d < 30) return steerTo(c, c.goX, c.goZ, std::max(3.f, d * 0.35f), dt);
+    routeGuide = true;
+    CarInput in = laneDrive(c, dt, false, c.goX, c.goZ, c.goFast ? 14.f : 11.f);
+    routeGuide = false;
+    return in;
+}
+CarInput autopilot(Car &c, float dt) { return laneDrive(c, dt, false, 0, 0, 24); }
+void initLane(Car &c) { c.dir = headingDir(c.h); c.nextDir = -1; }
+bool laneSpawn(float minR, float maxR, Car &out) {
+    for (int t = 0; t < 14; t++) {
+        float a = rnd() * 2 * PI, r = minR + rnd() * (maxR - minR);
+        float px = P.x + cosf(a) * r, pz = P.z + sinf(a) * r;
+        int ix = (int)floorf((px - 8) / 96.f + 0.5f), iz = (int)floorf((pz - 8) / 96.f + 0.5f);
+        int d = rand() & 3;
+        if (!validDir(ix, iz, d)) continue;
+        bool vert = d == 0 || d == 2;
+        float along = 24 + rnd() * 50;
+        float x = vert ? ix * 96 + laneOff(d, false) : ix * 96 + 8 + DX[d] * along;
+        float z = vert ? iz * 96 + 8 + DZ[d] * along : iz * 96 + laneOff(d, false);
+        float ddx = x - P.x, ddz = z - P.z, dd = sqrtf(ddx * ddx + ddz * ddz);
+        if (dd < minR || dd > maxR || !roadAt(x, z)) continue;
+        bool clear = true;
+        for (auto &o : cars) if (fabsf(o.x - x) < 12 && fabsf(o.z - z) < 12) { clear = false; break; }
+        if (!clear) continue;
+        out = Car(); out.x = x; out.z = z; out.h = dirHeading(d); out.dir = d; out.y = world::height(x, z);
+        out.vx = sinf(out.h) * 8; out.vz = cosf(out.h) * 8; out.lights = true; out.hasDriver = true;
+        return true;
+    }
+    return false;
+}
+static float spawnT;
+void drawSignals(float cx, float cz) {
+    static std::vector<Vtx> v; v.clear();
+    int i0 = (int)floorf((cx - 130) / 96.f), i1 = (int)floorf((cx + 130) / 96.f), j0 = (int)floorf((cz - 130) / 96.f), j1 = (int)floorf((cz + 130) / 96.f);
+    for (int iz = j0; iz <= j1; iz++) for (int ix = i0; ix <= i1; ix++) {
+        if (!world::signalized(ix, iz)) continue;
+        float icx = ix * 96 + 8.f, icz = iz * 96 + 8.f;
+        for (int k = 0; k < 4; k++) {
+            float x = icx + ((k & 1) ? 10.5f : -10.5f), z = icz + ((k & 2) ? 10.5f : -10.5f);
+            if (world::cellAt(x, z) != world::C_WALK) continue;
+            int st = signal(ix, iz, (k == 0 || k == 3) ? 0 : 1);
+            RGB c = st == 1 ? rgb(60, 255, 100) : st == 2 ? rgb(255, 200, 40) : rgb(255, 45, 35);
+            float y = world::height(x, z) + 6.0f;
+            for (int layer = 0; layer < 2; layer++) {
+                float r = layer ? 0.55f : 2.0f; uint8_t a = layer ? 255 : 120;
+                Vtx q[6] = {{x-r,y,z-r,0,0,c.r,c.g,c.b,a},{x+r,y,z-r,1,0,c.r,c.g,c.b,a},{x+r,y,z+r,1,1,c.r,c.g,c.b,a},
+                            {x-r,y,z-r,0,0,c.r,c.g,c.b,a},{x+r,y,z+r,1,1,c.r,c.g,c.b,a},{x-r,y,z+r,0,1,c.r,c.g,c.b,a}};
+                v.insert(v.end(), q, q + 6);
+            }
+        }
+    }
+    if (v.empty()) return;
+    glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, fx::texture());
+    glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE); glDepthMask(GL_FALSE);
+    drawArrays(v.data(), (int)v.size());
+    glDepthMask(GL_TRUE); glDisable(GL_BLEND); glDisable(GL_TEXTURE_2D);
+}
+void update(float dt) {
+    tclock += dt;
+    // spawn / despawn civilian traffic and a couple of patrolling cruisers
+    spawnT -= dt;
+    if (spawnT <= 0) {
+        spawnT = 0.35f;
+        int civ = 0, patrol = 0;
+        for (auto &c : cars) if (c.ai == AI_TRAFFIC) { if (c.cop) patrol++; else civ++; }
+        Car c;
+        if (civ < 18 && laneSpawn(140, 230, c)) {
+            float k = rnd();
+            c.type = k < 0.3f ? CAR_FEROCE : k < 0.42f ? CAR_PICO : k < 0.52f ? CAR_BISON : k < 0.65f ? CAR_CABBIE : k < 0.8f ? CAR_MULE : k < 0.95f ? CAR_VELA : k < 0.975f ? CAR_ENGINE : CAR_AMBULANCE;
+            c.color = rand() % 10; c.ai = AI_TRAFFIC;
+            addCar(c);
+        } else if (patrol < 2 && police::stars() == 0 && laneSpawn(150, 230, c)) {
+            c.type = CAR_CRUISER; c.cop = true; c.ai = AI_TRAFFIC;
+            addCar(c);
+        }
+    }
+    for (int i = (int)cars.size() - 1; i >= 0; i--) {
+        Car &c = cars[i];
+        if (i == P.car || c.ai == AI_CREW || c.ai == AI_CABLE || c.ai == AI_RACE || isBoat(c.type)) continue;
+        float dx = c.x - P.x, dz = c.z - P.z, d2 = dx * dx + dz * dz;
+        bool transient = c.ai == AI_TRAFFIC || c.wrecked || (c.ai == AI_PURSUIT && police::stars() == 0);
+        if (transient && c.trunk.empty() && d2 > 290.f * 290.f) removeCar(i);
+        // a cruiser left far behind mid-chase still counted as one of the chasers: retire it so
+        // police.cpp sends a fresh unit in close (the chase stays full, the far car stops costing)
+        else if (c.ai == AI_PURSUIT && c.cop && !c.job && c.trunk.empty() && d2 > 420.f * 420.f) removeCar(i);
+    }
+    // think + drive
+    for (size_t i = 0; i < cars.size(); i++) {
+        if ((int)i == P.car && !P.passenger) continue;
+        Car &c = cars[i];
+        CarInput in = {0, 0, 0, true};
+        bool moving = c.vx * c.vx + c.vz * c.vz > 0.01f || c.air;
+        if (!c.wrecked && c.health > 0 && c.hasDriver) {
+            if (c.ai == AI_TRAFFIC) in = laneDrive(c, dt, false, 0, 0, c.cop ? 13.f : 11.5f);
+            else if (c.ai == AI_PURSUIT) in = pursuit(c, dt);
+            else if (c.ai == AI_FLEE) {
+                in = flee(c, dt);
+                if (!c.job && (c.panicT -= dt) <= 0) { c.ai = AI_TRAFFIC; initLane(c); }
+            }
+            else if (c.ai == AI_IDLE && c.crewOut <= 0) { c.ai = AI_PURSUIT; initLane(c); }
+            else if (c.ai == AI_CREW) in = crewDrive(c, dt);
+            else if (c.ai == AI_GANG) in = gangChase(c, dt);
+            else if (c.ai == AI_RACE) {   // racers: flat out between checkpoints (extras.cpp sets goX/goZ), lights be damned
+                float dx = c.goX - c.x, dz = c.goZ - c.z;
+                float sp = std::min(CAR_TYPES[c.type].top * (0.86f + 0.1f * (c.id % 3) / 2.f), 44.f);
+                in = dx * dx + dz * dz < 40 * 40 ? steerTo(c, c.goX, c.goZ, sp, dt) : laneDrive(c, dt, true, c.goX, c.goZ, sp);
+            }
+            else if (c.ai == AI_ROUTE) in = routeDrive(c, dt);
+            else if (c.ai == AI_CABLE) continue;
+            updateCar(c, in, dt);
+        } else if (moving) updateCar(c, in, dt);
+    }
+}
+}

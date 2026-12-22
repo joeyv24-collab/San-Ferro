@@ -1,0 +1,60 @@
+#pragma once
+#include "render.h"
+
+// A duffel bag of loot. Goods (by econ index) plus dirty cash for later robberies.
+struct Bag { int goods[6] = {0, 0, 0, 0, 0, 0}; int cash = 0; int marked = 0; };   // cash: launder at a safehouse; marked: bank bills, fence only
+#include <vector>
+struct CarType {
+    const char *name; float len, wid, hgt;
+    float top, accel, grip, steer, mass;
+};
+extern const CarType CAR_TYPES[];
+enum { CAR_FEROCE, CAR_CABBIE, CAR_VELA, CAR_MULE, CAR_CRUISER, CAR_ENGINE, CAR_AMBULANCE, CAR_PICO, CAR_BISON, CAR_SPEEDER, CAR_JETSKI, CAR_TRAM, NCARTYPES };
+inline bool isBoat(int type) { return type == CAR_SPEEDER || type == CAR_JETSKI; }
+
+struct Car {
+    int type = 0; int color = 0;
+    float x = 0, z = 0, y = 0, vy = 0, h = 0, vx = 0, vz = 0;
+    float pitch = 0, roll = 0, steerVis = 0, skid = 0, wheelRot = 0, lastH = 0; bool wheelsLive = false;
+    bool driven = false, air = false, lights = false, braking = false;
+    float bump = 0; // last impact strength (for camera shake)
+    // phase 2: damage + AI
+    float health = 100, burnT = 0; bool wrecked = false, exploded = false;
+    int ai = 0;            // AI_NONE / AI_TRAFFIC / AI_PURSUIT / AI_IDLE
+    bool cop = false, hasDriver = false;
+    int dir = 0, nextDir = -1, crewOut = 0;
+    float stuckT = 0, reverseT = 0, waitT = 0, sirenT = 0, lockT = 0;
+    bool counted = false; // takedown already credited
+    float skidPos[4] = {0, 0, 0, 0}; bool skidOn = false;
+    int personal = -1;      // index into prop::pvs when registered
+    float gunT = 0;         // recently shot by the player (wrecks then don't count as takedowns)
+    std::vector<Bag> trunk; // duffel bags stashed in the trunk
+    int job = 0;            // side-job tag: JT_TARGET (vigilante), JT_FIRE (firefighter)
+    float fireHP = 0;       // job fire: burns without exploding until hosed down
+    bool siren = false;     // player's emergency vehicle with lights on
+    float panicT = 0;
+    float goX = 0, goZ = 0; int goMode = 0;   // 3 cruise to a destination, 4 drive off (split up & take)
+    bool goFast = false;   // AI_CREW: 0 drive to (goX,goZ) and wait there, 1 hold, 2 getaway run       // civilian driver spooked by gunfire: floors it away from you
+    int jobVeh = -1;       // spawned at a job depot (noodle / Ammu-Nation vans only start their job from these)
+    uint32_t id = 0;
+    float gripK = 1;       // tyre bite: drops in a slide or a handbrake turn, recovers over ~half a second
+    bool flat = false;     // tyres shredded by a spike strip: slow and skittish until a Pay 'n' Spray
+    float spin = 0;        // yaw rate from a hit (PIT manoeuvre / heavy side impact), decays
+    float armor = 1;       // damage divider (armoured money trucks)
+    uint8_t unit = 0;      // cop cars: 0 LCPD, 1 NOOSE, 2 FIB, 3 army
+    float evadeT = 0;      // crew getaway driver: time until they re-pick an escape line
+};
+enum { AI_NONE, AI_TRAFFIC, AI_PURSUIT, AI_IDLE, AI_FLEE, AI_CREW, AI_GANG, AI_RACE, AI_CABLE, AI_ROUTE };   // AI_ROUTE: heists.cpp delivery runs (drive to goX/goZ by the rules, park)
+struct CarInput { float throttle, brake, steer; bool handbrake; };
+
+void initCars();
+void updateCar(Car &c, const CarInput &in, float dt);
+void drawCar(const Car &c);
+void updateWheels(float dt, float cx, float cz);   // nearby cars get wheels that roll and steer
+void drawWheels();
+void drawCarShadow(const Car &c);
+float carSpeed(const Car &c);       // forward speed m/s
+void carCircles(const Car &c, float out[2][2], float &r);
+RGB carColor(const Car &c);
+void damageCar(Car &c, float amount);
+int trunkCap(int type);

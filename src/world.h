@@ -1,0 +1,47 @@
+#pragma once
+#include "render.h"
+#include <vector>
+
+// San Ferro: 4.6 km square map, 8 m cells, 96 m city blocks, streamed in
+// 192 m chunks around the camera.
+namespace world {
+const int CELL = 8, BLOCK = 96, CHUNK = 192, NCH = 24, SIZE = NCH * CHUNK, NC = SIZE / CELL;
+
+enum Cell : uint8_t { C_WATER, C_ROAD, C_WALK, C_LOT, C_PARK, C_BEACH, C_PIER, C_BRIDGE, C_PLAZA };
+
+enum Style { S_TOWER, S_MID, S_ROW, S_WARE, S_SPARSE, S_FOREST };
+struct District {
+    const char *name; float sx, sz; Style style; RGB a, b, c; // seed + palette
+    int carBias; // preferred vehicle type for parked cars
+};
+extern const District DISTRICTS[];
+extern const int NDIST;
+
+struct Box { float x0, z0, x1, z1, top; };
+struct Spawn { float x, z, heading; int type; uint32_t seed; };
+struct Lamp { V3 p; };
+
+void init();
+uint8_t cellAt(float x, float z);
+int districtAt(float x, float z);
+const char *districtName(int d);
+float height(float x, float z);           // walkable surface (deck on bridge)
+bool isWater(float x, float z);
+// circle-vs-world collision. returns true if pushed; writes push-out vector.
+bool collide(float x, float z, float r, float maxStep, float y, float &px, float &pz);
+bool collideBoat(float x, float z, float r, float &px, float &pz);   // boats: everything but open water (and under bridges) is solid
+void stream(float x, float z, bool all);  // keep chunks around a point loaded
+void draw(V3 cam, float night);
+void drawNight(float night);              // emissive windows + lamp glows (call after night tint)
+GLuint minimap();                          // 512x512 texture of the whole city
+// new parked cars when chunks load (consumed by game)
+std::vector<Spawn> &pendingSpawns();
+std::vector<Spawn> &pendingPickups();       // type = weapon index or 9 (health)
+bool blocksShot(float x, float z, float y);  // building/prop in the way of a bullet
+bool signalized(int ix, int iz);            // intersection (ix*96+8, iz*96+8) has traffic lights
+bool nearestCell(float x, float z, int type, float maxR, float &ox, float &oz); // centre of nearest cell of a type
+int loadedChunks();
+int vertexCount();
+void setView(float x, float z, float r);   // cull chunks outside this circle
+float tallestNear(float x, float z, float r); // highest roof around a point
+}

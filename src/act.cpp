@@ -1,0 +1,205 @@
+// Phase 6 hub: the open world's activities plug in here. Shared pieces live here too:
+// the comic list menu any shop can open, sprint stamina, world markers, and the save blob.
+#include "act.h"
+#include "hud.h"
+#include "audio.h"
+#include <stdlib.h>
+#include <algorithm>
+#include <string>
+
+namespace act {
+// ---------------------------------------------------------------- markers
+static MeshBuilder mb; static std::vector<Vtx> glow, beam;
+MeshBuilder &mesh() { return mb; }
+void ring(float x, float z, float r, RGB c, uint8_t a) {
+    float y = world::height(x, z) + 0.25f;
+    Vtx q[6] = {{x-r,y,z-r,0,0,c.r,c.g,c.b,a},{x+r,y,z-r,1,0,c.r,c.g,c.b,a},{x+r,y,z+r,1,1,c.r,c.g,c.b,a},
+                {x-r,y,z-r,0,0,c.r,c.g,c.b,a},{x+r,y,z+r,1,1,c.r,c.g,c.b,a},{x-r,y,z+r,0,1,c.r,c.g,c.b,a}};
+    glow.insert(glow.end(), q, q + 6);
+}
+void column(float x, float z, float w, float h, RGB c, uint8_t a) {
+    float y = world::height(x, z), yt = y + h; uint8_t t = 0;
+    float cy = cameraYaw(), ox = cosf(cy) * w, oz = -sinf(cy) * w;
+    Vtx q[6] = {{x-ox,y,z-oz,0,0,c.r,c.g,c.b,a},{x+ox,y,z+oz,0,0,c.r,c.g,c.b,a},{x+ox,yt,z+oz,0,0,c.r,c.g,c.b,t},
+                {x-ox,y,z-oz,0,0,c.r,c.g,c.b,a},{x+ox,yt,z+oz,0,0,c.r,c.g,c.b,t},{x-ox,yt,z-oz,0,0,c.r,c.g,c.b,t}};
+    beam.insert(beam.end(), q, q + 6);
+}
+void flushMarkers() {
+    if (!mb.v.empty()) drawArrays(mb.v.data(), (int)mb.v.size());
+    glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE); glDepthMask(GL_FALSE);
+    if (!beam.empty()) drawArrays(beam.data(), (int)beam.size());
+    glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, fx::texture());
+    if (!glow.empty()) drawArrays(glow.data(), (int)glow.size());
+    glDepthMask(GL_TRUE); glDisable(GL_BLEND); glDisable(GL_TEXTURE_2D);
+    mb.clear(); glow.clear(); beam.clear();
+}
+bool near(float x, float z, float r) { return P.car < 0 && P.downT <= 0 && dist(P.x, P.z, x, z) < r; }
+bool visible(float x, float z, float r) { return dist(P.x, P.z, x, z) < r; }
+bool shopSpot(float x, float z, float &ox, float &oz, float &h) {
+    // a sidewalk cell with a lot behind it: the door faces the street
+    for (float rr = 0; rr < 140; rr += 8) for (int k = 0; k < 16; k++) {
+        float a = k * PI / 8, sx = x + cosf(a) * rr, sz = z + sinf(a) * rr;
+        if (world::cellAt(sx, sz) != world::C_WALK) continue;
+        static const int DX[4] = {0, 1, 0, -1}, DZ[4] = {1, 0, -1, 0};
+        for (int d = 0; d < 4; d++) {
+            if (world::cellAt(sx + DX[d] * 8, sz + DZ[d] * 8) == world::C_LOT && world::cellAt(sx - DX[d] * 8, sz - DZ[d] * 8) == world::C_ROAD) {
+                ox = floorf(sx / 8) * 8 + 4 + DX[d] * 2.5f; oz = floorf(sz / 8) * 8 + 4 + DZ[d] * 2.5f; h = atan2f(-(float)DX[d], -(float)DZ[d]);
+                return true;
+            }
+        }
+        if (rr == 0) break;
+    }
+    return false;
+}
+
+// ---------------------------------------------------------------- list menu
+static bool menuOn = false; static std::string mTitle, mHint; static std::vector<Item> mItems; static MenuFn mFn; static int mCur; static float mOpenT;
+void openMenu(const char *title, const std::vector<Item> &items, MenuFn fn, const char *hint) {
+    mTitle = title; mItems = items; mFn = fn; mCur = 0; menuOn = true; mOpenT = 0; mHint = hint ? hint : "X SELECT   O BACK";
+    while (mCur < (int)mItems.size() - 1 && !mItems[mCur].enabled) mCur++;
+    audio::ui(1);
+}
+static void menuUpdate(const Input &in) {
+    static float rep = 0; int n = (int)mItems.size();
+    int mv = 0;
+    if (in.pressed & B_UP) mv = -1; if (in.pressed & B_DOWN) mv = 1;
+    if (fabsf(in.ly) > 0.6f) { rep -= 1 / 30.f; if (rep <= 0) { mv = in.ly > 0 ? 1 : -1; rep = 0.18f; } } else rep = 0;
+    if (mv && n) { mCur = (mCur + mv + n) % n; audio::ui(0); }
+    if (in.pressed & B_CROSS) {
+        if (n && mItems[mCur].enabled) { menuOn = false; audio::ui(1); MenuFn f = mFn; f(mCur); }
+        else audio::ui(2);
+    } else if (in.pressed & (B_CIRCLE | B_TRIANGLE)) { menuOn = false; MenuFn f = mFn; f(-1); }
+}
+static void menuDraw() {
+    mOpenT += 1 / 30.f;
+    begin2D();
+    rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(10, 7, 22), 150);
+    float w = 560, rowH = 34, h = 96 + rowH * std::min((int)mItems.size(), 9);
+    float k = hud::easeBack(mOpenT * 4), x = SCREEN_W / 2 - w / 2, y = SCREEN_H / 2 - h / 2 + (1 - k) * 60;
+    hud::panel2D(x, y, w, h, 0, rgb(244, 238, 222), 245);
+    hud::slant2D(x - 10, y - 14, w * 0.7f, 48, 12, hud::INK, 255);
+    hud::slant2D(x - 6, y - 10, w * 0.7f - 8, 40, 12, rgb(210, 40, 60), 255);
+    hud::comicText(x + 14, y - 2, mTitle.c_str(), 3, rgb(255, 255, 255), 255, 0.2f, false);
+    int first = std::max(0, std::min(mCur - 4, (int)mItems.size() - 9));
+    for (int i = first; i < (int)mItems.size() && i < first + 9; i++) {
+        float ry = y + 50 + (i - first) * rowH;
+        bool sel = i == mCur;
+        Item &it = mItems[i];
+        RGB c = !it.enabled ? rgb(150, 145, 160) : sel ? rgb(255, 255, 255) : hud::INK;
+        if (sel) hud::slant2D(x + 8, ry - 5, w - 16, rowH - 2, 8, it.enabled ? rgb(40, 30, 80) : rgb(90, 80, 100), 255);
+        text2D(x + 22, ry, it.label, 2.3f, c, 255, sel ? 0.12f : 0, sel);
+        if (it.right[0]) text2D(x + w - 22 - textWidth(it.right, 2.3f), ry, it.right, 2.3f, sel ? rgb(255, 220, 90) : rgb(40, 120, 60), 255, 0, sel);
+    }
+    hud::drawPrompt(x + 16, y + h - 26, mHint.c_str(), 1.8f, 255, 0, rgb(70, 60, 90), false);   // button glyphs, GTA 6 style
+    end2D();
+}
+
+// ---------------------------------------------------------------- stamina
+static float stamina = 1; static bool winded = false;
+float stam() { return stamina; }
+bool canSprint() { return !winded; }
+static void updateStamina(float dt) {
+    bool sprinting = P.car < 0 && P.speed > 6.2f;
+    if (cable::riding()) stamina += 0.7f * dt;
+    else if (sprinting) stamina -= (jobs::gold(J_NOODLE) ? 0.055f : 0.11f) * dt;
+    else stamina += (P.speed < 0.5f ? 0.22f : 0.13f) * dt;
+    stamina = clampf(stamina, 0, 1);
+    if (stamina <= 0 && !winded) { winded = true; showPopup("OUT OF BREATH"); }
+    if (winded && stamina > 0.3f) winded = false;
+}
+
+// ---------------------------------------------------------------- dispatch
+void init() { gangs::init(); tattoo::init(); extras::init(); biz::init(); cable::init(); boats::init(); wallet::init(); heists::init(); }
+bool modal() { return menuOn || tattoo::active() || heists::active(); }
+void updateModal(const Input &in, float dt) { if (menuOn) menuUpdate(in); else if (tattoo::active()) tattoo::update(in, dt); else if (heists::active()) heists::updateModal(in, dt); }
+void drawModal() { if (tattoo::active()) tattoo::draw(); if (heists::active()) heists::draw(); if (menuOn) menuDraw(); }
+bool riding() { return cable::riding(); }
+bool frozen() { return extras::digging() || gangs::drilling(); }
+void ride(const Input &in, float dt) { cable::ride(in, dt); }
+bool update(float dt, const Input &in) {
+    updateStamina(dt);
+    cable::update(dt);
+    boats::update(dt);
+    bool used = false;
+    if ((in.pressed & B_TRIANGLE) && P.car < 0 && P.downT <= 0) {
+        if (cable::tryBoard()) used = true;
+        else if (tattoo::tri()) used = true;
+    }
+    Input in2 = in; if (used) in2.pressed &= ~B_TRIANGLE;
+    bags::update(dt, in2, used); if (used) in2.pressed &= ~B_TRIANGLE;
+    if (gangs::update(dt, in2)) { used = true; in2.pressed &= ~B_TRIANGLE; in2.held &= ~B_TRIANGLE; }
+    if (heists::update(dt, in2)) { used = true; in2.pressed &= ~B_TRIANGLE; in2.held &= ~B_TRIANGLE; }
+    if (wallet::update(dt, in2)) { used = true; in2.pressed &= ~B_TRIANGLE; }
+    used |= biz::update(dt, in2);
+    if (used) in2.pressed &= ~B_TRIANGLE;
+    used |= extras::update(dt, in2);
+    return used;
+}
+void drawWorld(float t) {
+    gangs::drawWorld(t); heists::drawWorld(t); wallet::drawWorld(t); bags::drawWorld(t); tattoo::drawWorld(t); extras::drawWorld(t); biz::drawWorld(t); cable::drawWorld(t);
+    flushMarkers();
+}
+void drawHUD() {
+    extras::hud(); tattoo::hud(); gangs::hud(); heists::hud(); bags::hud();
+    if (stamina < 0.995f && P.car < 0) {   // stamina: a slim gauge under the health bar
+        hud::drawBar(18, 42, 124, stamina, winded ? rgb(255, 120, 60) : rgb(120, 230, 255));
+    }
+}
+const char *prompt() {
+    if (const char *p = cable::prompt()) return p;
+    if (const char *p = heists::prompt()) return p;
+    if (const char *p = gangs::prompt()) return p;
+    if (const char *p = wallet::prompt()) return p;
+    if (const char *p = bags::prompt()) return p;
+    if (const char *p = tattoo::prompt()) return p;
+    if (const char *p = biz::prompt()) return p;
+    return extras::prompt();
+}
+static void (*blipAdd)(float, float, RGB, const char *);
+static void blipThunk(float x, float z, RGB c, const char *ch) { blipAdd(x, z, c, ch); }
+void blips(void (*add)(float x, float z, RGB c, const char *ch)) {
+    blipAdd = add;
+    gangs::blips(blipThunk); heists::blips(blipThunk); wallet::blips(blipThunk); bags::blips(blipThunk); tattoo::blips(blipThunk); extras::blips(blipThunk); biz::blips(blipThunk); cable::blips(blipThunk); boats::blips(blipThunk);
+}
+int markers(float *xz, RGB *col, int max) { return extras::markers(xz, col, max); }
+void onKill(float x, float z) { extras::onKill(x, z); }
+float rampH(float x, float z) { return extras::rampH(x, z); }
+bool clearZone(float x, float z) { return extras::clearZone(x, z); }
+GLuint outfitTex(int who) { return biz::outfitTex(who); }
+void stats(char out[][48], int &n) {
+    snprintf(out[n++], 48, "TATTOOS INKED: %d", tattoo::done());
+    gangs::stats(out, n); heists::stats(out, n); extras::stats(out, n); biz::stats(out, n);
+}
+bool debug(const char *s) {
+    if (!strncmp(s, "stam ", 5)) { stamina = (float)atof(s + 5); return true; }
+    return home::debug(s) || wallet::debug(s) || heists::debug(s) || gangs::debug(s) || bags::debug(s) || tattoo::debug(s) || extras::debug(s) || biz::debug(s) || cable::debug(s) || boats::debug(s);
+}
+// ---------------------------------------------------------------- save blob: tagged sections, so any piece can grow later
+void save(std::vector<uint8_t> &out) {
+    ByteW w{out};
+    w.put((uint32_t)0x31544341);   // "ACT1"
+    for (int j = OLD_NJOBS; j < NJOBS; j++) w.put(jobs::best[j]);
+    auto section = [&](uint32_t tag, void (*fn)(ByteW &)) {
+        std::vector<uint8_t> tmp; ByteW t{tmp}; fn(t);
+        w.put(tag); w.put((int)tmp.size()); out.insert(out.end(), tmp.begin(), tmp.end());
+    };
+    section('S', [](ByteW &s) { s.put(econ::stashMarked); });
+    section('T', tattoo::save); section('X', extras::save); section('B', biz::save); section('G', gangs::save);
+    section('W', wallet::save); section('A', biz::saveAcc);
+    w.put((uint32_t)0);
+}
+void load(const uint8_t *p, const uint8_t *e) {
+    ByteR r{p, e};
+    if (r.get<uint32_t>() != 0x31544341 || !r.ok) return;
+    for (int j = OLD_NJOBS; j < NJOBS; j++) { int v = r.get<int>(); if (r.ok) jobs::best[j] = v; }
+    while (r.ok) {
+        uint32_t tag = r.get<uint32_t>(); if (!r.ok || tag == 0) break;
+        int n = r.get<int>(); if (!r.ok || n < 0 || r.p + n > r.e) break;
+        ByteR s{r.p, r.p + n};
+        if (tag == 'S') { int v = s.get<int>(); if (s.ok) econ::stashMarked = v; }
+        else if (tag == 'T') tattoo::load(s); else if (tag == 'X') extras::load(s); else if (tag == 'B') biz::load(s); else if (tag == 'G') gangs::load(s); else if (tag == 'W') wallet::load(s); else if (tag == 'A') biz::loadAcc(s);
+        r.p += n;
+    }
+    for (int i = 0; i < econ::CREW; i++) biz::applyLook(i);
+}
+}

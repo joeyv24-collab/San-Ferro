@@ -1,0 +1,168 @@
+name: Build San Ferro VPK
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  vita:
+    runs-on: ubuntu-latest
+    env:
+      VITASDK: ${{ github.workspace }}/../vitasdk
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache VitaSDK
+        id: cache-sdk
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/../vitasdk
+          key: vitasdk-${{ runner.os }}-v1
+
+      - name: Install VitaSDK (first run only, ~5 min)
+        if: steps.cache-sdk.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake make git curl bzip2 xz-utils python3 libarchive-tools
+          git clone --depth 1 https://github.com/vitasdk/vdpm /tmp/vdpm
+          cd /tmp/vdpm
+          export PATH="$VITASDK/bin:$PATH"
+          ./bootstrap-vitasdk.sh
+          ./install-all.sh
+
+      - name: Build
+        run: |
+          export PATH="$VITASDK/bin:$PATH"
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j"$(nproc)"
+
+      - name: Upload VPK
+        uses: actions/upload-artifact@v4
+        with:
+          name: san-ferro-vpk
+          path: build/san-ferro.vpk
+
+  desktop-smoke-test:
+    # builds the Linux test harness and drives it headless, so engine bugs
+    # show up here even before you install on the Vita
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build & run headless
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++ libx11-dev libgl1-mesa-dev xvfb
+          make -f Makefile.linux
+          printf '0 time 13\n1 debug\n5 goto spray\n10 car 2\n12 hold triangle\n13 release triangle\n15 auto\n16 wanted 3\n400 boom 1\n450 shot shot.ppm\n451 quit\n' > smoke.txt
+          SF_SCRIPT=smoke.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop
+          printf '0 time 13\n2 goto spray\n3 goods 5 40\n4 car 3\n5 enter\n6 stowbag\n7 wanted 1\n1300 quit\n' > bags.txt
+          SF_LOG=1 SF_SAVE=bags.sav SF_SCRIPT=bags.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee bags.log
+          grep -q "CAR IMPOUNDED" bags.log
+          printf '0 time 13\n3 job 0\n10 jobgo\n80 jobgo\n140 quit\n' > taxi.txt
+          SF_LOG=1 SF_SCRIPT=taxi.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee taxi.log
+          grep -q "FARE" taxi.log
+          printf '0 time 13\n3 rob 1\n20 robtp 2.8 -1.4\n22 robaim 3.8 -4.4\n90 hold l\n91 release l\n330 aim 0 0\n335 robtp 2.8 -2.0\n337 hold triangle\n338 release triangle\n345 robcode\n350 robtp 5.6 -8.9\n352 hold triangle\n420 release triangle\n430 quit\n' > rob.txt
+          SF_LOG=1 SF_SCRIPT=rob.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee rob.log
+          grep -q "REGISTER +" rob.log && grep -q "SAFE +" rob.log
+          # crew (GTA 6 partner menu): hold d-pad right, TRIANGLE = meet up; L cycles to the other partner.
+          # they pull up by car, then one covers the clerk while you crack the safe
+          printf '0 time 13\n3 rob 1\n6 hold right\n18 hold triangle\n19 release triangle\n20 release right\n30 hold right\n42 hold l\n43 release l\n46 hold triangle\n47 release triangle\n48 release right\n750 robtp 2.8 -1.4\n752 robaim 3.8 -4.4\n800 aim 0 0\n802 robcode\n804 robtp 5.6 -8.9\n806 hold triangle\n860 release triangle\n1030 robtp 2.8 -2.0\n1032 hold triangle\n1033 release triangle\n1040 quit\n' > crew.txt
+          SF_LOG=1 SF_SCRIPT=crew.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee crew.log
+          grep -q "PULLING UP NOW" crew.log && grep -q "IS HERE" crew.log && grep -q "REGISTER +" crew.log
+          # L next to a partner: hand over a bag, tell them to hurry
+          printf '0 time 13\n6 hold right\n18 hold triangle\n19 release triangle\n20 release right\n600 goto spray\n640 goods 0 3\n700 hold l\n705 hold triangle\n706 release triangle\n710 hold circle\n711 release circle\n720 release l\n730 quit\n' > hand.txt
+          SF_LOG=1 SF_SCRIPT=hand.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee hand.log
+          grep -q "NYX: GOT IT" hand.log
+          # phase 6: open-world activities
+          printf '0 time 13\n3 goto tattoo\n5 tatshift\n6 tatauto\n100 tatauto\n200 tatauto\n300 tatauto\n400 tatauto\n500 quit\n' > tat.txt
+          SF_LOG=1 SF_SCRIPT=tat.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee tat.log
+          grep -q "SHIFT DONE" tat.log
+          printf '0 time 13\n3 goto tram\n6 hold triangle\n7 release triangle\n100 quit\n' > tram.txt
+          SF_LOG=1 SF_SCRIPT=tram.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee tram.log
+          grep -q "ALL ABOARD" tram.log
+          printf '0 time 13\n3 goto spray\n5 car 2\n7 enter\n10 goto ramp 1\n11 hold r\n100 goto race 0\n110 race 0\n200 racecp\n202 racecp\n204 racecp\n206 racecp\n208 racecp\n210 racecp\n212 racecp\n214 racecp\n216 racecp\n218 racecp\n240 quit\n' > race.txt
+          SF_LOG=1 SF_SCRIPT=race.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee race.log
+          grep -q "UNIQUE STUNT" race.log && grep -q "PLACE" race.log
+          printf '0 time 13\n3 goto spray\n6 job 4\n20 jobgo\n40 jobgo\n60 jobgo\n80 quit\n' > noodle.txt
+          SF_LOG=1 SF_SCRIPT=noodle.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee noodle.log
+          grep -q "NOODLES\|DELIVERED" noodle.log
+          printf '0 time 13\n3 ownbiz\n5 save\n6 quit\n' > biz1.txt; printf '0 time 13\n3 bizinfo\n4 quit\n' > biz2.txt
+          SF_SAVE=biz.sav SF_SCRIPT=biz1.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop
+          SF_SAVE=biz.sav SF_SCRIPT=biz2.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee biz.log
+          grep -q "CAR WASH ok 1 owned 1" biz.log
+          # phase 7: gangs, hideouts, GTA 6 bags
+          printf '0 time 13\n3 turfwar\n60 killwave\n200 killwave\n340 killwave\n420 save\n421 quit\n' > turf.txt
+          SF_LOG=1 SF_SAVE=turf.sav SF_SCRIPT=turf.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee turf.log
+          grep -q "IS YOUR TURF NOW" turf.log
+          printf '0 time 13\n3 ganginfo\n4 quit\n' > turf2.txt
+          SF_SAVE=turf.sav SF_SCRIPT=turf2.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee turf2.log
+          grep -q "owner 6" turf2.log
+          printf '0 time 13\n3 inhideout 0\n5 lootall 0\n10 quit\n' > hide.txt
+          SF_LOG=1 SF_SCRIPT=hide.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee hide.log
+          grep -q "OPERATION CLEARED" hide.log
+          printf '0 time 13\n3 goods 0 30\n4 goods 1 20\n12 hold down\n40 release down\n50 hold triangle\n51 release triangle\n60 goods 0 5\n61 hurt 200\n250 baginfo\n251 quit\n' > bag6.txt
+          SF_LOG=1 SF_SCRIPT=bag6.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee bag6.log
+          grep -q "BAG DROPPED" bag6.log && grep -q "PICKED UP BAG" bag6.log && grep -q "LEFT WHERE YOU FELL" bag6.log
+          # stash takes everything (CTW): store-all at a safehouse
+          printf '0 time 13\n3 goods 0 10\n4 goods 5 3\n6 gohome\n10 roomspot stash\n20 hold triangle\n21 release triangle\n24 hold up\n25 release up\n28 hold cross\n29 release cross\n33 baginfo\n34 quit\n' > stash.txt
+          SF_LOG=1 SF_SAVE=stash.sav SF_SCRIPT=stash.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee stash.log
+          grep -q "BAGS carry 0" stash.log
+          # safehouse rooms: walk in, switch to Vex, bring Neato out
+          printf '0 time 13\n3 gohome\n12 roomcrew\n14 hold triangle\n15 release triangle\n20 hold cross\n21 release cross\n28 roomspot door\n30 hold triangle\n31 release triangle\n36 hold down\n37 release down\n38 hold down\n39 release down\n40 hold cross\n41 release cross\n60 baginfo\n61 quit\n' > room.txt
+          SF_LOG=1 SF_SAVE=room.sav SF_SCRIPT=room.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee room.log
+          grep -q "YOU'RE PLAYING NYX" room.log
+          # money (GTA 6): ATMs bank your cash; pocket cash is lost when you go down; VENMOO at dealers
+          printf '0 time 13\n3 money 1500\n4 atm\n10 hold triangle\n11 release triangle\n14 hold cross\n15 release cross\n18 money 700\n20 hurt 300\n200 walletinfo\n201 quit\n' > atm.txt
+          SF_LOG=1 SF_SAVE=atm.sav SF_SCRIPT=atm.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee atm.log
+          grep -q "DEPOSITED \$1500" atm.log && grep -q "IN YOUR POCKETS IS GONE" atm.log && grep -q "WALLET cash 0 bank 14" atm.log
+          printf '0 time 13\n3 goto dealer\n4 bank 5000\n5 goods 0 5\n8 hold triangle\n9 release triangle\n12 hold square\n13 release square\n22 hold left\n23 release left\n28 hold circle\n29 release circle\n34 quit\n' > venmoo.txt
+          SF_LOG=1 SF_SAVE=venmoo.sav SF_SCRIPT=venmoo.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee venmoo.log
+          grep -q "VENMOO: +" venmoo.log
+          # police memory: the car they saw gets you re-made inside the heat zone; a new hat shakes the description
+          printf '0 time 13\n3 goto spray\n4 car 0\n5 enter\n7 wanted 1\n11 takedown\n15 car 4\n70 quit\n' > heat.txt
+          SF_LOG=1 SF_SAVE=heat.sav SF_SCRIPT=heat.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee heat.log
+          grep -q "AREA'S STILL HOT\|YOU'RE CLEAR" heat.log && grep -q "THAT'S THE CAR" heat.log
+          printf '0 time 13\n3 goto spray\n7 wanted 1\n11 takedown\n11 hat 1\n12 car 4\n60 heatinfo\n61 quit\n' > hat.txt
+          SF_LOG=1 SF_SAVE=hat.sav SF_SCRIPT=hat.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee hat.log
+          grep -q "HEAT stars 0 look 0/1" hat.log
+          # vans: tail the armoured truck in and the vault's open; jack an Ammu truck and torch it at a lockup
+          printf '0 time 3\n3 goto spray\n8 vanspawn 2\n10 vanarrive\n210 vandrop\n220 robtp 7.25 -15.5\n240 robtp 4.8 -17.3\n242 hold triangle\n360 release triangle\n367 quit\n' > truck.txt
+          SF_LOG=1 SF_SAVE=truck.sav SF_SCRIPT=truck.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee truck.log
+          grep -q "THE VAULT'S OPEN" truck.log && grep -q "VAULT CASH" truck.log
+          # crew in a chase: NYX takes the wheel at speed (you ride shotgun), hold fire on cops, swap back, swap again
+          printf '0 time 13\n3 gohome\n20 roomspot door\n24 hold triangle\n25 release triangle\n30 hold down\n31 release down\n34 hold cross\n35 release cross\n102 car 0\n104 enter\n200 hold right\n212 hold cross\n213 release cross\n214 release right\n230 wanted 2\n300 hold right\n312 hold circle\n313 release circle\n314 release right\n400 hold right\n412 hold square\n413 release square\n414 release right\n430 hold right\n442 hold cross\n443 release cross\n444 release right\n461 quit\n' > seats.txt
+          SF_LOG=1 SF_SAVE=seats.sav SF_SCRIPT=seats.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee seats.log
+          grep -q "NYX: SCOOT OVER" seats.log && grep -q "HOLDING FIRE ON THE COPS" seats.log && grep -q "NYX: ALL YOURS" seats.log && grep -q "I'VE GOT IT - SHOOT" seats.log
+          # character switch mid-chase: Neato driving -> switch to NYX in the passenger seat, Neato keeps driving the getaway
+          printf '0 time 13\n3 gohome\n20 roomspot door\n24 hold triangle\n25 release triangle\n30 hold down\n31 release down\n34 hold cross\n35 release cross\n102 car 0\n104 enter\n150 hold cross\n200 release cross\n230 wanted 2\n260 swapto 1\n700 pos  \n701 quit\n' > sw.txt
+          SF_LOG=1 SF_SAVE=sw.sav SF_SCRIPT=sw.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee sw.log
+          grep -q "NOW PLAYING: NYX" sw.log && grep "^POS car" sw.log | awk '{exit !($8 > 8)}'
+          # GRAB LOOT: a partner waits for the clerk, then bags the register into their own bag
+          printf '0 time 13\n3 rob 1\n6 hold right\n18 hold triangle\n19 release triangle\n20 release right\n750 robtp 2.8 -1.4\n752 robaim 3.8 -4.4\n800 aim 0 0\n810 hold right\n822 hold square\n823 release square\n824 release right\n1300 baginfo\n1301 quit\n' > loot.txt
+          SF_LOG=1 SF_SAVE=loot.sav SF_SCRIPT=loot.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee loot.log
+          grep -q "NYX: REGISTER +" loot.log && grep -q "BAGS carry 0 ground 0 weapon 1  crew 0 1 0" loot.log
+          printf '0 time 13\n3 goto spray\n8 vanspawn 1\n10 vanarrive\n200 quit\n' > tail.txt
+          SF_LOG=1 SF_SAVE=tail.sav SF_SCRIPT=tail.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee tail.log
+          grep -q "FRESH LOAD" tail.log
+          printf '0 time 13\n3 goto spray\n8 vanspawn 0\n10 vanjack\n20 goto lockup\n26 hold triangle\n27 release triangle\n32 crackauto\n40 quit\n' > jack.txt
+          SF_LOG=1 SF_SAVE=jack.sav SF_SCRIPT=jack.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee jack.log
+          grep -q "AMMU-NATION TRUCK - GET IT TO A LOCKUP" jack.log && grep -q "GUN CRATES\|EMPTY" jack.log
+          # cash cap: $50,000 per person; the overflow drops as a pile another crew member can grab
+          printf '0 time 13\n3 goto spray\n4 money 49000\n5 earn 3000\n10 swapto 1\n30 gopile\n40 walletinfo\n42 quit\n' > cap.txt
+          SF_LOG=1 SF_SAVE=cap.sav SF_SCRIPT=cap.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee cap.log
+          grep -q "POCKETS FULL" cap.log && grep -q "who 1 pockets 50000 2200" cap.log
+          # AI (CTW): a witness phones it in; a gun on a civilian is a mugging; a tough guy swings; partners floor him; six stars brings the army
+          printf '0 time 13\n3 goto spray\n20 witnesscrime\n22 aiinfo\n200 aiinfo\n202 quit\n' > wit.txt
+          SF_LOG=1 SF_SAVE=wit.sav SF_SCRIPT=wit.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee wit.log
+          grep -q "calls 1" wit.log && grep -q "A WITNESS CALLED THE COPS" wit.log
+          printf '0 time 13\n3 goto spray\n5 give\n20 mugtest\n130 quit\n' > mug.txt
+          SF_LOG=1 SF_SAVE=mug.sav SF_SCRIPT=mug.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee mug.log
+          grep -q "MUGGED - " mug.log
+          printf '0 time 13\n3 gohome\n20 roomspot door\n24 hold triangle\n25 release triangle\n30 hold down\n31 release down\n34 hold cross\n35 release cross\n120 angrynear\n122 aiinfo\n200 aiinfo\n202 quit\n' > brawl.txt
+          SF_LOG=1 SF_SAVE=brawl.sav SF_SCRIPT=brawl.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee brawl.log
+          grep -q "fights 1" brawl.log && grep -q "AI stars 0 .* fights 0" brawl.log
+          printf '0 time 13\n3 goto spray\n8 wanted 6\n300 aiinfo\n302 quit\n' > army.txt
+          SF_LOG=1 SF_SAVE=army.sav SF_SCRIPT=army.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee army.log
+          grep -q "THE ARMY'S ROLLING IN" army.log && grep -q "heli 1" army.log
+          test -s shot.ppm

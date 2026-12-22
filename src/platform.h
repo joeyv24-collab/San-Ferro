@@ -1,0 +1,24 @@
+#pragma once
+#include <stdint.h>
+enum Btn {
+    B_CROSS = 1, B_CIRCLE = 2, B_SQUARE = 4, B_TRIANGLE = 8, B_L = 16, B_R = 32,
+    B_START = 64, B_SELECT = 128, B_UP = 256, B_DOWN = 512, B_LEFT = 1024, B_RIGHT = 2048
+};
+struct Input {
+    float lx, ly, rx, ry;      // -1..1, y down = +1
+    uint32_t held, pressed;    // pressed = went down this frame
+    int touches; float tx, ty; // front touch, in 960x544 screen coords
+    char debug[64];            // test-harness commands (Linux only)
+};
+static const int SCREEN_W = 960, SCREEN_H = 544;
+bool plat_init();
+void plat_poll(Input &in);
+void plat_swap();
+double plat_time();          // seconds
+bool plat_quit();
+bool plat_fixed_step();      // test harness runs deterministic 30 fps
+void *plat_load(const char *asset, long *size); // asset path relative to assets/
+void plat_screenshot(const char *path);
+bool plat_write_save(const void *data, int size);
+int plat_read_save(void *data, int max);
+void plat_log(const char *fmt, ...);   // Vita: appends to ux0:data/SanFerro/log.txt (fresh each launch); desktop: only if SF_LOGFILE is set   // bytes read, 0 if none

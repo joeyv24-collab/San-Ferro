@@ -1,0 +1,559 @@
+# San Ferro
+
+A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
+*GTA: Chinatown Wars*, set in San Ferro, a fictional San Francisco.
+
+## Visual pass: people, streets, HUD
+
+- **New NPC bodies** - every civilian, cop, NOOSE, FIB agent, soldier and gang member: a tapered chest over a narrower waist, pelvis and belt, neck, bigger CTW-style heads, and faces (eyes with catchlights, brows, nose, mouth). Fringes, ears, beards, sunglasses, tie, hoodie pocket and strings, tee prints. Uniforms get badges, radios and holsters (LCPD), mag pouches and a back band (NOOSE), shades (FIB) and a pack (army); gang members can wear a bandana. Lighting snaps to three or four flat bands like the DS toon shading. Faces and small details only build within about 42 m, so distant crowds stay cheap.
+- **Animation** - breathing and weight shifting at rest, shoulders twisting against the hips when walking, a two-handed aim, chin up when sprinting, brows up and mouth open when scared. People turn their heads to watch you go by, and turns ease round instead of snapping.
+- **Streets** - kerbstones with an ink edge wherever road meets pavement, plus patched asphalt, cracks, manholes, oil drips and storm drains on the roads. All baked into the city mesh.
+- **HUD** - crew chips restyled in the HUD's ink style, each with a colour avatar and an hp track that turns amber when low. Big comic titles (district names, WASTED/BUSTED) take 6 text passes instead of 18.
+- **Model sheet** (debug): `lineup 1|2|3 [heading]` stands rows of civilians / cops and gangs / poses beside you, and `camh N` pulls the camera in.
+
+## Look + speed pass (Chinatown Wars research)
+
+- **Ink on every building** - Chinatown Wars outlines everything in black. Buildings now get ink on all four corners (both faces, so it holds as the camera swings round), along the line where walls meet the pavement, and round bare roof edges. It's baked into the city mesh, so it costs no extra draw calls.
+- **Outlined HUD text is one quad per letter** - the ink outline is baked into the font texture instead of drawing every letter nine times. Same look, a ninth of the text geometry.
+- **`SF_GPROF=1`** prints where render time goes each 150 frames (world, shadows, peds, cars, weather, night, fx, haze, HUD), plus a HUD breakdown.
+
+## Crew orders: hold fire, shotgun seat, getaway driver, GRAB LOOT (this version)
+
+- **Hold fire on cops** - hold D-pad right, circle (shows whenever you're wanted). Partners keep shooting gangs and anyone who jumps them, but leave the cops alone so the stars don't climb. A blue chip on the crew strip shows it's on.
+- **Switch seats** - in a car with a partner, hold D-pad right, cross: they take the wheel at any speed and you slide over to ride shotgun. Square swaps back.
+- **Character switch mid-chase** - driving with a crew member riding along? Switch to them and you land in the passenger seat: the character you left keeps the wheel and drives the getaway while you shoot. Switch back and you're driving again.
+- **Riding shotgun** - your gun comes out on its own and locks onto the nearest chasing cop car, cop, gang member or armed attacker with a clear shot. Push the right stick toward a side to pick another, R to fire (hold for automatics).
+- **Getaway driver** - partners drive flat out away from the cops: they plot escape routes off the chase, break sideways when cut off, thread round roadblocks, traffic and trams, and back out and turn round at dead ends. Once the stars are gone they ease off and drive you home, or to your waypoint. Your ride is as tough with them at the wheel as it is with you.
+- **GRAB LOOT** - on a job, hold D-pad right, square. The partner works the place on their own: registers, jewel cases, teller drawers and open vault trolleys, all into their own bags (they wait by the counter if the cash isn't out yet). Square again tells them to stop.
+
+## Cops, civilians + crew
+
+**Cops follow Chinatown Wars' ladder.**
+- **1 star:** cruisers tail you at a distance (no ramming). Officers on foot use the nightstick and try to cuff you.
+- **2 stars:** they shoot, ram and try to run you off the road.
+- **3 stars:** the chopper joins, roadblocks go up, and NOOSE Enforcers arrive. They're black vans that take more to stop, with SMG teams.
+- **4 stars:** FIB agents in black Velas (fast, a bit easier to stop), wearing suits and carrying SMGs. Spike strips appear.
+- **5 stars:** more units, sent faster, and the chopper's marksman.
+- **6 stars:** the army arrives in olive trucks that are very hard to stop, with soldiers carrying SMGs and shotguns.
+
+Officers on foot surround you instead of lining up, and sidestep while they shoot. Takedowns still only count
+when you ram; shooting them out doesn't count.
+
+**Civilians.**
+- **Witnesses:** when no cop sees a crime, whoever did pulls out a phone. A red phone appears over their head and a
+  "!" on the radar. Floor them, run them off or mug them before they finish the call and it never gets reported.
+- **Tough guys:** one in five fight back. Punch one and he gets up swinging. Jack some drivers' cars and they come
+  after you ("HEY! THAT'S MY CAR!").
+- **Armed civilians:** one in twenty carries a pistol and shoots back when gunfire breaks out, or when you point
+  a gun at him.
+- **Muggings (GTA 6):** aim at a civilian and they put their hands up. Keep the gun on them and they drop their
+  cash for you to grab. It's a 1-star crime if someone sees.
+
+**Crew.**
+- They go after whoever's attacking you before anything else.
+- In a gunfight they take cover behind the nearest car.
+- They step aside rather than shoot through you.
+- They floor an unarmed brawler instead of shooting him.
+- They call out where trouble's coming from ("NYX: COPS ON THE RIGHT!").
+- They heal up between fights.
+- At 1 star they don't open fire on the cops (it's cuffs, not bullets yet).
+
+## HUD: GTA 6 layout, Chinatown Wars ink
+
+- **Top-left vitals:** thin bars with icons, as in GTA 6. Health is pink with a heart and a divider (anything past
+  it is bonus health). Stamina (bolt) only shows while you're using it, and car health (car) while you drive.
+  The bars fade out when you're healthy and nothing's going on.
+- **Top-right, top to bottom:** clock; cash next to a green card; the bank next to VENMOO's blue "V"; stars (hidden
+  until you're wanted). Stars are red while the cops can still pick you out by something, and gold once you match
+  nothing. Below them, red circles show what they've got on you (outfit, car, partner, face), with the CTW
+  takedown counter beside them. Then the ammo count over the weapon, then bags. Unarmed and calm, the weapon box fades.
+- **Minimap:** a rounded rectangle bottom-left, as in GTA 6. A pink GPS line and live distance tab lead to your
+  waypoint. A pulsing pink search area shows where the cops are hunting, and a red patch shows lingering heat.
+  Your arrow sits in a black disc. The rim still flashes red and blue while they can see you (CTW).
+- **Prompts:** white words with real button glyphs (green triangle, red circle, blue cross, pink square, L/R
+  pills), bottom-centre, instead of "TRIANGLE:" text in a box. Menu footers use the same glyphs.
+
+## Money, police memory + van jobs
+
+**Pocket cash vs the bank (GTA 6).** The green number is cash on you; die or get busted and it's gone. The bank
+is safe and has no limit. Each crew member carries their own pocket cash, up to $50,000 each. Anything over that
+drops as a cash pile ("$" on the radar, kept for a day): switch to someone with room and walk over it. About 100 ATMs stand on curbs all over the city (green "A" on the radar points to the nearest one):
+TRIANGLE to deposit or withdraw. Shops take cards (pocket first, then the bank). Laundered robbery cash goes
+straight into the account. Hospital bills and fines now come out of the bank.
+
+**VENMOO at dealers.** In the trade screen, SQUARE switches between CASH (pocket) and VENMOO (the blue app with
+the cow). VENMOO deals go to and from the bank, minus a 2% fee, and every payment leaves a paper trail that makes
+a police setup more likely for a few days. Memos are public. Don't write "NOT DRUGS". One dealer in five is cash only.
+
+**Hats + glasses, and what the cops know.** Threadz sells hats (ball cap, beanie, bucket, trucker, cowboy, top
+hat, fisherman, gold crown) and glasses (shades, aviators, nerd specs, star shades, ski visor, 3D glasses). Hold
+D-pad UP anywhere to swap them; a tap still changes weapon. Icons left of the stars show what the police have:
+your look, your car, your partner, your face. Lit means you still match; struck through means you've shaken it.
+- Change your look or car while they can't see you and passing cops have to get much closer to pick you out,
+  and the stars cool off faster.
+- Lose them and the area stays hot for a couple of minutes (red patch on the radar, "AREA STILL HOT"). Extra
+  patrols work it, and a cop who spots you there looking the same gets a long look ("?"). Stay in sight and
+  you're wanted again.
+- The plate stays on file a while longer: a respray at Pay 'n' Spray clears the car.
+
+**Van jobs (Chinatown Wars).** Ammu-Nation trucks (blue star on the roof) and gang product vans (their colour
+striped on the roof) drive around. Jack one, lose any cops, and drive it into a purple lockup ring (five round the
+city, "L" on the radar). TRIANGLE to crack it: torch the doors by holding R and keeping the right stick on the
+spark, or crowbar the van by pumping the left stick, then pick a panel. Loot goes to the stash: gun crates and
+ammo, a gang's product, or marked bills. Sometimes it's empty.
+
+**Tails (GTA 6).** A gang's supply van ("V") drives its load to one of their stash houses. Follow it in without
+riding its bumper and that hideout gets a fresh load: double the safe, double the crates. The armoured truck
+("$") runs cash to a bank on the delivery schedule. The vault is open while it unloads, and if you tailed it
+there the trolleys are 50% fatter. A meter shows your distance and how suspicious they are. Get made and the van
+bolts, or the truck calls off the drop. You can jack the security truck too: 3 stars and a 40-second tracker.
+
+## The overhaul
+
+A 5-agent pass over performance, graphics, gameplay and the world. Measured with `SF_PERF=1` (render/update ms, draw calls, triangles) on the same three bench routes:
+
+| | before | after |
+|---|---|---|
+| draw calls / frame | 200–340 | 48–66 |
+| triangles / frame | 50–80k | 5–9k |
+| render (desktop harness) | 12–26 ms | 6–16 ms |
+| simulation step | 0.22–0.35 ms | 0.06–0.12 ms |
+| biggest piece of chunk streaming | up to 16 ms in one frame | ~0.3 ms per step, time-budgeted |
+| boot | 75 ms | 53 ms (and no second read of the 8.9 MB model) |
+
+- **Render:**
+  - Chunks are split into culled 48 m tiles, and neighbouring tiles merge into one draw.
+  - The sea is only drawn where there's water.
+  - Streaming is broken into small steps with a time budget and builds ahead in the direction you're moving.
+  - The HUD is batched (150+ draws down to about 18).
+  - Cars, peds, shadows and glows are frustum-culled.
+  - Car outline and body share one buffer; character poses are cached; cable-car rails are culled in pieces.
+- **Simulation:**
+  - Collision uses a grid per chunk instead of testing every box.
+  - `carById` uses binary search, and car-car collision finds pairs by sorting.
+  - Ped mesh building is about twice as fast, and the stunt-ramp height lookup is a grid.
+  - Cruisers left far behind in a chase are replaced closer in.
+- **Graphics:**
+  - Time-of-day colour grading: golden hour, purple dusk, readable indigo night.
+  - Chinatown Wars-style water with shore foam.
+  - Wet-street reflections and lightning in storms.
+  - Lightbar, muzzle-flash and fire light on the ground.
+  - Speed streaks, a heartbeat throb at low health, and animated wanted stars.
+- **World:**
+  - Ferro Creek, which you can jump at the "bridge out" streets.
+  - A Transamerica-style pyramid, Ferro Tower, a Coit-style tower with hill stairs, and a pier ferris wheel.
+  - Bridge lamps and a toll plaza, a windmill and a conservatory.
+  - Pagoda roofs and market stalls in Lantern, murals and flag strings in Mission, and a Painted Ladies row.
+  - Container cranes on the docks, a beach with towels, umbrellas and lifeguard towers, and building sites with tower cranes.
+  - 18 stunt ramps, a hideout for every gang, and boats at the marinas when you arrive.
+  - Four safehouse room themes: walk-up, loft, waterfront warehouse and penthouse.
+
+## Play-feel pass
+
+**Driving:** cars pull harder through the mid-range, and a beaten-up engine loses its top end. The tyres lose grip in a handbrake turn or a big slide, then get it back over about half a second, so you can hold a drift. Throttle through a handbrake turn keeps your speed, and counter-steering catches a slide. Scraping along a wall keeps most of your speed; hitting one head-on stops you dead. Your own car takes 30% less damage.
+**Camera:** it swings round behind the way you're travelling, not the way the nose points, so drifts and spins don't whip it around, and reversing never flips it. On foot it leads a little in the direction you're running and pulls back at 2+ stars.
+**Lock-on (L):** with a gun out, tap **L** to lock the best target ahead (red ring). Tap again to cycle clockwise; threats come first (cops when you're wanted, angry gang members). **R** fires at the locked target. Push the right stick well away from the target, or walk off for a few seconds, to let go. Right-stick aim assist now stays on the target it has instead of flicking between two. Next to a partner and not aiming, L still talks to them. Kills knock people back by the weapon's punch.
+**Cops can only see what's in front of them:** buildings block their line of sight, so crimes behind a wall go unwitnessed.
+**Losing the cops (GTA-style search):** when no cop can see you, the stars blink and they search outward from where they last saw you, guessing you kept going the same way. The chopper's searchlight sweeps that area, and it only locks on again if the light finds you. Stay unseen and you lose a star at a time, faster once you're well clear of that spot. **SPOTTED!** resets the clock. Right after a crime, dispatch talks them onto you for a few seconds.
+**PIT manoeuvres (3+ stars):** cruisers line up on your back wheel and cut in to spin you out.
+**Spike strips (4+ stars):** roadblocks lay spikes 20 m short of the cars. Shredded tyres mean a lower top speed, less grip and a wandering car until a Pay 'n' Spray.
+**Partners:** they walk round walls and parked cars instead of into them, sprint to keep up, hold their spot when you stop, and stay behind the way you're heading (aiming doesn't send them running round you). Lost partners reappear just off screen.
+
+## Safehouse rooms
+
+Walk through the door of a safehouse you own into a little 3D room seen from a fixed camera, the way Chinatown Wars does it. Walk up to things and press △:
+- **Couch:** save, or sleep 6 hours (heals you and lets the heat die down).
+- **Stash box:** the shared stash, the same one in every safehouse.
+- **Wardrobe:** wear anything you've bought at Threadz or Clipperz, for free. Any crew member can wear it.
+- **Whiteboard:** your progress board.
+- **Trophy shelf:** gold cups for gold job ranks, plus the Key to the City for owning every safehouse.
+- **Your crew:** anyone not out with you is hanging around inside. Talk to them to **play as them**.
+- **Door:** pick who comes out with you: **go solo, bring everyone, or bring just one**. Anyone left behind stays home; call them later with MEET UP (hold D-pad →).
+
+Partners who were right behind you follow you in. While you're inside, the city waits.
+
+## Phase 7: gangs, hideouts, GTA 6 bags, stick minigames
+
+**Gang turf** (the PDA map shows who owns each district; a tag under your weapon shows whose turf you're on)
+- Six gangs hold the city's districts, and their crews hang on the corners in their colours. Leave them be and they leave you be. Hit one and that gang shoots on sight on its own turf for a few minutes.
+- **Turf wars:** drop 8 of a gang's soldiers on their own turf and they declare war. Survive three waves and the district is yours ($1000). Your turf pays a daily cut ($250 per district), and your own corner boys hang there.
+- **They'll try to take it back:** some days a rival moves on one of your districts. Get there within 6 game hours and drop the attackers, or lose it.
+- **Drug territory:** dealing on your own turf pays 20% more and costs 10% less. Selling on another gang's corner heats them up, and sometimes they come to collect.
+
+**Gang hideouts** (GTA 6's illegal operations; "G" on the radar once you've found one)
+- Each one stays hidden until you're close: "ROBBERY OPPORTUNITY". Inside are 4–6 armed guards plus two on the door. Get seen or fire a shot and they all come at you.
+- **Key valuables:** the safe, the product crates, and the gold watches and guns on the table. It only counts as robbed when you've bagged all of them. A guard may carry the safe code (hold △); otherwise **spin the right stick to drill it**.
+- The product crates fill your bags automatically, and full bags leave the rest behind.
+- Cops are slow to care about gang-on-gang noise, unless the shooting drags on. A cleared hideout restocks after 3 game days.
+
+**Bags, GTA 6 style**
+- Two bags max. **The second bag takes a hand: pistol or fists only** while you're carrying two.
+- **Hold D-pad ↓ to drop a bag** (tap still switches weapons). Walk over it and press △ to pick it up.
+- **Wasted:** your bags stay where you fell, marked on the radar, for a game day. Go back for them. **Busted:** the cops keep them.
+- **Trunks only once you've lost the cops.**
+- **Hand a bag to a partner:** hold D-pad → and press ○ (or hold L next to them and press △).
+- **Who buys what:** dealers buy street product (Smokes, Bootlegs, Fireworks, Pills). Fences buy Electronics, Jewelry and marked bank bills, each at their own rate, and the rates change daily, so check both fences.
+- **Everyone carries two:** you and each partner can hold 2 bags apiece. Hand one over with hold D-pad → then ○, or hold L next to them and press △. If their hands are full, they'll tell you.
+- **The stash (CTW):** one stash box is shared by every safehouse you own, and it takes anything from your bags: goods, Electronics, Jewelry and marked bills. **STORE EVERYTHING** empties your bags into it in one go and launders any dirty cash.
+
+**Stick minigames** (the touch minigames, redone the way Chinatown Wars did them on PSP)
+- **Hotwiring:** spin the stick, hit **L + R together** when the spark meter is in the green, then spin again.
+- **Tattooing:** steer the needle with either stick. It inks while you push and is pulled onto the stencil line when you're close.
+- **Dumpster diving:** flick the stick the way each of four arrows points before time runs out.
+- **Drilling hideout safes:** spin the right stick.
+
+## Phase 6: the open world
+
+Like GTA 6 and Chinatown Wars, the city is the point. All of this is on the radar and tracked on the PDA's STATS tab.
+
+**Side jobs** (get in the vehicle, press SELECT; each job has a gold rank with a perk)
+- **Taxi**, overhauled: fares now come in types. *Rush jobs* tip big for speed; *nervous tourists* stop tipping at the first bump; *thrill seekers* pay for air; *groups* have two stops. The meter runs and passengers react to your driving.
+- **Police car missions** (vigilante), overhauled: each call is a different crime. *Stolen cars*: beat one up until it gives up, then stop next to it to **arrest** for double pay. *Armed robbers* shoot back. *Street racers* come in pairs. *Gang hit squads* come for you.
+- **Noodle run** (new; Lucky Bowl's Pico in Lantern, "N" on the radar): drive past customers slowly to hand over orders before they go cold, then go back to the shop to reload. Gold perk: stamina lasts twice as long.
+- **Ammu-Nation run** (new; the Bison at Ammu-Nation, "A"): stop at each drop to unload crates while rival crews ambush the truck. Gold perk: 100 free rounds a day.
+- **Tattoo parlors** (new, "I"): work a 5-customer shift as the artist. Trace the stencil with your finger on the touchscreen. Pay depends on coverage, neatness and speed; two botched jobs end the shift. 25 tattoos earns a 20% trade discount at Threadz and Clipperz.
+
+**Cable cars** ("C"): maroon-and-cream cars run three loops through the hills and stop at each stop. Press △ to hop on, even mid-chase if one is slow enough. On board you get your breath back, heal, and can shoot from the running board; stay out of cop sight for a while and the heat drops. △ hops off.
+
+**Stamina**: sprinting now drains a gauge under your health bar. Run it dry and you're winded until you recover.
+
+**Chaos + collectibles**
+- **Unique stunt jumps**: 10 wooden ramps on beaches, plazas and parks. Clear the distance for a bonus. Any big air pays a little.
+- **Dumpster diving**: about 90 dumpsters around town. Press △ to dig for goods, cash, ammo, snacks, or a rat bite. Each refills daily.
+- **Hidden packages**: 40 of them, visible only up close. Rewards at 10, 20, 30 and 40 (bigger bags, cash, ammo, $25k).
+- **Rampages**: red skulls. Get N kills in 60 seconds with the weapon you're given.
+- **Street races + time trials** (chequered flags, "R"): stop on a flag and press △. Races are $100 in, $800 to win, against three rivals. Time trials ask you to beat par.
+
+**Owning the city**
+- **Businesses** ("$"): car wash, bait shop, laundromat, bar, arcade, towing yard, tea house, nightclub. Each earns per game day, and the safe holds three days of takings, so drop by to collect. Each can be upgraded once for +50%.
+- **Threadz** (shirts, trousers) and **Clipperz** (hair colours): these recolour your character's actual texture, keeping the print and shading. Each crew member has their own look, and it's saved.
+
+**Boats + jet skis** ("M" marinas on the waterfront): speedboats and jet skis are moored at the pier edge. They slide like boats, leave a wake, and you can only get out where there's somewhere to stand.
+
+## Phase 5: the crew
+
+Three playable characters, the three sisters: **NEATO**, **NYX** (short, black+yellow) and **NEXA** (tall, lilac). Each has their own model (`assets/neato.mdl`, `nyx.mdl`, `nexa.mdl`). Names and colours live in `src/crew.cpp`.
+
+**Partner menu (GTA 6-style).** GTA 6 dropped the character wheel for a partner menu, and so does San Ferro.
+- **Hold D-pad →**: the portraits of your two partners appear bottom-right, with the focused one's options above them. **L** focuses the other partner and **R** switches to the focused one (at home, you switch to them at the safehouse). Switching far away (150 m+) while wanted, with no cop in sight, leaves the heat with the old character.
+- The options change with what's going on:
+
+| Situation | ✕ | △ | ○ | □ |
+|---|---|---|---|---|
+| Partner at home / far off | (far: YOU DRIVE: they come and pick you up) | **MEET UP**: they drive over, park and tag along | | |
+| On foot together | **YOU DRIVE**: they grab a car and pull up; hop in and they drive you to your waypoint, or home | SPLIT UP (wanted: **DISTRACT LAW**: they peel off on foot, you shed a star, and 1 in 4 times they get picked up: $400 bail, bags gone) | WAIT HERE / FOLLOW ME | GETAWAY DRIVER |
+| Robbing a store | HOLD THE ROOM | GETAWAY DRIVER | WAIT HERE | DISTRACT LAW (if wanted) |
+| You're driving them | YOU DRIVE: pull over and they take the wheel | SPLIT UP | | |
+| They're driving you | PULL OVER | **SPLIT UP + TAKE**: you hop out, they keep the car and head home | | SPEED UP / SLOW DOWN |
+
+- **Hold L next to a partner** (on foot, not mid-robbery) to talk to them: **△ hands them one of your bags**, **✕ takes one of theirs**, **○ tells them to hurry** (they sprint, or floor it). While you're together an **L · NAME** chip sits bottom-right.
+- A calm ride (YOU DRIVE, not wanted) obeys traffic and stops at your waypoint. If cops show up it turns into a getaway.
+
+**Partners act on their own:**
+- **Robbing:** they come in through the door, take a spot and hold the room. The clerk keeps filling the register while you crack the safe, runners get pinned to the floor, and guards they're watching surrender.
+- **Fighting:** they shoot cops when you're wanted, plus guards and armed clerks. They ride along in your car and shoot out the windows.
+- **Getaway driver:** they grab the car you last drove (or anything empty nearby, or turn up in their own) and bring it round to the street outside the store with the engine running. Hop in with △ next to it and you ride shotgun: **right stick shoots**, and they floor it to your nearest safehouse, running red lights if you're wanted. △ at low speed gets you out.
+- **Downed, not dead:** stand over a downed partner and **hold △** to revive them. Leave them 30 seconds and they're taken to hospital ($150), losing their bags.
+
+**Bags per character:** △ right next to a partner opens a bag swap with them (or use L, above). Busted or wasted, you only lose the bags of whoever got caught. The others scatter home with theirs.
+
+## Robberies 2.0
+
+Modelled on GTA 6's free-roam robberies, done Chinatown Wars top-down. Stores are now real rooms you walk into, with the roof cut away so the camera sees inside.
+
+**Stores:** gas stations, 24/7s, pawn shops, jewelers (new) and banks, 30 or so across the districts.
+
+**How a hold-up goes**
+1. **Mask up (optional).** Buy one at a 24/7 counter ($60, unarmed) and press **○** to wear it. Unmasked, the store camera and anyone who sees you can identify you. Shoot out the camera (it has a blinking red light) to wipe the footage.
+2. **Hold the clerk at gunpoint** (aim at them). The hold-up starts and they put their hands up.
+3. **Keep them covered.** The register only fills while you aim at them. **L** shouts, which speeds them up and puts runners on the floor. Look away and they stall, then either hit the silent alarm or pull a shotgun. Pawn shop owners are the most likely to fight.
+4. **Customers** either hit the floor or run outside to call 911. Punch a caller to knock the phone away. If you leave people cowering unwatched, they'll eventually make a run for it.
+5. **Grab the cash bag** off the counter (**△**). If the clerk is down, hold **△** to smash the register for less.
+6. **Safe in the back office.** Each store's code is on a note: on the office desk or dropped somewhere nearby outside, shown as a glowing scrap of paper. With the code, hold **△** to dial it. Without it, crack the dial: spin the **right stick**. The dial is white when you are far off or not touching it, turns greener as you get close, and goes bright green on the sweet spot; hold it there until it clicks, three times. **○** gives up.
+7. **Hostages.** Press **□** next to someone with their hands up or cowering. While you hold them, cops won't shoot or arrest you, but you can't sprint. **□** lets them go.
+
+**Heat**
+- Nothing is wanted until someone reports it: a witness's call, the silent alarm, a guard's radio, or the jewelry and vault alarms.
+- Then gray stars and a **police ETA** countdown. When it hits zero the stars go live.
+- If you're still at the store when they arrive, they surround it.
+- If you're masked, unseen and 120 m+ away when they arrive, the response mostly misses you.
+- Unmasked robberies get your face on file. For 6 minutes any cop who sees you starts a 2-star chase.
+- Masked robbers can take the mask off out of sight while wanted to go **incognito** (-1 star, once per job).
+
+**Jewelers:** smash the six display cases (punch or shoot) for jewelry. The alarm goes off at the first smash.
+
+**Banks**
+- Aim at the two guards before they draw to disarm them.
+- Cover the tellers: if one goes uncovered too long, they hit the alarm.
+- Get behind the counter through the staff gate at the right end to empty the three teller drawers.
+- Crack the manager's safe in the back left.
+- **The vault** (back right) only opens while the armored truck is delivering: every 4 hours, 50 minutes at a time. The bank blip flashes gold when it's open, and the vault door shows the next delivery time.
+- Stepping in sets off the alarm: 30 seconds and 4 stars. Each cash trolley fills a whole bag with $12–18k in **marked bills**.
+
+**Dirty money:** register, drawer and safe cash rides in your bags as dirty cash. Walk into an owned safehouse to launder it. **Marked bills won't launder:** take them to a **fence** (white **M** on the radar, at Pier Row and the Mission) for 65%. Busted or wasted, it's all gone, same as goods.
+
+Each robbed store closes (shutter down) for a day.
+
+## Polish pass
+
+Everything got a Chinatown Wars-style overhaul: dark ink outlines, bold flat colors, and a comic-book HUD.
+
+- **Look:** textured ground and roofs (asphalt, paving, grass, gravel, planks, sand), brick and concrete facades, and smoother bay water. Cars, Neato and pedestrians get dark ink outlines.
+- **Neato:** 9 new animations. She aims at what she's shooting with the gun in her hand, jabs, leans into a sprint, puts her hands up when busted, celebrates, laughs and shrugs, and fidgets when idle.
+- **Cars:** more detailed bodies. Two new models: the **Pico** hatchback and the **Bison** pickup, which has a 4-bag bed. Brake lights show day and night, and head and tail lights glow after dark. Traffic floors it away from gunfire.
+- **Police:** a **chopper** at 4+ stars. Its searchlight counts as cops seeing you, it shoots at 5 stars, and shooting it down counts as 2 takedowns. **Roadblocks** go up ahead of you at 3+ stars.
+- **Weather:** San Ferro fog (mornings and some evenings, thicker by the bay), rain showers with wet roads, and an overcast/clear cycle. A small icon by the clock shows the current weather.
+- **Sound:** all sounds are synthesized at runtime (no audio files): guns, punches, explosions, crashes, engine, tyre squeal, sirens, chopper, water cannon, cash, menu sounds, popup chimes and the WASTED/BUSTED stings.
+- **Streets:** pedestrians get hats, hair styles, coats, suits, bags, phones and dog walkers. They chat in groups, check their phones, flinch when hit, duck near gunfire and scatter.
+- **City:** hydrants, benches, bus shelters, phone booths, planters, street trees, painted-lady row houses in pastels with bay windows, shopfronts with awnings, fire escapes, water towers, rooftop gardens, helipads, cable car rails, waterfront palms, pier crates and moored boats, Lantern District lantern strings and a gate.
+- **HUD:** comic WASTED/BUSTED screens, stacking pop-in popups, a rolling money counter, a health bar that flashes on hits, pulsing stars, a NOW ENTERING district card, a restyled radar and PDA menus, and smoother camera look-ahead and shake.
+- **Effects:** explosion shockwaves and scorch marks, and brass casings from your guns.
+
+**Vita performance is unmeasured.** Downtown in the rain is the worst case: about 67K world vertices, plus about 30K for pedestrians and their outlines, plus rain. If it's slow, these are the knobs to turn down:
+- the pedestrian outline distance (`d2 < 60 * 60` in `peds.cpp`)
+- the rain streak count (`weather.cpp`)
+- the lantern-string chance (`world.cpp`)
+
+## Phase 4: side jobs + robberies
+
+### Side jobs
+Get in the right vehicle and press **SELECT** to start (SELECT again quits). Hop out and you've got 10 seconds to get back in.
+
+| Job | Vehicle | What you do | Gold | Perk |
+|---|---|---|---|---|
+| Taxi | Cabbie | Stop beside the waving fare, drive them across town before the meter runs out. Fast, clean rides tip more. A fare bailing resets your streak. | 25 fares in a row | Fares pay double |
+| Vigilante | Cruiser | Take out fleeing suspects (ram or shoot). More suspects per level. From level 3 they shoot back. | Level 12 | Max health 150 |
+| Firefighter | Engine | Hose burning cars with the **right stick** (works off the job too, and knocks people over). Leave a fire too long and it spreads. | Level 12 | Fireproof |
+| Paramedic | Ambulance (new) | Pick up the patient, get them to San Ferro General. The clock gets tighter each level. | Level 12 | Health regenerates |
+
+- Job vehicles always wait at their depots, marked on the radar: **+** hospital, **!** police HQ, **F** fire stations, **T** cab ranks.
+- Starting vigilante in a cop car you just took wipes a 1-star wanted level (you're deputized). At 2+ stars, lose the heat first.
+- Job records and gold perks show on the PDA's STATS tab and are saved.
+
+### Robberies
+28 stores across the city: gas stations, 24/7s, pawn shops and banks (**R**/**B** on the radar, gray = closed).
+
+- Walk into the marker armed and press **△**. Stay inside while the bar fills. The clerk puts their hands up.
+- Sometimes the clerk stalls. Press **R** to fire a warning shot, or nothing moves.
+- The alarm brings the cops, and it gets worse past halfway. Banks pay $6k–$12k but bring 3–4 stars. Pawn shops also hand over hot jewelry and electronics.
+- Leaving early keeps whatever's been bagged so far. Each store closes for a day after a robbery.
+- **The cash is dirty and sits in your bag.** Get busted or wasted before you reach a safehouse and it's gone. Walk into any owned safehouse to launder it into your money.
+
+### Also new
+- **Hotwiring** (CTW): parked Vela GTs are locked. Spin the right stick (or rub the front touch screen) to start one. Take longer than ~3.5 s and the alarm goes off.
+- **△ behind a car now only opens the trunk when there's something to move.** Otherwise it steals the car like you'd expect.
+- New vehicle: **Ambulance** (shows up in traffic and at the hospital, registers at a Pay 'n' Spray).
+
+## Bags + trunks
+
+Goods now travel in **bags**, not in your pockets.
+
+- A bag holds a set amount of goods (and room for cash later). You carry **2 at most**. They show on Neato's back and hip, and on the HUD with their street value.
+- **△ standing at the rear of a parked car** opens the trunk. Move bags between you and the trunk (Mule 6, Engine 0, everything else 1–2).
+- **Busted = you lose every bag you're holding.** Busted inside a car means that car is **impounded with its trunk**. Your registered car gets released, but its trunk is gone.
+- **Wasted = you lose every bag you're holding too**, plus a hospital bill. Bags already in a trunk or the stash are safe.
+- Garages keep the trunk contents of stored cars. A personal car that gets wrecked is towed home, but its trunk burns.
+- Bags, trunks and garaged cars are saved (save format SFS2; old saves still load).
+- Ready for later: bags belong to a per-character slot (3 crew), so handoff between protagonists will plug straight into phase 5.
+
+## Phase 3: property, the stash, Pay 'n' Spray
+
+- **Safehouses**: 17 across San Ferro. You start with the Lantern Walk-up; the
+  rest cost $6,000–$15,000 (green marker = yours, yellow = for sale). Inside:
+  **save**, **stash**, **sleep** (+6 h, full health).
+- **The stash (CTW)**: you carry goods in a **holdall** (50 slots) and keep the
+  rest in a **stash box** shared by every safehouse. Stash goods can't be lost;
+  holdall goods are seized if you're busted.
+- **Goods economy**: 6 goods in 3 tiers (Smokes, Bootlegs / Fireworks, Pills /
+  Electronics, Jewelry). 48 dealers on street corners; 6 district gangs each
+  dump one good cheap and pay well for another (see the PDA's turf table).
+  Green prices are good deals, red are bad. Big deals risk a police setup (2★).
+  **Tip-off emails** about cheap stock or big buyers expire after 2 days.
+- **100 CCTV cameras** on the traffic-light poles: shoot them out to cut prices
+  (up to −40%) and reduce raids.
+- **Pay 'n' Spray** (5 drive-through arches): respray + repair for $100, which also
+  clears your stars if no cop saw you drive in (the clock jumps 3 hours, then
+  probation); **register** a stolen car into a garage; **sell** up to 3 cars a day.
+- **Garages and personal cars**: each garage holds 2 cars. Drive a registered car
+  onto the blue garage marker to store it, and walk onto the marker to take one
+  out. Wrecked personal cars get towed home.
+- **Ferro Motors** (Market South): buy a Feroce, Cabbie, Mule or Vela GT in any
+  colour, delivered and registered.
+- **PDA (START)**: map with waypoint, mail, goods and turf, property, stats.
+  Radar blips for safehouses, Pay 'n' Sprays, dealers, the dealership and the
+  waypoint.
+- **Save/load**: `ux0:data/SanFerro/save.dat`, loaded automatically on boot.
+- **Wanted fixes from the research**: takedowns needed = your star count;
+  cruisers wrecked by gunfire don't count (and add heat); probation (flashing)
+  after losing a star; the radar flashes red/blue while police see you; busted =
+  −10% cash plus your guns and holdall; wasted = a hospital fee, but you keep
+  your guns.
+
+## Combat + polish update
+
+- **Guns**: Pistol, SMG and Shotgun. Aim with the right stick and fire with R;
+  aiming soft-locks onto the nearest target (cops first when you're wanted)
+  with a red ring. Tracers, muzzle flash, blood and sparks. Bullets stop at
+  walls and damage cars, so you can shoot cruisers into takedowns.
+  D-pad ↑/↓ switches weapons.
+- **Drive-bys**: while driving, push the right stick toward a target and the
+  gun fires that way.
+- **Cops shoot back**: from 2 stars, cops on foot hold position and fire. From
+  3 stars, cruisers shoot from the car. SWAT (4+ stars) carry SMGs. Shots fired
+  near cops (or reported by civilians) raise your heat.
+- **Pickups**: weapon and health pickups in fixed spots around the city
+  (they respawn after 4 minutes). Dead cops drop pistol ammo.
+- **Traffic lights** at every proper intersection: AI cars stop at red, and
+  pedestrians cross on their signal.
+- **Pedestrians**: body types, heights, hairstyles, caps, skirts, bags and
+  elderly folks, plus SWAT in vests.
+- **Driving feel**: fixed the physics so momentum carries through turns and
+  handbrake drifts actually slide, leaving skid marks and tyre smoke. Smoother
+  analog steering.
+- **City detail**: hydrants, bins, newspaper boxes, benches, bus shelters,
+  rooftop billboards, and neon blade signs and storefront strips that glow at
+  night (Lantern District, Mission Flats, Pier Row, Market South). Nights are
+  a little brighter.
+
+## Phase 2: traffic, pedestrians, police
+
+- **Traffic**: cars drive in right-hand lanes across the whole road grid,
+  turn at intersections, and brake for cars, pedestrians and you. Cruisers
+  patrol too.
+- **Pedestrians**: low-poly locals walk the sidewalks (busier downtown), dive
+  away from speeding cars, scatter at explosions, and go flying if you hit them.
+- **Wanted system, Chinatown Wars style (6 stars)**: most crimes only count if
+  a cop sees them (and civilians sometimes call it in). Pursuing cruisers
+  navigate the grid to cut you off and ram you; from 4 stars, black SWAT vans
+  join in. Cops get out and chase you on foot. Stay within arm's reach of one
+  for about a second and you're **BUSTED**.
+- **Takedowns**: wreck the number of cruisers shown under your stars to drop a
+  star, or break contact long enough to lose them.
+- **Damage**: cars smoke, catch fire and explode, chaining into nearby cars and
+  people. Health and car-health bars; **WASTED** respawns you at the hospital,
+  BUSTED at the station, and both cost money.
+- **Carjacking**: △ on an occupied car throws the driver out (a cop driver will
+  come after you). Punch with R.
+
+## Phase 1
+
+- **The whole city**, 4.6 km square and generated from code: 17 districts, the
+  hills, the bay, piers, the Crimson Span bridge, and landmarks (the Spire,
+  Signal Tower, the Crown mast).
+- **World streaming**: 192 m chunks build and unload around the camera, and
+  only the chunks the camera can see get drawn.
+- **Neato** as the player, with her real Idle and Walk animations baked from
+  her rig.
+- **Six cars**: Feroce sedan, Cabbie taxi, Vela GT, Mule van, Cruiser (police)
+  and Engine (fire truck). Arcade handling with handbrake drifts, and you
+  catch air off the hills.
+- **CTW-style camera**: steep overhead view that pulls back with speed,
+  follows the car's heading, and rises above tall buildings.
+- **HUD**: rotating radar, clock, money, and district name popups.
+- **Day/night cycle** (1 real second = 1 game minute): street lamps, lit
+  windows, headlights, and lanterns in the Lantern District.
+
+## Controls
+
+| | On foot | Driving |
+|---|---|---|
+| Left stick | move | steer |
+| Right stick | aim (soft lock-on) | drive-by shooting (fire engine: water cannon) |
+| ✕ | sprint (uses stamina) | gas |
+| R | fire / punch | gas |
+| L | shout (during a robbery) | brake / reverse |
+| ○ | mask on/off | handbrake |
+| △ | steal car / grab loot, dial or crack a safe (hold) / buy a mask / fence / open trunk / enter safehouse, garage, dealer, shop | get out / Pay 'n' Spray / store in garage |
+| □ | next to someone cowering in a robbery: grab a hostage | (in the partner menu: an option) |
+| D-pad ↑/↓ | switch weapon | switch weapon |
+| D-pad ← | rotate camera | rotate camera |
+| D-pad ↓ (hold) | drop a bag | |
+| Touchscreen | optional for tattoos (the stick works everywhere) | |
+| D-pad → | tap: rotate camera · **hold: partner menu** | same |
+| L near a partner | hold: talk (△ hand bag, ✕ take bag, ○ hurry) | |
+| START | PDA | PDA |
+| SELECT | debug overlay | start/quit side job in a job vehicle (debug overlay otherwise) |
+
+## Installing on the Vita
+
+1. Every push to GitHub builds the game. Open the **Actions** tab, pick the
+   latest run, and download **san-ferro-vpk** (a zip containing `san-ferro.vpk`).
+2. Copy the VPK to the Vita and install it with VitaShell.
+3. **Requires `libshacccg.suprx`** in `ur0:data/`. Most homebrew 3D ports need
+   it too. If you don't have it, run *ShaRKF00D* once to extract it.
+
+## Building
+
+- **Vita:** done for you by `.github/workflows/build.yml`. The first run
+  installs VitaSDK (about 5 minutes); later runs use the cache. Locally:
+  `cmake -S . -B build && cmake --build build` with `VITASDK` set.
+- **Desktop test build (Linux):** `make -f Makefile.linux && ./san-ferro-desktop`
+  Keys: WASD to move, arrows to aim, Space = ✕, K = R, J = L, C = ○, E = △,
+  Q = □, Tab = SELECT.
+  Setting `SF_SCRIPT=file` plays back scripted input and takes screenshots
+  (see the smoke test in the workflow).
+
+## Assets
+
+`assets/neato.mdl` is generated from `neato.fbx`:
+
+```
+python3 tools/fbx2mdl.py neato.fbx textures/ assets/neato.mdl --maxtex 512 \
+    --anim Idle=Neato_Idle:10 --anim Walk=Neato_Walk:15
+```
+
+The tool bakes any of the rig's 29 animations by name. Current build:
+`--anim Idle=Neato_Idle:10 --anim Walk=Neato_Walk:15 --anim Punch=Neato_Point:20 --anim Down=Neato_LaidRest:6 --anim Surprised=Neato_Surprised:12 --anim Aim=Neato_PointAtYou:12 --anim Wave=Neato_Wave:12 --anim Power=Neato_PowerPose:10 --anim Laugh=Neato_Laugh:10 --anim Shrug=Neato_Shrug:12 --anim Cross=Neato_Idle_ArmsCrossed:8 --anim Think=Neato_Think:8 --anim Talk=Neato_Talk:10 --anim Flip=Neato_HairFlip:12`. Add more `--anim` flags
+as the game needs them (Wave, Point, PowerPose…).
+
+Nyx and Nexa are exported to FBX with their actions baked, then converted with the same anim names and order as Neato:
+`python3 tools/fbx2mdl.py nyx_game.fbx tex/ assets/nyx.mdl --maxtex 512 --q16 --face eyes:0,pupils:0,mouths:0,brows:0 --anim Idle=Neato_Idle:5 --anim Walk=Neato_Walk:12 ...`
+(`--face` picks the expression cell from each FX_ strip: Neato is `pupils:1,mouths:1`, Nexa `mouths:1`; `--q16` halves the file.) When exporting: take textures from the model's own `textures/` folder,
+**The current format is SFM4 (`--skel`)**: bones and skin weights instead of baked frames. Add `--skel` to the commands above (drop `--q16`) and the converter also appends the gameplay clips from `tools/clips.py`
+(run, skid, strafes, guns, punches, falls, get-ups, death, car doors), solved for that sister's own proportions. Edit a pose there, reconvert all three, done. `src/animator.h` decides which clip plays when.
+key the arms' `IK_FK` to 1 in every clip, and drop curves for the missing `eyes-base` bone from `Neato_LaidRest` or Blender skips it. Nexa's arm clips must be retargeted from Nyx's rig (different rest axes).
+The game picks the mesh per crew slot in `selectModel()` in `main.cpp`.
+
+## Roadmap
+
+1. ✅ Engine, streaming, full district layout, Neato, cars and driving
+2. ✅ Traffic and pedestrians, police and the wanted system
+3. ✅ Safehouses with the stash, buying property, garages, Pay 'n' Spray registration
+4. ✅ Taxi, vigilante, firefighter, paramedic jobs with gold perks; robberies with dirty cash
+5. ✅ Three-person crew: GTA 6-style partner menu (meet up, you drive, split up, distract law, pull over, speed up), L to talk, getaway driver, bag handoff, partner AI that reacts to the situation (Nyx's models still to come)
+6. Missions, after a full feature breakdown of Chinatown Wars and GTA 6
+
+## Code map
+
+| File | What |
+|---|---|
+| `src/world.cpp` | San Ferro: coastline, hills, districts, roads, buildings, streaming, collision |
+| `src/vehicle.cpp` | car models and arcade physics |
+| `src/main.cpp` | player, camera, HUD, day/night, busted/wasted, main loop |
+| `src/traffic.cpp` | lane driving AI and police grid navigation |
+| `src/peds.cpp` | pedestrians and cops on foot |
+| `src/police.cpp` | wanted level, witnesses, takedowns, evasion |
+| `src/fx.cpp` | smoke, fire, explosions, siren lights, skid marks |
+| `src/weapons.cpp` | guns, hitscan, tracers, lock-on, pickups |
+| `src/econ.cpp` | goods, dealers, gangs, tip-offs, CCTV |
+| `src/prop.cpp` | safehouses, garages, Pay 'n' Spray, dealership, save/load |
+| `src/ui.cpp` | menus and the PDA |
+| `src/jobs.cpp` | side jobs: taxi, vigilante, firefighter (water cannon), paramedic, depots, gold perks |
+| `src/audio.cpp` | synthesized sound: mixer, Vita audio thread, WAV capture on Linux (`SF_AUDIO_WAV`) |
+| `src/weather.cpp` | fog, rain, weather cycle |
+| `src/hud.h` | comic HUD helpers: popups, money, health, WASTED/BUSTED screens |
+| `src/crew.cpp` | the crew: GTA 6 partner menu, switching, partner AI, chauffeur/getaway driving |
+| `src/act.cpp` | phase 6 hub: shop menus, stamina, activity save data |
+| `src/tattoo.cpp` | tattoo parlors + the touch tracing minigame |
+| `src/extras.cpp` | stunt ramps, dumpsters, hidden packages, rampages, races + time trials |
+| `src/biz.cpp` | businesses, Threadz + Clipperz (texture recolouring) |
+| `src/cable.cpp` | cable car routes, stops and riding |
+| `src/boats.cpp` | marinas, boat spawning, wakes |
+| `src/gangs.cpp` | gang turf, turf wars + defending, drug territory, hideout robberies |
+| `src/home.cpp` | walk-in safehouse rooms (fixed camera), crew select, wardrobe, trophies |
+| `src/bags.cpp` | GTA 6 bags: drop/pick up, bags left where you fell, one free hand |
+| `src/rob.cpp` | robberies: store rooms, clerk/customer/guard AI, witnesses + police ETA, masks, safes, hostages, banks + vault, marked bills + fences |
+| `docs/RESEARCH.md` | CTW + GTA 6 design reference |
+| `src/model.cpp` | baked vertex-animation model loader |
+| `src/render.cpp` | mesh building, VBOs, 2D and font |
+| `src/platform_vita.cpp` / `platform_x11.cpp` | Vita (vitaGL) and Linux test backends |
