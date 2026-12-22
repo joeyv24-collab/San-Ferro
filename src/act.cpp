@@ -119,6 +119,8 @@ void ride(const Input &in, float dt) { cable::ride(in, dt); }
 bool update(float dt, const Input &in) {
     updateStamina(dt);
     cable::update(dt);
+    flow::update(dt, in);
+    events::update(dt, jobs::active() || rob::active() || extras::busy() || cable::riding() || heists::active());
     boats::update(dt);
     bool used = false;
     if ((in.pressed & B_TRIANGLE) && P.car < 0 && P.downT <= 0) {
@@ -136,11 +138,12 @@ bool update(float dt, const Input &in) {
     return used;
 }
 void drawWorld(float t) {
-    gangs::drawWorld(t); heists::drawWorld(t); wallet::drawWorld(t); bags::drawWorld(t); tattoo::drawWorld(t); extras::drawWorld(t); biz::drawWorld(t); cable::drawWorld(t);
+    gangs::drawWorld(t); heists::drawWorld(t); wallet::drawWorld(t); bags::drawWorld(t); tattoo::drawWorld(t); extras::drawWorld(t); events::drawWorld(t); biz::drawWorld(t); cable::drawWorld(t);
     flushMarkers();
 }
 void drawHUD() {
-    extras::hud(); tattoo::hud(); gangs::hud(); heists::hud(); bags::hud();
+    if (!jobs::active() && !extras::busy() && !rob::active()) events::hud();
+    flow::hud(); extras::hud(); tattoo::hud(); gangs::hud(); heists::hud(); bags::hud();
     if (stamina < 0.995f && P.car < 0) {   // stamina: a slim gauge under the health bar
         hud::drawBar(18, 42, 124, stamina, winded ? rgb(255, 120, 60) : rgb(120, 230, 255));
     }
@@ -161,18 +164,19 @@ void blips(void (*add)(float x, float z, RGB c, const char *ch)) {
     blipAdd = add;
     gangs::blips(blipThunk); heists::blips(blipThunk); wallet::blips(blipThunk); bags::blips(blipThunk); tattoo::blips(blipThunk); extras::blips(blipThunk); biz::blips(blipThunk); cable::blips(blipThunk); boats::blips(blipThunk);
 }
-int markers(float *xz, RGB *col, int max) { return extras::markers(xz, col, max); }
+int markers(float *xz, RGB *col, int max) { int n = extras::markers(xz, col, max); return n + events::markers(xz + n * 2, col + n, max - n); }
 void onKill(float x, float z) { extras::onKill(x, z); }
 float rampH(float x, float z) { return extras::rampH(x, z); }
 bool clearZone(float x, float z) { return extras::clearZone(x, z); }
 GLuint outfitTex(int who) { return biz::outfitTex(who); }
 void stats(char out[][48], int &n) {
+    snprintf(out[n++], 48, "BEST STYLE COMBO: $%d", flow::bestCombo()); snprintf(out[n++], 48, "STREET EVENTS WON: %d", events::count());
     snprintf(out[n++], 48, "TATTOOS INKED: %d", tattoo::done());
     gangs::stats(out, n); heists::stats(out, n); extras::stats(out, n); biz::stats(out, n);
 }
 bool debug(const char *s) {
     if (!strncmp(s, "stam ", 5)) { stamina = (float)atof(s + 5); return true; }
-    return home::debug(s) || wallet::debug(s) || heists::debug(s) || gangs::debug(s) || bags::debug(s) || tattoo::debug(s) || extras::debug(s) || biz::debug(s) || cable::debug(s) || boats::debug(s);
+    return controls::debug(s) || flow::debug(s) || events::debug(s) || home::debug(s) || wallet::debug(s) || heists::debug(s) || gangs::debug(s) || bags::debug(s) || tattoo::debug(s) || extras::debug(s) || biz::debug(s) || cable::debug(s) || boats::debug(s);
 }
 // ---------------------------------------------------------------- save blob: tagged sections, so any piece can grow later
 void save(std::vector<uint8_t> &out) {
@@ -185,7 +189,7 @@ void save(std::vector<uint8_t> &out) {
     };
     section('S', [](ByteW &s) { s.put(econ::stashMarked); });
     section('T', tattoo::save); section('X', extras::save); section('B', biz::save); section('G', gangs::save);
-    section('W', wallet::save); section('A', biz::saveAcc);
+    section('W', wallet::save); section('A', biz::saveAcc); section('C', controls::save); section('F', flow::save); section('E', events::save);
     w.put((uint32_t)0);
 }
 void load(const uint8_t *p, const uint8_t *e) {
@@ -196,6 +200,7 @@ void load(const uint8_t *p, const uint8_t *e) {
         uint32_t tag = r.get<uint32_t>(); if (!r.ok || tag == 0) break;
         int n = r.get<int>(); if (!r.ok || n < 0 || r.p + n > r.e) break;
         ByteR s{r.p, r.p + n};
+        if (tag == 'C') controls::load(s); else if (tag == 'F') flow::load(s); else if (tag == 'E') events::load(s); else
         if (tag == 'S') { int v = s.get<int>(); if (s.ok) econ::stashMarked = v; }
         else if (tag == 'T') tattoo::load(s); else if (tag == 'X') extras::load(s); else if (tag == 'B') biz::load(s); else if (tag == 'G') gangs::load(s); else if (tag == 'W') wallet::load(s); else if (tag == 'A') biz::loadAcc(s);
         r.p += n;

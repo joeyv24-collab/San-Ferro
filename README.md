@@ -459,8 +459,8 @@ Goods now travel in **bags**, not in your pockets.
 |---|---|---|
 | Left stick | move | steer |
 | Right stick | aim (soft lock-on) | drive-by shooting (fire engine: water cannon) |
-| ✕ | sprint (hold) | handbrake |
-| ○ | dodge roll (nothing hits you mid-roll) | |
+| ✕ | sprint (hold, or tap: PDA > CONTROLS) | handbrake |
+| ○ | dodge roll (nothing hits you mid-roll) | nitro (hold); style fills the bottle |
 | R | fire / punch | gas |
 | L | lock on / next target; shout in a robbery | brake / reverse |
 | △ | steal car, use, enter, pick up | get out / Pay 'n' Spray / garage |
@@ -470,6 +470,8 @@ Goods now travel in **bags**, not in your pockets.
 | D-pad ← | rotate camera | rotate camera |
 | START | PDA | PDA |
 | SELECT | debug overlay | start / quit a side job |
+
+Buttons can be moved around in the PDA, on the CONTROLS tab.
 
 Wheels: point with either stick and press ✕, or hold the button, point and let go. L / R changes sister on the crew wheel.
 

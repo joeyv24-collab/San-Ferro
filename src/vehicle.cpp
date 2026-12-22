@@ -384,6 +384,7 @@ void updateCar(Car &c, const CarInput &in0, float dt) {
     if (!c.air) {
         // a beaten-up engine loses its top end; a burning one barely pulls
         float top = t.top * (c.health < 50 ? 0.7f + 0.3f * c.health / 50 : 1.f) * (c.flat ? 0.6f : 1.f);
+        if (c.driven && flow::boost(c) > 0) { top *= 1.34f; in.throttle = 1; if (vf > -1) vf += 15.f * (1 - clampf(vf / top, 0, 1)) * dt; }   // nitro
         if (in.throttle > 0) {   // quadratic fall-off: punchy through the mid-range, still tops out at 'top'
             float r = clampf(vf / top, 0, 1);
             vf += t.accel * 1.15f * in.throttle * (1 - r * r) * dt * (vf < 0 ? 2.5f : 1.f);

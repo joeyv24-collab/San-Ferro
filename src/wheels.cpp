@@ -33,7 +33,7 @@ static void fillWeapons() {
 static int who() { int k = 0; if (tab >= 2) return econ::CREW; for (int i = 0; i < econ::CREW; i++) if (i != econ::who) { if (k == tab) return i; k++; } return econ::CREW; }
 static void fill() { if (mode == WEAPONS) fillWeapons(); else { nS = 8; wheelSlots(who(), S); } }
 static void open(int m, int btn) { mode = m; opener = btn; openT = animT = denyT = 0; pointed = false; held = stale = true; staleA = 99; sel = -1; for (float &h : hot) h = 0; fill(); audio::ui(0); }
-void openWeapons() { open(WEAPONS, B_SQUARE); sel = weapons::inv.cur; }
+void openWeapons() { open(WEAPONS, controls::phys(B_SQUARE)); sel = weapons::inv.cur; }
 void openCrew() {
     int f = defaultFocus(), k = 0; tab = 0;
     for (int i = 0; i < econ::CREW; i++) if (i != econ::who) { if (i == f) tab = k; k++; }

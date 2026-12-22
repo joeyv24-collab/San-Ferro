@@ -69,3 +69,10 @@
 48. **Crash dents**: cars crumple and scrape where they were hit, and it builds up. Explosions wreck them all round. A respray fixes it.
 49. **Weather you notice**: rain on about two days in three (rain on the first night, after sunset), heavier rain, umbrellas, headlights on, slicker roads, rain sound (duller inside a car) and thunder.
 50. **Day and night**: shadows soften under cloud and after dark, cloud shadows drift over the city, a soft light follows you at night, and each sunrise brings a forecast.
+
+## Things happen to you (Dec 22, afternoon)
+
+51. **Street events**: roam for about a minute and the city comes to you. Chase a purse snatcher (and give it back, or don't), race someone who pulls up beside you, stop robbers with the cash still in the car, bring a collector the exact car he wants (every dent costs you), or pick up a stranger with people after them. Ignore one and it passes. They never start while you're wanted, on a job, robbing or racing.
+52. **Style combos**: near misses, oncoming near misses, slipping the cops, drifts, big air and flat-out runs chain into a multiplier. It pays when the timer runs out, and a proper crash loses it. Best combo is in the PDA stats.
+53. **Nitro**: CIRCLE while driving. Style fills the bottle (blue bar under the car's health).
+54. **CONTROLS page** (PDA, last tab): move any job to any face or shoulder button, on foot and driving separately. Sprint can be HOLD or TAP TO RUN. On-screen prompts follow your choices, and it all saves with the game.

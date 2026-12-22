@@ -279,6 +279,7 @@ inline void drawStateScreen(int st, float stateT, float dt, float W, float H) { 
 }
 // ------------------------------------------------------------ button prompts (GTA 6: white text with real button glyphs)
 enum { BG_NONE = -1, BG_TRI, BG_CIRC, BG_CROSS, BG_SQ, BG_L, BG_R, BG_START, BG_SELECT, BG_DPAD };
+inline int glyphMap[9] = {0, 1, 2, 3, 4, 5, 6, 7, 8};   // controls.cpp: the button that does the job, if it's been moved
 inline int buttonWord(const char *w, int n) {
     struct K { const char *s; int g; } ks[] = {{"TRIANGLE", BG_TRI}, {"CIRCLE", BG_CIRC}, {"O", BG_CIRC}, {"CROSS", BG_CROSS}, {"X", BG_CROSS},
         {"SQUARE", BG_SQ}, {"L", BG_L}, {"R", BG_R}, {"START", BG_START}, {"SELECT", BG_SELECT}, {"DPAD", BG_DPAD}};
@@ -335,7 +336,7 @@ inline float drawPrompt(float x, float y, const char *s, float sz, uint8_t a = 2
         Seg &sg = seg[ns++]; sg.ng = 0; sg.txt = p;
         int n = 0; while (p[n] && p[n] != ':' && p[n] != ' ') n++;     // the first word: a button (or R/X)?
         int g[3], ng = 0; bool all = n > 0; int st = 0;
-        for (int i = 0; i <= n && all; i++) if (i == n || p[i] == '/') { int b = buttonWord(p + st, i - st); if (b < 0 || ng >= 3) all = false; else g[ng++] = b; st = i + 1; }
+        for (int i = 0; i <= n && all; i++) if (i == n || p[i] == '/') { int b = buttonWord(p + st, i - st); if (b < 0 || ng >= 3) all = false; else g[ng++] = glyphMap[b]; st = i + 1; }
         if (all && ng) { for (int i = 0; i < ng; i++) sg.g[i] = g[i]; sg.ng = ng; const char *q = p + n; while (*q == ':' || *q == ' ') q++; sg.txt = q; }
         p = end ? end + 3 : p + strlen(p);
     }

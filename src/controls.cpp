@@ -1,0 +1,76 @@
+// Buttons the player can move around. The game always asks for a job ("the sprint button"); this file decides which real
+// button does that job, separately on foot and at the wheel. Menus always use the real buttons.
+#include "act.h"
+#include "hud.h"
+#include "audio.h"
+
+namespace controls {
+static const uint32_t BIT[6] = {B_CROSS, B_CIRCLE, B_SQUARE, B_TRIANGLE, B_L, B_R};
+static const int GLYPH[6] = {hud::BG_CROSS, hud::BG_CIRC, hud::BG_SQ, hud::BG_TRI, hud::BG_L, hud::BG_R};
+static const char *BNAME[6] = {"X", "CIRCLE", "SQUARE", "TRIANGLE", "L", "R"};
+static const char *JOB[2][6] = {{"SPRINT", "DODGE ROLL", "WEAPON WHEEL", "USE / STEAL A CAR", "LOCK ON", "SHOOT / PUNCH"}, {"HANDBRAKE", "NITRO", "WEAPON WHEEL", "GET OUT", "BRAKE / REVERSE", "GAS"}};
+static uint8_t map_[2][6] = {{0, 1, 2, 3, 4, 5}, {0, 1, 2, 3, 4, 5}};   // job -> real button
+static bool toggleSprint = false, running = false; static float idle = 0;
+static int col = 0, row = 0; static bool waiting = false; static float blink = 0;
+
+static int ctx() { return P.car >= 0 && !P.passenger ? 1 : 0; }
+uint32_t phys(uint32_t job) { for (int i = 0; i < 6; i++) if (BIT[i] == job) return BIT[map_[ctx()][i]]; return job; }
+const char *label(uint32_t job, bool driving) { for (int i = 0; i < 6; i++) if (BIT[i] == job) return BNAME[map_[driving][i]]; return ""; }
+bool sprintToggles() { return toggleSprint; }
+void apply(Input &in, float dt) {
+    const uint8_t *m = map_[ctx()]; uint32_t all = 0, h = 0, p = 0; for (uint32_t b : BIT) all |= b;
+    for (int i = 0; i < 6; i++) { if (in.held & BIT[m[i]]) h |= BIT[i]; if (in.pressed & BIT[m[i]]) p |= BIT[i]; }
+    in.held = (in.held & ~all) | h; in.pressed = (in.pressed & ~all) | p;
+    if (!toggleSprint || ctx()) { running = false; return; }
+    // tap to run: stays on until you tap again, stop for a moment, or run out of puff
+    if (in.pressed & B_CROSS) running = !running;
+    idle = in.lx * in.lx + in.ly * in.ly < 0.1f ? idle + dt : 0; if (idle > 0.35f || act::stam() <= 0.01f) running = false;
+    if (running) in.held |= B_CROSS; else in.held &= ~B_CROSS;
+}
+void glyphs(bool game) { for (int i = 0; i < 9; i++) hud::glyphMap[i] = i; if (game) for (int i = 0; i < 6; i++) hud::glyphMap[GLYPH[i]] = GLYPH[map_[ctx()][i]]; }
+static void reset() { for (auto &m : map_) for (int i = 0; i < 6; i++) m[i] = i; toggleSprint = false; }
+
+// the CONTROLS page of the PDA. true = it used the press
+bool menu(const Input &in) {
+    blink += 1 / 30.f; uint32_t p = in.pressed;
+    if (waiting) {
+        if (p & (B_START | B_SELECT)) { waiting = false; return true; }
+        for (int b = 0; b < 6; b++) if (p & BIT[b]) {
+            uint8_t *m = map_[col]; for (int i = 0; i < 6; i++) if (m[i] == b) m[i] = m[row];   // whoever had it takes the old one: nothing is ever left without a button
+            m[row] = b; waiting = false; return true;
+        }
+        return true;
+    }
+    if (p & B_UP) row = (row + 6) % 7; if (p & B_DOWN) row = (row + 1) % 7; if (p & (B_LEFT | B_RIGHT)) col ^= 1;
+    if (p & B_CROSS) { if (row < 6) { waiting = true; blink = 0; } else if (col == 0) toggleSprint = !toggleSprint; else { reset(); showPopup("CONTROLS RESET"); } return true; }
+    return (p & (B_UP | B_DOWN | B_LEFT | B_RIGHT)) != 0;
+}
+void leave() { waiting = false; }
+void drawPage() {
+    const RGB HI = rgb(210, 40, 60), DIM = rgb(150, 142, 185), INK = rgb(232, 228, 246);
+    for (int c = 0; c < 2; c++) {
+        float x = c ? 492 : 40, w = 428; text2D(x + 12, 84, c ? "DRIVING" : "ON FOOT", 2.4f, HI, 255, 0, false);
+        for (int i = 0; i < 7; i++) {
+            float y = 112 + i * 34; bool sel = c == col && i == row; RGB t = sel ? rgb(255, 255, 255) : INK;
+            if (sel) hud::slant2D(x, y - 4, w, 31, 8, rgb(74, 58, 140), 255);
+            if (i < 6) {
+                text2D(x + 16, y + 3, JOB[c][i], 2.1f, t, 255, 0, false);
+                if (sel && waiting) { if (fmodf(blink, 0.6f) < 0.4f) { const char *s = "PRESS A BUTTON"; text2D(x + w - 16 - textWidth(s, 1.9f), y + 4, s, 1.9f, rgb(255, 220, 90), 255, 0, false); } }
+                else { int k = map_[c][i], g = GLYPH[k]; float gw = hud::buttonGlyph(0, 0, g, 2.4f, 255, false); hud::buttonGlyph(x + w - 46 - gw / 2, y + 11, g, 2.4f, 255); }
+            } else if (c == 0) { text2D(x + 16, y + 3, "SPRINT STYLE", 2.1f, t, 255, 0, false); const char *s = toggleSprint ? "TAP TO RUN" : "HOLD TO RUN"; text2D(x + w - 20 - textWidth(s, 2.f), y + 4, s, 2.f, sel ? rgb(255, 220, 90) : rgb(120, 230, 140), 255, 0, false); }
+            else text2D(x + 16, y + 3, "RESET EVERYTHING", 2.1f, t, 255, 0, false);
+        }
+    }
+    static const char *FIX[] = {"L STICK: MOVE / STEER", "R STICK: AIM", "D-PAD RIGHT: CREW WHEEL", "D-PAD LEFT: TURN CAMERA", "D-PAD UP, HOLD: OUTFIT", "D-PAD DOWN, HOLD: DROP BAG", "SELECT: SIDE JOB IN A WORK VEHICLE"};
+    for (int i = 0; i < 7; i++) text2D(56 + (i % 3) * 300, 366 + (i / 3) * 24, FIX[i], 1.6f, INK, 255, 0, false);
+    text2D(56, 446, "MENUS ALWAYS USE X TO PICK AND CIRCLE TO GO BACK", 1.5f, DIM, 255, 0, false);
+    hud::drawPrompt(904, 446, waiting ? "START: CANCEL" : "X: CHANGE", 1.8f, 255, 2, DIM, false);
+}
+void save(ByteW &w) { w.put(map_); w.put((uint8_t)toggleSprint); }
+void load(ByteR &r) {
+    uint8_t m[2][6]; for (auto &a : m) for (auto &b : a) b = r.get<uint8_t>(); uint8_t t = r.get<uint8_t>(); if (!r.ok) return;
+    for (auto &a : m) { unsigned seen = 0; for (int b : a) seen |= b < 6 ? 1u << b : 0; if (seen != 63) return; }   // a damaged save never costs you a button
+    memcpy(map_, m, sizeof m); toggleSprint = t != 0;
+}
+bool debug(const char *s) { if (strcmp(s, "ctl")) return false; printf("CTL foot %d%d%d%d%d%d car %d%d%d%d%d%d toggle %d waiting %d row %d col %d sp %.1f\n", map_[0][0], map_[0][1], map_[0][2], map_[0][3], map_[0][4], map_[0][5], map_[1][0], map_[1][1], map_[1][2], map_[1][3], map_[1][4], map_[1][5], toggleSprint, waiting, row, col, P.speed); fflush(stdout); return true; }
+}

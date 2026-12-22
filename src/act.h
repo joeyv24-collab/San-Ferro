@@ -4,6 +4,7 @@
 #include "game.h"
 #include "world.h"
 #include <vector>
+#include <algorithm>
 #include <string.h>
 #include <stdio.h>
 
@@ -65,6 +66,9 @@ namespace cable {
 void init(); void update(float dt); bool riding(); void ride(const Input &in, float dt); bool tryBoard(); const char *prompt();
 void drawWorld(float t); void blips(BlipFn f); bool debug(const char *s);
 }
+namespace controls { bool menu(const Input &in); void leave(); bool debug(const char *s); void drawPage(); void save(ByteW &w); void load(ByteR &r); }
+namespace flow { void update(float dt, const Input &in); void hud(); void vit(float x, float y); void save(ByteW &w); void load(ByteR &r); int bestCombo(); bool debug(const char *s); }
+namespace events { bool active(); void update(float dt, bool busy); int markers(float *xz, RGB *col, int max); void drawWorld(float t); void hud(); void save(ByteW &w); void load(ByteR &r); int count(); void autoStart(bool on); bool debug(const char *s); }
 namespace gangs {
 void init(); bool update(float dt, const Input &in); void drawWorld(float t); void hud(); const char *prompt(); void blips(BlipFn f);
 void save(ByteW &w); void load(ByteR &r); bool debug(const char *s); void stats(char out[][48], int &n); bool drilling();

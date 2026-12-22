@@ -37,7 +37,7 @@ Ped &spawnGang(float x, float z, int gang, int weapon) {
 static void addPed(float x, float z, int state) {
     Ped p; p.x = x; p.z = z; p.y = world::height(x, z); p.h = rnd() * 2 * PI; p.state = state;
     p.look = rand(); p.dir = rand() & 3;
-    { uint32_t k = hash32(p.look * 7 + 3); p.tough = k % 5 == 0; p.armed = p.tough && (k >> 8) % 4 == 0; }   // 1 in 5 won't take it lying down; 1 in 20 carries
+    { uint32_t k = hash32((uint32_t)p.look * 7u + 3u); p.tough = k % 5 == 0; p.armed = p.tough && (k >> 8) % 4 == 0; }   // 1 in 5 won't take it lying down; 1 in 20 carries
     if (state == PED_WALK && hash32(p.look) % 11 == 0) { p.dog = true; p.dogX = x - sinf(p.h) * 1.5f; p.dogZ = z - cosf(p.h) * 1.5f; p.dogH = p.h; }
     list.push_back(p);
 }
@@ -102,6 +102,7 @@ void ejectDriver(const Car &c, bool cop) {
     if (cop) { p.hp = 70; p.copCar = 0; p.shootT = 1; p.unit = c.unit; }
     else if (p.tough) { p.state = PED_FIGHT; p.stateT = 9; p.shootT = 0.8f; showPopup("\"HEY! THAT'S MY CAR!\""); }   // CTW: some drivers come after you
 }
+Ped &spawnThief(float x, float z) { addPed(x, z, PED_FLEE); Ped &p = list.back(); p.ev = 1; p.tough = p.armed = p.dog = false; p.stateT = 9; p.fleeX = P.x; p.fleeZ = P.z; return p; }
 void spawnCops(Car &c, int n) {
     for (int i = 0; i < n; i++) {
         float W = CAR_TYPES[c.type].wid / 2 + 1.2f, s = i ? -1.f : 1.f;
@@ -152,7 +153,7 @@ int punch(float x, float z, float h) {
         Ped &p = list[best];
         knock(p, fx * 5, fz * 5, 3.5f, false);
         if (p.cop) police::crime(2, 0.6f, x, z, false);
-        else police::crime(1, 0.25f, x, z, true);
+        else if (p.ev != 1) police::crime(1, 0.25f, x, z, true);   // flooring a thief is a public service
         scare(x, z, 18);
     }
     return best;
@@ -354,7 +355,7 @@ void update(float dt) {
                 p.stateT = 1.6f; p.aimHold += dt;
                 if (p.aimHold > 1.6f && !p.mugged) {
                     p.mugged = true;
-                    int cash = 20 + (int)(hash32(p.look * 31) % 160);
+                    int cash = 20 + (int)(hash32((uint32_t)p.look * 31u) % 160);
                     wallet::dropCash(p.x + dxp / dp * 0.8f, p.z + dzp / dp * 0.8f, cash);
                     char b[48]; snprintf(b, sizeof b, "MUGGED - $%d ON THE GROUND", cash); showPopup(b);
                     police::crime(1, 0.2f, p.x, p.z, true);
@@ -405,6 +406,7 @@ void update(float dt) {
             break;
         }
         case PED_FLEE: {
+            if (p.ev == 1) { p.stateT = 5; p.fleeX = px; p.fleeZ = pz; p.cowerT = 0; }
             float dx = p.x - p.fleeX, dz = p.z - p.fleeZ, l = sqrtf(dx * dx + dz * dz) + 1e-4f;
             if (p.cowerT > 0) {   // frozen, cowering, facing the danger
                 p.cowerT -= dt; p.speed = 0;
@@ -415,7 +417,7 @@ void update(float dt) {
             // scatter: each runs off at their own angle instead of in a line
             float sa = (((hash32(p.look) >> 5) % 100) / 100.f - 0.5f) * 1.3f, cs = cosf(sa), sn = sinf(sa);
             float rx = dx * cs - dz * sn, rz = dx * sn + dz * cs;
-            p.speed = 5.6f * stagger;
+            p.speed = (p.ev == 1 ? 6.1f : 5.6f) * stagger;
             move(p, rx / l * p.speed, rz / l * p.speed, dt, true, 9);
             if (p.stateT <= 0) { p.state = PED_WALK; pickDir(p); }
             break;

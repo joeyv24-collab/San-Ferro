@@ -9,11 +9,11 @@
 namespace tutorial {
 struct Step { const char *title, *key, *l1, *l2; };
 static const Step S[] = {
-    {"STRETCH YOUR LEGS", "X", "HOLD X WHILE YOU", "RUN TO SPRINT"},
-    {"STAY LOW", "O", "PRESS O TO ROLL.", "BULLETS GO PAST YOU"},
+    {"STRETCH YOUR LEGS", "X", "USE IT WHILE YOU RUN", "TO SPRINT"},
+    {"STAY LOW", "O", "PRESS IT TO ROLL.", "BULLETS GO PAST YOU"},
     {"TOOL UP", "SQUARE", "OPEN THE WEAPON WHEEL,", "POINT, THEN PRESS X"},
-    {"BORROW A CAR", "TRIANGLE", "STAND BY ANY CAR AND", "PRESS TRIANGLE"},
-    {"GET SIDEWAYS", "X", "HOLD R FOR GAS, STEER,", "THEN TAP X TO DRIFT"},
+    {"BORROW A CAR", "TRIANGLE", "STAND BY ANY CAR AND", "PRESS IT"},
+    {"GET SIDEWAYS", "X", "GAS, STEER, THEN TAP", "THIS TO DRIFT"},
     {"CALL YOUR SISTER", "D-PAD RIGHT", "OPEN THE CREW WHEEL", "AND PICK COME HERE"},
     {"LET HER DRIVE", "D-PAD RIGHT", "IN A CAR TOGETHER? CREW", "WHEEL, THEN YOU DRIVE"},
     {"PICK A PLACE", "START", "OPEN THE MAP AND SET A", "WAYPOINT WITH X"}};
@@ -45,7 +45,8 @@ void update(const Input &in, float dt) {
 static float kwOf(const char *k) { return textWidth(k, 1.6f) + 12; }
 void draw() {
     if (shown < 0 || (finished() && doneT <= 0) || showT < 1.5f || !playing() || rob::active()) return;
-    const Step &s = S[shown]; bool ok = (mask >> shown) & 1; float k = clampf(inT / 0.25f, 0, 1); k = 1 - (1 - k) * (1 - k);
+    Step s = S[shown]; static const uint32_t JOB[N] = {B_CROSS, B_CIRCLE, B_SQUARE, B_TRIANGLE, B_CROSS, 0, 0, 0}; if (JOB[shown]) s.key = controls::label(JOB[shown], shown == 4);
+    bool ok = (mask >> shown) & 1; float k = clampf(inT / 0.25f, 0, 1); k = 1 - (1 - k) * (1 - k);
     float x = 22 - 330 * (1 - k), y = 118, w = 286, h = kwOf(s.key) < 60 ? 80 : 102; RGB col = ok ? rgb(96, 224, 128) : rgb(255, 206, 64);
     hud::panel2D(x, y, w, h, 8, rgb(28, 22, 54), 232); hud::slant2D(x + 6, y, w + 2, 22, 2, col, 255);
     text2D(x + 16, y + 5, s.title, 1.9f, rgb(20, 14, 36), 255, 0.1f, false);

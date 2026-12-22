@@ -340,6 +340,8 @@ static void stepOut(const Car &c, float side) {   // play the climb-out from whe
     if (gameState != ST_PLAY || c.wrecked) return;
     board = Board(); board.kind = BD_OUT; board.car = c.id; board.side = side; P.h = c.h; P.walkW = 0;
 }
+static void exitCar();
+void leaveCar() { if (P.car >= 0) exitCar(); }
 static void exitCar() {
     Car &c = cars[P.car]; board = Board();
     if (P.passenger) {   // hop out the passenger side; the driver waits right here
@@ -1455,8 +1457,8 @@ static void drawHUD(float dt) {
         circle2D(cx + cosf(a) * 8, cy + sinf(a) * 8, 7, rgb(255, 255, 255), 255, 10);
         text2D(x + 14, y + 74, "O: GIVE UP", 1.6f, rgb(170, 160, 200));
     }
-    if (hintT > 0 && !jobs::active() && !rob::active() && !hotCar) {
-        const char *h1 = P.car < 0 ? "SQUARE: WEAPONS   O: ROLL   DPAD: CREW" : "R: GAS   L: BRAKE   X: HANDBRAKE";
+    if (hintT > 0 && !jobs::active() && !rob::active() && !hotCar && !events::active()) {
+        const char *h1 = P.car < 0 ? "SQUARE: WEAPONS   O: ROLL   DPAD: CREW" : "R: GAS   L: BRAKE   X: DRIFT   O: NITRO";
         uint8_t a = (uint8_t)(255 * clampf(hintT, 0, 1));
         hud::drawPrompt(SCREEN_W / 2, 22, h1, 2.f, a);
         hintT -= dt;
@@ -1572,6 +1574,7 @@ int main() {
             clock_ += dt;
             continue;
         }
+        if (!ui::active() && !act::modal() && !wheels::active()) controls::apply(in, dt);   // from here on 'cross' means 'the button for the job cross does'
         if (trMode == 1 || trMode == 2) memset(&in, 0, sizeof in); else if (trMode == 3) { in.pressed &= ~(B_START | B_SQUARE | B_RIGHT); in.held &= ~B_UP; }   // no menus under the wipe
         bool menu = ui::active() || act::modal() || wheels::active(); float realDt = plat_fixed_step() ? 1 / 30.f : clampf((float)lgFrame, 0.001f, 0.05f);
         if (menu) { if (ui::active()) ui::update(in); else if (act::modal()) act::updateModal(in, dt); else wheels::update(in, realDt); memset(&in, 0, sizeof in); dt = 0; animDt = 0; }
@@ -1709,7 +1712,7 @@ int main() {
         weather::drawHaze(view, amb);
         GP(7);
         cull::off();
-        if (!hideHUD && !act::modal()) { drawHUD(dt); HP(7); crew::drawHUD(); HP(8); }
+        if (!hideHUD && !act::modal()) { controls::glyphs(true); drawHUD(dt); HP(7); crew::drawHUD(); HP(8); controls::glyphs(false); }
         ui::draw(); wheels::draw(realDt); drawTransit();
         HP(9);
         act::drawModal();

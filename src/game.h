@@ -61,6 +61,7 @@ struct Ped {
     bool tough = false, armed = false, mugged = false;
     float callT = 0, callStars = 0, callAdd = 0, callX = 0, callZ = 0, aimHold = 0;
     uint8_t unit = 0;   // cops: 0 LCPD, 1 NOOSE, 2 FIB, 3 army (CTW's ladder)
+    uint8_t ev = 0;     // 1: the purse snatcher (events.cpp): never stops running from you
     float hs = 1e9f;    // drawn heading: eases toward h so snap turns read as a turn
 };
 namespace peds {
@@ -84,6 +85,7 @@ void clearCops();
 void drawFixture(float x, float z, float h, uint32_t look, float lie = 0, bool handsUp = false);
 void hose(float x, float z, float h, float range);   // fire-engine water knocks people over
 bool nearestCop(float x, float z, float r, float &cx, float &cz);
+Ped &spawnThief(float x, float z);
 Ped &spawnGang(float x, float z, int gang, int weapon);   // gangs.cpp hands these out
 }
 // ------------------------------------------------ traffic
@@ -359,6 +361,8 @@ int product(int g);                                         // the good a gang m
 }
 // ------------------------------------------------ the crew (phase 5)
 namespace crew { void debugSwap(int t); }
+namespace controls { void apply(Input &in, float dt); uint32_t phys(uint32_t job); const char *label(uint32_t job, bool driving); bool sprintToggles(); void glyphs(bool game); }
+namespace flow { float boost(const Car &c); bool active(); }
 namespace tutorial { extern unsigned mask; bool finished(); void update(const Input &in, float dt); void draw(); }
 namespace wheels {   // the two time-stopping wheels: SQUARE = weapons, D-PAD RIGHT = crew
 bool active();
