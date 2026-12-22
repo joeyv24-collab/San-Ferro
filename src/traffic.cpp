@@ -185,11 +185,13 @@ static CarInput laneDrive(Car &c, float dt, bool pursue, float tx, float tz, flo
         if (lead < reach) {   // match their speed with a gap, unless we're already pulling out round them
             float gap = lead - 5.5f, v = std::max(0.f, leadV) + std::max(0.f, gap) * 0.75f;
             if (gap < 0.3f && leadV < 1) v = 0;
-            speed = std::min(speed, c.passT > 0 && lead > 7 ? std::max(v, 7.f) : v);
+            if (s_hot) {   // no queueing in a getaway: squeeze by on whichever side has room, or put a shoulder into it
+                float whole = speed; speed = std::min(speed, std::max(v, 17.f)); if (c.passT <= 0 && leadV < whole - 6 && lead < 16) off += off > 8 ? 2.6f : -2.6f;   // up on the kerb side
+            } else speed = std::min(speed, c.passT > 0 && lead > 7 ? std::max(v, 7.f) : v);
             if (sp < 0.6f && leadV < 0.6f) { c.waitT += dt; if (c.waitT > 1.6f) { c.waitT = 0; if (leftClear) c.passT = 2.2f; else if (lead < 7) c.reverseT = 0.9f; } } else c.waitT = 0;   // stuck behind something parked: go round it
         }
         for (auto &p : peds::list) if (p.state != PED_DEAD && p.state != PED_DOWN && !s_hot) {   // she doesn't mow people down on the way to the shops
-            float ox = p.x - c.x, oz = p.z - c.z, f = ox * dx + oz * dz, l = ox * lx + oz * lz; if (f > 1 && f < 5 + sp * 0.9f && fabsf(l) < 1.9f) speed = std::min(speed, std::max(0.f, (f - 4.f) * 0.9f)); }
+            float ox = p.x - c.x, oz = p.z - c.z, f = ox * dx + oz * dz, l = ox * lx + oz * lz; if (f > 1 && f < 5 + sp * 0.9f && fabsf(l) < 1.9f) speed = std::min(speed, std::max(2.2f, (f - 4.f) * 0.9f)); }
     }
     if (!s_wheelman && c.passT > 0) { c.passT -= dt; if (dist > 16) off = pursue ? off : 16 - off; else c.passT = 0; }   // going round something parked in the lane
     float tgx = vert ? cx + off : c.x + DX[d] * look;
@@ -297,7 +299,9 @@ static CarInput gangChase(Car &c, float dt) {
 static CarInput crewDrive(Car &c, float dt) {
     float dx = c.goX - c.x, dz = c.goZ - c.z, d = sqrtf(dx * dx + dz * dz);
     if (d > 1 && !roadAt(c.goX, c.goZ)) {   // told to go somewhere off the street: aim for the kerb nearest it
-        float rx, rz; if (world::nearestCell(c.goX, c.goZ, world::C_ROAD, 90, rx, rz)) { c.goX = rx; c.goZ = rz; dx = rx - c.x; dz = rz - c.z; d = sqrtf(dx * dx + dz * dz); }
+        float rx, rz; bool got = world::nearestCell(c.goX, c.goZ, world::C_ROAD, 90, rx, rz);
+        if (!got) { static float kx = -1, kz = -1, vx = 0, vz = 0; static bool ok = false; if (kx != c.goX || kz != c.goZ) { kx = c.goX; kz = c.goZ; ok = world::nearestCell(kx, kz, world::C_ROAD, 900, vx, vz); } rx = vx; rz = vz; got = ok; }   // out in the bay: the nearest street will do
+        if (got) { c.goX = rx; c.goZ = rz; dx = rx - c.x; dz = rz - c.z; d = sqrtf(dx * dx + dz * dz); }
     }
     if (c.goMode == 1 || (c.goMode == 0 && d < 11)) {   // parked up, engine running
         c.goMode = c.goMode == 0 ? 1 : c.goMode;

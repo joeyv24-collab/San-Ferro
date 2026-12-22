@@ -365,7 +365,7 @@ void update(float dt) {
         p.lastHp = p.hp; p.hitT = std::max(0.f, p.hitT - dt);
         float stagger = clampf(1 - p.hitT * 1.6f, 0.2f, 1);
         if (p.duck > 0 && p.tac != T_DUCK) p.duck = std::max(0.f, p.duck - 6 * dt);
-        if (p.tac && p.state != PED_COP_CHASE && p.state != PED_GANG && p.state != PED_FIGHT) { p.tac = T_NONE; p.tacT = 0; }
+        if (p.tac && ((p.state != PED_COP_CHASE && p.state != PED_GANG && p.state != PED_FIGHT) || dp <= 3.f || dp >= (p.cop ? 27.f : 32.f) || (p.cop && (police::stars() < 2 || (playerInCar && pcarSp < 1.5f && dp < 9))))) { p.tac = T_NONE; p.tacT = 0; }   // the fight moved on: stand up
         switch (p.state) {
         case PED_WALK: {
             p.speed = (hash32(p.look) >> 24) % 9 == 0 ? 1.3f : 1.9f;   // elderly walk slower

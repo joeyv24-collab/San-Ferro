@@ -597,8 +597,8 @@ static void doOption(int f, int op) {
     case O_MEET_UP: meetUp(mm, f); break;
     case O_YOU_DRIVE:
         if (!mm.inWorld || dist(mm.p.x, mm.p.z, P.x, P.z) > 60) { meetUp(mm, f); mm.meetUp = false; mm.chauffeur = true; say(mm, "COMING TO PICK YOU UP"); break; }
-        for (int i = 0; i < econ::CREW; i++) if (partner(i) && i != f && M[i].mode == M_DRIVER) { stopDriving(M[i]); M[i].mode = M_FOLLOW; }
-        mm.inCar = false; mm.mode = M_DRIVER; mm.chauffeur = true; say(mm, "I'LL DRIVE - GET IN");
+        for (int i = 0; i < econ::CREW; i++) if (partner(i) && i != f && M[i].mode == M_DRIVER) { stopDriving(M[i]); if (!(P.car >= 0 && cars[P.car].id == M[i].carId)) M[i].inCar = false; M[i].mode = M_FOLLOW; }
+        if (!mm.driving) mm.inCar = false; mm.meetUp = false; mm.mode = M_DRIVER; mm.chauffeur = true; say(mm, "I'LL DRIVE - GET IN");
         break;
     case O_TAKE_WHEEL:   // you're driving them: they slide over and take the wheel at speed - you're free to shoot
         if (mc) {
@@ -644,8 +644,8 @@ static void doOption(int f, int op) {
     } break;
     case O_HOLD_ROOM: stopDriving(mm); mm.inCar = false; mm.mode = M_FOLLOW; say(mm, "I'VE GOT THE ROOM"); break;
     case O_GETAWAY:
-        for (int i = 0; i < econ::CREW; i++) if (partner(i) && i != f && M[i].mode == M_DRIVER) { stopDriving(M[i]); M[i].mode = M_FOLLOW; }
-        mm.inCar = false; mm.mode = M_DRIVER; mm.chauffeur = false; say(mm, "I'LL GET THE CAR");
+        for (int i = 0; i < econ::CREW; i++) if (partner(i) && i != f && M[i].mode == M_DRIVER) { stopDriving(M[i]); if (!(P.car >= 0 && cars[P.car].id == M[i].carId)) M[i].inCar = false; M[i].mode = M_FOLLOW; }
+        if (!mm.driving) mm.inCar = false; mm.meetUp = false; mm.mode = M_DRIVER; mm.chauffeur = false; say(mm, "I'LL GET THE CAR");
         break;
     case O_WAIT: stopDriving(mm); mm.inCar = false; mm.mode = M_WAIT; mm.waitX = mm.p.x; mm.waitZ = mm.p.z; say(mm, "WAITING HERE"); break;
     case O_FOLLOW: mm.mode = M_FOLLOW; say(mm, "RIGHT BEHIND YOU"); break;

@@ -90,6 +90,7 @@ static void shot(const Def &d, float x, float z, float y, float h, int by, uint3
     for (size_t i = 0; i < cars.size(); i++) {
         Car &c = cars[i];
         if (c.id == ignoreCar) continue;
+        if (by == BY_COP && P.car != (int)i && (c.x - x) * (c.x - x) + (c.z - z) * (c.z - z) < 3.8f * 3.8f) continue;   // shooting over the car they're hiding behind
         float cc[2][2], r; carCircles(c, cc, r);
         for (auto &k : cc) {
             float t = rayCircle(x, z, dx, dz, k[0], k[1], r, best);

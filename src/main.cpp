@@ -491,6 +491,7 @@ static bool updateBoard(const Input &in, float dt) {   // true while she's busy 
 }
 static void updatePlayer(const Input &in, float dt) {
     float fx = sinf(camYaw), fz = cosf(camYaw), rx = -cosf(camYaw), rz = sinf(camYaw);
+    if (hotCar || board.kind || P.car >= 0) P.rollT = 0;   // a roll ends when she gets busy with a car
     if (P.car < 0 && hotCar) {
         Car *hc = carById(hotCar);
         float hd = hc ? sqrtf((hc->x - P.x) * (hc->x - P.x) + (hc->z - P.z) * (hc->z - P.z)) : 99;
@@ -1542,6 +1543,7 @@ int main() {
             clock_ += dt;
             continue;
         }
+        if (trMode == 1 || trMode == 2) memset(&in, 0, sizeof in); else if (trMode == 3) { in.pressed &= ~(B_START | B_SQUARE | B_RIGHT); in.held &= ~B_UP; }   // no menus under the wipe
         bool menu = ui::active() || act::modal() || wheels::active(); float realDt = plat_fixed_step() ? 1 / 30.f : clampf((float)lgFrame, 0.001f, 0.05f);
         if (menu) { if (ui::active()) ui::update(in); else if (act::modal()) act::updateModal(in, dt); else wheels::update(in, realDt); memset(&in, 0, sizeof in); dt = 0; animDt = 0; }
         else {
@@ -1571,7 +1573,7 @@ int main() {
             if (rob::consumedTriangle()) { in.pressed &= ~(B_TRIANGLE | B_SQUARE); in.held &= ~B_TRIANGLE; }
             { PROF_SCOPE(P_CREW); crew::update(dt, in, !rob::consumedTriangle()); }
             if (crew::downedNear(P.x, P.z)) { in.pressed &= ~B_TRIANGLE; in.held &= ~B_TRIANGLE; }
-            if (!wheels::active() && !rob::controlsLocked() && !act::frozen() && !act::modal() && !ui::active() && !act::riding()) {   // stop time
+            if (!wheels::active() && (board.kind == BD_NONE || board.kind == BD_OUT) && !rob::controlsLocked() && !act::frozen() && !act::modal() && !ui::active() && !act::riding()) {   // stop time
                 if (in.pressed & B_RIGHT) { wheels::openCrew(); in.pressed = 0; } else if (in.pressed & B_SQUARE) { wheels::openWeapons(); in.pressed = 0; }
             }
             bool actUsed; { PROF_SCOPE(P_ACT); actUsed = act::update(dt, in); }

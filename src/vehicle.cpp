@@ -329,7 +329,7 @@ void carCircles(const Car &c, float o[2][2], float &r) {
 }
 void damageCar(Car &c, float amount) {
     if (c.wrecked || amount <= 0) return;
-    c.health -= amount / CAR_TYPES[c.type].mass / c.armor * (c.ai == AI_CREW ? 0.5f : c.driven ? 0.7f : 1.f);   // a partner at the wheel of your ride counts too   // the player's ride is a bit tougher (CTW): chases last longer than a few rams
+    c.health -= amount / CAR_TYPES[c.type].mass / c.armor * (c.ai == AI_CREW ? 0.38f : c.driven ? 0.7f : 1.f);   // a partner at the wheel of your ride counts too   // the player's ride is a bit tougher (CTW): chases last longer than a few rams
     if (c.health <= 0 && c.burnT <= 0) { c.health = 0; c.burnT = 4.f; } // catches fire, explodes when burnT runs out
 }
 // boats: no wheels, no slopes - thrust, drag, a rudder that only bites when moving, bob on the swell; land is the wall

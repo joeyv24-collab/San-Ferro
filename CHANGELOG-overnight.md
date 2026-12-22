@@ -59,3 +59,5 @@
 41. **Police driving**: planned routes, weaving through traffic. Two-star cops lean on you instead of launching at you.
 42. **Switching sisters across town**: pull up, wipe to her colour, drop in on her. This removes the one-second freeze (the game used to stop and build everything the camera flew over).
 43. **Getting started**: eight short lessons, done by playing. Hold SELECT to skip.
+44. **Getaways**: she shoves past or squeezes round cars that box her in instead of queueing behind them.
+45. **Bug sweep** (nine fixes): enemies no longer shoot the car they're hiding behind or get stuck crouching; no driverless car after re-ordering a sister who's already driving; sisters don't get stranded in parked cars; no menus opening under the switch wipe; no switching halfway through a car door; rolls end when you start on a car; waypoints in the water work; drivers creep past people standing in the road.
