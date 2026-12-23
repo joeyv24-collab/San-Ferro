@@ -230,7 +230,7 @@ Like GTA 6 and Chinatown Wars, the city is the point. All of this is on the rada
 - **Phone (START)**: MAP, TEXTS, TRADE (stock and today's deals), MONEY (weekly books), PROPERTY, STATS, CONTROLS.
 - **Riding along**: film camera (D-pad up to switch it off); crew wheel > STEP ON IT for speed.
 - **Hold CIRCLE while parked**: engine off, lights off, get down.
-- **Cutscenes** live in `src/comic.cpp`: a table of frames and a table of lines per scene. The rooms are in `src/sets.cpp`.
+- **Cutscenes** are pixel art stills, one or two drawings per person. The drawings are plain PNGs in `tools/art/` (one drawn pixel = 4 on screen): edit any of them, run `python3 tools/mkpix.py`, build. Scenes are two tables in `src/comic.cpp`, the frames and the lines. To give someone new a part, add their PNGs and a name to `PIC`/`WHO` there. `tools/artgen/` is how the first set was made.
 - **Businesses** ("$"): car wash, bait shop, laundromat, bar, arcade, towing yard, tea house, nightclub. Each earns per game day, and the safe holds three days of takings, so drop by to collect. Each can be upgraded once for +50%.
 - **Threadz** (shirts, trousers) and **Clipperz** (hair colours): these recolour your character's actual texture, keeping the print and shading. Each crew member has their own look, and it's saved.
 

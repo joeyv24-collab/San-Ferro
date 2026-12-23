@@ -42,4 +42,5 @@ vita_create_vpk(${PROJECT_NAME}.vpk ${VITA_TITLEID} eboot.bin
   FILE assets/nexa.mdl assets/nexa.mdl
   FILE assets/font.bin assets/font.bin
   FILE assets/tex.bin assets/tex.bin
+  FILE assets/pix.bin assets/pix.bin
 )

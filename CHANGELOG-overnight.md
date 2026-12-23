@@ -104,3 +104,5 @@
 77. **Lie low**: parked, hold CIRCLE. Engine off, lights off, everybody down. If no cop saw you do it, they have to be right on top of you to find you, and they give up sooner.
 78. All three of you fit in any car with doors.
 79. Menus that fill the screen no longer draw the city behind them, so they run quicker.
+80. **Cutscenes redrawn as pixel art**, like Chinatown Wars: still drawings, two of each sister and Richie, one of the new girl as a shadow in the office door. Seven painted rooms, a pixel title, and a flamingo. Whoever is talking gives a little hop and the others dim.
+81. Saves from before this play the new opening once more.
