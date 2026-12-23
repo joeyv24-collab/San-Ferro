@@ -76,3 +76,14 @@
 52. **Style combos**: near misses, oncoming near misses, slipping the cops, drifts, big air and flat-out runs chain into a multiplier. It pays when the timer runs out, and a proper crash loses it. Best combo is in the PDA stats.
 53. **Nitro**: CIRCLE while driving. Style fills the bottle (blue bar under the car's health).
 54. **CONTROLS page** (PDA, last tab): move any job to any face or shoulder button, on foot and driving separately. Sprint can be HOLD or TAP TO RUN. On-screen prompts follow your choices, and it all saves with the game.
+
+## Side business and a new look (Dec 22, evening)
+
+55. **Weed farms and labs**: four places to buy (orange on the PDA map), $30,000 to $140,000. Water the crop, come back in about 30 game hours, trim it; or hold the dial and work the valves in a lab, come back in 24, and break it up with a hammer. How well you play sets how much you get.
+56. **Hired hands**: up to three per place, paid daily. They speed up a batch, look after it halfway through and can do either job for you, not as well. Labs need at least one. Don't pay and they quit.
+57. **Selling it**: every dealer buys Weed and Crystal. Prices change every three days, and each dealer pays less the more you sell him, so spread it round.
+58. **Raids**: rivals sometimes hit a place with stock in it. Get there in time and clear them out, or lose some. Steel doors make it rarer.
+59. **New lettering** on every screen: bold and condensed with a comic ink edge, instead of the blocky pixel font.
+60. **A cleaner HUD**: cash, weapon, crew and health fade away until they matter. Button prompts moved bottom-right, messages are smaller, and the crew wheel is now a ring of square plates.
+61. **Weapon page**: SQUARE stops time and opens a grid of what you're carrying, the way Chinatown Wars did on PSP. Stick or D-pad to move, X to pick.
+62. **Light map with street routes**: the pink line follows the roads instead of pointing straight at the pin.

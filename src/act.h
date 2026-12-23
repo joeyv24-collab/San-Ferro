@@ -47,13 +47,18 @@ void stats(char out[][48], int &n);
 namespace biz {
 void init(); bool update(float dt, const Input &in); void drawWorld(float t); const char *prompt(); void blips(BlipFn f);
 void save(ByteW &w); void load(ByteR &r); bool debug(const char *s); void applyLook(int who); void stats(char out[][48], int &n);
-GLuint outfitTex(int who); void openWardrobe();
+GLuint outfitTex(int who); void openWardrobe(); bool doorNear(float x, float z, float r);
 // hats + glasses (GTA 6: the quickest way to stop matching the description)
 uint32_t lookKey(int who);                    // everything visible: clothes, hair, hat, glasses
 int hat(int who); int glasses(int who);
 void drawAccessories(int who, V3 headCentre, V3 lo, V3 hi);   // model space, inside the character's matrix
 void openQuickLook();                         // hold D-pad up: swap hats/glasses on the spot
 void saveAcc(ByteW &w); void loadAcc(ByteR &r);
+}
+namespace farm {   // the weed farms and the labs
+void init(); bool update(float dt, const Input &in, bool busy); void drawWorld(float t); void hud(); const char *prompt(); void blips(BlipFn f); int markers(float *xz, RGB *col, int max);
+bool active(); void updateModal(const Input &in, float dt); void draw(); bool raiding(); int count(); bool line(int i, char *l, int ln, char *r, int rn, RGB &c); bool spot(int i, float &x, float &z);
+void save(ByteW &w); void load(ByteR &r); bool debug(const char *s); void stats(char out[][48], int &n);
 }
 namespace wallet { void blips(BlipFn f); void save(ByteW &w); void load(ByteR &r); }
 namespace heists {   // CTW van hijacks (crack them open at a lockup) + GTA 6 tails: gang vans to hideouts, money trucks to banks
@@ -68,8 +73,10 @@ void drawWorld(float t); void blips(BlipFn f); bool debug(const char *s);
 }
 namespace controls { bool menu(const Input &in); void leave(); bool debug(const char *s); void drawPage(); void save(ByteW &w); void load(ByteR &r); }
 namespace flow { void update(float dt, const Input &in); void hud(); void vit(float x, float y); void save(ByteW &w); void load(ByteR &r); int bestCombo(); bool debug(const char *s); }
+namespace story { bool active(); bool talking(); void updateTalk(const Input &in); void drawTalk(float dt); void update(float dt, const Input &in, bool busy); int markers(float *xz, RGB *col, int max); void drawWorld(float t); void hud(); void save(ByteW &w); void load(ByteR &r); const char *status(); void autoStart(bool on); bool debug(const char *s); }
 namespace events { bool active(); void update(float dt, bool busy); int markers(float *xz, RGB *col, int max); void drawWorld(float t); void hud(); void save(ByteW &w); void load(ByteR &r); int count(); void autoStart(bool on); bool debug(const char *s); }
 namespace gangs {
+int turfGang(float x, float z);               // who runs this block (or somebody, if it's yours)
 void init(); bool update(float dt, const Input &in); void drawWorld(float t); void hud(); const char *prompt(); void blips(BlipFn f);
 void save(ByteW &w); void load(ByteR &r); bool debug(const char *s); void stats(char out[][48], int &n); bool drilling();
 }

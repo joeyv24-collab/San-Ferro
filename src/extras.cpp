@@ -150,7 +150,7 @@ static int nearDump() { for (size_t i = 0; i < dumps.size(); i++) if (act::near(
 static void loot(Dumpster &d) {
     d.day = day; dumpsLooted++;
     float k = rnd(); char b[64];
-    if (k < 0.28f) { int g = rand() % econ::NGOODS, n = 1 + rand() % 3, got = 0; for (int i = 0; i < n; i++) got += econ::addGoods(g); snprintf(b, sizeof b, got ? "FOUND %d %s!" : "FOUND GOODS - NO ROOM IN YOUR BAGS", got, econ::GOODS[g].name); }
+    if (k < 0.28f) { int g = rand() % 6, n = 1 + rand() % 3, got = 0; for (int i = 0; i < n; i++) got += econ::addGoods(g); snprintf(b, sizeof b, got ? "FOUND %d %s!" : "FOUND GOODS - NO ROOM IN YOUR BAGS", got, econ::GOODS[g].name); }
     else if (k < 0.48f) { int c = 20 + rand() % 140; wallet::earn(c); snprintf(b, sizeof b, "FOUND $%d IN A SHOEBOX", c); }
     else if (k < 0.63f) { int w = rand() % 3 ? weapons::W_PISTOL : weapons::W_SMG, n = w == weapons::W_PISTOL ? 14 : 24; weapons::inv.ammo[w] += n; snprintf(b, sizeof b, "FOUND %d %s ROUNDS", n, weapons::DEFS[w].name); }
     else if (k < 0.69f) { weapons::inv.ammo[weapons::W_SHOTGUN] += 8; snprintf(b, sizeof b, "A SAWN-OFF'S WORTH OF SHELLS!"); }

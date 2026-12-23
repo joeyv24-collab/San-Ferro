@@ -1,5 +1,6 @@
 #define SF_RENDER_IMPL
 #include "render.h"
+#include <stdio.h>
 #include <string.h>
 #include <ctype.h>
 #include "platform.h"
@@ -220,7 +221,7 @@ bool groundRect(float y0, float y1, float &rx0, float &rz0, float &rx1, float &r
 // ---------------- 2D batch ----------------
 static GLuint fontTex;
 static const float FONT_TH = 128.f;   // atlas height: plain glyphs in rows 0-31, ink-outlined copies from row 32
-static const float WHITE_U = 124 / 128.f, WHITE_V = 28 / FONT_TH;   // centre of a solid white block in the font texture
+static float WHITE_U = 124 / 128.f, WHITE_V = 28 / FONT_TH;   // centre of a solid white block in the font texture
 namespace r2d {
 bool pending = false, texOn = false;
 static std::vector<Vtx> q;
@@ -321,7 +322,9 @@ static const uint8_t FONT[][7] = {
  {0x00,0x04,0x04,0x1F,0x04,0x04,0x00},{0x00,0x00,0x00,0x00,0x0C,0x04,0x08},{0x02,0x04,0x08,0x08,0x08,0x04,0x02},
  {0x08,0x04,0x02,0x02,0x02,0x04,0x08},{0x08,0x04,0x02,0x01,0x02,0x04,0x08},{0x02,0x04,0x08,0x10,0x08,0x04,0x02},
 };
+static bool loadFont();
 void initFont() {
+    if (loadFont()) return;
     static uint8_t px[128 * 128 * 4];
     memset(px, 0, sizeof px);
     int n = (int)strlen(FONT_CHARS);
@@ -354,56 +357,81 @@ void initFont() {
     }
     fontTex = makeTexture(128, 128, px, false, false);
 }
-float textWidth(const char *s, float size) { return strlen(s) * 6 * size; }
-static int glyphCount(const char *s) { int n = 0; for (; *s; s++) { char ch = (char)toupper(*s); if (ch != ' ' && strchr(FONT_CHARS, ch)) n++; } return n; }
+// The lettering: Inter ExtraBold (Open Font License), condensed, baked by tools/mkfont.py at two sizes. A capital is 7 units
+// tall whatever the size, as with the little pixel font above, which is still here for when the file is missing.
+struct Glyph { uint16_t x, y, w, h; float pad, adv, unit; };
+static Glyph glyphTab[2][72]; static int8_t glyphOf[256]; static int nGlyph = 0; static float atlasH = 512, inkRow = 0;
+static bool loadFont() {
+    char path[512];
+#ifdef __vita__
+    snprintf(path, sizeof path, "app0:assets/font.bin");
+#else
+    const char *root = getenv("SF_ASSETS"); snprintf(path, sizeof path, "%s/font.bin", root ? root : "assets");
+#endif
+    FILE *f = fopen(path, "rb"); if (!f) return false;
+    char mg[4], ch[72]; uint32_t W, H, n; bool ok = fread(mg, 1, 4, f) == 4 && !memcmp(mg, "SFNT", 4) && fread(&W, 4, 1, f) == 1 && fread(&H, 4, 1, f) == 1 && fread(&n, 4, 1, f) == 1 && fread(ch, 1, 72, f) == 72 && W == 1024 && H <= 252 && n <= 72;
+    std::vector<uint8_t> a, px;
+    if (ok) for (int s = 0; s < 2; s++) for (uint32_t i = 0; i < n; i++) { Glyph &g = glyphTab[s][i]; ok = ok && fread(&g, 20, 1, f) == 1; }
+    if (ok) { a.resize(W * H * 2); ok = fread(a.data(), 1, a.size(), f) == a.size(); }
+    fclose(f); if (!ok) return false;
+    px.assign(1024 * 512 * 4, 255); for (size_t i = 0; i < 1024 * 512; i++) px[i * 4 + 3] = i < a.size() ? a[i] : 0;
+    for (int y = 504; y < 512; y++) for (int x = 1016; x < 1024; x++) px[(y * 1024 + x) * 4 + 3] = 255;
+    memset(glyphOf, -1, sizeof glyphOf); for (uint32_t i = 0; i < n; i++) { glyphOf[(uint8_t)ch[i]] = (int8_t)i; if (ch[i] >= 'A' && ch[i] <= 'Z') glyphOf[ch[i] + 32] = (int8_t)i; }
+    fontTex = makeTexture(1024, 512, px.data(), true, false); WHITE_U = 1020 / 1024.f; WHITE_V = 508 / 512.f; inkRow = (float)H; nGlyph = n;
+    return true;
+}
+static const float SPACE_ADV = 2.7f, TRACK = 0.22f;
+static float advOf(char c) { int g = glyphOf[(uint8_t)c]; return g < 0 ? SPACE_ADV + TRACK : glyphTab[0][g].adv + TRACK; }
+float textWidth(const char *s, float size) { if (!nGlyph) return strlen(s) * 6 * size; float w = 0; for (; *s; s++) { if (*s == '\t' && s[1]) { w = std::max(w, *++s * 6.f); continue; } w += advOf(*s); } return w * size; }   // "\t" + a byte: jump to that column (in old six-unit letters)
+static int glyphCount(const char *s) { int n = 0; for (; *s; s++) { if (*s == '\t' && s[1]) { s++; continue; } if (nGlyph) { n += glyphOf[(uint8_t)*s] >= 0; continue; } char ch = (char)toupper(*s); if (ch != ' ' && strchr(FONT_CHARS, ch)) n++; } return n; }
 static Vtx *glyphs(Vtx *o, float x, float y, const char *s, float size, RGB c, uint8_t a, float skew, int inked = 0) {
+    if (nGlyph) {
+        const Glyph *T = glyphTab[size > 2.9f];
+        const float xs = x;
+        for (; *s; s++) {
+            if (*s == '\t' && s[1]) { x = std::max(x, xs + *++s * 6.f * size); continue; }
+            int gi = glyphOf[(uint8_t)*s]; if (gi < 0) { x += (SPACE_ADV + TRACK) * size; continue; }
+            const Glyph &g = T[gi]; float k = size / g.unit, x0 = x - g.pad * k, y0 = y - g.pad * k, w = g.w * k, h = g.h * k, base = y + 7 * size;
+            float u0 = g.x / 1024.f, u1 = (g.x + g.w) / 1024.f, v0 = (g.y + (inked ? inkRow : 0)) / atlasH, v1 = v0 + g.h / atlasH, kt = skew * (base - y0), kb = skew * (base - y0 - h);
+            put(o, x0 + kt, y0, u0, v0, c, a); put(o, x0 + w + kt, y0, u1, v0, c, a); put(o, x0 + w + kb, y0 + h, u1, v1, c, a);
+            put(o, x0 + kt, y0, u0, v0, c, a); put(o, x0 + w + kb, y0 + h, u1, v1, c, a); put(o, x0 + kb, y0 + h, u0, v1, c, a);
+            x += advOf(*s) * size;
+        }
+        return o;
+    }
+    const float xs = x;
     for (; *s; s++, x += 6 * size) {
+        if (*s == '\t' && s[1]) { x = std::max(x, xs + *++s * 6.f * size) - 6 * size; continue; }
         char ch = (char)toupper(*s);
         const char *f = strchr(FONT_CHARS, ch);
         if (ch == ' ' || !f) continue;
         int i = (int)(f - FONT_CHARS);
-        float u0 = (i % 16) * 8 / 128.f, v0 = (i / 16) * 8 / FONT_TH, u1 = u0 + 5 / 128.f, v1 = v0 + 7 / FONT_TH;
-        float w = 5 * size, h = 7 * size, k = skew * h;
-        if (inked) {   // outlined cell: one texel of ink round the glyph, so the quad grows by one font pixel each side
-            v0 = ((inked == 2 ? 72 : 32) + (i / 16) * 10) / FONT_TH; v1 = v0 + 9 / FONT_TH; u1 = u0 + 7 / 128.f;
-            float bx = x - size, by = y - size; w = 7 * size; h = 9 * size; k = skew * h;
-            put(o, bx + k, by, u0, v0, c, a); put(o, bx + w + k, by, u1, v0, c, a); put(o, bx + w, by + h, u1, v1, c, a);
-            put(o, bx + k, by, u0, v0, c, a); put(o, bx + w, by + h, u1, v1, c, a); put(o, bx, by + h, u0, v1, c, a);
-            continue;
+        float u0 = (i % 16) * 8 / 128.f, v0 = (i / 16) * 8 / FONT_TH, u1 = u0 + 5 / 128.f, v1 = v0 + 7 / FONT_TH, w = 5 * size, h = 7 * size;
+        if (inked) {   // outlined cell: one texel round the glyph, so the quad grows by one font pixel each side
+            v0 = (72 + (i / 16) * 10) / FONT_TH; v1 = v0 + 9 / FONT_TH; u1 = u0 + 7 / 128.f; w = 7 * size; h = 9 * size;
         }
-        put(o, x + k, y, u0, v0, c, a); put(o, x + w + k, y, u1, v0, c, a); put(o, x + w, y + h, u1, v1, c, a);
-        put(o, x + k, y, u0, v0, c, a); put(o, x + w, y + h, u1, v1, c, a); put(o, x, y + h, u0, v1, c, a);
+        float bx = inked ? x - size : x, by = inked ? y - size : y, k = skew * h;
+        put(o, bx + k, by, u0, v0, c, a); put(o, bx + w + k, by, u1, v0, c, a); put(o, bx + w, by + h, u1, v1, c, a);
+        put(o, bx + k, by, u0, v0, c, a); put(o, bx + w, by + h, u1, v1, c, a); put(o, bx, by + h, u0, v1, c, a);
     }
     return o;
 }
-void text2D(float x, float y, const char *s, float size, RGB c, uint8_t a, float skew, bool outline) {
-    int n = glyphCount(s) * 6;
+static void textRun(float x, float y, const char *s, float size, RGB c, uint8_t a, float skew, int how) {   // how: 0 plain, 1 ink then letters, 2 the ink shape in one colour
+    int n = glyphCount(s) * 6 * (how == 1 ? 2 : 1);
     if (!n) return;
     static std::vector<Vtx> tmp;
     Vtx *o;
     if (r2d::in2D) o = r2d::alloc(1, n);
     else { tmp.resize(n); o = tmp.data(); }
     Vtx *start = o;
-    o = glyphs(o, x, y, s, size, c, a, skew, outline ? 1 : 0);
+    if (how == 1) o = glyphs(o, x, y, s, size, RGB{12, 10, 20}, a, skew, 1);   // all the ink first, so no letter's outline bites its neighbour
+    o = glyphs(o, x, y, s, size, c, a, skew, how == 2);
     if (r2d::in2D) { r2d::texOn = false; return; }   // like the old immediate path: text leaves texturing off
     sfSync();
     glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, fontTex);
     rawDraw(start, (int)(o - start));
     glDisable(GL_TEXTURE_2D); r2d::texOn = false;
 }
-// the outlined silhouette in one flat colour (comic strokes): glyph + one font pixel round it
-void textMask2D(float x, float y, const char *s, float size, RGB c, uint8_t a, float skew) {
-    int n = glyphCount(s) * 6;
-    if (!n) return;
-    static std::vector<Vtx> tmp;
-    Vtx *o;
-    if (r2d::in2D) o = r2d::alloc(1, n);
-    else { tmp.resize(n); o = tmp.data(); }
-    Vtx *start = o;
-    o = glyphs(o, x, y, s, size, c, a, skew, 2);
-    if (r2d::in2D) { r2d::texOn = false; return; }   // like the old immediate path: text leaves texturing off
-    sfSync();
-    glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, fontTex);
-    rawDraw(start, (int)(o - start));
-    glDisable(GL_TEXTURE_2D); r2d::texOn = false;
-}
+void text2D(float x, float y, const char *s, float size, RGB c, uint8_t a, float skew, bool outline) { textRun(x, y, s, size, c, a, skew, outline ? 1 : 0); }
+// the outlined silhouette in one flat colour (comic strokes): glyph + its ink
+void textMask2D(float x, float y, const char *s, float size, RGB c, uint8_t a, float skew) { textRun(x, y, s, size, c, a, skew, 2); }

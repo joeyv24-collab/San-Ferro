@@ -156,8 +156,10 @@ void reset();
 }
 // ------------------------------------------------ goods economy (CTW dealing, with goods)
 namespace econ {
-enum { NGOODS = 6, NDEALERS = 48, NCAMS = 100, NDRUGS = 4 };   // goods 0-3: street product (dealers); 4-5: electronics + jewelry (fences)
-inline bool fenceGood(int g) { return g >= NDRUGS; }
+enum { NGOODS = 8, NDEALERS = 48, NCAMS = 100, NDRUGS = 4, G_WEED = 6, G_CRYSTAL = 7 };   // 0-3: street product (dealers); 4-5: electronics + jewelry (fences); 6-7: home-made (farm.cpp; dealers buy, never sell)
+inline bool fenceGood(int g) { return g == 4 || g == 5; }
+inline int tradeGood(int row) { return row < NDRUGS ? row : row + 2; }   // the six rows of a dealer's list
+extern float glut[NDEALERS]; extern int glutDay; void soldHome(int d, int n);   // sell one dealer too much home-made and he pays less until it clears
 struct Good { const char *name; int base; RGB col; };
 extern const Good GOODS[NGOODS];
 struct Dealer { float x, z, h; int district, sells, prefers, extra; bool found; uint32_t look; };
@@ -369,8 +371,10 @@ bool active();
 void openWeapons(); void openCrew(); extern int used;   // bit 0: picked something on the weapon wheel, bit 1: the crew wheel
 void update(const Input &in, float realDt);
 void draw(float realDt);
+void weaponIcon(int w, float x, float y, float s, uint8_t a);
 }
 namespace crew {
+extern bool stripUp;                    // the crew strip is on screen (prompts sit above it)
 void init();
 bool update(float dt, const Input &in, bool squareFree);   // true if it used this frame's square/triangle
 enum { IC_NONE, IC_SWITCH, IC_FOLLOW, IC_WAIT, IC_CALL, IC_WHEEL, IC_CAR, IC_FAST, IC_LOOT, IC_HOLD, IC_SPLIT, IC_ATTACK, IC_BAG, IC_FIST, IC_PISTOL, IC_SMG, IC_SHOTGUN, IC_MASK, IC_HAT };

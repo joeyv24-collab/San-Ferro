@@ -814,9 +814,14 @@ void drawHUD() {
     drawHUDInner();
     glDisable(GL_BLEND);
 }
+bool stripUp = false;
 void drawHUDInner() {
     // crew strip, top-left under the health bar: who's out, their health, their bags
-    float x = 204, y = SCREEN_H - 36;   // bottom row, right of the radar
+    static float sf = 0, st = 6; static int lw = -1; if (lw != me()) { lw = me(); st = 5; } st -= 1 / 30.f; bool need = st > 0 || P.health < jobs::maxHealth() * 0.5f || holdFire;
+    for (int i = 0; i < econ::CREW; i++) if (i != me() && M[i].inWorld) need = true;
+    if (hud::fadeTo(sf, need, 1 / 30.f, 5, 1.5f) < 0.01f) { stripUp = false; return; }
+    stripUp = true;   // on your own, nothing wrong: nothing to show
+    float x = 250, y = SCREEN_H - 36 + 50 * (1 - hud::easeOut(sf));   // bottom row, right of the radar
     for (int i = 0; i < econ::CREW; i++) {
         Member &m = M[i];
         bool mine = i == me(), out = mine || m.inWorld;

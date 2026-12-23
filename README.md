@@ -225,6 +225,7 @@ Like GTA 6 and Chinatown Wars, the city is the point. All of this is on the rada
 - **Street races + time trials** (chequered flags, "R"): stop on a flag and press △. Races are $100 in, $800 to win, against three rivals. Time trials ask you to beat par.
 
 **Owning the city**
+- **Farms and labs** ("F" and "L" on the map): two nurseries and two "cleaning suppliers" to buy. Start a batch with a stick game, come back in about a game day, bring it in with another, and sell it to dealers. Hire up to three people each; rivals sometimes raid.
 - **Businesses** ("$"): car wash, bait shop, laundromat, bar, arcade, towing yard, tea house, nightclub. Each earns per game day, and the safe holds three days of takings, so drop by to collect. Each can be upgraded once for +50%.
 - **Threadz** (shirts, trousers) and **Clipperz** (hair colours): these recolour your character's actual texture, keeping the print and shading. Each crew member has their own look, and it's saved.
 
@@ -464,7 +465,7 @@ Goods now travel in **bags**, not in your pockets.
 | R | fire / punch | gas |
 | L | lock on / next target; shout in a robbery | brake / reverse |
 | △ | steal car, use, enter, pick up | get out / Pay 'n' Spray / garage |
-| □ | weapon wheel (time stops): weapons, mask, outfit. In a robbery next to someone cowering: hostage | weapon wheel |
+| □ | weapons page (time stops): weapons, mask, outfit. In a robbery next to someone cowering: hostage | weapons page |
 | D-pad → | crew wheel (time stops): switch, follow, drive, loot, attack, bags | same |
 | D-pad ↑/↓ | next / previous weapon; hold: outfit / drop bag | next / previous weapon |
 | D-pad ← | rotate camera | rotate camera |

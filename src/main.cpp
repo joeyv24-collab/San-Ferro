@@ -955,6 +955,25 @@ void drawCrewBody(const Player &p, RGB tint, bool gun, int weapon, bool down, in
     if (A.gunShow > 0) drawGun(A, weapon);
     glPopMatrix();
 }
+// a dialogue scene: two sisters from the waist up, over the frozen street. Whoever's talking is lit and acts the line; the other listens
+void drawTalkers(int left, int right, int speaking, const char *clip, float t, float dt) {
+    static Animator act_[NMODELS]; static float clk = 0; clk += dt;
+    glClear(GL_DEPTH_BUFFER_BIT); glDisable(GL_BLEND); glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDepthMask(GL_TRUE); cull::off();
+    glMatrixMode(GL_PROJECTION); M4 pr = m4persp(24.f * PI / 180.f, (float)SCREEN_W / SCREEN_H, 1.f, 60.f); glLoadMatrixf(pr.m);
+    glMatrixMode(GL_MODELVIEW); M4 v = m4lookat({0, 2.75f, 9.2f}, {0, 2.12f, 0}, {0, 1, 0}); glLoadMatrixf(v.m);
+    for (int k = 0; k < 2; k++) {
+        int who = k ? right : left; bool on = who == speaking; selectModel(who); float s = PLAYER_SCALE * 1.15f * (1 + (MODEL_SCALE[curModel] - 1) * 0.6f), x = k ? 2.05f : -2.05f;
+        AnimIn an; an.unit = s; an.idleT = clk + k * 1.7f; an.x = 5.f + who; an.h = k ? -0.42f : 0.42f; if (on && clip) { an.extra = neato.find(clip); an.extraT = t; }
+        Animator &A = act_[curModel]; A.update(neato, an, dt);
+        if (on && t < 3.2f && neato.cell[0] != 2) { static const int M_[] = {2, 13, 3, 1}; int m = M_[(int)(t * 9) & 3]; neato.cell[2] = m < 13 ? m : 3; }   // lips move while the line types out
+        float up = on ? 0.05f + 0.03f * sinf(clk * 5) : 0; M4 m = m4trans(x, up, on ? 0.35f : 0) * m4roty(an.h) * m4scale(s); glPushMatrix(); glMultMatrixf(m.m);
+        { M4 o = m4trans(0, -0.01f, 0) * m4scale3(1.05f, 1.01f, 1.05f); glPushMatrix(); glMultMatrixf(o.m); glDepthMask(GL_FALSE); neato.render(false, rgb(14, 8, 24), 255); glDepthMask(GL_TRUE); glPopMatrix(); }
+        glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.5f); neato.render(true, on ? rgb(255, 255, 255) : rgb(118, 108, 150)); glDisable(GL_ALPHA_TEST);
+        if (neato.headBone >= 0) { M4 hm = neato.boneMatrix(neato.headBone); glPushMatrix(); glMultMatrixf(hm.m); biz::drawAccessories(who, headLo, headLo, headHi); glPopMatrix(); }
+        glPopMatrix();
+    }
+    selectModel(econ::who);
+}
 static V3 s_xrayEye = {0, 0, 0};
 static float boardScale = 1; static V3 boardOff = {0, 0, 0};
 static float ramp(float t, float a, float b) { return smooth((t - a) / (b - a)); }
@@ -1135,6 +1154,7 @@ static void fillPoly(std::vector<Vtx> &B, float cx, float cy, const std::vector<
     for (int i = 0; i < n; i++) { int j = (i + 1) % n;
         B.push_back({cx, cy, 0, 0, 0, c.r, c.g, c.b, a}); B.push_back({pts[i * 2], pts[i * 2 + 1], 0, 0, 0, c.r, c.g, c.b, a}); B.push_back({pts[j * 2], pts[j * 2 + 1], 0, 0, 0, c.r, c.g, c.b, a}); }
 }
+namespace gps { void line(float px, float pz, float gx, float gz, std::vector<V3> &out); }
 static void drawRadar() {
     const float hw = MM_W / 2, hh = MM_H / 2, cx = MM_X + hw, cy = SCREEN_H - 18 - hh, R = hh;
     float range = P.car >= 0 ? 300 + fabsf(carSpeed(cars[P.car])) * 4 : 240;
@@ -1178,11 +1198,18 @@ static void drawRadar() {
     };
     { float zx, zz, zr, zl; if (police::heatZone(zx, zz, zr, zl)) zoneDisc(zx, zz, zr, rgb(230, 40, 40), (uint8_t)(70 + 30 * sinf(clock_ * 3))); }
     { float zx, zz, zr; if (police::searchArea(zx, zz, zr)) zoneDisc(zx, zz, zr, rgb(255, 60, 110), (uint8_t)(80 + 40 * sinf(clock_ * 5))); }
-    if (ui::waypoint) {   // GTA 6's pink GPS line, straight to the pin
-        float bx, by; toMap(ui::wpX, ui::wpZ, bx, by); float k = edgeK(bx, by, 6); bx *= k; by *= k;
-        float l = sqrtf(bx * bx + by * by) + 1e-3f, nx = -by / l * 2.2f, ny = bx / l * 2.2f;
-        hud::bQuad(B, cx + nx * 1.8f, cy + ny * 1.8f, cx + bx + nx * 1.8f, cy + by + ny * 1.8f, cx + bx - nx * 1.8f, cy + by - ny * 1.8f, cx - nx * 1.8f, cy - ny * 1.8f, hud::INK, 200);
-        hud::bQuad(B, cx + nx, cy + ny, cx + bx + nx, cy + by + ny, cx + bx - nx, cy + by - ny, cx - nx, cy - ny, rgb(255, 90, 180), 255);
+    if (ui::waypoint) {   // the pink GPS line, along the streets
+        static std::vector<V3> path; gps::line(P.x, P.z, ui::wpX, ui::wpZ, path);
+        for (int pass = 0; pass < 2; pass++) for (size_t i = 0; i + 1 < path.size(); i++) {
+            float x0, y0, x1, y1; toMap(path[i].x, path[i].z, x0, y0); toMap(path[i + 1].x, path[i + 1].z, x1, y1);
+            float dx = x1 - x0, dy = y1 - y0, t0 = 0, t1 = 1, lx = hw - 4, ly = hh - 4; bool ok = true;   // clip to the map
+            auto clip = [&](float p, float q) { if (fabsf(p) < 1e-5f) { if (q < 0) ok = false; return; } float r = q / p; if (p < 0) t0 = std::max(t0, r); else t1 = std::min(t1, r); };
+            clip(-dx, x0 + lx); clip(dx, lx - x0); clip(-dy, y0 + ly); clip(dy, ly - y0); if (!ok || t0 >= t1) continue;
+            float ax = x0 + dx * t0, ay = y0 + dy * t0, bx = x0 + dx * t1, by = y0 + dy * t1, l = sqrtf((bx - ax) * (bx - ax) + (by - ay) * (by - ay)); if (l < 0.5f) continue;
+            float w = pass ? 2.6f : 4.6f, nx = -(by - ay) / l * w, ny = (bx - ax) / l * w; RGB c = pass ? rgb(255, 60, 160) : rgb(255, 255, 255);
+            hud::bQuad(B, cx + ax + nx, cy + ay + ny, cx + bx + nx, cy + by + ny, cx + bx - nx, cy + by - ny, cx + ax - nx, cy + ay - ny, c, 255);
+            hud::bCircle(B, cx + bx, cy + by, w, c, 255, 10);
+        }
     }
     if (!B.empty()) { drawArrays(B.data(), (int)B.size()); B.clear(); }
     // player: a small arrow inside a black disc (GTA 6)
@@ -1258,7 +1285,7 @@ void star2D(float cx, float cy, float r, RGB c, uint8_t a) {
 }
 static float hudDt;
 // right column, top to bottom (GTA 6 order): clock, cash, bank, stars, what they know + takedowns, weapon, bags
-static const float HUD_STAR_Y = 118, HUD_ID_Y = 146, HUD_WPN_Y = 176;
+static float HUD_STAR_Y = 118, HUD_ID_Y = 146, HUD_WPN_Y = 176;   // these slide up when the cash is off screen
 static void drawWanted() {
     int s = police::stars();
     float x0 = SCREEN_W - 18 - 6 * 30, y = HUD_STAR_Y;
@@ -1330,27 +1357,17 @@ static void drawWanted() {
     if (police::probation() && fmodf(clock_, 0.6f) < 0.4f) text2D(SCREEN_W - textWidth("PROBATION", 1.8f) - 22, HUD_ID_Y + 16, "PROBATION", 1.8f, rgb(255, 255, 255));
 }
 static void drawWeapon() {
-    // GTA 6: ammo count over a weapon silhouette, top-right; fists fade out when nothing's going on
-    int w = weapons::inv.cur;
-    static float wf = 1;
-    float a01 = hud::fadeTo(wf, w != weapons::W_FISTS || police::stars() > 0 || hud::hitT > 0, hudDt, 6, 0.6f);
+    // GTA 6: a bare count over a white silhouette. Gone a few seconds after you stop using it
+    static int lastW = -1, lastA = 0; static float show = 0, wf = 0; int w = weapons::inv.cur, am = weapons::inv.ammo[w];
+    if (w != lastW || am != lastA) { if (lastW >= 0) show = 5; lastW = w; lastA = am; }
+    if (P.aimT > 0) show = std::max(show, 2.5f);
+    show -= hudDt;
+    float a01 = hud::fadeTo(wf, w != weapons::W_FISTS && (show > 0 || police::stars() > 0 || hud::hitT > 0), hudDt, 7, 1.6f);
     if (a01 < 0.01f) return;
-    uint8_t a = (uint8_t)(225 * a01), fa = (uint8_t)(255 * a01);
-    float x = SCREEN_W - 172, y = HUD_WPN_Y;
-    hud::panel2D(x, y, 154, 48, 6, rgb(24, 18, 44), a);
-    RGB c = weapons::DEFS[w].col, d = shade(c, 0.6f);
-    char b[32];
-    if (w == weapons::W_FISTS) snprintf(b, sizeof b, "FISTS");
-    else snprintf(b, sizeof b, "%d", weapons::inv.ammo[w]);
-    text2D(x + 154 - textWidth(b, 2.6f) - 10, y + 4, b, 2.6f, rgb(255, 255, 255), fa);
-    float ix = x + 64, iy = y + 26;   // silhouette under the count, right-aligned
-    switch (w) {
-    case weapons::W_FISTS: circle2D(ix + 52, iy + 8, 8, c, fa, 14); rect2D(ix + 44, iy + 2, 16, 5, d, fa); break;
-    case weapons::W_PISTOL: rect2D(ix + 40, iy + 2, 36, 7, c, fa); rect2D(ix + 42, iy + 8, 9, 10, d, fa); break;
-    case weapons::W_SMG: rect2D(ix + 30, iy + 2, 46, 7, c, fa); rect2D(ix + 44, iy + 8, 7, 10, d, fa); rect2D(ix + 58, iy + 8, 5, 7, d, fa); break;
-    case weapons::W_SHOTGUN: rect2D(ix + 18, iy + 3, 58, 5, c, fa); rect2D(ix + 16, iy + 6, 13, 9, d, fa); rect2D(ix + 42, iy + 8, 13, 3, d, fa); break;
-    }
-    rect2D(x + 10, y + 10, 6, 28, rgb(255, 200, 50), fa);   // the series' yellow accent
+    uint8_t a = (uint8_t)(255 * a01); char b[16]; snprintf(b, sizeof b, "%d", am);
+    float R = SCREEN_W - 20, y = HUD_WPN_Y; RGB c = am == 0 ? rgb(255, 90, 80) : am < 15 ? rgb(255, 200, 70) : rgb(255, 255, 255);
+    text2D(R - textWidth(b, 3), y, b, 3, c, a);
+    wheels::weaponIcon(w, R - 32, y + 40, 1.25f, a);
 }
 static const char *prompt() {
     static char b[64];
@@ -1388,10 +1405,17 @@ static void drawHUD(float dt) {
     hud::drawHurtEdges(SCREEN_W, SCREEN_H, gameState == ST_PLAY ? P.health / jobs::maxHealth() : 1, clock_);
     if (P.car >= 0 && gameState == ST_PLAY) hud::drawSpeedLines(SCREEN_W, SCREEN_H, clampf((fabsf(carSpeed(cars[P.car])) - 30) / 16.f, 0, 1), clock_);
     HP(0);
+    const char *pr = prompt(); static float prA = 0, prUp = 0; static char prT[96] = "";   // GTA 6: prompts live bottom-right, white words with the real button
+    if (pr) snprintf(prT, sizeof prT, "%s", pr);
+    if (hud::fadeTo(prA, pr != 0, dt, 8, 6) > 0.01f) hud::drawPrompt(SCREEN_W - 24, SCREEN_H - (crew::stripUp ? 74 : 42), prT, 2.5f, (uint8_t)(255 * prA), 2);
+    prUp += ((pr ? crew::stripUp ? 66 : 34 : 0) - prUp) * clampf(12 * dt, 0, 1);
+    // cash only shows when it matters: it changed, you can spend it, or you've just started
+    static float cashF = 1, cashT = 7; static int lastBank = -1; if (hud::moneyT > 0 || wallet::bank != lastBank || pr) { cashT = std::max(cashT, 4.f); lastBank = wallet::bank; } cashT -= dt;
+    hud::fadeTo(cashF, cashT > 0, dt, 6, 1.5f); { float k = hud::easeOut(cashF); HUD_STAR_Y = 54 + 58 * k; HUD_ID_Y = HUD_STAR_Y + 28; }
+    { static float wy = 0; float want = police::stars() > 0 || police::suspicion() > 0.02f ? HUD_ID_Y + 26 : HUD_STAR_Y - 6; wy = wy ? wy + (want - wy) * clampf(8 * dt, 0, 1) : want; HUD_WPN_Y = wy; }
     drawWeapon();
-    if (const char *pr = prompt()) hud::drawPrompt(SCREEN_W / 2, SCREEN_H - 150, pr, 2.3f);   // GTA 6: white words, real button glyphs
     if (!econ::mine().empty()) {   // duffel icons + what you stand to lose
-        float bx = SCREEN_W - 172, by = HUD_WPN_Y + 60;
+        float bx = SCREEN_W - 172, by = HUD_WPN_Y + 72;
         for (size_t i = 0; i < econ::mine().size(); i++) {
             float fill = econ::units(econ::mine()[i]) / (float)econ::bagCap;
             rect2D(bx + i * 34, by, 28, 18, rgb(15, 10, 25), 230);
@@ -1406,7 +1430,7 @@ static void drawHUD(float dt) {
     HP(2);
     // health
     {   // GTA 6 vitals, top-left: health, stamina when you're using it, the car when you're in one
-        bool alert = police::stars() > 0 || weapons::inv.cur != weapons::W_FISTS || rob::active() || gameState != ST_PLAY;
+        bool alert = police::stars() > 0 || P.aimT > 0 || rob::active() || gameState != ST_PLAY;
         hud::drawVitals(dt, P.health, jobs::maxHealth(), act::stam(), P.car >= 0 ? clampf(cars[P.car].health / 100.f, 0, 1) : -1.f, alert, clock_, 16, 14);
     }
     HP(3);
@@ -1415,22 +1439,22 @@ static void drawHUD(float dt) {
     char b[64];
     int mins = (int)minutes;
     snprintf(b, sizeof b, "%s %02d:%02d", DAYS[day % 7], mins / 60, mins % 60);
-    text2D(SCREEN_W - textWidth(b, 3) - 18, 14, b, 3, rgb(255, 255, 255));
-    weather::drawIcon(SCREEN_W - textWidth(b, 3) - 26, 14);
-    hud::drawMoney(dt, money, SCREEN_W - 18, 44);
-    {   // the bank under the cash - VENMOO's blue V (GTA 6 does a B here; safe if you go down)
+    text2D(SCREEN_W - textWidth(b, 2.5f) - 20, 16, b, 2.5f, rgb(255, 255, 255));
+    weather::drawIcon(SCREEN_W - textWidth(b, 2.5f) - 26, 14);
+    hud::drawMoney(dt, money, SCREEN_W - 20, 44, (uint8_t)(255 * cashF));
+    if (cashF > 0.01f) {   // the bank under the cash - VENMOO's blue V (GTA 6 does a B here; safe if you go down)
         char bb[32]; snprintf(bb, sizeof bb, "$%d", wallet::bank);
-        float bw = textWidth(bb, 2.3f), bx = SCREEN_W - 18 - bw, by = 80;
-        text2D(bx, by, bb, 2.3f, rgb(170, 215, 255), 255, 0.12f);
-        circle2D(bx - 16, by + 8, 11, hud::INK, 255, 16); circle2D(bx - 16, by + 8, 9, rgb(61, 149, 206), 255, 16);   // VENMOO blue
-        text2D(bx - 20, by + 2, "V", 1.7f, rgb(255, 255, 255), 255, 0, false);
+        uint8_t ca = (uint8_t)(255 * cashF); float bw = textWidth(bb, 2.3f), bx = SCREEN_W - 20 - bw, by = 78;
+        text2D(bx, by, bb, 2.3f, rgb(170, 215, 255), ca, 0.12f);
+        circle2D(bx - 16, by + 8, 11, hud::INK, ca, 16); circle2D(bx - 16, by + 8, 9, rgb(61, 149, 206), ca, 16);   // VENMOO blue
+        text2D(bx - 20, by + 2, "V", 1.7f, rgb(255, 255, 255), ca, 0, false);
         if (money >= wallet::CAP) text2D(bx - 34 - textWidth("POCKETS FULL", 1.6f), by + 3, "POCKETS FULL", 1.6f, rgb(255, 180, 60));
     }
     if (districtT > 0) {
-        hud::drawDistrict(popup, districtT, SCREEN_W, SCREEN_H);
+        hud::drawDistrict(popup, districtT, SCREEN_W, SCREEN_H - prUp);
         districtT -= dt;
     }
-    hud::drawPopups(dt, districtT > 0 ? SCREEN_H - 150 : SCREEN_H - 66, SCREEN_W - 26);
+    hud::drawPopups(dt, (districtT > 0 ? SCREEN_H - 142 : SCREEN_H - 58) - prUp, SCREEN_W - 26);
     if (popupT > 0) popupT -= dt;
     HP(5);
     jobs::drawHUD();
@@ -1457,7 +1481,7 @@ static void drawHUD(float dt) {
         circle2D(cx + cosf(a) * 8, cy + sinf(a) * 8, 7, rgb(255, 255, 255), 255, 10);
         text2D(x + 14, y + 74, "O: GIVE UP", 1.6f, rgb(170, 160, 200));
     }
-    if (hintT > 0 && !jobs::active() && !rob::active() && !hotCar && !events::active()) {
+    if (hintT > 0 && !jobs::active() && !rob::active() && !hotCar && !events::active() && !story::active() && !farm::raiding()) {
         const char *h1 = P.car < 0 ? "SQUARE: WEAPONS   O: ROLL   DPAD: CREW" : "R: GAS   L: BRAKE   X: DRIFT   O: NITRO";
         uint8_t a = (uint8_t)(255 * clampf(hintT, 0, 1));
         hud::drawPrompt(SCREEN_W / 2, 22, h1, 2.f, a);

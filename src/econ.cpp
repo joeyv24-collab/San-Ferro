@@ -15,6 +15,8 @@ const Good GOODS[NGOODS] = {   // three tiers, like CTW's six drugs
     {"Pills",      420,  rgb(240, 120, 200)},
     {"Electronics",1150, rgb(90, 220, 220)},
     {"Jewelry",   1600,  rgb(255, 215, 80)},
+    {"Weed",       110,  rgb(120, 230, 110)},
+    {"Crystal",    380,  rgb(90, 220, 255)},
 };
 struct Gang { const char *name; int sells, buys; };
 static const Gang GANGS[] = {
@@ -79,7 +81,7 @@ void init() {
         const Gang &g = GANGS[DGANG[d]];
         Dealer dl; dl.x = ox; dl.z = oz; dl.h = (h >> 20) % 4 * (PI / 2); dl.district = d;
         // dealers only move street product; electronics + jewelry go to fences
-        dl.sells = ((h >> 22) % 10 < 7 ? g.sells : (int)((h >> 24) % NGOODS)) % NDRUGS;
+        dl.sells = ((h >> 22) % 10 < 7 ? g.sells : (int)((h >> 24) % 6)) % NDRUGS;
         int buys = g.buys % NDRUGS;
         dl.prefers = buys == dl.sells ? (buys + 1) % NDRUGS : buys;
         dl.extra = (dl.sells + 1 + (h >> 27) % 3) % NDRUGS; if (dl.extra == dl.prefers) dl.extra = (dl.extra + 1) % NDRUGS; if (dl.extra == dl.sells) dl.extra = (dl.extra + 1) % NDRUGS;
@@ -109,8 +111,11 @@ static Mail *tipFor(int d, int g, bool cheap) {
     for (auto &m : mail) if (m.dealer == d && m.good == g && m.cheap == cheap) return &m;
     return 0;
 }
+float glut[NDEALERS]; int glutDay = 0;
+static void clearGlut() { if (glutDay > day) glutDay = day; for (; glutDay < day; glutDay++) for (float &g : glut) g = std::max(0.f, g - 20); }
+void soldHome(int d, int n) { clearGlut(); if (d >= 0 && d < NDEALERS) glut[d] += n; }
 int sellPrice(int d, int g) {
-    if (fenceGood(g)) return 0;
+    if (fenceGood(g) || g >= G_WEED) return 0;
     const Dealer &dl = dealers[d];
     Mail *t = tipFor(d, g, true);
     if (!t && g != dl.sells && g != dl.extra) return 0;
@@ -122,6 +127,10 @@ int sellPrice(int d, int g) {
 int buyPrice(int d, int g) {
     if (fenceGood(g)) return 0;
     const Dealer &dl = dealers[d];
+    if (g >= G_WEED) {   // everyone has a taste for it, some more than others; it changes every three days
+        clearGlut(); float w = 0.8f + (hash2(d * 5 + g, day / 3, 17) % 61) / 100.f, full = d < NDEALERS ? std::max(0.45f, 1 - glut[d] * 0.02f) : 1;
+        return std::max(1, (int)(GOODS[g].base * w * full * gangs::priceMod(dl.district, true) + 0.5f));
+    }
     float k = g == dl.prefers ? 1.55f : 0.8f;
     if (Mail *t = tipFor(d, g, false)) k = t->mult;
     return std::max(1, (int)(GOODS[g].base * k * fluct(d, g, 2) * gangs::priceMod(dl.district, true) + 0.5f));

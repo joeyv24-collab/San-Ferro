@@ -74,10 +74,17 @@ jobs:
           printf '0 time 13\n18 order 1 1\n600 goto spray\n640 goods 0 3\n705 order 1 7\n730 quit\n' > hand.txt
           SF_LOG=1 SF_SCRIPT=hand.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee hand.log
           grep -q "NYX: GOT IT" hand.log
-          # both wheels by button: time stands still while they're open. Weapons: point right-down = SMG. Crew: top-right = come here
-          printf '0 time 13\n3 goto spray\n5 give 2\n10 hold square\n12 release square\n14 stick 0.87 0.5\n18 hold cross\n19 stick 0 0\n20 release cross\n30 hold right\n32 release right\n34 stick 0.7 -0.7\n40 hold cross\n41 stick 0 0\n42 release cross\n50 baginfo\n60 hold circle\n62 release circle\n90 pos  \n91 quit\n' > wheel.txt
+          # both wheels by button: time stands still while they're open. Weapons page: one right of the pistol = SMG. Crew: top-right = come here
+          printf '0 time 13\n3 goto spray\n5 give 2\n6 give 1\n10 hold square\n12 release square\n14 stick 0.87 0.5\n18 hold cross\n19 stick 0 0\n20 release cross\n30 hold right\n32 release right\n34 stick 0.7 -0.7\n40 hold cross\n41 stick 0 0\n42 release cross\n50 baginfo\n60 hold circle\n62 release circle\n90 pos  \n91 quit\n' > wheel.txt
           SF_LOG=1 SF_SAVE=wheel.sav SF_SCRIPT=wheel.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee wheel.log
           grep -q "POPUP: SMG" wheel.log && grep -q "NYX: PULLING UP NOW" wheel.log
+          # a farm: buy it, plant, let it grow, bring it in, bag it, and it's still yours after a reload
+          printf '3 money 48000\n4 goto front 0\n8 hold triangle\n9 release triangle\n14 hold cross\n15 release cross\n20 hold cross\n21 release cross\n40 hold circle\n41 release circle\n52 front grow 0.999\n60 hold circle\n61 release circle\n112 hold triangle\n113 release triangle\n118 hold cross\n119 release cross\n140 hold circle\n141 release circle\n175 hold cross\n176 release cross\n180 front stat\n184 hold circle\n185 release circle\n190 save  \n195 quit\n' > farm.txt
+          SF_SAVE=farm.sav SF_SCRIPT=farm.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee farm.log
+          grep -q "FRONT SUNNY DAYS NURSERY ok 1 own 1 stage 0" farm.log && grep -qE "FRONTS .* weed [1-9]" farm.log
+          printf '10 front stat\n20 quit\n' > farm2.txt
+          SF_SAVE=farm.sav SF_SCRIPT=farm2.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee farm2.log
+          grep -qE "FRONTS .* weed [1-9]" farm2.log
           # a sister drives you across town to your waypoint: she has to actually get there
           printf '0 time 13\n3 goto spray\n5 car 0\n7 enter\n10 order 1 1\n700 wp 1500 2600\n701 order 1 2\n5400 quit\n' > ride.txt
           # phase 6: open-world activities

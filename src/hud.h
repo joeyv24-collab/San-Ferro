@@ -75,7 +75,7 @@ inline void pushPopup(const char *s) {
         pops[i].life = pops[i].t + 3.f; pops[i].pulse = 1; return;
     }
     if (npops == 4) { memmove(pops, pops + 1, sizeof(Pop) * 3); npops = 3; }
-    if (npops >= 3) pops[0].life = std::min(pops[0].life, pops[0].t + 0.5f);   // the oldest makes room
+    if (npops >= 2) pops[0].life = std::min(pops[0].life, pops[0].t + 0.5f);   // the oldest makes room
     Pop &p = pops[npops++];
     snprintf(p.text, sizeof p.text, "%s", s);
     p.type = popType(s); p.t = 0; p.life = 3.f + strlen(s) * 0.025f; p.y = -1; p.pulse = 0;
@@ -88,39 +88,40 @@ inline void drawPopups(float dt, float baseY, float rightX) {
     npops = w;
     for (int i = npops - 1, slot = 0; i >= 0; i--, slot++) {   // newest at the bottom, older ones stack upward
         Pop &p = pops[i];
-        float ty = baseY - slot * 40;
+        float ty = baseY - slot * 33;
         p.y = p.y < 0 ? ty : lerpf(p.y, ty, clampf(12 * dt, 0, 1));
         p.pulse = std::max(0.f, p.pulse - dt * 3);
         float in = easeBack(p.t / 0.32f), out = clampf((p.life - p.t) / 0.35f, 0, 1);
-        float size = std::min(2.6f, 820.f / (strlen(p.text) * 6.f)) * (1 + p.pulse * 0.12f);
+        float size = std::min(2.15f, 640.f / textWidth(p.text, 1)) * (1 + p.pulse * 0.12f);
         float tw = textWidth(p.text, size), th = 7 * size;
         float x = rightX - tw - 14 + (1 - easeOut(p.t / 0.32f)) * 260 + (1 - out) * 120;
         uint8_t a = (uint8_t)(255 * clampf(p.t / 0.12f, 0, 1) * out);
         float sc = 0.6f + 0.4f * in;   // pop-in squash
-        float ph = (th + 14) * sc, py = p.y + (th + 14 - ph) / 2;
-        panel2D(x - 14, py, tw + 30, ph, 8, rgb(24, 18, 44), (uint8_t)(a * 0.85f));
-        slant2D(x - 28, py, 12, ph, 8, acc[p.type], a);
-        if (sc > 0.85f) text2D(x + 2, p.y + 7, p.text, size, p.pulse > 0.5f ? rgb(255, 255, 255) : col[p.type], a, 0.15f, true);
+        float ph = (th + 12) * sc, py = p.y + (th + 12 - ph) / 2;
+        panel2D(x - 12, py, tw + 26, ph, 6, rgb(20, 15, 36), (uint8_t)(a * 0.8f));
+        slant2D(x - 12, py, 6, ph, 6, acc[p.type], a);
+        if (sc > 0.85f) text2D(x + 2, p.y + 6, p.text, size, p.pulse > 0.5f || p.type == POP_INFO ? rgb(255, 255, 255) : col[p.type], a, 0, false);
     }
 }
 
 // ------------------------------------------------------------ money
 inline double moneyShown = -1; inline int moneyLast = 0, moneyDelta = 0; inline float moneyT = 0;
-inline void drawMoney(float dt, int money, float rightX, float y) {
+inline void drawMoney(float dt, int money, float rightX, float y, uint8_t al = 255) {
     if (moneyShown < 0) { moneyShown = money; moneyLast = money; }
     if (money != moneyLast) { moneyDelta = (moneyT > 0 ? moneyDelta : 0) + money - moneyLast; moneyLast = money; moneyT = 2.2f; }
     double diff = money - moneyShown;
     double step = std::max(fabs(diff) * 7.0 * dt, 500.0 * dt);
     moneyShown = fabs(diff) <= step ? money : moneyShown + (diff > 0 ? step : -step);
     bool rolling = (int)moneyShown != money;
+    if (!al) { if (moneyT > 0) moneyT -= dt; return; }
     char b[32]; snprintf(b, sizeof b, "$%d", (int)moneyShown);
     float size = 3.4f, w = textWidth(b, size);
     RGB c = rgb(120, 225, 120);
     if (rolling) c = diff > 0 ? rgb(190, 255, 170) : rgb(255, 120, 110);
-    text2D(rightX - w, y, b, size, c, 255, 0.12f);
+    text2D(rightX - w, y, b, size, c, al, 0.12f);
     {   // GTA 6: a green card for the cash you're carrying
         float ix = rightX - w - 36, iy = y + 3;
-        rect2D(ix - 2, iy - 2, 30, 22, INK); rect2D(ix, iy, 26, 18, rgb(90, 200, 110)); rect2D(ix, iy + 4, 26, 4, rgb(40, 110, 60)); rect2D(ix + 3, iy + 11, 9, 3, rgb(220, 255, 220));
+        rect2D(ix - 2, iy - 2, 30, 22, INK, al); rect2D(ix, iy, 26, 18, rgb(90, 200, 110), al); rect2D(ix, iy + 4, 26, 4, rgb(40, 110, 60), al); rect2D(ix + 3, iy + 11, 9, 3, rgb(220, 255, 220), al);
         w += 40;
     }
     if (moneyT > 0 && moneyDelta) {
@@ -217,7 +218,7 @@ inline void drawDistrict(const char *name, float t, float W, float H) {   // t c
     if (t <= 0) return;
     float age = 3.5f - t;
     float in = easeBack(age / 0.4f), out = easeOut(t / 0.45f);
-    float size = 3.8f, tw = textWidth(name, size);
+    float size = 3.4f, tw = textWidth(name, size);
     float x = W - tw - 44 + (1 - in) * (tw + 120) + (1 - out) * (tw + 120), y = H - 82;
     unsigned hsh = 0; for (const char *c = name; *c; c++) hsh = hsh * 31 + (unsigned char)*c;
     static const RGB acc[] = {{230, 50, 70}, {255, 190, 40}, {60, 180, 255}, {120, 220, 90}, {200, 90, 230}, {255, 130, 50}};

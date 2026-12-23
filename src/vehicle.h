@@ -2,7 +2,7 @@
 #include "render.h"
 
 // A duffel bag of loot. Goods (by econ index) plus dirty cash for later robberies.
-struct Bag { int goods[6] = {0, 0, 0, 0, 0, 0}; int cash = 0; int marked = 0; };   // cash: launder at a safehouse; marked: bank bills, fence only
+struct Bag { int goods[8] = {0, 0, 0, 0, 0, 0, 0, 0}; int cash = 0; int marked = 0; };   // cash: launder at a safehouse; marked: bank bills, fence only
 #include <vector>
 struct CarType {
     const char *name; float len, wid, hgt;

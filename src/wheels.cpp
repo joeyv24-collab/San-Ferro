@@ -1,4 +1,4 @@
-// Time-stopping wheels. SQUARE: weapons, mask, hats. D-PAD RIGHT: the crew.
+// Time-stopping pickers: a page of weapons and a wheel of crew orders. SQUARE: weapons, mask, hats. D-PAD RIGHT: the crew.
 // Two ways to use them, both work everywhere: tap to open, point with a stick, CROSS to pick, CIRCLE to close;
 // or hold the button, point, and let go.
 #include "game.h"
@@ -16,6 +16,7 @@ static float openT = 0, animT = 0, denyT = 0, hot[8]; static bool pointed = fals
 static WheelSlot S[8]; static int nS = 0;
 static const float PIE = 3.14159265f;
 
+static const int COLS = 3;   // the weapon page is a 3 x 2 grid
 bool active() { return mode != OFF; }
 int used = 0;
 static void fillWeapons() {
@@ -55,13 +56,18 @@ void update(const Input &in, float dt) {
     if (stale) {   // already running when you opened it: that direction isn't a choice until the stick moves
         if (!push) stale = false; else { float a = atan2f(x, -y); if (staleA > 9) staleA = a; if (fabsf(wrapAngle(a - staleA)) > 0.6f) stale = false; else push = false; }
     }
-    if (push) {
+    if (mode == WEAPONS) {   // Chinatown Wars on PSP: a page of what you're carrying, stick or d-pad to move, CROSS to pick
+        static float rep = 0; int dx = 0, dy = 0; if (sel < 0) sel = 0; rep -= dt;
+        if (in.pressed & B_LEFT) dx = -1; else if (in.pressed & B_RIGHT) dx = 1; else if (in.pressed & B_UP) dy = -1; else if (in.pressed & B_DOWN) dy = 1;
+        else if (!push) rep = 0; else if (rep <= 0) { if (fabsf(x) > fabsf(y)) dx = x > 0 ? 1 : -1; else dy = y > 0 ? 1 : -1; rep = 0.24f; }
+        if (dx || dy) { int c = sel % COLS, r = sel / COLS, rowsN = (nS + COLS - 1) / COLS; c = (c + dx + COLS) % COLS; r = (r + dy + rowsN) % rowsN; sel = std::min(r * COLS + c, nS - 1); pointed = true; }
+    } else if (push) {
         float a = atan2f(x, -y); if (a < 0) a += 2 * PIE;   // clockwise from the top; a little stickiness round the current slice
         float st = 2 * PIE / nS; int n = (int)floorf(a / st + 0.5f) % nS;
         float off = sel >= 0 ? fabsf(wrapAngle(a - sel * st)) : 9; if (off > st * 0.6f) sel = n;
         pointed = true;
-    } else if (mode == WEAPONS || !(in.pressed & B_RIGHT)) {
-        if (in.pressed & (B_DOWN | (mode == WEAPONS ? B_RIGHT : 0))) sel = (sel + 1) % nS; else if (in.pressed & (B_UP | B_LEFT)) sel = (sel + nS - 1) % nS;
+    } else if (!(in.pressed & B_RIGHT)) {
+        if (in.pressed & B_DOWN) sel = (sel + 1) % nS; else if (in.pressed & (B_UP | B_LEFT)) sel = (sel + nS - 1) % nS;
     }
     if (sel != was) audio::ui(0);
     if (mode == CREWW && (in.pressed & (B_L | B_R))) { tab = (tab + ((in.pressed & B_R) ? 1 : 2)) % 3; fill(); audio::ui(0); }
@@ -71,16 +77,6 @@ void update(const Input &in, float dt) {
 }
 
 // ---------------------------------------------------------------- drawing
-static void wedge(float cx, float cy, float r0, float r1, float a0, float a1, RGB in, RGB out, uint8_t al) {
-    int n = std::max(2, (int)((a1 - a0) / 0.10f)); static std::vector<Vtx> v; v.clear();
-    for (int i = 0; i < n; i++) {
-        float p = a0 + (a1 - a0) * i / n, q = a0 + (a1 - a0) * (i + 1) / n;
-        Vtx A = {cx + sinf(p) * r0, cy - cosf(p) * r0, 0, 0, 0, in.r, in.g, in.b, al}, B = {cx + sinf(p) * r1, cy - cosf(p) * r1, 0, 0, 0, out.r, out.g, out.b, al};
-        Vtx C = {cx + sinf(q) * r1, cy - cosf(q) * r1, 0, 0, 0, out.r, out.g, out.b, al}, D = {cx + sinf(q) * r0, cy - cosf(q) * r0, 0, 0, 0, in.r, in.g, in.b, al};
-        Vtx t[6] = {A, B, C, A, C, D}; v.insert(v.end(), t, t + 6);
-    }
-    drawArrays(v.data(), (int)v.size());
-}
 static void line(float x0, float y0, float x1, float y1, float w, RGB c, uint8_t a) {
     float dx = x1 - x0, dy = y1 - y0, l = sqrtf(dx * dx + dy * dy) + 1e-3f, nx = -dy / l * w / 2, ny = dx / l * w / 2;
     hud::quad2D(x0 + nx, y0 + ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny, c, a);
@@ -114,52 +110,67 @@ static void icon(int k, float x, float y, float s, RGB c, RGB bg, uint8_t a) {
     }
 }
 static void centred(float cx, float y, const char *t, float size, RGB c, uint8_t a, bool outline = true) { text2D(cx - textWidth(t, size) / 2 + size * 0.5f, y, t, size, c, a, 0, outline); }
-static void bar(float x, float y, const char *t, float v, RGB c, uint8_t a) {
-    text2D(x, y, t, 1.3f, rgb(190, 184, 215), a, 0, false); rect2D(x + 58, y, 72, 8, rgb(14, 8, 24), a); rect2D(x + 60, y + 2, 68 * clampf(v, 0, 1), 4, c, a);
-}
 static void key(float x, float y, const char *k, const char *t, uint8_t a) {   // a button chip and what it does
     float w = textWidth(k, 1.7f) + 12; rect2D(x, y - 5, w, 23, rgb(240, 236, 250), a); text2D(x + 7, y, k, 1.7f, rgb(20, 14, 36), a, 0, false);
     text2D(x + w + 8, y, t, 1.7f, rgb(255, 255, 255), a);
 }
 static float keyW(const char *k, const char *t) { return textWidth(k, 1.7f) + 20 + textWidth(t, 1.7f); }
 
+void weaponIcon(int w, float x, float y, float s, uint8_t a) {   // the HUD's silhouette: white with an ink edge
+    static const int IC[] = {IC_FIST, IC_PISTOL, IC_SMG, IC_SHOTGUN}; static const float OX[] = {-2, 2, 0, 0, -1.5f, 1.5f, -1.5f, 1.5f}, OY[] = {0, 0, -2, 2, -1.5f, -1.5f, 1.5f, 1.5f};
+    for (int i = 0; i < 8; i++) icon(IC[w & 3], x + OX[i], y + OY[i], s, hud::INK, hud::INK, a);
+    icon(IC[w & 3], x, y, s, rgb(255, 255, 255), hud::INK, a);
+}
+static void drawWeaponPage(float dt) {
+    animT += dt; float k = hud::easeOut(animT / 0.16f); uint8_t A = (uint8_t)(255 * k); RGB col = rgb(255, 200, 60); begin2D();
+    rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(10, 6, 26), (uint8_t)(120 * k));
+    const float TW = 186, TH = 116, G = 12, W = TW * 3 + G * 2 + 36, X = 480 - W / 2, Y = 74 + (1 - k) * 40, H = 398;
+    rect2D(X + 7, Y + 9, W, H, rgb(0, 0, 0), (uint8_t)(120 * k)); rect2D(X - 5, Y - 5, W + 10, H + 10, hud::INK, A); rect2D(X, Y, W, H, rgb(30, 24, 54), A);
+    hud::slant2D(X - 14, Y - 26, 236, 48, 12, hud::INK, A); hud::slant2D(X - 10, Y - 22, 228, 40, 12, rgb(210, 40, 60), A); text2D(X + 14, Y - 13, "WEAPONS", 3.2f, rgb(255, 255, 255), A, 0.12f, true);
+    for (int i = 0; i < nS; i++) {
+        hot[i] = approach(hot[i], i == sel ? 1.f : 0.f, 14 * dt); bool ok = S[i].ok, s = i == sel, gun = i < weapons::NW, cur = gun && weapons::inv.cur == i;
+        float x = X + 18 + (i % COLS) * (TW + G) + (s && denyT > 0 ? sinf(denyT * 60) * 5 * denyT / 0.35f : 0), y = Y + 36 + (i / COLS) * (TH + G), e = 3 + 3 * hot[i];
+        RGB bg = s ? (ok ? col : rgb(120, 112, 140)) : ok ? rgb(62, 52, 100) : rgb(38, 32, 60), fg = s ? rgb(20, 14, 36) : ok ? rgb(255, 255, 255) : rgb(104, 97, 130);
+        rect2D(x - e, y - e, TW + 2 * e, TH + 2 * e, s ? rgb(255, 255, 255) : hud::INK, A); if (s) rect2D(x - 3, y - 3, TW + 6, TH + 6, hud::INK, A);
+        rect2D(x, y, TW, TH, bg, A); hud::quad2D(x, y, x + TW * 0.45f, y, x + TW * 0.2f, y + TH, x, y + TH, mix(bg, rgb(255, 255, 255), 0.1f), A);   // a comic slash of light
+        icon(S[i].icon, x + TW / 2, y + 48, gun ? 2.0f : 1.7f, fg, bg, A); text2D(x + 10, y + TH - 23, S[i].name, 1.9f, fg, A, 0, false);
+        if (gun && i) { char n[12]; snprintf(n, sizeof n, "%d", weapons::inv.ammo[i]); text2D(x + TW - 10 - textWidth(n, 1.9f), y + TH - 23, n, 1.9f, fg, A, 0, false); }
+        if (cur) { hud::slant2D(x + TW - 62, y + 8, 56, 18, 4, hud::INK, A); text2D(x + TW - 53, y + 12, "IN HAND", 1.1f, col, A, 0, false); }
+    }
+    float y = Y + 296; rect2D(X, y, W, H - 296, rgb(16, 11, 32), A); rect2D(X, y, W, 4, col, A);   // what you're looking at
+    if (sel >= 0 && sel < nS) {
+        text2D(X + 20, y + 18, S[sel].name, 3.2f, S[sel].ok ? col : rgb(255, 120, 100), A, 0, false); text2D(X + 20, y + 52, S[sel].text, 1.9f, rgb(214, 208, 235), A, 0, false);
+        if (sel < weapons::NW) { const weapons::Def &d = weapons::DEFS[sel]; const char *N[] = {"POWER", "SPEED", "RANGE"}; float V[] = {sel ? d.dmg * d.pellets / 120.f : 0.12f, d.rate / 11.f, sel ? d.range / 60.f : 0.05f};
+            for (int i = 0; i < 3; i++) { float bx = X + W - 252, by = y + 18 + i * 20; text2D(bx, by, N[i], 1.7f, rgb(190, 184, 215), A, 0, false); rect2D(bx + 74, by, 160, 12, hud::INK, A); rect2D(bx + 76, by + 2, 156 * clampf(V[i], 0, 1), 8, col, A); } }
+    }
+    hud::drawPrompt(480, 500, "X: CHOOSE   O: CLOSE", 2.1f, A, 1); end2D();
+}
 void draw(float dt) {
     if (mode == OFF) return;
+    if (mode == WEAPONS) { drawWeaponPage(dt); return; }
     animT += dt; float k = clampf(animT / 0.14f, 0, 1); k = 1 - (1 - k) * (1 - k);
-    uint8_t A = (uint8_t)(255 * k); const float cx = 480, cy = 268; float grow = 0.86f + 0.14f * k;
+    uint8_t A = (uint8_t)(255 * k); const float cx = 480, cy = 256; float grow = 0.86f + 0.14f * k;
     int f = mode == CREWW ? who() : econ::who; RGB col = mode == WEAPONS ? rgb(255, 200, 60) : f < econ::CREW ? color(f) : rgb(255, 214, 90);
     begin2D();
     rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(10, 6, 26), (uint8_t)(178 * k)); rect2D(0, 480, SCREEN_W, SCREEN_H - 480, rgb(10, 6, 26), (uint8_t)(205 * k));
-    float st = 2 * PIE / nS, gap = 0.022f, R0 = 84 * grow, R1 = 200 * grow;
-    wedge(cx + 5, cy + 7, R0 - 6, R1 + 7, 0, 2 * PIE, rgb(0, 0, 0), rgb(0, 0, 0), (uint8_t)(110 * k));
-    wedge(cx, cy, R0 - 5, R1 + 5, 0, 2 * PIE, hud::INK, hud::INK, A);
-    for (int pass = 0; pass < 2; pass++) for (int i = 0; i < nS; i++) {   // the chosen slice goes on top
+    float st = 2 * PIE / nS;   // GTA 6: hard-edged plates in a ring instead of pie slices, with this game's ink round them
+    for (int pass = 0; pass < 2; pass++) for (int i = 0; i < nS; i++) {   // the chosen plate goes on top
         if ((i == sel) != (pass == 1)) continue;
-        hot[i] = approach(hot[i], i == sel ? 1.f : 0.f, 9 * dt);
-        float a0 = i * st - st / 2 + gap, a1 = i * st + st / 2 - gap, h = hot[i], out = R1 + 16 * h; bool ok = S[i].ok, s = i == sel;
-        float shake = s && denyT > 0 ? sinf(denyT * 60) * 5 * denyT / 0.35f : 0, x = cx + shake;
-        if (h > 0) wedge(x, cy, R0 - 5, out + 6, a0 - 0.03f, a1 + 0.03f, hud::INK, hud::INK, A);
-        RGB in = s ? (ok ? col : rgb(120, 112, 140)) : ok ? rgb(52, 42, 92) : rgb(33, 28, 52), ou = s ? (ok ? mix(col, rgb(255, 255, 255), 0.35f) : rgb(140, 132, 160)) : ok ? rgb(70, 56, 122) : rgb(38, 33, 60);
-        wedge(x, cy, R0, out, a0, a1, in, ou, A);
-        bool current = mode == WEAPONS && i < weapons::NW && weapons::inv.cur == i;
-        if (current && !s) wedge(x, cy, out - 6, out, a0, a1, col, col, A);
-        RGB fg = s ? rgb(20, 14, 36) : ok ? rgb(255, 255, 255) : rgb(104, 97, 130); RGB bg = mix(in, ou, 0.5f);
-        float mid = i * st, r = (R0 + out) / 2 + 2, ix = x + sinf(mid) * r, iy = cy - cosf(mid) * r;
-        icon(S[i].icon, ix, iy - 9, (mode == WEAPONS ? 1.25f : 1.02f) * grow, fg, bg, A);
-        const char *sp = strchr(S[i].name, ' '); float ts = 1.45f;   // two words, two lines
-        if (sp && textWidth(S[i].name, ts) > 76) { char w[24]; int n = std::min((int)(sp - S[i].name), 23); memcpy(w, S[i].name, n); w[n] = 0; centred(ix, iy + 13, w, ts, fg, A, !s && ok); centred(ix, iy + 26, sp + 1, ts, fg, A, !s && ok); }
-        else centred(ix, iy + 15, S[i].name, ts, fg, A, !s && ok);
+        hot[i] = approach(hot[i], i == sel ? 1.f : 0.f, 12 * dt);
+        float mid = i * st, h = hot[i]; bool ok = S[i].ok, s = i == sel, current = mode == WEAPONS && i < weapons::NW && weapons::inv.cur == i;
+        float w = (172 + 14 * h) * grow, hh = (82 + 10 * h) * grow, shake = s && denyT > 0 ? sinf(denyT * 60) * 5 * denyT / 0.35f : 0;
+        float ix = cx + sinf(mid) * 292 * grow + shake, iy = cy - cosf(mid) * 162 * grow, x = ix - w / 2, y = iy - hh / 2;
+        rect2D(x + 5, y + 6, w, hh, rgb(0, 0, 0), (uint8_t)(110 * k)); rect2D(x - 4, y - 4, w + 8, hh + 8, hud::INK, A);
+        RGB bgc = s ? (ok ? col : rgb(120, 112, 140)) : ok ? rgb(48, 40, 78) : rgb(30, 26, 46), fg = s ? rgb(20, 14, 36) : ok ? rgb(255, 255, 255) : rgb(104, 97, 130);
+        rect2D(x, y, w, hh, bgc, A); if (!s && ok) rect2D(x, y, w, 3, mix(bgc, rgb(255, 255, 255), 0.22f), A);
+        if (current && !s) rect2D(x, y + hh - 5, w, 5, col, A);
+        icon(S[i].icon, ix, iy - 12, (mode == WEAPONS ? 1.35f : 1.1f) * grow, fg, bgc, A);
+        float ts = std::min(1.9f, (w - 14) / textWidth(S[i].name, 1)); centred(ix, y + hh - 21, S[i].name, ts, fg, A, false);
+        if (mode == WEAPONS && i && i < weapons::NW) { char n[12]; snprintf(n, sizeof n, "%d", weapons::inv.ammo[i]); text2D(x + w - textWidth(n, 1.7f) - 7, y + 7, n, 1.7f, fg, A, 0, false); }
     }
     // the middle: who or what this is about
     circle2D(cx, cy, 76 * grow, hud::INK, A, 40); circle2D(cx, cy, 71 * grow, rgb(28, 22, 54), A, 40);
-    char b[48];
-    if (mode == WEAPONS) {
-        if (sel >= 0 && sel < weapons::NW) {
-            const weapons::Def &d = weapons::DEFS[sel]; centred(cx, cy - 46, S[sel].name, 2.2f, col, A);
-            if (sel) { snprintf(b, sizeof b, "%d", weapons::inv.ammo[sel]); centred(cx, cy - 22, b, 3.f, S[sel].ok ? rgb(255, 255, 255) : rgb(255, 90, 80), A); } else centred(cx, cy - 16, "--", 2.4f, rgb(255, 255, 255), A);
-            float x = cx - 64, y = cy + 10; bar(x, y, "POWER", sel ? d.dmg * d.pellets / 120.f : 0.12f, col, A); bar(x, y + 13, "SPEED", d.rate / 11.f, col, A); bar(x + 0, y + 26, "RANGE", sel ? d.range / 60.f : 0.05f, col, A);
-        } else if (sel >= 0) centred(cx, cy - 6, S[sel].name, 2.0f, col, A);
-    } else if (f < econ::CREW) {
+    if (f < econ::CREW) {
         circle2D(cx, cy - 28, 24, hud::INK, A, 24); circle2D(cx, cy - 28, 21, healthOf(f) > 0 ? col : rgb(110, 100, 120), A, 24);
         char ini[2] = {"NYX"[f % 3], 0}; centred(cx, cy - 40, ini, 3.4f, rgb(255, 255, 255), A);
         centred(cx, cy + 4, name(f), 2.2f, rgb(255, 255, 255), A);
@@ -176,7 +187,7 @@ void draw(float dt) {
         rect2D(x - 38, y + 1, 28, 24, rgb(240, 236, 250), A); text2D(x - 29, y + 6, "L", 1.9f, rgb(20, 14, 36), A, 0, false);
         rect2D(x + w * 3 + 26, y + 1, 28, 24, rgb(240, 236, 250), A); text2D(x + w * 3 + 35, y + 6, "R", 1.9f, rgb(20, 14, 36), A, 0, false);
         for (int i = 0; i < 3; i++) { bool on = i == tab; hud::panel2D(x + i * (w + 8), y, w, 26, 6, on ? C[i] : rgb(38, 31, 68), A); centred(x + i * (w + 8) + w / 2 + 3, y + 7, N[i], 1.9f, on ? rgb(20, 14, 36) : rgb(200, 194, 225), A, false); }
-    } else hud::comicText(cx - textWidth("WEAPONS", 2.6f) / 2, 16, "WEAPONS", 2.6f, col, A, 0.12f, false);
+    }
     // what the chosen slice will do, in plain words
     if (sel >= 0 && sel < nS) {
         const char *t = S[sel].text; float w = std::max(260.f, textWidth(t, 1.8f) + 44), y = 487; RGB c = S[sel].ok ? col : rgb(255, 120, 100);

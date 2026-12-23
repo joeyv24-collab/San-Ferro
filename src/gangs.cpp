@@ -205,6 +205,7 @@ void onKill(const Ped &p) {
     if (warKills[d] == 5) showPopup("THEY'RE NOT HAPPY. KEEP THIS UP AND IT'S WAR");
     if (warKills[d] >= 8) { warD = d; warGang = p.gang; wave = 0; warX = P.x; warZ = P.z; waveT = 3; }
 }
+int turfGang(float x, float z) { int d = world::districtAt(x, z); int g = d >= 0 && d < MAXD ? own[d] : 0; return g >= 0 && g < NGANGS ? g : rand() % NGANGS; }
 void provoke(int g) { if (g >= 0 && g < NGANGS) heat[g] = std::max(heat[g], 0.9f); }
 bool hostile(int g, float x, float z) {
     if (g < 0 || g >= NGANGS) return false;

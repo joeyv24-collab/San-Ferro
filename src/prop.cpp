@@ -170,7 +170,7 @@ bool save(int h) {
     w.put(owned);
     w.put((int)pvs.size());
     for (auto &v : pvs) { w.put(v.type); w.put(v.color); w.put(v.house); w.bags(v.trunk); }
-    for (int g = 0; g < econ::NGOODS; g++) w.put(econ::stash[g]);
+    for (int g = 0; g < 6; g++) w.put(econ::stash[g]);
     w.put(econ::bagCap);
     for (int c = 0; c < econ::CREW; c++) w.bags(econ::carry[c]);
     for (int i = 0; i < weapons::NW; i++) w.put(weapons::inv.ammo[i]);
@@ -187,6 +187,8 @@ bool save(int h) {
     w.put((uint8_t)econ::who);   // crew: who you're playing
     { std::vector<uint8_t> blob; act::save(blob); w.put((int)blob.size()); w.d.insert(w.d.end(), blob.begin(), blob.end()); }   // phase 6
     w.put((uint32_t)(0x54550000u | (tutorial::mask & 0xffu)));   // first-night tutorial
+    w.put((uint32_t)0x32444f47); auto more = [&](const std::vector<Bag> &v) { for (auto &b : v) for (int g = 6; g < econ::NGOODS; g++) w.put(b.goods[g]); };   // "GOD2": the home-made goods of the stash and every bag, in save order
+    for (int g = 6; g < econ::NGOODS; g++) w.put(econ::stash[g]); for (auto &v : pvs) more(v.trunk); for (int c = 0; c < econ::CREW; c++) more(econ::carry[c]);
     lastH = h;
     return plat_write_save(w.d.data(), (int)w.d.size());
 }
@@ -219,7 +221,7 @@ bool load() {
     int np = r.get<int>(); if (np < 0 || np > 64) return false;
     std::vector<PV> pv;
     for (int i = 0; i < np; i++) { PV v{}; v.type = r.get<int>(); v.color = r.get<int>(); v.house = r.get<int>(); v.alive = true; v.trunk = r.bags(); pv.push_back(v); }
-    int st[econ::NGOODS]; for (int g = 0; g < econ::NGOODS; g++) st[g] = r.get<int>();
+    int st[econ::NGOODS] = {0}; for (int g = 0; g < 6; g++) st[g] = r.get<int>();
     int cap = r.get<int>();
     std::vector<Bag> cr[econ::CREW]; for (int c = 0; c < econ::CREW; c++) cr[c] = r.bags();
     int whoLoaded = 0;
@@ -241,6 +243,8 @@ bool load() {
             R r3 = r; uint8_t wh = r.get<uint8_t>(); if (r.ok && wh < econ::CREW) whoLoaded = wh; else { r = r3; r.ok = true; }
             R r4 = r; int bl = r.get<int>();   // phase 6 activity blob
             if (r.ok && bl >= 0 && r.p + bl <= r.e) { act::load(r.p, r.p + bl); r.p += bl; R r5 = r; uint32_t tu = r.get<uint32_t>(); if (r.ok && (tu >> 16) == 0x5455) tutorial::mask = tu & 0xff; else { r = r5; r.ok = true; } } else { r = r4; r.ok = true; }
+            { R q = r; if (q.get<uint32_t>() == 0x32444f47 && q.ok) { auto more = [&](std::vector<Bag> &v) { for (auto &b : v) for (int g = 6; g < econ::NGOODS; g++) { int k = q.get<int>(); if (q.ok) b.goods[g] = std::max(0, k); } };
+                for (int g = 6; g < econ::NGOODS; g++) { int k = q.get<int>(); if (q.ok) st[g] = std::max(0, k); } for (auto &v : pv) more(v.trunk); for (int c = 0; c < econ::CREW; c++) more(cr[c]); if (q.ok) r = q; } }
         } else { r = r2; r.ok = true; }
     }
     money = m; minutes = mi; day = dy; P.health = hp > 0 ? hp : 100; lastH = h;

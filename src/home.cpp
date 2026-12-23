@@ -283,7 +283,7 @@ void update(const Input &in, float dt) {
         char ls[16][48]; int n = 0; act::stats(ls, n); if (n > 16) n = 16;
         std::vector<act::Item> it;
         for (int i = 0; i < n; i++) { act::Item x{}; snprintf(x.label, 44, "%.43s", ls[i]); x.enabled = false; it.push_back(x); }
-        act::Item x{}; snprintf(x.label, 44, "STORY MISSIONS: COMING LATER"); it.push_back(x);
+        act::Item x{}; snprintf(x.label, 44, "%s", story::status()); it.push_back(x);
         act::openMenu("WHITEBOARD", it, boardPick, "O BACK");
         break;
     }

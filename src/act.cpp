@@ -109,10 +109,10 @@ static void updateStamina(float dt) {
 }
 
 // ---------------------------------------------------------------- dispatch
-void init() { gangs::init(); tattoo::init(); extras::init(); biz::init(); cable::init(); boats::init(); wallet::init(); heists::init(); }
-bool modal() { return menuOn || tattoo::active() || heists::active(); }
-void updateModal(const Input &in, float dt) { if (menuOn) menuUpdate(in); else if (tattoo::active()) tattoo::update(in, dt); else if (heists::active()) heists::updateModal(in, dt); }
-void drawModal() { if (tattoo::active()) tattoo::draw(); if (heists::active()) heists::draw(); if (menuOn) menuDraw(); }
+void init() { gangs::init(); tattoo::init(); extras::init(); biz::init(); cable::init(); boats::init(); wallet::init(); heists::init(); farm::init(); }
+bool modal() { return story::talking() || menuOn || tattoo::active() || heists::active() || farm::active(); }
+void updateModal(const Input &in, float dt) { if (story::talking()) story::updateTalk(in); else if (menuOn) menuUpdate(in); else if (farm::active()) farm::updateModal(in, dt); else if (tattoo::active()) tattoo::update(in, dt); else if (heists::active()) heists::updateModal(in, dt); }
+void drawModal() { if (tattoo::active()) tattoo::draw(); if (heists::active()) heists::draw(); if (farm::active()) farm::draw(); if (menuOn) menuDraw(); if (story::talking()) story::drawTalk(1 / 30.f); }
 bool riding() { return cable::riding(); }
 bool frozen() { return extras::digging() || gangs::drilling(); }
 void ride(const Input &in, float dt) { cable::ride(in, dt); }
@@ -120,7 +120,7 @@ bool update(float dt, const Input &in) {
     updateStamina(dt);
     cable::update(dt);
     flow::update(dt, in);
-    events::update(dt, jobs::active() || rob::active() || extras::busy() || cable::riding() || heists::active());
+    { bool busy = jobs::active() || rob::active() || extras::busy() || cable::riding() || heists::active(); story::update(dt, in, busy || events::active()); events::update(dt, busy || story::active()); }
     boats::update(dt);
     bool used = false;
     if ((in.pressed & B_TRIANGLE) && P.car < 0 && P.downT <= 0) {
@@ -132,21 +132,20 @@ bool update(float dt, const Input &in) {
     if (gangs::update(dt, in2)) { used = true; in2.pressed &= ~B_TRIANGLE; in2.held &= ~B_TRIANGLE; }
     if (heists::update(dt, in2)) { used = true; in2.pressed &= ~B_TRIANGLE; in2.held &= ~B_TRIANGLE; }
     if (wallet::update(dt, in2)) { used = true; in2.pressed &= ~B_TRIANGLE; }
+    if (farm::update(dt, in2, jobs::active() || rob::active() || extras::busy() || cable::riding() || story::active() || events::active())) { used = true; in2.pressed &= ~B_TRIANGLE; }
     used |= biz::update(dt, in2);
     if (used) in2.pressed &= ~B_TRIANGLE;
     used |= extras::update(dt, in2);
     return used;
 }
 void drawWorld(float t) {
-    gangs::drawWorld(t); heists::drawWorld(t); wallet::drawWorld(t); bags::drawWorld(t); tattoo::drawWorld(t); extras::drawWorld(t); events::drawWorld(t); biz::drawWorld(t); cable::drawWorld(t);
+    gangs::drawWorld(t); heists::drawWorld(t); wallet::drawWorld(t); bags::drawWorld(t); tattoo::drawWorld(t); extras::drawWorld(t); events::drawWorld(t); story::drawWorld(t); biz::drawWorld(t); farm::drawWorld(t); cable::drawWorld(t);
     flushMarkers();
 }
 void drawHUD() {
-    if (!jobs::active() && !extras::busy() && !rob::active()) events::hud();
+    if (!jobs::active() && !extras::busy() && !rob::active()) { if (farm::raiding()) farm::hud(); else events::hud(); }
+    if (!jobs::active() && !extras::busy() && !rob::active() && !events::active() && !farm::raiding()) story::hud();
     flow::hud(); extras::hud(); tattoo::hud(); gangs::hud(); heists::hud(); bags::hud();
-    if (stamina < 0.995f && P.car < 0) {   // stamina: a slim gauge under the health bar
-        hud::drawBar(18, 42, 124, stamina, winded ? rgb(255, 120, 60) : rgb(120, 230, 255));
-    }
 }
 const char *prompt() {
     if (const char *p = cable::prompt()) return p;
@@ -155,6 +154,7 @@ const char *prompt() {
     if (const char *p = wallet::prompt()) return p;
     if (const char *p = bags::prompt()) return p;
     if (const char *p = tattoo::prompt()) return p;
+    if (const char *p = farm::prompt()) return p;
     if (const char *p = biz::prompt()) return p;
     return extras::prompt();
 }
@@ -162,9 +162,9 @@ static void (*blipAdd)(float, float, RGB, const char *);
 static void blipThunk(float x, float z, RGB c, const char *ch) { blipAdd(x, z, c, ch); }
 void blips(void (*add)(float x, float z, RGB c, const char *ch)) {
     blipAdd = add;
-    gangs::blips(blipThunk); heists::blips(blipThunk); wallet::blips(blipThunk); bags::blips(blipThunk); tattoo::blips(blipThunk); extras::blips(blipThunk); biz::blips(blipThunk); cable::blips(blipThunk); boats::blips(blipThunk);
+    gangs::blips(blipThunk); heists::blips(blipThunk); wallet::blips(blipThunk); bags::blips(blipThunk); tattoo::blips(blipThunk); extras::blips(blipThunk); biz::blips(blipThunk); farm::blips(blipThunk); cable::blips(blipThunk); boats::blips(blipThunk);
 }
-int markers(float *xz, RGB *col, int max) { int n = extras::markers(xz, col, max); return n + events::markers(xz + n * 2, col + n, max - n); }
+int markers(float *xz, RGB *col, int max) { int n = extras::markers(xz, col, max); n += events::markers(xz + n * 2, col + n, max - n); n += farm::markers(xz + n * 2, col + n, max - n); return n + story::markers(xz + n * 2, col + n, max - n); }
 void onKill(float x, float z) { extras::onKill(x, z); }
 float rampH(float x, float z) { return extras::rampH(x, z); }
 bool clearZone(float x, float z) { return extras::clearZone(x, z); }
@@ -172,11 +172,11 @@ GLuint outfitTex(int who) { return biz::outfitTex(who); }
 void stats(char out[][48], int &n) {
     snprintf(out[n++], 48, "BEST STYLE COMBO: $%d", flow::bestCombo()); snprintf(out[n++], 48, "STREET EVENTS WON: %d", events::count());
     snprintf(out[n++], 48, "TATTOOS INKED: %d", tattoo::done());
-    gangs::stats(out, n); heists::stats(out, n); extras::stats(out, n); biz::stats(out, n);
+    gangs::stats(out, n); heists::stats(out, n); biz::stats(out, n); farm::stats(out, n); extras::stats(out, n);
 }
 bool debug(const char *s) {
     if (!strncmp(s, "stam ", 5)) { stamina = (float)atof(s + 5); return true; }
-    return controls::debug(s) || flow::debug(s) || events::debug(s) || home::debug(s) || wallet::debug(s) || heists::debug(s) || gangs::debug(s) || bags::debug(s) || tattoo::debug(s) || extras::debug(s) || biz::debug(s) || cable::debug(s) || boats::debug(s);
+    return controls::debug(s) || flow::debug(s) || events::debug(s) || story::debug(s) || home::debug(s) || wallet::debug(s) || heists::debug(s) || gangs::debug(s) || bags::debug(s) || tattoo::debug(s) || extras::debug(s) || biz::debug(s) || farm::debug(s) || cable::debug(s) || boats::debug(s);
 }
 // ---------------------------------------------------------------- save blob: tagged sections, so any piece can grow later
 void save(std::vector<uint8_t> &out) {
@@ -189,7 +189,7 @@ void save(std::vector<uint8_t> &out) {
     };
     section('S', [](ByteW &s) { s.put(econ::stashMarked); });
     section('T', tattoo::save); section('X', extras::save); section('B', biz::save); section('G', gangs::save);
-    section('W', wallet::save); section('A', biz::saveAcc); section('C', controls::save); section('F', flow::save); section('E', events::save);
+    section('W', wallet::save); section('A', biz::saveAcc); section('C', controls::save); section('F', flow::save); section('E', events::save); section('M', story::save); section('D', farm::save);
     w.put((uint32_t)0);
 }
 void load(const uint8_t *p, const uint8_t *e) {
@@ -200,7 +200,7 @@ void load(const uint8_t *p, const uint8_t *e) {
         uint32_t tag = r.get<uint32_t>(); if (!r.ok || tag == 0) break;
         int n = r.get<int>(); if (!r.ok || n < 0 || r.p + n > r.e) break;
         ByteR s{r.p, r.p + n};
-        if (tag == 'C') controls::load(s); else if (tag == 'F') flow::load(s); else if (tag == 'E') events::load(s); else
+        if (tag == 'C') controls::load(s); else if (tag == 'F') flow::load(s); else if (tag == 'E') events::load(s); else if (tag == 'M') story::load(s); else if (tag == 'D') farm::load(s); else
         if (tag == 'S') { int v = s.get<int>(); if (s.ok) econ::stashMarked = v; }
         else if (tag == 'T') tattoo::load(s); else if (tag == 'X') extras::load(s); else if (tag == 'B') biz::load(s); else if (tag == 'G') gangs::load(s); else if (tag == 'W') wallet::load(s); else if (tag == 'A') biz::loadAcc(s);
         r.p += n;

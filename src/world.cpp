@@ -357,11 +357,11 @@ void init() {
     for (int y = 0; y < 512; y++) for (int x = 0; x < 512; x++) {
         int cx = x * NC / 512, cz = y * NC / 512; RGB c;
         switch (C(cx, cz)) {
-            case C_WATER: c = rgb(44, 32, 96); break; case C_ROAD: c = rgb(214, 208, 255); break;
-            case C_WALK: c = rgb(150, 128, 232); break; case C_LOT: c = rgb(112, 88, 205); break;
-            case C_PARK: c = rgb(96, 150, 128); break; case C_BEACH: c = rgb(206, 194, 164); break;
-            case C_PIER: c = rgb(150, 126, 210); break; case C_BRIDGE: c = rgb(235, 90, 90); break;
-            default: c = rgb(176, 156, 242);
+            case C_WATER: c = rgb(122, 196, 226); break; case C_ROAD: c = rgb(255, 255, 255); break;   // GTA 6: a light plate, white streets
+            case C_WALK: c = rgb(226, 219, 206); break; case C_LOT: c = rgb(198, 188, 174); break;
+            case C_PARK: c = rgb(158, 206, 134); break; case C_BEACH: c = rgb(246, 226, 168); break;
+            case C_PIER: c = rgb(206, 178, 142); break; case C_BRIDGE: c = rgb(240, 128, 116); break;
+            default: c = rgb(214, 205, 192);
         }
         uint8_t *p = &mm[(y * 512 + x) * 4]; p[0] = c.r; p[1] = c.g; p[2] = c.b; p[3] = 255;
     }
