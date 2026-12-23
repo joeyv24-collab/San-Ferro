@@ -2,6 +2,7 @@
 // dealership, personal (registered) vehicles, and save/load.
 #include "game.h"
 #include "world.h"
+#include "citymap.h"
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -33,27 +34,27 @@ static const struct { const char *name; float x, z; int price; bool garage; } HO
     {"Twin Crowns Hideaway", 2100, 3100, 12000, true},
     {"Nob Knoll Townhouse",  2650, 1600, 13000, true},
     {"Financial Penthouse",  3550, 1550, 15000, true},
+    {"Park Mercedes Pad",    1061, 3784,     0, true},   // yours from the start. Already a spot on the new map
 };
 static const float SPRAYS[][2] = {{3200, 2150}, {2800, 3300}, {1100, 1900}, {2150, 900}, {3700, 3700}};
 
 void init() {
     for (auto &s : HOUSES) {
-        House h; h.name = s.name; h.sx = s.x; h.sz = s.z; h.price = s.price; h.garage = s.garage; h.owned = s.price == 0;
-        if (!world::nearestCell(s.x, s.z, world::C_WALK, 80, h.x, h.z)) { h.x = s.x; h.z = s.z; }
+        House h; h.name = s.name; h.sx = s.x; h.sz = s.z; if (&s != &HOUSES[17]) city::remap(h.sx, h.sz); h.price = s.price; h.garage = s.garage; h.owned = s.price == 0;
+        if (!world::nearestCell(h.sx, h.sz, world::C_WALK, 260, h.x, h.z)) { h.x = h.sx; h.z = h.sz; }
         h.gx = h.x; h.gz = h.z;
-        if (h.garage) world::nearestCell(h.x, h.z, world::C_ROAD, 40, h.gx, h.gz);
+        if (h.garage) world::nearestCell(h.x, h.z, world::C_ROAD, 60, h.gx, h.gz);
         houses.push_back(h);
     }
-    for (auto &s : SPRAYS) {
-        Spray sp; float x, z;
-        if (!world::nearestCell(s[0], s[1], world::C_ROAD, 120, x, z)) continue;
-        bool vert = world::cellAt(x, z - 30) == world::C_ROAD && world::cellAt(x, z + 30) == world::C_ROAD;
-        if (vert) { x = floorf(x / 96) * 96 + 8; z = floorf(z / 96) * 96 + 56; }
-        else { z = floorf(z / 96) * 96 + 8; x = floorf(x / 96) * 96 + 56; }
-        if (world::cellAt(x, z) != world::C_ROAD) continue;
-        sp.x = x; sp.z = z; sp.vertical = vert; sprays.push_back(sp);
+    for (auto &s : SPRAYS) {   // the nearest mid-block spot with a street running through it
+        float x = s[0], z = s[1], best = 1e18f; city::remap(x, z); Spray sp{};
+        for (int bz = 0; bz < 48; bz++) for (int bx = 0; bx < 48; bx++) for (int v = 0; v < 2; v++) {
+            if (!(v ? city::v(bx, bz) : city::h(bx, bz))) continue; float mx = bx * 96 + (v ? 8.f : 56.f), mz = bz * 96 + (v ? 56.f : 8.f), d = (mx - x) * (mx - x) + (mz - z) * (mz - z);
+            if (d < best && world::cellAt(mx, mz) == world::C_ROAD && city::driveDist(mx, mz, 0, 0, 40) > 30) { best = d; sp.x = mx; sp.z = mz; sp.vertical = v; }
+        }
+        if (best < 1e17f) sprays.push_back(sp);
     }
-    if (!world::nearestCell(3400, 2450, world::C_WALK, 80, dealershipX, dealershipZ)) { dealershipX = 3400; dealershipZ = 2450; }
+    { float x = 3400, z = 2450; city::remap(x, z); if (!world::nearestCell(x, z, world::C_WALK, 260, dealershipX, dealershipZ)) { dealershipX = x; dealershipZ = z; } }
 }
 int slots() { int n = 0; for (auto &h : houses) if (h.owned && h.garage) n += 2; return n; }
 int freeSlots() { return slots() - (int)pvs.size(); }
@@ -90,7 +91,7 @@ void update(float) {
 }
 
 // ---------------------------------------------------------------- markers
-static std::vector<Vtx> glow, beam;
+static VtxVec glow, beam;
 static void ring(float x, float z, float r, RGB c, uint8_t a) {
     float y = world::height(x, z) + 0.3f;
     Vtx q[6] = {{x-r,y,z-r,0,0,c.r,c.g,c.b,a},{x+r,y,z-r,1,0,c.r,c.g,c.b,a},{x+r,y,z+r,1,1,c.r,c.g,c.b,a},
@@ -204,7 +205,7 @@ bool load() {
     if (n >= 4 && !memcmp(buf, "SFS1", 4) && n == (int)sizeof(SaveV1)) {
         SaveV1 s; memcpy(&s, buf, sizeof s);
         money = s.money; minutes = s.minutes; day = s.day; P.health = s.health > 0 ? s.health : 100; lastH = s.house;
-        for (size_t i = 0; i < houses.size() && i < 32; i++) houses[i].owned = (s.owned >> i) & 1;
+        for (size_t i = 0; i < houses.size() && i < 32; i++) houses[i].owned = ((s.owned >> i) & 1) || houses[i].price == 0;
         pvs.clear(); for (int i = 0; i < s.npv; i++) pvs.push_back({s.pv[i].type, s.pv[i].color, s.pv[i].house, false, true, 0, {}});
         memcpy(econ::stash, s.stash, sizeof s.stash);
         econ::carry[0].clear(); for (int g = 0; g < 6; g++) for (int k = 0; k < s.holdall[g]; k++) econ::addGoods(g);
@@ -248,7 +249,7 @@ bool load() {
         } else { r = r2; r.ok = true; }
     }
     money = m; minutes = mi; day = dy; P.health = hp > 0 ? hp : 100; lastH = h;
-    for (size_t i = 0; i < houses.size() && i < 32; i++) houses[i].owned = (owned >> i) & 1;
+    for (size_t i = 0; i < houses.size() && i < 32; i++) houses[i].owned = ((owned >> i) & 1) || houses[i].price == 0;   // the free ones are yours whatever an older save says
     pvs = pv;
     memcpy(econ::stash, st, sizeof st); econ::bagCap = cap > 0 ? cap : 25;
     for (int c = 0; c < econ::CREW; c++) econ::carry[c] = cr[c];

@@ -20,7 +20,7 @@ static const float TAU = 6.2831853f;
 
 // ---------------------------------------------------------------- sound bank
 enum { S_THUNDER, S_PISTOL, S_SMG, S_SHOTGUN, S_PUNCH, S_WHOOSH, S_BOOM, S_CRUNCH, S_CHIME, S_CASH,
-       S_BLIP, S_ACCEPT, S_BACK, S_POPUP, S_WASTED, S_BUSTED, NSND };
+       S_BLIP, S_ACCEPT, S_BACK, S_POPUP, S_WASTED, S_BUSTED, S_BARK, S_SQUAWK, S_BONGO, S_QUACK, S_PLINK, S_WIN0, S_WIN1, S_JACKPOT, NSND };
 struct Sample { std::vector<int16_t> d; };
 static Sample bank[NSND];
 
@@ -71,7 +71,16 @@ static void genBell(std::vector<float> &f, float start, float freq, float amp, f
     static const float P[4] = {1, 2.76f, 5.4f, 8.93f}, A[4] = {1, 0.45f, 0.25f, 0.12f};
     for (int k = 0; k < 4; k++) genTone(f, start, decay * 4, freq * P[k], amp * A[k], 0, decay / (1 + k * 0.7f));
 }
+// town life: a throaty bark, a screech, a skin drum, a bath duck, a piano that's been outside all winter
+static void genTown() {
+    { auto f = buf(0.34f); LP a, b; float ph = 0; for (size_t i = 0; i < f.size(); i++) { float t = i / (float)RATE, u = t / 0.34f, fr = 175 + 190 * sinf(PI * powf(u, 0.6f)); ph += fr / RATE; ph -= floorf(ph); float w = (2 * ph - 1) * (1 + 0.5f * sinf(TAU * 34 * t)) + noise() * 0.35f; f[i] = (a.run(w, lpA(1500)) - b.run(w, lpA(260)) * 0.6f) * fminf(1.f, t / 0.02f) * powf(1 - u, 0.7f); } store(S_BARK, f, 0.7f); }
+    { auto f = buf(0.42f); LP a; float ph = 0; for (size_t i = 0; i < f.size(); i++) { float t = i / (float)RATE, k = fmodf(t, 0.14f) / 0.14f, fr = 1500 + 900 * sinf(PI * k) + 120 * sinf(TAU * 60 * t); ph += fr / RATE; ph -= floorf(ph); f[i] = a.run((ph < 0.5f ? 1.f : -1.f) + noise() * 0.5f, lpA(4200)) * sinf(PI * k) * (1 - t / 0.42f); } store(S_SQUAWK, f, 0.4f); }
+    { auto f = buf(0.24f); float ph = 0; LP a; for (size_t i = 0; i < f.size(); i++) { float t = i / (float)RATE; ph += TAU * (210 + 90 * expf(-t / 0.012f)) / RATE; f[i] = sinf(ph) * expf(-t / 0.06f) + a.run(noise(), lpA(2600)) * expf(-t / 0.006f) * 0.9f; } store(S_BONGO, f, 0.6f); }
+    { auto f = buf(0.2f); LP a; float ph = 0; for (size_t i = 0; i < f.size(); i++) { float t = i / (float)RATE; ph += (760 - 1500 * t) / RATE; ph -= floorf(ph); f[i] = a.run((2 * ph - 1), lpA(2600)) * fminf(1.f, t / 0.01f) * (1 - t / 0.2f); } store(S_QUACK, f, 0.4f); }
+    { auto f = buf(0.9f); for (int k = 0; k < 2; k++) { genTone(f, 0, 0.9f, 392.f * (k ? 1.009f : 1.f), 0.6f, 3, 0.28f); genTone(f, 0, 0.5f, 784.f * (k ? 1.006f : 1.f), 0.25f, 0, 0.12f); } store(S_PLINK, f, 0.5f); }
+}
 static void buildBank() {
+    genTown();
     genGun(S_PISTOL, 0.32f, 0.018f, 0.045f, 0.11f, 4500, 0.035f, 0.95f);
     genGun(S_SMG, 0.18f, 0.012f, 0.028f, 0.05f, 6000, 0.02f, 0.8f);
     {   // shotgun: same recipe, fatter, then the pump
@@ -146,6 +155,21 @@ static void buildBank() {
     { auto f = buf(0.13f); genTone(f, 0, 0.05f, 988, 0.5f, 1, 0.03f); genTone(f, 0.055f, 0.07f, 1480, 0.5f, 1, 0.035f); store(S_ACCEPT, f, 0.33f); }
     { auto f = buf(0.13f); genTone(f, 0, 0.05f, 880, 0.5f, 1, 0.03f); genTone(f, 0.055f, 0.07f, 587, 0.5f, 1, 0.035f); store(S_BACK, f, 0.33f); }
     { auto f = buf(0.22f); genTone(f, 0, 0.07f, 784, 0.5f, 3, 0.05f); genTone(f, 0.07f, 0.15f, 1175, 0.5f, 3, 0.06f); store(S_POPUP, f, 0.3f); }
+    { auto f = buf(0.4f); genBell(f, 0, 1568, 0.6f, 0.06f); genBell(f, 0.06f, 2093, 0.6f, 0.09f); store(S_WIN0, f, 0.42f); }
+    {   // a winner: up the chord, then coins into the tray
+        auto f = buf(1.1f); static const float N[5] = {659, 784, 988, 1319, 1568};
+        for (int k = 0; k < 5; k++) { genTone(f, k * 0.075f, 0.13f, N[k], 0.34f, 1, 0.07f); genBell(f, k * 0.075f, N[k] * 2, 0.3f, 0.07f); }
+        for (int k = 0; k < 14; k++) genTone(f, 0.42f + k * 0.04f + noise() * 0.012f, 0.05f, 3600 + noise() * 1100, 0.2f, 0, 0.012f);
+        store(S_WIN1, f, 0.6f);
+    }
+    {   // the jackpot: a slot-hall fanfare with a bell going mad under it
+        auto f = buf(3.2f); static const float N[8] = {523, 659, 784, 1047, 784, 1047, 1319, 1568};
+        for (int k = 0; k < 8; k++) { genTone(f, k * 0.12f, 0.2f, N[k], 0.36f, 1, 0.12f); genTone(f, k * 0.12f, 0.2f, N[k] / 2, 0.3f, 2, 0.12f); }
+        for (float c : {523.f, 784.f, 1047.f, 1568.f}) genTone(f, 0.98f, 1.7f, c, 0.22f, 2, 0.7f);
+        for (int k = 0; k < 34; k++) genBell(f, 0.9f + k * 0.06f, k & 1 ? 2349.f : 2093.f, 0.22f, 0.04f);
+        for (int k = 0; k < 40; k++) genTone(f, 1.0f + k * 0.045f + noise() * 0.015f, 0.05f, 3800 + noise() * 1300, 0.16f, 0, 0.012f);
+        store(S_JACKPOT, f, 0.75f);
+    }
     {   // WASTED: falling minor triad on saw + low hit
         auto f = buf(2.0f);
         static const float N[4] = {440, 349.2f, 293.7f, 220};
@@ -171,7 +195,7 @@ static void push(int snd, float gl, float gr, float pitch) {
     int h = rHead.load(std::memory_order_relaxed), n = (h + 1) & 63;
     if (n == rTail.load(std::memory_order_acquire)) return;    // full: drop
 #ifndef __vita__
-    static const char *NM[NSND] = {"pistol", "smg", "shotgun", "punch", "whoosh", "boom", "crunch", "chime", "cash", "blip", "accept", "back", "popup", "wasted", "busted"};
+    static const char *NM[NSND] = {"thunder", "pistol", "smg", "shotgun", "punch", "whoosh", "boom", "crunch", "chime", "cash", "blip", "accept", "back", "popup", "wasted", "busted", "win0", "win1", "jackpot"};
     static int logOn = getenv("SF_AUDIO_LOG") ? 1 : 0;
     if (logOn) printf("AUDIO: %s L%.2f R%.2f p%.2f\n", NM[snd], gl, gr, pitch);
 #endif
@@ -179,7 +203,7 @@ static void push(int snd, float gl, float gr, float pitch) {
     rHead.store(n, std::memory_order_release);
 }
 // loop targets, written by the game, read by the mixer (tearing is harmless)
-struct LoopParams { volatile float engG, engF, engBright, skidG, sirG, sirL, sirR, heliG, heliL, heliR, hoseG, rainG, rainBody; };
+struct LoopParams { volatile float engG, engF, engBright, skidG, sirG, sirL, sirR, heliG, heliL, heliR, hoseG, rainG, rainBody, scrG; };
 static LoopParams LPm;
 
 // ---------------------------------------------------------------- mixer (mixer thread only)
@@ -190,7 +214,7 @@ struct LoopState {
     float skidG = 0, skidPh = 0, skidV = 0; LP skidLp, skidHp;
     float sirG = 0, sirL = 0, sirR = 0, sirPh = 0, sirT = 0;
     float heliG = 0, heliL = 0, heliR = 0, heliPh = 0; LP heliLp;
-    float hoseG = 0; LP hoseLp, hoseLp2; float rainG = 0, rainBody = 0, drop = 0, dropPh = 0, dropF = 0; LP rnL, rnR, rnL2, rnR2;
+    float hoseG = 0; LP hoseLp, hoseLp2; float rainG = 0, rainBody = 0, drop = 0, dropPh = 0, dropF = 0; LP rnL, rnR, rnL2, rnR2; float scrG = 0, scrE = 0; LP scA, scB;
 };
 static LoopState LS;
 
@@ -290,6 +314,15 @@ static void mix(int16_t *out, int n) {
             acc[i * 2] += (l + d) * g; acc[i * 2 + 1] += (r + d * 0.7f) * g;
         }
     }
+    L.scrG = smoothTo(L.scrG, LPm.scrG, 0.45f);
+    if (L.scrG > 0.002f) {   // coin on foil: gritty high noise that catches and lets go
+        float a1 = lpA(7200), a2 = lpA(2300);
+        for (int i = 0; i < n; i++) {
+            if (noise() > 0.985f) L.scrE = 0.55f + 0.45f * fabsf(noise()); L.scrE *= 0.9972f;
+            float x = L.scA.run(noise(), a1); float s = (x - L.scB.run(x, a2)) * L.scrG * (0.35f + L.scrE);
+            acc[i * 2] += s; acc[i * 2 + 1] += s;
+        }
+    }
     // soft limiter (tanh-ish) -> int16
     for (int i = 0; i < n * 2; i++) {
         float x = acc[i] * 0.8f;
@@ -354,7 +387,7 @@ static void backendFrame() {
 
 // ---------------------------------------------------------------- game side
 static float boomT = -1, boomV;
-static float cashCool, crunchCool, punchCool, hoseT, throttle;
+static float cashCool, crunchCool, punchCool, hoseT, scrT, scrK, throttle;
 static int lastMoney = -1; static bool soundThisFrame, popupPending;
 
 static void place(float x, float z, float ref, float maxD, float &gl, float &gr) {
@@ -396,7 +429,10 @@ void carBumps() {
 }
 void playerInput(float t) { throttle = t; }
 void hose() { hoseT = 0.12f; }
+void scratch(float k) { scrT = 0.07f; scrK = k; }
+void win(int n) { play2d(n <= 0 ? S_WIN0 : n == 1 ? S_WIN1 : S_JACKPOT, 0.8f); }
 void thunder(float delay, float vol) { boomT = delay; boomV = vol; }
+void critter(int k, float x, float z, float pitch) { static const int SN[7] = {S_BARK, S_SQUAWK, S_BONGO, S_BONGO, S_QUACK, S_CRUNCH, S_PLINK}; static const float V[7] = {0.5f, 0.32f, 0.4f, 0.36f, 0.3f, 0.7f, 0.5f}; if (k >= 0 && k < 7) play3d(SN[k], x, z, V[k], 12, 110, pitch * (k == 3 ? 1.38f : 1.f)); }
 void pickup() { play2d(S_CHIME, 0.6f); }
 void ui(int kind) { if (kind < 0) return; play2d(kind == 1 ? S_ACCEPT : kind == 2 ? S_BACK : S_BLIP, 0.6f); }
 void popup() { popupPending = true; }
@@ -407,7 +443,7 @@ void update() {
     if (!on) return;
     static double lt = -1; double now = plat_time();
     float dt = plat_fixed_step() || lt < 0 ? 1 / 30.f : clampf((float)(now - lt), 0.f, 0.1f); lt = now;
-    cashCool -= dt; crunchCool -= dt; punchCool -= dt; hoseT -= dt;
+    cashCool -= dt; crunchCool -= dt; punchCool -= dt; hoseT -= dt; scrT -= dt;
     if (lastMoney >= 0 && money > lastMoney && cashCool <= 0) { play2d(S_CASH, 0.6f); cashCool = 0.25f; }
     lastMoney = money;
     if (boomT >= 0 && (boomT -= dt) < 0) { bool s = soundThisFrame; play2d(S_THUNDER, boomV, jitter(0.12f)); soundThisFrame = s; }
@@ -445,6 +481,7 @@ void update() {
     float hx, hz;
     if (police::heliOn() && police::heliBlip(hx, hz) && !menu) { float gl, gr; place(hx, hz, 40, 350, gl, gr); LPm.heliL = gl; LPm.heliR = gr; LPm.heliG = 0.3f; }
     else LPm.heliG = 0;
+    LPm.scrG = scrT > 0 ? 0.16f + 0.3f * scrK : 0;
     LPm.hoseG = hoseT > 0 && !menu ? 0.3f : 0;
     LPm.rainG = weather::rain() * (menu ? 0.05f : 0.17f); LPm.rainBody = P.car >= 0 ? 1.f : 0.f;
     backendFrame();

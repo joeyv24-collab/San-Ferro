@@ -2,6 +2,7 @@
 // text when it's done. The lab: hire somebody, start a batch with a steady hand and four valves, come back tomorrow with a hammer.
 // Either way it's sold round the city's dealers. Rivals sometimes try the door.
 #include "act.h"
+#include "citymap.h"
 #include "hud.h"
 #include "audio.h"
 #include "sets.h"
@@ -199,7 +200,7 @@ static void room(const Front &f, uint8_t dim) {
 // tilted shape is masked at the front of the depth buffer
 static void openPanel() {
     sfSync(); glViewport((int)PX, (int)(SCREEN_H - PY - PH), (int)PW, (int)PH); glClear(GL_DEPTH_BUFFER_BIT); glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDepthMask(GL_TRUE); glDisable(GL_TEXTURE_2D); glMatrixMode(GL_PROJECTION); M4 o = m4ortho(-1, 1, -1, 1, -1, 1); glLoadMatrixf(o.m); glMatrixMode(GL_MODELVIEW); glLoadIdentity();
-    static std::vector<Vtx> v; v.clear(); float n[4][2]; for (int i = 0; i < 4; i++) { n[i][0] = (Q[i][0] - PX) / PW * 2 - 1; n[i][1] = 1 - (Q[i][1] - PY) / PH * 2; }
+    static VtxVec v; v.clear(); float n[4][2]; for (int i = 0; i < 4; i++) { n[i][0] = (Q[i][0] - PX) / PW * 2 - 1; n[i][1] = 1 - (Q[i][1] - PY) / PH * 2; }
     auto V = [&](float x, float y, RGB c, uint8_t a, float z) { v.push_back({x, y, z, 0, 0, c.r, c.g, c.b, a}); }; RGB k = {0, 0, 0};
     for (int i = 0; i < 4; i++) { int j = (i + 1) & 3; float ax = n[i][0], ay = n[i][1], bx = n[j][0], by = n[j][1]; V(ax, ay, k, 0, 0.99f); V(ax * 4, ay * 4, k, 0, 0.99f); V(bx * 4, by * 4, k, 0, 0.99f); V(ax, ay, k, 0, 0.99f); V(bx * 4, by * 4, k, 0, 0.99f); V(bx, by, k, 0, 0.99f); }
     glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); drawArrays(v.data(), (int)v.size()); v.clear(); RGB bg = {30, 24, 24}; for (int i : {0, 1, 2, 0, 2, 3}) V(n[i][0], n[i][1], bg, 255, -0.99f); drawArrays(v.data(), (int)v.size()); glDisable(GL_BLEND);
@@ -305,6 +306,7 @@ static void startRaid(int i) {
     if (!ui::waypoint) { ui::waypoint = raidPin = true; ui::wpX = F[i].x; ui::wpZ = F[i].z; }
 }
 void init() {
+    for (int i = 0; i < NF; i++) city::remap(F[i].sx, F[i].sz);
     for (int i = 0; i < NF; i++) for (int k = 0; k < 24 && !F[i].ok; k++) {
         float a = k * 2.4f, r = k * 14.f, x, z, h; if (!act::shopSpot(F[i].sx + cosf(a) * r, F[i].sz + sinf(a) * r, x, z, h) || biz::doorNear(x, z, 9)) continue; bool clash = false;
         for (int j = 0; j < i; j++) clash |= dist(x, z, F[j].x, F[j].z) < 60; for (auto &hs : prop::houses) clash |= dist(x, z, hs.x, hs.z) < 12; for (auto &d : econ::dealers) clash |= dist(x, z, d.x, d.z) < 9; for (auto &s : prop::sprays) clash |= dist(x, z, s.x, s.z) < 14; if (clash) continue;

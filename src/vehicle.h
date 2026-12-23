@@ -45,6 +45,7 @@ struct Car {
     float spin = 0;        // yaw rate from a hit (PIT manoeuvre / heavy side impact), decays
     float armor = 1;       // damage divider (armoured money trucks)
     uint8_t unit = 0;      // cop cars: 0 LCPD, 1 NOOSE, 2 FIB, 3 army
+    int16_t rib = -1; int8_t ribDir = 1; float ribS = 0;   // driving along a city::drives road: which, which way, how far along
     float evadeT = 0;      // crew getaway driver: time until they re-pick an escape line
 };
 enum { AI_NONE, AI_TRAFFIC, AI_PURSUIT, AI_IDLE, AI_FLEE, AI_CREW, AI_GANG, AI_RACE, AI_CABLE, AI_ROUTE };   // AI_ROUTE: heists.cpp delivery runs (drive to goX/goZ by the rules, park)

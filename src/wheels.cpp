@@ -28,7 +28,7 @@ static void fillWeapons() {
         S[i] = {NAMES[i], ammo[i], i, IC[i], ok};
     }
     bool foot = P.car < 0;
-    S[4] = {rob::maskOn ? "MASK OFF" : "MASK ON", !rob::maskOwned ? "BUY ONE AT A 24/7 FIRST" : !foot ? "GET OUT OF THE CAR FIRST" : rob::maskOn ? "SHOW YOUR FACE AGAIN" : "HIDE YOUR FACE BEFORE A JOB", 0, IC_MASK, rob::maskOwned && foot};
+    S[4] = {rob::maskOn ? "MASK OFF" : "MASK ON", !rob::maskOwned ? "BUY ONE AT A 25/8 FIRST" : !foot ? "GET OUT OF THE CAR FIRST" : rob::maskOn ? "SHOW YOUR FACE AGAIN" : "HIDE YOUR FACE BEFORE A JOB", 0, IC_MASK, rob::maskOwned && foot};
     S[5] = {"OUTFIT", "SWAP HATS AND GLASSES", 0, IC_HAT, true};
 }
 static int who() { int k = 0; if (tab >= 2) return econ::CREW; for (int i = 0; i < econ::CREW; i++) if (i != econ::who) { if (k == tab) return i; k++; } return econ::CREW; }

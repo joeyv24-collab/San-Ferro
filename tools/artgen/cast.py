@@ -1,7 +1,9 @@
 from rich import *
 W_,H_=170,130
-def girl(who,clip,t,yaw,e,b,m,g=(0,0),over=3,top=1.79,sL=0,sR=0,md=(0,0),nose=None,far=None,**k):
-    o,M,A,mk=portrait(who,clip,t,yaw,w=W_,h=H_,ppu=195,top=top,eyeover=over,**k); print(who,{q:(tuple(round(float(z),1) for z in v) if isinstance(v,tuple) else v) for q,v in A.items() if q in('eL','eR','m','right')}); A['eL']=(A['eL'][0]+sL,A['eL'][1]); A['eR']=(A['eR'][0]+sR,A['eR'][1]); o0=o.copy(); F2.eyes(o,who,A,e,b,mk,g)
+def girl(who,clip,t,yaw,e,b,m,g=(0,0),over=3,top=1.79,sL=0,sR=0,md=(0,0),nose=None,far=None,even=False,**k):
+    o,M,A,mk=portrait(who,clip,t,yaw,w=W_,h=H_,ppu=195,top=top,eyeover=over,**k); print(who,{q:(tuple(round(float(z),1) for z in v) if isinstance(v,tuple) else v) for q,v in A.items() if q in('eL','eR','m','right')}); A['eL']=(A['eL'][0]+sL,A['eL'][1]); A['eR']=(A['eR'][0]+sR,A['eR'][1]); A['front']=A['front'] or even
+    if even: ey=round((A['eL'][1]+A['eR'][1])/2); A['eL']=(A['eL'][0],ey); A['eR']=(A['eR'][0],ey)
+    o0=o.copy(); F2.eyes(o,who,A,e,b,mk,g)
     if far: x,y,rows=far; o[:,:x+7]=o0[:,:x+7]; F2.put(o,rows,x,y,dict(F2.C,P=(24,10,24)),False,mk)
     F2.mouth(o,A,m,mk,*md)
     if nose: o[nose[1],nose[0]:nose[0]+2,:3]=RAMP['skin'][1]; o[nose[1]-1,nose[0]+(1 if A['right'] else 0),:3]=RAMP['skin'][2]
@@ -30,7 +32,7 @@ def shadowgirl():
     o,M,i,Z,P,S,d=sculpt(2,0.0,W_,H_,138,1.80,cx=0.0); M=np.where(np.isin(M,[0,1,5]),5,M); 
     for m,kn in enumerate(RM): q=M==m; o[q,:3]=RAMP[kn][0] if m not in(10,7) else RAMP[kn][np.minimum(i[q],2)]
     finish(o,M,i,S,np.zeros_like(d),(255,190,90),1); return o
-CAST=[('neato_a',lambda:girl(0,'Cross',1.2,-0.32,'half','calm','flat',sR=5,sL=1,md=(-1,0),nose=(79,46))[0]),('neato_b',lambda:girl(0,'Shrug',0.75,-0.3,'wide','up','yell',sR=2,nose=(80,44))[0]),
+CAST=[('neato_a',lambda:girl(0,'Cross',1.2,-0.16,'half','calm','flat',even=True,sR=3,sL=-1,nose=(86,47))[0]),('neato_b',lambda:girl(0,'Shrug',0.75,-0.16,'wide','up','yell',even=True,sR=3,sL=0,nose=(84,45))[0]),
  ('nyx_a',lambda:girl(1,'Wave',0.7,0.35,'open','up','grin',over=0)[0]),('nyx_b',lambda:girl(1,'Shrug',0.75,-0.3,'wide','up','yell2',over=0,far=(71,35,['.KKKK.','KWWWWK','KWWWWK','KWPPWK','KWPPWK','KWWWWK','KWWWWK','.KKKK.']))[0]),
  ('nexa_a',lambda:girl(2,'Cross',1.2,-0.3,'half','one','smirk',top=1.80,nose=(75,76))[0]),('nexa_b',lambda:girl(2,'Talk',2.8,0.3,'open','angry','t1',top=1.80,nose=(92,77))[0]),
  ('richie_a',lambda:richie(0)),('richie_b',lambda:richie(1)),('newgirl',shadowgirl)]

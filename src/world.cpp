@@ -1,38 +1,50 @@
+#include "town.h"
 #include "world.h"
+#include "citymap.h"
+#include "town_art.h"
 #include "game.h"
 #include "platform.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <algorithm>
+#include <functional>
 
 namespace world {
 
 const District DISTRICTS[] = {
-    {"Fort Vista",      1000,  900, S_FOREST, rgb(150,140,120), rgb(170,160,140), rgb(120,100, 80), 0},
-    {"Fog Row",          900, 1750, S_ROW,    rgb(160,175,190), rgb(190,190,175), rgb(140,160,170), 0},
-    {"Sunset Shelf",     950, 3600, S_ROW,    rgb(235,215,175), rgb(215,230,205), rgb(240,200,190), 0},
-    {"Golden Fields",   1200, 2380, S_FOREST, rgb(120,150, 90), rgb(120,150, 90), rgb(120,150, 90), 0},
-    {"Hashbury",        2050, 2550, S_ROW,    rgb(220,160,200), rgb(150,200,210), rgb(240,210,120), 2},
-    {"Twin Crowns",     2050, 3250, S_SPARSE, rgb(200,190,170), rgb(180,170,160), rgb(210,200,185), 0},
-    {"Mission Flats",   2900, 3150, S_ROW,    rgb(240,140, 60), rgb( 90,180,170), rgb(190,110,200), 3},
-    {"Bayview Docks",   3600, 3950, S_WARE,   rgb(130,140,150), rgb(170,120, 90), rgb(110,120,110), 3},
-    {"Market South",    3300, 2300, S_WARE,   rgb(160, 90, 70), rgb(140,130,120), rgb(180,150,110), 3},
-    {"Ferro Financial", 3520, 1550, S_TOWER,  rgb(120,140,165), rgb(170,180,190), rgb( 90,110,130), 2},
-    {"Lantern District",3080, 1250, S_MID,    rgb(200, 50, 45), rgb( 60,140,100), rgb(235,215,170), 1},
-    {"Nob Knoll",       2650, 1550, S_MID,    rgb(225,210,180), rgb(200,190,170), rgb(180,170,150), 2},
-    {"Pier Row",        2950,  820, S_WARE,   rgb(120,150,160), rgb(170,160,140), rgb(140, 90, 70), 1},
-    {"Signal Hill",     3480,  950, S_ROW,    rgb(230,220,200), rgb(200,210,220), rgb(220,200,170), 0},
-    {"Harbor Lights",   1950, 1000, S_ROW,    rgb(240,235,220), rgb(220,225,235), rgb(235,220,200), 2},
-    {"Fillmore Rise",   2300, 1850, S_MID,    rgb(170,120,100), rgb(200,180,150), rgb(150,140,160), 0},
-    {"Lakeview",        2400, 4250, S_ROW,    rgb(200,200,180), rgb(180,200,190), rgb(220,190,170), 3},
+    {"Fort Vista",      1440, 1130, S_FOREST, rgb(150,140,120), rgb(170,160,140), rgb(120,100, 80), 0},
+    {"Fog Row",          900, 1740, S_ROW,    rgb(160,175,190), rgb(190,190,175), rgb(140,160,170), 0},
+    {"Sunset Shelf",     860, 2860, S_ROW,    rgb(235,215,175), rgb(215,230,205), rgb(240,200,190), 0},
+    {"Golden Fields",    990, 2160, S_FOREST, rgb(120,150, 90), rgb(120,150, 90), rgb(120,150, 90), 0},
+    {"Hashbury",        2010, 2100, S_ROW,    rgb(220,160,200), rgb(150,200,210), rgb(240,210,120), 2},
+    {"Twin Crowns",     1850, 2720, S_SPARSE, rgb(200,190,170), rgb(180,170,160), rgb(210,200,185), 0},
+    {"Mission Flats",   2690, 2620, S_ROW,    rgb(240,140, 60), rgb( 90,180,170), rgb(190,110,200), 3},
+    {"Bayview Docks",   3660, 3380, S_WARE,   rgb(130,140,150), rgb(170,120, 90), rgb(110,120,110), 3},
+    {"Market South",    3130, 1860, S_WARE,   rgb(160, 90, 70), rgb(140,130,120), rgb(180,150,110), 3},
+    {"Ferro Financial", 3260, 1400, S_TOWER,  rgb(120,140,165), rgb(170,180,190), rgb( 90,110,130), 2},
+    {"Lantern District",3000, 1300, S_MID,    rgb(200, 50, 45), rgb( 60,140,100), rgb(235,215,170), 1},
+    {"Nob Knoll",       2700, 1360, S_MID,    rgb(225,210,180), rgb(200,190,170), rgb(180,170,150), 2},
+    {"Pier Row",        2760,  900, S_WARE,   rgb(120,150,160), rgb(170,160,140), rgb(140, 90, 70), 1},
+    {"Signal Hill",     3060, 1010, S_ROW,    rgb(230,220,200), rgb(200,210,220), rgb(220,200,170), 0},
+    {"Harbor Lights",   2230, 1010, S_ROW,    rgb(240,235,220), rgb(220,225,235), rgb(235,220,200), 2},
+    {"Fillmore Rise",   2310, 1600, S_MID,    rgb(170,120,100), rgb(200,180,150), rgb(150,140,160), 0},
+    {"Lakeview",        1180, 3800, S_ROW,    rgb(200,200,180), rgb(180,200,190), rgb(220,190,170), 3},
+    {"Outer Nowhere",   2560, 3560, S_ROW,    rgb(225,190,150), rgb(170,195,205), rgb(210,205,150), 3},
+    {"Catpatch",        3440, 2440, S_WARE,   rgb(178,104, 78), rgb(120,140,150), rgb(200,170,120), 2},
+    {"Pleasure Island", 4160, 1300, S_FOREST, rgb(170,170,160), rgb(170,170,160), rgb(170,170,160), 3},
+    {"Alcatrash",       2590,  210, S_FOREST, rgb(170,170,160), rgb(170,170,160), rgb(170,170,160), 3},
+    {"Vista Point",     1240,   60, S_FOREST, rgb(170,170,160), rgb(170,170,160), rgb(170,170,160), 0},
 };
 const int NDIST = sizeof(DISTRICTS) / sizeof(DISTRICTS[0]);
 const char *districtName(int d) { return d >= 0 && d < NDIST ? DISTRICTS[d].name : ""; }
 
 static uint8_t *cells, *dists;
 static float *H;          // (NC+1)^2 vertex heights
-static float bridgeShoreZ = 560, bridgeX0 = 864, bridgeX1 = 880;
+static float gateZ0 = 150, gateZ1 = 752, bayX0 = 3500, bayX1 = 4050, bayX2 = 4296;   // shores of the two bridges
+static uint8_t *cut;      // a water cell with land on two sides gets its inner corner filled, so the coast runs at an angle instead of in steps (1 NW 2 NE 3 SE 4 SW)
+static uint8_t *over;     // a drive's asphalt covers (part of) this cell
+using city::reserved;
 static GLuint miniTex, facadeTex[3], litTex[3], waterTex, glowTex;
 // ground materials: each a tiling detail texture multiplied by the vertex colour
 enum { G_ASPHALT, G_PAVING, G_GRASS, G_GRAVEL, G_PLANKS, G_SAND, G_ROOF, NGT };
@@ -40,29 +52,18 @@ static GLuint groundTex[NGT];
 static float GROUND_SCALE[NGT] = {6.f, 4.f, 8.f, 6.f, 4.f, 8.f, 6.f};   // metres per texture repeat
 static std::vector<Spawn> spawns, pickupSpawns;
 
-static const float COAST[][2] = {
-    {420,900},{620,640},{900,560},{1300,520},{1700,690},{2300,720},{2700,650},{3300,620},{3700,700},
-    {3960,900},{4060,1400},{3960,2000},{4100,2600},{4000,3200},{4150,3800},{4120,4608},
-    {360,4608},{330,3000},{370,1800}};
-static bool inCoast(float x, float z) {
-    int n = sizeof(COAST) / sizeof(COAST[0]); bool in = false;
-    for (int i = 0, j = n - 1; i < n; j = i++) {
-        float xi = COAST[i][0], zi = COAST[i][1], xj = COAST[j][0], zj = COAST[j][1];
-        if (((zi > z) != (zj > z)) && (x < (xj - xi) * (z - zi) / (zj - zi) + xi)) in = !in;
-    }
-    return in;
-}
 struct Hill { float x, z, r, h; };
 static const Hill HILLS[] = {
-    {2650,1500,260,48},{3420,880,170,42},{1950,3150,300,95},{2200,3280,230,80},{1050,1050,380,28},
-    {1750,1900,200,30},{3650,4150,300,45},{2900,3700,220,50},{2000,1350,500,32}};
-static const float PEAKS[][3] = {{3420,880,60},{1950,3150,130},{2200,3280,80}}; // forced parks
+    {2816,1330,230,46},{2684,1060,150,34},{3040,1010,150,46},{2262,1400,300,42},{2104,2230,140,34},{1905,2600,250,92},{1735,2550,200,62},{1742,3138,200,58},
+    {1338,2610,190,44},{3190,2430,200,40},{2816,2984,180,50},{3850,3480,230,36},{2684,3783,280,40},{2500,4700,700,66},{1443,1319,280,38},{520,1580,210,36},
+    {1240,10,200,60},{4170,1470,110,44},{2590,215,90,60}};
+static const float SIGX = 3040, SIGZ = 1010;   // where the Signal Hill steps start if town.cpp found no room for its tower
 static inline uint8_t &C(int cx, int cz) { return cells[cz * NC + cx]; }
-// Ferro Creek (block row 28, lz 48..64), from the lots of block column 36 out to the bay
-static const float CRK_X0 = 36 * 96 + 24, CRK_Z0 = 28 * 96 + 48, CRK_Z1 = 28 * 96 + 64;
-static const int CRK_GAP_A = 38, CRK_GAP_B = 40;     // dead-end streets (ramp southbound / northbound)
-static bool creekWater(float x, float z) { return x > CRK_X0 && z >= CRK_Z0 && z < CRK_Z1; }
-static bool creekBank(float x, float z) { return x > CRK_X0 && z >= CRK_Z0 - 24 && z < CRK_Z1 + 24; }
+// Ferro Creek (block row 28, lz 48..64), from the lots of block column 32 out to the bay
+static const float CRK_X0 = 32 * 96 + 24, CRK_Z0 = 28 * 96 + 48, CRK_Z1 = 28 * 96 + 64;
+static const int CRK_GAP_A = 34, CRK_GAP_B = 36;     // dead-end streets (ramp southbound / northbound)
+static bool creekWater(float x, float z) { return x > CRK_X0 && x < 3700 && z >= CRK_Z0 && z < CRK_Z1; }
+static bool creekBank(float x, float z) { return x > CRK_X0 && x < 3700 && z >= CRK_Z0 - 24 && z < CRK_Z1 + 24; }
 uint8_t cellAt(float x, float z) {
     int cx = (int)floorf(x / CELL), cz = (int)floorf(z / CELL);
     if (cx < 0 || cz < 0 || cx >= NC || cz >= NC) return C_WATER;
@@ -73,10 +74,12 @@ int districtAt(float x, float z) {
     if (cx < 0 || cz < 0 || cx >= NC || cz >= NC) return -1;
     return dists[cz * NC + cx];
 }
-static float deckH(float z) {
-    float t = smooth((bridgeShoreZ - z) / 160.f);
-    return lerpf(4.f, 38.f, t);
+static float deckH(float x, float z) {
+    if (z < 900 && x < 1700) return lerpf(4.f, 38.f, smooth(std::min(gateZ1 - z, z - gateZ0) / 160.f));   // the Golden one, up and over
+    if (x < bayX1 + 20) return lerpf(4.f, 32.f, smooth(std::min(x - bayX0, bayX1 - x) / 150.f));               // the bay one, out to the island
+    return lerpf(4.f, 32.f, smooth((x - bayX2) / 150.f));                                                  // and the half nobody finished
 }
+void creekJumps(float &xa, float &xb, float &z0, float &z1) { xa = CRK_GAP_A * 96 + 8.f; xb = CRK_GAP_B * 96 + 8.f; z0 = CRK_Z0; z1 = CRK_Z1; }
 static float gridH(float x, float z) {
     float fx = clampf(x / CELL, 0, NC - 0.001f), fz = clampf(z / CELL, 0, NC - 0.001f);
     int ix = (int)fx, iz = (int)fz; float tx = fx - ix, tz = fz - iz;
@@ -86,10 +89,20 @@ static float gridH(float x, float z) {
 }
 namespace act { float rampH(float x, float z); }
 namespace world {
+// how far (x,z) is inside a cut cell's land triangle, in metres (negative: out over the water)
+static float cutDepth(int cx, int cz, float x, float z) {
+    float u = x / CELL - cx, v = z / CELL - cz; int k = cut[cz * NC + cx]; if (k == 2 || k == 3) u = 1 - u; if (k == 3 || k == 4) v = 1 - v;
+    return (1 - u - v) * CELL * 0.7071f;
+}
+static float cutH(int cx, int cz, float x, float z) {   // the triangle's own plane: the fourth corner is out at sea and would drag it down
+    float u = x / CELL - cx, v = z / CELL - cz; int k = cut[cz * NC + cx], ox = k == 2 || k == 3, oz = k == 3 || k == 4; if (ox) u = 1 - u; if (oz) v = 1 - v;
+    auto h = [&](int a, int b) { return H[(cz + (oz ? 1 - b : b)) * (NC + 1) + cx + (ox ? 1 - a : a)]; }; float o = h(0, 0); return o + (h(1, 0) - o) * u + (h(0, 1) - o) * v;
+}
 float height(float x, float z) {
     uint8_t c = cellAt(x, z);
+    if (c == C_WATER && cut) { int cx = (int)floorf(x / CELL), cz = (int)floorf(z / CELL); if (cx >= 0 && cz >= 0 && cx < NC && cz < NC && cut[cz * NC + cx]) return cutH(cx, cz, x, z); }
     if (c == C_PIER) return 2.5f + act::rampH(x, z);
-    if (c == C_BRIDGE) return deckH(z);
+    if (c == C_BRIDGE) return deckH(x, z);
     return gridH(x, z) + act::rampH(x, z);
 }
 bool isWater(float x, float z) { return cellAt(x, z) == C_WATER; }
@@ -228,107 +241,107 @@ static void genTextures() {
 void init() {
     cells = (uint8_t *)calloc(NC * NC, 1); dists = (uint8_t *)calloc(NC * NC, 1);
     H = (float *)calloc((NC + 1) * (NC + 1), sizeof(float));
-    // 1. land / water
-    // the jitter is constant per 3x3 group; a group whose (jitter-padded) square no coastline edge
-    // touches is all land or all sea, so one polygon test settles all 9 cells (same answer, ~1/6 the work)
-    const int NCOAST = sizeof(COAST) / sizeof(COAST[0]);
-    auto edgeNear = [&](float x0, float z0, float x1, float z1) {
-        for (int i = 0, j = NCOAST - 1; i < NCOAST; j = i++) {
-            float ax = COAST[j][0], az = COAST[j][1], bx = COAST[i][0], bz = COAST[i][1];
-            if (std::max(ax, bx) < x0 || std::min(ax, bx) > x1 || std::max(az, bz) < z0 || std::min(az, bz) > z1) continue;
-            float ex = bx - ax, ez = bz - az; int pos = 0, neg = 0;
-            for (int k = 0; k < 4; k++) { float cx = (k & 1) ? x1 : x0, cz = (k & 2) ? z1 : z0, sd = ex * (cz - az) - ez * (cx - ax); pos += sd >= 0; neg += sd <= 0; }
-            if (pos && neg) return true;
-        }
-        return false;
-    };
-    for (int gz = 0; gz * 3 < NC; gz++) for (int gx = 0; gx * 3 < NC; gx++) {
-        int cx0 = gx * 3, cz0 = gz * 3, cx1 = std::min(NC, cx0 + 3), cz1 = std::min(NC, cz0 + 3);
-        float jitter = ((hash2(gx, gz, 5) & 255) / 255.f - 0.5f) * 20.f;
-        float x0 = cx0 * CELL + 4 + jitter, z0 = cz0 * CELL + 4 - jitter, x1 = (cx1 - 1) * CELL + 4 + jitter, z1 = (cz1 - 1) * CELL + 4 - jitter;
-        if (!edgeNear(x0 - 2, z0 - 2, x1 + 2, z1 + 2)) {
-            uint8_t t = inCoast(x0, z0) ? C_LOT : C_WATER;
-            for (int cz = cz0; cz < cz1; cz++) for (int cx = cx0; cx < cx1; cx++) C(cx, cz) = t;
-            continue;
-        }
-        for (int cz = cz0; cz < cz1; cz++) for (int cx = cx0; cx < cx1; cx++)
-            C(cx, cz) = inCoast(cx * CELL + 4 + jitter, cz * CELL + 4 - jitter) ? C_LOT : C_WATER;
-    }
-    // 1b. Ferro Creek: a narrow channel cut in from the east shore through Market South. Cross streets bridge it,
-    // except two dead-end streets with stunt ramps for jumping the gap.
-    for (int cz = 0; cz < NC; cz++) for (int cx = 0; cx < NC; cx++) {
+    // 1. land / water, from the traced outline (citymap.cpp)
+    city::init();
+    { uint8_t row[NC]; for (int cz = 0; cz < NC; cz++) { city::landRow(cz * CELL + 4.f, row, NC, CELL); for (int cx = 0; cx < NC; cx++) C(cx, cz) = row[cx] ? C_LOT : C_WATER; } }
+    // 1b. Ferro Creek: a narrow channel cut in from the east shore. Cross streets bridge it, except two dead-end
+    // streets with stunt ramps for jumping the gap.
+    for (int cz = (int)CRK_Z0 / CELL; cz * CELL < CRK_Z1; cz++) for (int cx = 0; cx < NC; cx++) {
         float x = cx * CELL + 4, z = cz * CELL + 4;
         if (!creekWater(x, z) || C(cx, cz) == C_WATER) continue;
         int bx = (int)x / BLOCK; bool road = (int)x % BLOCK < 16 && bx != CRK_GAP_A && bx != CRK_GAP_B;
         if (!road) C(cx, cz) = C_WATER;
     }
-    // shoreline z per column (first land from the north)
-    static float shoreZ[NC];
-    for (int cx = 0; cx < NC; cx++) { shoreZ[cx] = SIZE; for (int cz = 0; cz < NC / 2; cz++) if (C(cx, cz) != C_WATER) { shoreZ[cx] = cz * CELL; break; } }
-    // 2. distance to water (cells, manhattan)
-    std::vector<uint16_t> dw(NC * NC, 0xFFFF); std::vector<int> q; q.reserve(NC * NC);
-    for (int i = 0; i < NC * NC; i++) if (cells[i] == C_WATER) { dw[i] = 0; q.push_back(i); }
-    for (size_t h = 0; h < q.size(); h++) {
-        int i = q[h], cx = i % NC, cz = i / NC;
-        const int nx[4] = {cx - 1, cx + 1, cx, cx}, nz[4] = {cz, cz, cz - 1, cz + 1};
-        for (int k = 0; k < 4; k++) {
-            if (nx[k] < 0 || nz[k] < 0 || nx[k] >= NC || nz[k] >= NC) continue;
-            int j = nz[k] * NC + nx[k];
-            if (dw[j] == 0xFFFF) { dw[j] = dw[i] + 1; q.push_back(j); }
+    // 2. distance to water, and to a lake (cells, manhattan)
+    std::vector<uint16_t> dw(NC * NC, 0xFFFF), dl(NC * NC, 0xFFFF); std::vector<int> q; q.reserve(NC * NC);
+    auto flood = [&](std::vector<uint16_t> &d) {
+        for (size_t h = 0; h < q.size(); h++) {
+            int i = q[h], cx = i % NC, cz = i / NC;
+            const int nx[4] = {cx - 1, cx + 1, cx, cx}, nz[4] = {cz, cz, cz - 1, cz + 1};
+            for (int k = 0; k < 4; k++) {
+                if (nx[k] < 0 || nz[k] < 0 || nx[k] >= NC || nz[k] >= NC) continue;
+                int j = nz[k] * NC + nx[k];
+                if (d[j] == 0xFFFF) { d[j] = d[i] + 1; q.push_back(j); }
+            }
         }
-    }
-    // 3. districts (voronoi) + cell types
+    };
+    for (int i = 0; i < NC * NC; i++) if (cells[i] == C_WATER && city::lake((i % NC) * CELL + 4.f, (i / NC) * CELL + 4.f)) { dl[i] = 0; q.push_back(i); }
+    flood(dl); q.clear();
+    for (int i = 0; i < NC * NC; i++) if (cells[i] == C_WATER) { dw[i] = 0; q.push_back(i); }
+    flood(dw);
+    // 3. districts (voronoi; the islands and the big park are given)
     for (int cz = 0; cz < NC; cz++) for (int cx = 0; cx < NC; cx++) {
         float x = cx * CELL + 4, z = cz * CELL + 4;
         int best = 0; float bd = 1e18f;
-        for (int d = 0; d < NDIST; d++) {
-            if (d == 3) continue;
+        if (z < 330) best = x < 1800 ? 21 : 20;
+        else if (x > 3900 && z < 1700) best = 19;
+        else if (x > city::PARK_X0 && x < city::PARK_X1 && z >= city::PARK_Z0 && z < city::PARK_Z1) best = 3;
+        else if (x < 1890 && z < 16 * 96 && x > 1000 - (z - 1300) * 0.6f) best = 0;   // the old army base
+        else for (int d = 0; d < NTURF; d++) {
+            if (d == 3 || d == 0) continue;
             float dx = x - DISTRICTS[d].sx, dz = z - DISTRICTS[d].sz, dd = dx * dx + dz * dz;
             if (dd < bd) { bd = dd; best = d; }
         }
-        bool park = x > 480 && x < 2000 && z > 2208 && z < 2560;
-        if (park) best = 3;
         dists[cz * NC + cx] = (uint8_t)best;
-        if (C(cx, cz) == C_WATER) continue;
-        int lx = (int)x % BLOCK, lz = (int)z % BLOCK, bx = (int)x / BLOCK, bz = (int)z / BLOCK;
-        Style st = DISTRICTS[best].style;
-        bool longBlocks = (best == 1 || best == 2);
-        bool vroad = lx < 16 && (!longBlocks || bx % 2 == 0);
-        bool hroad = lz < 16;
-        if (best == 0) { vroad = lx < 16 && (bx % 2 == 1); hroad = lz < 16 && bz % 2 == 0; }
-        if (park) { vroad = lx < 16 && bx % 4 == 1; hroad = lz < 16 && bz == 24; }
-        uint8_t t;
-        if (vroad || hroad) t = C_ROAD;
-        else {
-            bool walk = lx < 24 || lz < 24 || lx >= 88 || lz >= 88;
-            t = walk ? C_WALK : C_LOT;
-            if (st == S_FOREST || park) t = C_PARK;
-        }
-        if (t != C_ROAD) {
-            for (auto &p : PEAKS) { float dx = x - p[0], dz = z - p[1]; if (dx * dx + dz * dz < p[2] * p[2]) t = C_PARK; }
-            uint32_t bh = hash2(bx, bz, 31);
-            if ((st == S_MID || st == S_TOWER) && (bh % 23) == 0 && t == C_LOT) t = C_PLAZA;
-            if (creekBank(x, z) && (t == C_LOT || t == C_WALK)) t = (z < CRK_Z0 - 16 || z >= CRK_Z1 + 16) && t == C_WALK ? C_WALK : (z < CRK_Z0 && z >= CRK_Z0 - 8) || (z >= CRK_Z1 && z < CRK_Z1 + 8) ? C_PLAZA : C_PARK;
-        }
-        if (dw[cz * NC + cx] <= 4 && x < 700) t = C_BEACH;
-        C(cx, cz) = t;
     }
-    // 4. bridge + piers
-    int bc0 = (int)(bridgeX0 / CELL), bc1 = (int)(bridgeX1 / CELL);
-    bridgeShoreZ = shoreZ[bc0];
-    for (int cz = 0; cz < NC; cz++) for (int cx = bc0; cx < bc1; cx++)
-        if (C(cx, cz) == C_WATER && cz * CELL < bridgeShoreZ + 8) C(cx, cz) = C_BRIDGE;
-    for (int cx = 0; cx < NC; cx++) {
-        float x = cx * CELL;
-        if (x < 2560 || x > 3550) continue;
-        if (fmodf(x - 2560, 192) >= 40) continue;
-        for (int cz = 0; cz < NC / 2; cz++) {
-            float z = cz * CELL;
-            if (C(cx, cz) == C_WATER && z > shoreZ[cx] - 170 && z < shoreZ[cx]) C(cx, cz) = C_PIER;
-        }
+    // 3b. streets, then the drives' footprint: how far is each cell from the edge of the asphalt?
+    city::streets(districtAt, [](float x, float z) {
+        int cx = (int)(x / CELL), cz = (int)(z / CELL); if (cx < 1 || cz < 1 || cx >= NC - 1 || cz >= NC - 1) return true;
+        if (C(cx, cz) == C_WATER && !(creekWater(x, z) && ((int)x / BLOCK == CRK_GAP_A || (int)x / BLOCK == CRK_GAP_B || (int)x % BLOCK >= 16))) return true;   // (the two bridge-out streets still count as streets)
+        if (reserved(x, z) || city::circus(x, z) || z > 47 * 96) return true;
+        int d = dists[cz * NC + cx]; if (d == 3) return z > city::PARK_Z0 + 8 && z < city::PARK_Z1 - 8 && x < city::PARK_X1 - 8 && !(x > 13 * 96 - 8 && x < 13 * 96 + 24);
+        return city::hilltop(x, z);
+    });
+    for (int cz = (int)CRK_Z0 / CELL; cz * CELL < CRK_Z1; cz++) for (int cx = 0; cx < NC; cx++) if (creekWater(cx * CELL + 4.f, cz * CELL + 4.f) && C(cx, cz) != C_WATER && !city::v(cx * CELL / BLOCK, 28)) C(cx, cz) = C_WATER;   // no street there after all: no bridge
+    std::vector<float> ed(NC * NC, 1e9f); std::vector<uint8_t> ek(NC * NC, 0xFF);
+    over = (uint8_t *)calloc(NC * NC, 1);
+    for (auto &d : city::drives) for (size_t i = 0; i + 1 < d.p.size(); i++) {
+        V2 a = d.p[i], b = d.p[i + 1]; float R = d.half + 22, ux = b.x - a.x, uz = b.z - a.z, l2 = std::max(1e-4f, ux * ux + uz * uz);
+        for (int cz = std::max(0, (int)((std::min(a.z, b.z) - R) / CELL)); cz <= std::min(NC - 1, (int)((std::max(a.z, b.z) + R) / CELL)); cz++)
+            for (int cx = std::max(0, (int)((std::min(a.x, b.x) - R) / CELL)); cx <= std::min(NC - 1, (int)((std::max(a.x, b.x) + R) / CELL)); cx++) {
+                float x = cx * CELL + 4, z = cz * CELL + 4, t = clampf(((x - a.x) * ux + (z - a.z) * uz) / l2, 0, 1), ex = a.x + ux * t - x, ez = a.z + uz * t - z, e = sqrtf(ex * ex + ez * ez) - d.half;
+                int k = cz * NC + cx; if (e < ed[k]) { ed[k] = e; ek[k] = d.kind; }
+            }
     }
+    // 3c. cell types
+    auto street = [&](int cx, int cz) {
+        if (cx < 0 || cz < 0) return false; int x = cx * CELL, z = cz * CELL, lx = x % BLOCK, lz = z % BLOCK, bx = x / BLOCK, bz = z / BLOCK; bool vr = lx < 16, hr = lz < 16;
+        if (vr && hr) return city::v(bx, bz) || city::v(bx, bz - 1) || city::h(bx, bz) || city::h(bx - 1, bz);
+        return vr ? city::v(bx, bz) : hr ? city::h(bx, bz) : false;
+    };
+    auto empty = [&](int bx, int bz) { return !city::v(bx, bz) && !city::v(bx + 1, bz) && !city::h(bx, bz) && !city::h(bx, bz + 1); };   // no street on any side: nobody builds there
+    for (int cz = 0; cz < NC; cz++) for (int cx = 0; cx < NC; cx++) {
+        int k = cz * NC + cx; float x = cx * CELL + 4, z = cz * CELL + 4, e = ed[k];
+        over[k] = e < 5.f ? (ek[k] == city::D_PARK ? 2 : 1) | (e < -1 ? 4 : 0) : 0;   // 4: well under it
+        if (cells[k] == C_WATER) continue;
+        int bx = (int)x / BLOCK, bz = (int)z / BLOCK, di = dists[k]; Style st = DISTRICTS[di].style; bool wild = st == S_FOREST || z > 47 * 96;
+        if (street(cx, cz)) { cells[k] = C_ROAD; continue; }
+        if (e < 4.6f) { cells[k] = C_DRIVE; continue; }
+        uint8_t t = C_LOT; bool walk = false;
+        for (int b = -1; b <= 1 && !walk; b++) for (int a = -1; a <= 1; a++) if (street(cx + a, cz + b)) { walk = true; break; }   // 8 m of pavement along every street
+        if (e < 10.6f && ek[k] != city::D_PARK && !wild) walk = true;
+        bool green = city::parkland(x, z);
+        if (dw[k] <= 6 && dl[k] > 10 && city::beach(x, z)) t = C_BEACH;
+        else if (walk && !(wild && di != 3)) t = C_WALK;
+        else if (reserved(x, z)) t = C_PLAZA;
+        else if (green || wild) t = C_PARK;
+        else if (creekBank(x, z)) t = (z < CRK_Z0 && z >= CRK_Z0 - 8) || (z >= CRK_Z1 && z < CRK_Z1 + 8) ? C_PLAZA : C_PARK;
+        else if (x > 2560 && z < 1860 && dw[k] <= 7) t = dw[k] >= 4 && hash2(cx / 3, cz / 3, 88) % 5 < 2 ? C_PLAZA : C_WALK;   // the waterfront promenade, wharf to ballpark
+        else if (dw[k] <= 2 && st != S_WARE && dl[k] > 3 && !(e > 40 && empty(bx, bz))) t = C_WALK;
+        else if (st != S_WARE && st != S_TOWER && e > 40 && empty(bx, bz)) t = C_PARK;
+        else if ((st == S_MID || st == S_TOWER) && hash2(bx, bz, 31) % 23 == 0) t = C_PLAZA;
+        cells[k] = t;
+    }
+    // 4. bridges + piers
+    { int c = (int)(city::GATE_X0 / CELL), z1 = 0, z0 = 0; for (int cz = NC / 4; cz > 0; cz--) if (cells[cz * NC + c] == C_WATER || cells[cz * NC + c + 1] == C_WATER) { z1 = cz; break; }
+      for (int cz = z1; cz > 0; cz--) if (cells[cz * NC + c] != C_WATER && cells[cz * NC + c + 1] != C_WATER) { z0 = cz + 1; break; }
+      gateZ0 = z0 * CELL; gateZ1 = (z1 + 1) * CELL; for (int cz = z0; cz <= z1; cz++) for (int a = 0; a < 2; a++) if (C(c + a, cz) == C_WATER) C(c + a, cz) = C_BRIDGE; }
+    { int c = (int)(city::BAY_Z0 / CELL), x0 = (int)(3440 / CELL); auto wet = [&](int cx) { return cells[c * NC + cx] == C_WATER || cells[(c + 1) * NC + cx] == C_WATER; };
+      while (!wet(x0)) x0++; int x1 = x0; while (wet(x1)) x1++; int x2 = x1; while (x2 < NC && !wet(x2)) x2++;
+      bayX0 = x0 * CELL; bayX1 = x1 * CELL; bayX2 = x2 * CELL; for (int cx = x0; cx < NC; cx++) for (int a = 0; a < 2; a++) if (C(cx, c + a) == C_WATER) C(cx, c + a) = C_BRIDGE; }
+    for (auto &p : city::piers) for (int cz = (int)(p.z0 / CELL); cz * CELL < p.z1; cz++) for (int cx = (int)(p.x0 / CELL); cx * CELL < p.x1; cx++) if (C(cx, cz) == C_WATER) C(cx, cz) = C_PIER;
     // 5. vertex heights. The hill bumps are gaussians, exp(-(dx^2+dz^2)) = exp(-dx^2) * exp(-dz^2),
-    // so tabulate each hill's falloff per column and per row once (~10k expf instead of ~3M at boot)
+    // so tabulate each hill's falloff per column and per row once
     const int NH = sizeof(HILLS) / sizeof(HILLS[0]);
     std::vector<float> hillX(NH * (NC + 1)), hillZ(NH * (NC + 1));
     for (int k = 0; k < NH; k++) for (int v = 0; v <= NC; v++) {
@@ -337,12 +350,12 @@ void init() {
     }
     for (int vz = 0; vz <= NC; vz++) for (int vx = 0; vx <= NC; vx++) {
         float z = vz * CELL;
-        int land = 0, beach = 0; float dmin = 1e9f;
+        int land = 0, beach = 0; float dmin = 1e9f, lmin = 1e9f;
         for (int k = 0; k < 4; k++) {
             int cx = vx - (k & 1), cz = vz - (k >> 1);
             if (cx < 0 || cz < 0 || cx >= NC || cz >= NC) continue;
             uint8_t t = C(cx, cz);
-            if (t != C_WATER && t != C_PIER && t != C_BRIDGE) { land++; dmin = std::min(dmin, (float)dw[cz * NC + cx]); }
+            if (t != C_WATER && t != C_PIER && t != C_BRIDGE) { land++; dmin = std::min(dmin, (float)dw[cz * NC + cx]); lmin = std::min(lmin, (float)dl[cz * NC + cx]); }
             if (t == C_BEACH) beach++;
         }
         float h = 0;
@@ -352,24 +365,55 @@ void init() {
             hills += z / SIZE * 12.f;
             hills += ((hash2(vx / 6, vz / 6, 3) & 255) / 255.f) * 1.5f;
             h = 3.f + hills * smooth((dmin - 1) / 18.f);
+            if (lmin < 8) h = lerpf(0.9f, h, smooth((lmin - 1) / 7.f));   // lakes sit in a dip, not behind a sea wall
             if (beach) h = 0.6f + std::min(dmin, 6.f) * 0.35f;
         }
         H[vz * (NC + 1) + vx] = h;
     }
-    // 6. minimap
-    static uint8_t mm[512 * 512 * 4];
-    for (int y = 0; y < 512; y++) for (int x = 0; x < 512; x++) {
-        int cx = x * NC / 512, cz = y * NC / 512; RGB c;
-        switch (C(cx, cz)) {
-            case C_WATER: c = rgb(122, 196, 226); break; case C_ROAD: c = rgb(255, 255, 255); break;   // GTA 6: a light plate, white streets
-            case C_WALK: c = rgb(226, 219, 206); break; case C_LOT: c = rgb(198, 188, 174); break;
-            case C_PARK: c = rgb(158, 206, 134); break; case C_BEACH: c = rgb(246, 226, 168); break;
-            case C_PIER: c = rgb(206, 178, 142); break; case C_BRIDGE: c = rgb(240, 128, 116); break;
-            default: c = rgb(214, 205, 192);
-        }
-        uint8_t *p = &mm[(y * 512 + x) * 4]; p[0] = c.r; p[1] = c.g; p[2] = c.b; p[3] = 255;
+    for (auto &q : {V2{3413, 1684}, V2{3363, 1238}}) {   // level ground under the two big waterfront buildings
+        float lv = H[(int)(q.z / CELL) * (NC + 1) + (int)(q.x / CELL)];
+        for (int vz = (int)(q.z / CELL) - 12; vz <= (int)(q.z / CELL) + 12; vz++) for (int vx = (int)(q.x / CELL) - 8; vx <= (int)(q.x / CELL) + 8; vx++) if (reserved(vx * CELL, vz * CELL) || reserved(vx * CELL + 4, vz * CELL + 4) || reserved(vx * CELL - 4, vz * CELL - 4)) H[vz * (NC + 1) + vx] = lv;
     }
-    miniTex = makeTexture(512, 512, mm, true, false);
+    // 5b. grade the drives: a road climbs smoothly and doesn't tilt sideways, so the ground under it follows its own line
+    { std::vector<float> want(H, H + (NC + 1) * (NC + 1)), near(want.size(), 1e9f);
+      for (auto &d : city::drives) {
+        int n = (int)d.p.size(); std::vector<float> a(n), b(n); for (int i = 0; i < n; i++) a[i] = gridH(d.p[i].x, d.p[i].z);
+        for (int pass = 0; pass < 3; pass++) { for (int i = 0; i < n; i++) { float t = 0; int c = 0; for (int k = -5; k <= 5; k++) { int j = i + k; if (d.loop) j = (j + n - 1) % (n - 1); if (j < 0 || j >= n) continue; t += a[j]; c++; } b[i] = !d.loop && (i == 0 || i == n - 1) ? a[i] : t / c; } a.swap(b); }
+        for (int i = 0; i + 1 < n; i++) { V2 p = d.p[i], q = d.p[i + 1]; float R = d.half + 15, ux = q.x - p.x, uz = q.z - p.z, l2 = std::max(1e-4f, ux * ux + uz * uz);
+          for (int vz = std::max(0, (int)((std::min(p.z, q.z) - R) / CELL)); vz <= std::min(NC, (int)((std::max(p.z, q.z) + R) / CELL)); vz++) for (int vx = std::max(0, (int)((std::min(p.x, q.x) - R) / CELL)); vx <= std::min(NC, (int)((std::max(p.x, q.x) + R) / CELL)); vx++) {
+            int k = vz * (NC + 1) + vx; if (H[k] < 0.5f) continue; float t = clampf(((vx * CELL - p.x) * ux + (vz * CELL - p.z) * uz) / l2, 0, 1), ex = p.x + ux * t - vx * CELL, ez = p.z + uz * t - vz * CELL, e = sqrtf(ex * ex + ez * ez) - d.half;
+            if (e >= near[k] || e > 15) continue; near[k] = e; want[k] = lerpf(lerpf(a[i], a[i + 1], t), H[k], smooth((e - 6) / 9)); } }
+      }
+      auto deep = [&](int vx, int vz) { for (int k = 0; k < 4; k++) { int cx = vx - (k & 1), cz = vz - (k >> 1); if (cx < 0 || cz < 0 || cx >= NC || cz >= NC) return true; uint8_t t = C(cx, cz); if (t == C_WATER || t == C_BRIDGE || t == C_PIER) return true; } return false; };
+      for (int vz = 0; vz <= NC; vz++) for (int vx = 0; vx <= NC; vx++) { int k = vz * (NC + 1) + vx; if (near[k] < 15 && !deep(vx, vz)) H[k] = want[k]; } }
+    // 5c. bevel the shoreline
+    cut = (uint8_t *)calloc(NC * NC, 1);
+    { auto dry = [&](int cx, int cz) { uint8_t t = C(cx, cz); return t != C_WATER && t != C_PIER && t != C_BRIDGE; }; auto wet = [&](int cx, int cz) { return C(cx, cz) == C_WATER; };
+      for (int cz = 1; cz < NC - 1; cz++) for (int cx = 1; cx < NC - 1; cx++) if (wet(cx, cz) && !creekWater(cx * CELL + 4.f, cz * CELL + 4.f)) {
+        bool n = dry(cx, cz - 1), s = dry(cx, cz + 1), w = dry(cx - 1, cz), e = dry(cx + 1, cz); if (n + s + w + e != 2 || (n && s) || (w && e)) continue;
+        if ((n ? !wet(cx, cz + 1) : !wet(cx, cz - 1)) || (w ? !wet(cx + 1, cz) : !wet(cx - 1, cz))) continue;   // a pier or a bridge on the far side: leave it square
+        cut[cz * NC + cx] = n ? (w ? 1 : 2) : (e ? 3 : 4); } }
+    // 6. the map: cells first, then the drives on top as clean lines (1024 px, so a pixel is 4.5 m)
+    const int MM = 1024; std::vector<uint8_t> mm(MM * MM * 4);
+    static const RGB MC[10] = {rgb(122, 196, 226), rgb(255, 255, 255), rgb(226, 219, 206), rgb(198, 188, 174), rgb(158, 206, 134), rgb(246, 226, 168), rgb(206, 178, 142), rgb(240, 128, 116), rgb(214, 205, 192), rgb(214, 205, 192)};
+    std::vector<uint8_t> cc(NC * NC); for (int i = 0; i < NC * NC; i++) { cc[i] = cells[i]; if (cc[i] == C_DRIVE) cc[i] = DISTRICTS[dists[i]].style == S_FOREST ? C_PARK : C_WALK; }
+    for (int y = 0; y < MM; y++) for (int x = 0; x < MM; x++) {
+        float fx = (x + 0.5f) * NC / MM - 0.5f, fz = (y + 0.5f) * NC / MM - 0.5f; int ix = (int)floorf(fx), iz = (int)floorf(fz); fx -= ix; fz -= iz;   // blend the four nearest cells: no stair-steps on the coast
+        uint8_t *px = &mm[(y * MM + x) * 4];
+        if (ix >= 0 && iz >= 0 && ix < NC - 1 && iz < NC - 1) { const uint8_t *q = &cc[iz * NC + ix]; if (q[0] == q[1] && q[0] == q[NC] && q[0] == q[NC + 1]) { const RGB &c = MC[q[0]]; px[0] = c.r; px[1] = c.g; px[2] = c.b; px[3] = 255; continue; } }   // nothing to blend
+        float r = 0, g = 0, b = 0; for (int k = 0; k < 4; k++) { int cx = std::min(NC - 1, std::max(0, ix + (k & 1))), cz = std::min(NC - 1, std::max(0, iz + (k >> 1))); float w = ((k & 1) ? fx : 1 - fx) * ((k >> 1) ? fz : 1 - fz); const RGB &c = MC[cc[cz * NC + cx]]; r += c.r * w; g += c.g * w; b += c.b * w; }
+        uint8_t *p = &mm[(y * MM + x) * 4]; p[0] = (uint8_t)r; p[1] = (uint8_t)g; p[2] = (uint8_t)b; p[3] = 255;
+    }
+    const float KM = (float)MM / SIZE;
+    for (auto &d : city::drives) for (size_t i = 0; i + 1 < d.p.size(); i++) {
+        float ax = d.p[i].x * KM, az = d.p[i].z * KM, bx = d.p[i + 1].x * KM - ax, bz = d.p[i + 1].z * KM - az, l2 = std::max(1e-5f, bx * bx + bz * bz), R = (d.half + (d.kind == city::D_PARK ? 1.f : 2.f)) * KM;
+        for (int y = std::max(0, (int)(std::min(az, az + bz) - R - 1)); y <= std::min(MM - 1, (int)(std::max(az, az + bz) + R + 1)); y++) for (int x = std::max(0, (int)(std::min(ax, ax + bx) - R - 1)); x <= std::min(MM - 1, (int)(std::max(ax, ax + bx) + R + 1)); x++) {
+            float px = x + 0.5f - ax, pz = y + 0.5f - az, t = clampf((px * bx + pz * bz) / l2, 0, 1), ex = px - bx * t, ez = pz - bz * t, a = clampf(R + 0.5f - sqrtf(ex * ex + ez * ez), 0, 1); if (a <= 0) continue;
+            uint8_t *p = &mm[(y * MM + x) * 4]; for (int c = 0; c < 3; c++) p[c] = (uint8_t)std::max((float)p[c], p[c] + (255 - p[c]) * a);
+        }
+    }
+    miniTex = makeTexture(MM, MM, mm.data(), true, false);
+    if (const char *f = getenv("SF_MAPDUMP")) if (FILE *o = fopen(f, "wb")) { fprintf(o, "P6 %d %d 255\n", MM, MM); for (int i = 0; i < MM * MM; i++) fwrite(&mm[i * 4], 1, 3, o); fclose(o); }
     genTextures();
 }
 GLuint minimap() { return miniTex; }
@@ -407,19 +451,20 @@ static bool signalizedCalc(int ix, int iz) {
 struct Glow { V3 p; RGB c; float r; };
 // Each chunk's meshes are sorted into a 4x4 grid of 48 m tiles; per tile we keep the vertex range in every mesh and
 // one bounding box, so drawing only touches the tiles inside the camera frustum (contiguous ranges merge).
-const int TG = 4, NT = TG * TG, NMESH = 9 + NGT;   // mesh slots: 0 opaque, 1-3 facade, 4-6 lit, 7 shadow, 8 neon, 9.. ground
+const int TG = 4, NT = TG * TG, SGN = 9 + NGT, NMESH = SGN + 2;   // mesh slots: 0 opaque, 1-3 facade, 4-6 lit, 7 shadow, 8 neon, 9.. ground, SGN.. signs (two atlas pages)
 struct Chunk {
     bool loaded = false; uint32_t used = 0;
-    Mesh opaque, facade[3], lit[3], shadow, neon, ground[NGT];
+    Mesh opaque, facade[3], lit[3], shadow, neon, ground[NGT], sign[2];
     std::vector<Box> boxes; std::vector<Glow> glows;
     // collision bins: a coarse grid over the chunk's boxes so collide/blocksShot/tallestNear only
     // look at the handful of boxes near the query instead of every box in 9 chunks
     float gx0 = 0, gz0 = 0; int gw = 0, gh = 0;
     std::vector<uint32_t> binStart; std::vector<uint16_t> binIdx;
-    int toff[NMESH][NT + 1];
+    int toff[NMESH][NT + 1]; int fine[NT];   // fine: where each tile's smallest triangles start in the opaque mesh
+    uint16_t far_ = 0;                   // tiles too far off for those to show
     float tbox[NT][6]; float cbox[6];   // x0 y0 z0 x1 y1 z1 per tile, and for the whole chunk
     uint16_t vis = 0;                    // visible tiles this frame
-    Mesh *slot(int k) { return k == 0 ? &opaque : k < 4 ? &facade[k - 1] : k < 7 ? &lit[k - 4] : k == 7 ? &shadow : k == 8 ? &neon : &ground[k - 9]; }
+    Mesh *slot(int k) { return k == 0 ? &opaque : k < 4 ? &facade[k - 1] : k < 7 ? &lit[k - 4] : k == 7 ? &shadow : k == 8 ? &neon : k < SGN ? &ground[k - 9] : &sign[k - SGN]; }
 };
 static Chunk chunks[NCH * NCH];
 static uint32_t frameNo;
@@ -427,11 +472,11 @@ static const float SHX = -0.62f, SHZ = -0.52f; // shadow direction per metre of 
 static const RGB INK = rgb(14, 8, 24);           // CTW comic outline colour
 
 struct Gen {
-    MeshBuilder op, fac[3], lit[3], sh, neon, gr[NGT];
+    MeshBuilder op, fac[3], lit[3], sh, neon, gr[NGT], sign[2];
     std::vector<Box> boxes; std::vector<Glow> glows;
     Rng r{1};
     std::vector<Spawn> spawns, pickups;   // held back until the chunk is finished
-    MeshBuilder *slot(int k) { return k == 0 ? &op : k < 4 ? &fac[k - 1] : k < 7 ? &lit[k - 4] : k == 7 ? &sh : k == 8 ? &neon : &gr[k - 9]; }
+    MeshBuilder *slot(int k) { return k == 0 ? &op : k < 4 ? &fac[k - 1] : k < 7 ? &lit[k - 4] : k == 7 ? &sh : k == 8 ? &neon : k < SGN ? &gr[k - 9] : &sign[k - SGN]; }
     std::vector<size_t> noRoof;   // boxes with a pitched / pagoda roof: no roof clutter on them
 };
 static void hullShadow(Gen &g, const std::vector<V2> &pts0, float y) {
@@ -462,11 +507,25 @@ static float groundMin(float x0, float z0, float x1, float z1) {
 static float groundMax(float x0, float z0, float x1, float z1) {
     return std::max(std::max(height(x0, z0), height(x1, z0)), std::max(height(x0, z1), height(x1, z1)));
 }
+static bool yardBlocks(float x0, float z0, float x1, float z1), paintedRoof(float x0, float z0, float x1, float z1), lifeAt(float x0, float z0, float x1, float z1);   // signs.inc: petrol station forecourts; roofs with an ad painted on them
+static const float MERC[][2] = {{1016, 3800}, {1208, 3800}, {1016, 3906}, {1208, 3906}};   // the Park Mercedes towers
+static bool mercBlocks(float x0, float z0, float x1, float z1) { for (auto &t : MERC) if (x1 > t[0] - 17 && x0 < t[0] + 17 && z1 > t[1] - 17 && z0 < t[1] + 17) return true; return false; }
 static bool lotOK(float x0, float z0, float x1, float z1) {
-    if (rob::blocksLot(x0, z0, x1, z1) || gangs::blocksLot(x0, z0, x1, z1)) return false;   // a store room / hideout stands here
-    float pts[4][2] = {{x0 + 1, z0 + 1}, {x1 - 1, z0 + 1}, {x1 - 1, z1 - 1}, {x0 + 1, z1 - 1}};
-    for (auto &p : pts) { uint8_t c = cellAt(p[0], p[1]); if (c != C_LOT) return false; }
+    if (yardBlocks(x0, z0, x1, z1) || rob::blocksLot(x0, z0, x1, z1) || gangs::blocksLot(x0, z0, x1, z1) || town::blocks(x0, z0, x1, z1) || mercBlocks(x0, z0, x1, z1)) return false;   // a petrol station / store room / hideout / landmark stands here
+    for (int cz = (int)((z0 + 1) / CELL); cz <= (int)((z1 - 1) / CELL); cz++) for (int cx = (int)((x0 + 1) / CELL); cx <= (int)((x1 - 1) / CELL); cx++) if (cx < 0 || cz < 0 || cx >= NC || cz >= NC || C(cx, cz) != C_LOT) return false;
     return true;
+}
+// how far the building plots of a block reach: where no street runs along a side, they carry on to the middle of the gap
+static void blockRect(int bx, int bz, float &X0, float &Z0, float &X1, float &Z1) {
+    X0 = bx * BLOCK + (city::v(bx, bz) ? 24 : 8); X1 = (bx + 1) * BLOCK - (city::v(bx + 1, bz) ? 8 : -8);
+    Z0 = bz * BLOCK + (city::h(bx, bz) ? 24 : 8); Z1 = (bz + 1) * BLOCK - (city::h(bx, bz + 1) ? 8 : -8);
+}
+// a building's plot; if something (a drive, a creek, a shop) cuts across it, try halves, then halves of those
+template <class F> static void fitLot(float x0, float z0, float x1, float z1, float least, const F &f) {
+    if (x1 - x0 < least || z1 - z0 < least) return;
+    if (lotOK(x0, z0, x1, z1)) { f(x0, z0, x1, z1); return; }
+    if (x1 - x0 > z1 - z0) { float m = roundf((x0 + x1) / 16) * 8; fitLot(x0, z0, m - 0.5f, z1, least, f); fitLot(m + 0.5f, z0, x1, z1, least, f); }
+    else { float m = roundf((z0 + z1) / 16) * 8; fitLot(x0, z0, x1, m - 0.5f, least, f); fitLot(x0, m + 0.5f, x1, z1, least, f); }
 }
 static void facadeWall(Gen &g, int st, V3 a, V3 b, V3 c, V3 d, RGB col, float w, float h, float litK) {
     V3 n = cross(b - a, c - a);
@@ -514,7 +573,7 @@ static void building(Gen &g, float x0, float z0, float x1, float z1, float h, RG
         RGB sd = shade(roof, 0.62f); float t2 = 0.6f, w = 0.75f, yy = top + 0.05f;
         g.op.quad({x1 - t2 - w, yy, z1 - t2}, {x1 - t2, yy, z1 - t2}, {x1 - t2, yy, z0 + t2}, {x1 - t2 - w, yy, z0 + t2}, sd); g.op.quad({x0 + t2, yy, z1 - t2}, {x1 - t2, yy, z1 - t2}, {x1 - t2, yy, z1 - t2 - w}, {x0 + t2, yy, z1 - t2 - w}, sd);
     }
-    if (parapet && x1 - x0 > 5.5f && z1 - z0 > 12) {   // own hash, so the city's layout stays exactly where it was
+    if (parapet && x1 - x0 > 5.5f && z1 - z0 > 12 && !paintedRoof(x0, z0, x1, z1) && !lifeAt(x0, z0, x1, z1)) {   // own hash, so the city's layout stays exactly where it was
         uint32_t rh2 = hash2((int)(x0 * 4), (int)(z0 * 4), 515); int n = (x1 - x0) * (z1 - z0) > 400 ? 4 : 2;
         for (int i = 0; i < n; i++) { uint32_t q = hash2((int)rh2, i, 77); float fx = 0.26f + (q & 127) / 127.f * 0.48f, fz = (i + 0.3f + ((q >> 7) & 63) / 63.f * 0.4f) / n; if ((q >> 16) % 5 != 0) roofItem(g, lerpf(x0, x1, fx), lerpf(z0 + 1.5f, z1 - 1.5f, fz), top, (q >> 20) % 4); }
     }
@@ -558,15 +617,16 @@ static void building(Gen &g, float x0, float z0, float x1, float z1, float h, RG
         }
     }
     if (details && (x1 - x0) * (z1 - z0) > 90) {
+        bool ad = paintedRoof(x0, z0, x1, z1) || lifeAt(x0, z0, x1, z1);
         int n = g.r.i(0, 3);
         for (int i = 0; i < n; i++) {
             float w = g.r.r(1.5f, 3.5f), d = g.r.r(1.5f, 3.f);
             float cx = g.r.r(x0 + 2 + w, x1 - 2 - w), cz = g.r.r(z0 + 2 + d, z1 - 2 - d);
             if (cx - w < x0 + 1 || cz - d < z0 + 1) continue;
-            g.op.box(cx - w / 2, top, cz - d / 2, cx + w / 2, top + g.r.r(1, 2.2f), cz + d / 2, rgb(150, 150, 155));
+            float hh = g.r.r(1, 2.2f); if (!ad) g.op.box(cx - w / 2, top, cz - d / 2, cx + w / 2, top + hh, cz + d / 2, rgb(150, 150, 155));
         }
         if (g.r.f() < 0.2f && x1 - x0 > 10 && z1 - z0 > 10)
-            g.op.cylinder({g.r.r(x0 + 4, x1 - 4), top, g.r.r(z0 + 4, z1 - 4)}, 1.8f, 1.8f, 3.2f, 6, rgb(130, 95, 70));
+            { V3 c = {g.r.r(x0 + 4, x1 - 4), top, g.r.r(z0 + 4, z1 - 4)}; if (!ad) g.op.cylinder(c, 1.8f, 1.8f, 3.2f, 6, rgb(130, 95, 70)); }
     }
     g.boxes.push_back({x0, z0, x1, z1, top});
     boxShadow(g, x0, z0, x1, z1, top - groundMin(x0, z0, x1, z1), 0);
@@ -574,8 +634,10 @@ static void building(Gen &g, float x0, float z0, float x1, float z1, float h, RG
 }
 namespace act { bool clearZone(float x, float z); }
 namespace world {
+static bool inTown = false;                 // town.cpp is planting its own
+static bool townOK(float x, float z) { return inTown || !town::blocks(x - 0.8f, z - 0.8f, x + 0.8f, z + 0.8f); }
 static void tree(Gen &g, float x, float z, float s) {
-    if (act::clearZone(x, z)) return;   // stunt ramp run-off: keep the landing clear
+    if (act::clearZone(x, z) || !townOK(x, z)) return;   // stunt ramp run-off: keep the landing clear
     float y = height(x, z);
     RGB leaf = mix(rgb(64, 150, 66), rgb(134, 186, 62), g.r.f()); uint32_t th = hash2((int)(x * 3), (int)(z * 3), 616);
     if (th % 7 == 0) leaf = rgb(246, 146, 176); else if (th % 11 == 0) leaf = rgb(240, 160, 60);   // cherry blossom, and the odd one on the turn
@@ -593,6 +655,7 @@ static void tree(Gen &g, float x, float z, float s) {
     g.boxes.push_back({x - 0.5f, z - 0.5f, x + 0.5f, z + 0.5f, y + 3.f});
 }
 static void lamp(Gen &g, float x, float z) {
+    if (!townOK(x, z)) return;
     float y = height(x, z);
     g.op.box(x - 0.15f, y, z - 0.15f, x + 0.15f, y + 6.5f, z + 0.15f, rgb(60, 60, 70));
     g.op.box(x - 0.15f, y + 6.2f, z - 0.15f, x + 1.8f, y + 6.5f, z + 0.15f, rgb(60, 60, 70));
@@ -641,6 +704,7 @@ static Face sideFace(int bx, int bz, int s) {
     }
 }
 static void lampDir(Gen &g, float x, float z, float dx, float dz) {   // street lamp whose arm reaches (dx,dz)
+    if (!townOK(x, z)) return;
     float y = height(x, z);
     RGB pole = rgb(55, 58, 70);
     g.op.box(x - 0.18f, y, z - 0.18f, x + 0.18f, y + 6.5f, z + 0.18f, pole, false);
@@ -710,6 +774,7 @@ static void marketStall(Gen &g, const Face &f, float a, Rng &r) {
 }
 // beach umbrella + towel, or a lifeguard tower
 static void beachProp(Gen &g, float x, float z, uint32_t h) {
+    if (town::blocks(x - 2, z - 2, x + 2, z + 3)) return;
     float y = height(x, z);
     static const RGB UC[] = {rgb(240, 60, 60), rgb(40, 150, 230), rgb(250, 210, 40), rgb(60, 190, 110), rgb(240, 120, 200)};
     if (h % 7 == 0) {   // lifeguard tower: stilts, a hut, a ramp
@@ -815,6 +880,9 @@ static void roundTower(Gen &g, float cx, float cz, float r, float h, RGB wall) {
     g.boxes.push_back({cx - r * 0.85f, cz - r * 0.85f, cx + r * 0.85f, cz + r * 0.85f, top});
     boxShadow(g, cx - r * 0.8f, cz - r * 0.8f, cx + r * 0.8f, cz + r * 0.8f, top - base, 0);
 }
+static const RGB NEON[] = {rgb(255, 60, 160), rgb(60, 230, 255), rgb(255, 230, 60), rgb(80, 255, 120), rgb(255, 90, 50), rgb(190, 90, 255)};
+#include "signs.inc"
+#include "roofs.inc"
 // Sidewalk furniture: chunky, bold and sparse. Curb-line items sit 0.5-1.6 m in from the curb, building-line
 // items 6-7.6 m in, so the middle of the sidewalk stays clear for peds and doors. Never in the corner squares.
 static void streetProps(Gen &g, int bx, int bz) {
@@ -826,6 +894,7 @@ static void streetProps(Gen &g, int bx, int bz) {
     auto ok = [&](const Face &f, float a0, float a1, float d0, float d1) {
         V3 p = fpt(f, a0, d0, 0), q = fpt(f, a1, d1, 0);
         return cellAt(p.x, p.z) == C_WALK && cellAt(q.x, q.z) == C_WALK && cellAt(p.x, q.z) == C_WALK && cellAt(q.x, p.z) == C_WALK
+            && !town::blocks(std::min(p.x, q.x) - 0.5f, std::min(p.z, q.z) - 0.5f, std::max(p.x, q.x) + 0.5f, std::max(p.z, q.z) + 0.5f)
             && !rob::blocksLot(std::min(p.x, q.x), std::min(p.z, q.z), std::max(p.x, q.x), std::max(p.z, q.z))
             && !gangs::blocksLot(std::min(p.x, q.x), std::min(p.z, q.z), std::max(p.x, q.x), std::max(p.z, q.z));   // keep store doors clear
     };
@@ -843,6 +912,7 @@ static void streetProps(Gen &g, int bx, int bz) {
                 fbox(g.op, f, a, a + 0.2f, 5.2f, 7.3f, y, y + 2.6f, rgb(60, 60, 66), false);
                 fbox(g.op, f, a + 5.3f, a + 5.5f, 5.2f, 7.3f, y, y + 2.6f, rgb(60, 60, 66), false);
                 fbox(g.op, f, a - 0.3f, a + 5.8f, 4.8f, 7.6f, y + 2.6f, y + 2.85f, rgb(220, 50, 40));        // bold red roof
+                shelterAds(g, f, a, y, hash2(bx, bz, 6262));
                 fbox(g.op, f, a + 0.5f, a + 5.0f, 6.4f, 7.1f, y + 0.45f, y + 0.65f, rgb(130, 90, 60));       // seat
                 fbox(g.op, f, a - 1.2f, a - 0.95f, 0.6f, 0.85f, y, y + 3.0f, rgb(60, 60, 66), false);        // stop sign pole
                 fbox(g.op, f, a - 1.45f, a - 0.7f, 0.55f, 0.9f, y + 2.3f, y + 3.3f, rgb(250, 200, 40));
@@ -935,7 +1005,7 @@ static const RGB AWN[] = {rgb(215, 45, 40), rgb(30, 140, 80), rgb(30, 90, 190), 
 static const RGB PASTEL[] = {rgb(140, 225, 200), rgb(255, 170, 200), rgb(195, 165, 245), rgb(255, 225, 120), rgb(140, 200, 255),
                              rgb(255, 185, 130), rgb(185, 230, 130), rgb(250, 140, 140)};
 // ground-floor shop windows (warm at night) with chunky awnings
-static void storefront(Gen &g, const Face &f, Rng &r, int di) {
+static void storefront(Gen &g, const Face &f, Rng &r, int di, float bay = 0) {
     int nseg = std::max(1, (int)(f.len / 9.f)); float sl = f.len / nseg;
     for (int i = 0; i < nseg; i++) {
         float a0 = i * sl + 0.6f, a1 = (i + 1) * sl - 0.6f; if (a1 - a0 < 2.5f) continue;
@@ -944,10 +1014,10 @@ static void storefront(Gen &g, const Face &f, Rng &r, int di) {
         if (r.f() < 0.8f) fquad(g.neon, f, a0 + 0.15f, a1 - 0.15f, 0.1f, gy + 0.35f, gy + 2.5f, r.f() < 0.6f ? rgb(170, 120, 50) : rgb(120, 140, 120));
         if (r.f() < 0.75f) {
             RGB c = di == 10 ? (r.f() < 0.65f ? rgb(220, 35, 30) : rgb(250, 190, 30)) : AWN[r.i(0, 6)];
-            float y0 = gy + 3.4f, y1 = gy + 2.7f, d = 1.8f;
+            float y0 = gy + 3.4f, y1 = gy + 2.7f, d = 1.8f; bool pale = r.f() < 0.4f; if (shopSign(g, f, a0, a1, gy, di, i, bay)) continue;
             g.op.quad(fpt(f, a0, 0.05f, y0), fpt(f, a1, 0.05f, y0), fpt(f, a1, d, y1), fpt(f, a0, d, y1), shade(c, 1.05f));
-            fquad(g.op, f, a0, a1, d, y1 - 0.5f, y1, r.f() < 0.4f ? rgb(245, 242, 230) : shade(c, 0.75f));
-        }
+            fquad(g.op, f, a0, a1, d, y1 - 0.5f, y1, pale ? rgb(245, 242, 230) : shade(c, 0.75f));
+        } else shopSign(g, f, a0, a1, gy, di, i, bay);
     }
 }
 static void rollupDoors(Gen &g, const Face &f, Rng &r) {
@@ -1065,7 +1135,7 @@ static void rowFront(Gen &g, const Box &b, int k, RGB wall, int di, Rng &r, bool
     V3 out = fpt(f, f.len / 2, 3, 0); if (cellAt(out.x, out.z) != C_WALK) return;
     RGB trim = r.f() < 0.6f ? rgb(250, 248, 238) : PASTEL[r.i(0, 7)];
     float gy = faceGround(f, 0, f.len), top = b.top;
-    if ((di == 4 || di == 6) && r.f() < 0.45f) storefront(g, f, r, di);
+    if (r.f() < (di == 4 || di == 6 ? 0.45f : di == 13 || di == 14 ? 0.3f : 0.12f)) storefront(g, f, r, di, f.len >= 6.f && top - gy > 7.f ? 1.12f : 0);
     else {
         fquad(g.op, f, 0.5f, 3.3f, 0.06f, gy + 0.05f, gy + 2.4f, rgb(235, 232, 222));                        // garage door
         float da = f.len - 1.9f;
@@ -1078,7 +1148,7 @@ static void rowFront(Gen &g, const Box &b, int k, RGB wall, int di, Rng &r, bool
     }
 }
 static bool streetFace(const Box &b, int k, int bx, int bz) {
-    float X0 = bx * BLOCK + 24, Z0 = bz * BLOCK + 24, X1 = X0 + 64, Z1 = Z0 + 64;
+    float X0, Z0, X1, Z1; blockRect(bx, bz, X0, Z0, X1, Z1);
     float gap = k == 0 ? Z1 - b.z1 : k == 1 ? b.z0 - Z0 : k == 2 ? X1 - b.x1 : b.x0 - X0;
     if (gap > 3.5f || gap < -0.5f) return false;
     Face f = boxFace(b, k); V3 m = fpt(f, f.len / 2, gap + 3, 0);
@@ -1088,8 +1158,12 @@ static bool streetFace(const Box &b, int k, int bx, int bz) {
 static void dressBlock(Gen &g, int bx, int bz, size_t k0, size_t k1) {
     int di = districtAt(bx * BLOCK + 56, bz * BLOCK + 56); if (di < 0) return;
     Style st = DISTRICTS[di].style;
-    if (st == S_ROW || st == S_FOREST || (bx == 36 && bz == 15)) return;
-    bool shops = di == 8 || di == 9 || di == 10 || di == 11 || di == 12 || di == 15;
+    if (st == S_ROW) for (size_t k = k0; k < k1; k++) {   // the flat roofs among the row houses
+        Box b = g.boxes[k]; bool covered = std::find(g.noRoof.begin(), g.noRoof.end(), k) != g.noRoof.end() || b.top - groundMax(b.x0, b.z0, b.x1, b.z1) < 5; for (size_t j = k0; j < k1 && !covered; j++) if (j != k) { const Box &o = g.boxes[j]; covered = o.x0 < b.x1 - 0.8f && o.x1 > b.x0 + 0.8f && o.z0 < b.z1 - 0.8f && o.z1 > b.z0 + 0.8f && o.top > b.top; }
+        if (!covered) roofLife(g, b);
+    }
+    if (st == S_ROW || st == S_FOREST) return;
+    bool shops = di == 8 || di == 18 || di == 9 || di == 10 || di == 11 || di == 12 || di == 15;
     for (size_t k = k0; k < k1; k++) {
         Box b = g.boxes[k];
         float w = b.x1 - b.x0, d = b.z1 - b.z0; if (w < 6 || d < 6) continue;
@@ -1108,7 +1182,7 @@ static void dressBlock(Gen &g, int bx, int bz, size_t k0, size_t k1) {
                 if (!streetFace(b, fk, bx, bz)) continue;
                 Face f = boxFace(b, fk);
                 if (st == S_WARE && !shops) { if (r.f() < 0.6f) rollupDoors(g, f, r); }
-                else if (shops && r.f() < (fk == 0 ? 0.6f : 0.35f)) storefront(g, f, r, di);
+                else if (shops && r.f() < (fk == 0 ? 0.8f : 0.6f)) storefront(g, f, r, di);
                 if (escK < 0 && f.len > 9) escK = fk;
             }
             if (escK >= 0 && (st == S_MID || st == S_WARE) && hgt > 10 && r.f() < 0.35f) {
@@ -1117,6 +1191,7 @@ static void dressBlock(Gen &g, int bx, int bz, size_t k0, size_t k1) {
             }
         }
         if (covered || std::find(g.noRoof.begin(), g.noRoof.end(), k) != g.noRoof.end()) continue;
+        if (roofLife(g, b)) continue;
         // roof: split into quadrants so items don't pile up
         float y = b.top, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
         bool used[4] = {false, false, false, false};
@@ -1155,7 +1230,7 @@ static void dressBlock(Gen &g, int bx, int bz, size_t k0, size_t k1) {
 }
 // ------------------------------------------------------------- waterfront / district flavour
 static void palm(Gen &g, float x, float z, float s, Rng &r) {
-    if (act::clearZone(x, z)) return;
+    if (act::clearZone(x, z) || !townOK(x, z)) return;
     float y = height(x, z), lean = r.r(0, 2 * PI), lx = cosf(lean) * 0.2f * s, lz = sinf(lean) * 0.2f * s;
     RGB bark = rgb(150, 115, 75);
     V3 p = {x, y, z}; float sh = 2.7f * s;
@@ -1203,6 +1278,7 @@ static void crates(Gen &g, float x, float z, Rng &r) {
 }
 // fishing boat moored alongside a pier, bow to the north (open water)
 static void boat(Gen &g, float x, float z, Rng &r) {
+    if (town::blocks(x - 3, z - 7, x + 3, z + 7)) return;
     static const RGB HULL[] = {rgb(240, 240, 232), rgb(40, 130, 170), rgb(210, 70, 50), rgb(250, 200, 50)};
     RGB hull = HULL[r.i(0, 3)], trim = hull.r > 200 && hull.g > 200 ? rgb(30, 90, 160) : rgb(245, 245, 240);
     float W = 3.6f, L = 11.f, y0 = -0.5f, y1 = 1.2f, zb = z - L / 2 + 3.f, ze = z + L / 2;
@@ -1263,27 +1339,14 @@ static void dragonGate(Gen &g, float x0, float x1, float z) {
     boxShadow(g, x0 - 5, z - 2.4f, x1 + 5, z + 2.4f, 11, 0);
     g.glows.push_back({{(x0 + x1) / 2, y, z + 2}, rgb(255, 120, 50), 8});
 }
-static const RGB NEON[] = {rgb(255, 60, 160), rgb(60, 230, 255), rgb(255, 230, 60), rgb(80, 255, 120), rgb(255, 90, 50), rgb(190, 90, 255)};
-// rooftop billboard facing south (the way the camera usually looks)
-static void billboard(Gen &g, const Box &b) {
-    float w = std::min(12.f, b.x1 - b.x0 - 2), x0 = (b.x0 + b.x1) / 2 - w / 2, z = b.z1 - 1.2f, y = b.top + 1.f;
-    if (w < 6) return;
-    g.op.box(x0 + 1, y, z - .2f, x0 + 1.3f, y + 2.5f, z + .1f, rgb(60, 60, 66)); g.op.box(x0 + w - 1.3f, y, z - .2f, x0 + w - 1, y + 2.5f, z + .1f, rgb(60, 60, 66));
-    RGB a = NEON[g.r.i(0, 5)], c = mix(a, rgb(255, 255, 255), 0.6f);
-    g.op.box(x0, y + 2.5f, z - .3f, x0 + w, y + 6.5f, z, shade(a, 0.75f));
-    g.op.quad({x0 + .3f, y + 2.8f, z + .02f}, {x0 + w * .55f, y + 2.8f, z + .02f}, {x0 + w * .55f, y + 6.2f, z + .02f}, {x0 + .3f, y + 6.2f, z + .02f}, c);
-    g.op.quad({x0 + w * .6f, y + 3.6f, z + .02f}, {x0 + w - .3f, y + 3.6f, z + .02f}, {x0 + w - .3f, y + 5.4f, z + .02f}, {x0 + w * .6f, y + 5.4f, z + .02f}, rgb(250, 250, 245));
-    g.op.box(x0, y + 6.5f, z - .3f, x0 + w, y + 6.8f, z + .4f, rgb(70, 70, 75));
-    g.glows.push_back({{x0 + w / 2, b.top, z + 2}, rgb(255, 240, 210), 4.5f});
-}
 // vertical blade sign sticking out of a south facade; glows at night
-static void neonSign(Gen &g, const Box &b) {
+static void neonSign(Gen &g, const Box &b, int di) {
     float x = g.r.r(b.x0 + 1.5f, b.x1 - 1.5f), z = b.z1, base = groundMax(b.x0, b.z0, b.x1, b.z1);
     float y0 = base + 3.5f, y1 = std::min(b.top - 1.f, y0 + g.r.r(4, 7));
     if (y1 - y0 < 2.5f) return;
     RGB c = NEON[g.r.i(0, 5)];
-    g.op.box(x - 0.12f, y0, z, x + 0.12f, y1, z + 1.4f, shade(c, 0.55f));
-    g.neon.box(x - 0.16f, y0 + 0.3f, z + 0.15f, x + 0.16f, y1 - 0.3f, z + 1.25f, c);
+    if (signsReady()) bladeSign(g, boxFace(b, 0), x - b.x0, y0 + 1.1f, b.top - 0.2f, bladeFor(di, hash2((int)(x * 4), (int)(z * 4), 31)));
+    else g.op.box(x - 0.12f, y0, z, x + 0.12f, y1, z + 1.4f, shade(c, 0.55f)), g.neon.box(x - 0.16f, y0 + 0.3f, z + 0.15f, x + 0.16f, y1 - 0.3f, z + 1.25f, c);
     // storefront strip at street level
     float w0 = std::max(b.x0 + 0.5f, x - g.r.r(2, 5)), w1 = std::min(b.x1 - 0.5f, x + g.r.r(2, 5));
     RGB c2 = NEON[g.r.i(0, 5)];
@@ -1332,39 +1395,15 @@ static void lotLitter(Gen &g, int bx, int bz, size_t firstBox) {
     }
 }
 static void lotBuildings(Gen &g, int bx, int bz) {
-    float X0 = bx * BLOCK + 24, Z0 = bz * BLOCK + 24, X1 = X0 + 64, Z1 = Z0 + 64;
-    int di = districtAt(X0 + 32, Z0 + 32); if (di < 0) return;
+    float X0, Z0, X1, Z1; blockRect(bx, bz, X0, Z0, X1, Z1); const float W = X1 - X0, DD = Z1 - Z0;
+    int di = districtAt(bx * BLOCK + 56.f, bz * BLOCK + 56.f); if (di < 0) return;
     const District &D = DISTRICTS[di];
     g.r = Rng(hash2(bx, bz, 1234));
     // landmarks
-    if (bx == 36 && bz == 15) { // the Spire: a white Transamerica-style pyramid with its two "wings", in a little redwood plaza
-        float cx = X0 + 32, cz = Z0 + 32, y = groundMin(X0, Z0, X1, Z1) - 2, H = 76, R = 15;
-        // four tapering faces, window-textured, meeting at the spire's foot
-        V3 apex = {cx, y + H, cz}; float rt = 1.6f;
-        V3 b[4] = {{cx - R, y, cz + R}, {cx + R, y, cz + R}, {cx + R, y, cz - R}, {cx - R, y, cz - R}};
-        V3 t[4] = {{cx - rt, y + H, cz + rt}, {cx + rt, y + H, cz + rt}, {cx + rt, y + H, cz - rt}, {cx - rt, y + H, cz - rt}};
-        for (int k = 0; k < 4; k++) facadeWall(g, 0, b[k], b[(k + 1) % 4], t[(k + 1) % 4], t[k], rgb(240, 238, 230), 2 * R, H, 0.7f);
-        (void)apex;
-        for (int s2 = -1; s2 <= 1; s2 += 2) {   // the wings: slim shafts riding up the east and west faces
-            float r86 = R - (R - rt) * 0.88f, yt = y + H * 0.88f;
-            V3 o0 = {cx + s2 * (R + 1.8f), y, cz - 2.6f}, o1 = {cx + s2 * (R + 1.8f), y, cz + 2.6f}, o2 = {cx + s2 * (r86 + 1.4f), yt, cz + 2.2f}, o3 = {cx + s2 * (r86 + 1.4f), yt, cz - 2.2f};
-            V3 i0 = {cx + s2 * R, y, cz - 2.6f}, i1 = {cx + s2 * R, y, cz + 2.6f}, i2 = {cx + s2 * r86, yt, cz + 2.2f}, i3 = {cx + s2 * r86, yt, cz - 2.2f};
-            g.op.quadShaded(o0, o1, o2, o3, rgb(228, 225, 216));
-            g.op.quadShaded(i1, o1, o2, i2, rgb(236, 233, 224)); g.op.quadShaded(o0, i0, i3, o3, rgb(220, 217, 208));
-            g.op.quad(i2, o2, o3, i3, rgb(236, 233, 224));
-        }
-        g.op.cylinder({cx, y + H, cz}, rt * 1.4f, 0, 14, 4, rgb(235, 235, 230));
-        g.neon.cylinder({cx, y + H + 11, cz}, 0.5f, 0.5f, 1.2f, 4, rgb(255, 60, 40));
-        g.glows.push_back({{cx, y + 2, cz}, rgb(255, 240, 210), 18});
-        g.boxes.push_back({cx - 13, cz - 13, cx + 13, cz + 13, y + 70});
-        boxShadow(g, cx - 12, cz - 12, cx + 12, cz + 12, 70, 0);
-        for (int k = 0; k < 6; k++) { float a = k * PI / 3 + 0.4f; tree(g, cx + cosf(a) * 24, cz + sinf(a) * 24, 1.25f); }
-        return;
-    }
     static int ftBlock = -2;   // Ferro Tower goes on the first clear block next to the pyramid
     if (ftBlock == -2) {
         ftBlock = -1;
-        static const int CAND[][2] = {{37, 16}, {36, 16}, {37, 15}, {35, 16}, {37, 14}, {38, 16}, {36, 17}, {35, 15}};
+        static const int CAND[][2] = {{33, 15}, {34, 15}, {34, 14}, {33, 16}, {32, 15}, {34, 16}, {33, 14}, {32, 16}};
         for (auto &c : CAND) { float a = c[0] * BLOCK + 24.f, b = c[1] * BLOCK + 24.f;
             int dd = districtAt(a + 32, b + 32);
             if (dd == 9 && lotOK(a + 14, b + 14, a + 50, b + 50)) { ftBlock = c[1] * 64 + c[0]; break; } }
@@ -1402,8 +1441,7 @@ static void lotBuildings(Gen &g, int bx, int bz) {
         int nx = g.r.i(1, 2), nz = g.r.i(1, 2);
         float dist = sqrtf((X0 - D.sx) * (X0 - D.sx) + (Z0 - D.sz) * (Z0 - D.sz));
         for (int i = 0; i < nx; i++) for (int j = 0; j < nz; j++) {
-            float x0 = X0 + i * 64.f / nx + 2, x1 = X0 + (i + 1) * 64.f / nx - 2, z0 = Z0 + j * 64.f / nz + 2, z1 = Z0 + (j + 1) * 64.f / nz - 2;
-            if (!lotOK(x0, z0, x1, z1)) continue;
+            fitLot(X0 + i * W / nx + 2, Z0 + j * DD / nz + 2, X0 + (i + 1) * W / nx - 2, Z0 + (j + 1) * DD / nz - 2, 11, [&](float x0, float z0, float x1, float z1) {
             float h = std::min(64.f, g.r.r(26, 70) * clampf(1.35f - dist / 900.f, 0.45f, 1.2f));
             RGB w = pick(g, D);
             building(g, x0, z0, x1, z1, h, w, rgb(105, 108, 115), 0);
@@ -1411,12 +1449,12 @@ static void lotBuildings(Gen &g, int bx, int bz) {
                 float top = groundMax(x0, z0, x1, z1) + h + 0.9f, in = 4;
                 building(g, x0 + in, z0 + in, x1 - in, z1 - in, g.r.r(6, 16), w, rgb(90, 95, 100), 0, true, top);
             }
+            });
         }
     } else if (st == S_MID) {
-        int nx = g.r.i(2, 3), nz = 2;
+        int nx = W > 80 ? 4 : g.r.i(2, 3), nz = DD > 80 ? 3 : 2;
         for (int i = 0; i < nx; i++) for (int j = 0; j < nz; j++) {
-            float x0 = X0 + i * 64.f / nx + 1, x1 = X0 + (i + 1) * 64.f / nx - 1, z0 = Z0 + j * 32.f + 1, z1 = Z0 + (j + 1) * 32.f - 1;
-            if (!lotOK(x0, z0, x1, z1)) continue;
+            fitLot(X0 + i * W / nx + 1, Z0 + j * DD / nz + 1, X0 + (i + 1) * W / nx - 1, Z0 + (j + 1) * DD / nz - 1, 9, [&](float x0, float z0, float x1, float z1) {
             RGB w = pick(g, D);
             RGB rf = di == 10 ? (g.r.f() < 0.5f ? rgb(150, 40, 35) : rgb(50, 110, 80)) : roof;
             Rng pr(hash2((int)x0, (int)z0, 1088));
@@ -1431,31 +1469,28 @@ static void lotBuildings(Gen &g, int bx, int bz) {
                 g.op.box(mx - 0.25f, rt - 0.2f, mz - 0.25f, mx + 0.25f, rt + 1.0f, mz + 0.25f, rgb(250, 200, 40));
                 g.op.quad({x0 - 1.6f, top + 0.48f, z1 + 1.65f}, {x1 + 1.6f, top + 0.48f, z1 + 1.65f}, {x1 + 1.6f, top + 0.7f, z1 + 1.65f}, {x0 - 1.6f, top + 0.7f, z1 + 1.65f}, rgb(250, 195, 40));   // gold eave trim
             }
+            });
         }
     } else if (st == S_ROW) {
-        bool ladiesRow = bx == 21 && bz == 25;   // the Painted Ladies: a matched row of victorians facing the park
-        bool alongX = ladiesRow ? false : (hash2(bx, bz, 7) & 1) != 0;
+        int ew = city::h(bx, bz) + city::h(bx, bz + 1), ns = city::v(bx, bz) + city::v(bx + 1, bz);   // fronts go on the sides that have a street
+        bool alongX = ew != ns ? ew > ns : di == 1 || di == 2 ? false : (hash2(bx, bz, 7) & 1) != 0;
         for (int row = 0; row < 2; row++) {
-            float pos = alongX ? X0 : Z0, end = pos + 64;
+            float pos = alongX ? X0 : Z0, end = alongX ? X1 : Z1;
             bool first = true;
             while (pos < end - 4) {
                 float w = std::min(g.r.r(6, 9.5f), end - pos);
-                if (ladiesRow && row == 0) w = 8;
                 bool isFirst = first, isLast = pos + w >= end - 4; first = false;
                 float a0 = pos, a1 = pos + w, b0 = row == 0 ? (alongX ? Z0 : X0) : (alongX ? Z1 : X1) - 26, b1 = b0 + 26;
                 float x0 = alongX ? a0 : b0, x1 = alongX ? a1 : b1, z0 = alongX ? b0 : a0, z1 = alongX ? b1 : a1;
                 pos += w;
-                if (!lotOK(x0, z0, x1, z1)) continue;
+                if (!lotOK(x0, z0, x1, z1)) {   // a drive clips the back garden: a shorter house
+                    float *e = alongX ? (row == 0 ? &z1 : &z0) : (row == 0 ? &x1 : &x0); *e += row == 0 ? -12.f : 12.f; if (!lotOK(x0, z0, x1, z1)) continue; }
                 float hgt = g.r.r(7, 12); RGB wc = pick(g, D); RGB rc = rgb(120 + g.r.i(0, 30), 105, 100);
                 // painted ladies: bright pastels, gables or bold cornices, bay windows (own Rng: layout stays put)
                 Rng lr(hash2((int)(x0 * 4), (int)(z0 * 4), 77));
                 bool ladies = (di == 1 || di == 2 || di == 4 || di == 13 || di == 14 || di == 16) && lr.f() < 0.75f;
                 if (ladies) wc = PASTEL[lr.i(0, 7)];
                 bool gable = lr.f() < 0.65f;
-                if (ladiesRow && row == 0) {   // matched heights, steep gables, a pastel sequence
-                    static const RGB PL[] = {rgb(140, 200, 230), rgb(250, 200, 120), rgb(160, 220, 170), rgb(245, 160, 170), rgb(200, 170, 235), rgb(250, 230, 140), rgb(130, 210, 200), rgb(250, 180, 140)};
-                    wc = PL[(int)((pos - w - Z0) / 8) & 7]; gable = true; hgt = 11.f;
-                }
                 building(g, x0, z0, x1, z1, hgt, wc, rc, 1, false, -1e9f, !gable);
                 Box bb = g.boxes.back();
                 if (gable) g.noRoof.push_back(g.boxes.size() - 1);
@@ -1463,8 +1498,8 @@ static void lotBuildings(Gen &g, int bx, int bz) {
                 RGB roofCol = rgb(90, 90, 105);
                 if (gable) {
                     static const RGB RF[] = {rgb(70, 95, 150), rgb(195, 80, 50), rgb(44, 146, 104), rgb(168, 66, 98), rgb(222, 146, 66)};
-                    roofCol = (ladiesRow && row == 0) ? rgb(95, 85, 120) : RF[lr.i(0, 4)];
-                    gableRoof(g, bb, alongX, roofCol, wc, lr.f() < 0.6f || (ladiesRow && row == 0) ? rgb(250, 248, 238) : shade(wc, 1.15f), frontK);
+                    roofCol = RF[lr.i(0, 4)];
+                    gableRoof(g, bb, alongX, roofCol, wc, lr.f() < 0.6f ? rgb(250, 248, 238) : shade(wc, 1.15f), frontK);
                 } else if (lr.f() < 0.2f) solarPanels(g, bb.x0 + 1, bb.z0 + 3, bb.x1 - 1, bb.z0 + 9, bb.top);
                 rowFront(g, bb, frontK, wc, di, lr, gable);
                 // victorian corner turret on the end houses of a row (Hashbury, Fog Row, Harbor Lights)
@@ -1485,7 +1520,7 @@ static void lotBuildings(Gen &g, int bx, int bz) {
             }
         }
         // back gardens
-        for (int i = 0; i < 3; i++) if (g.r.f() < 0.6f) tree(g, g.r.r(X0 + 8, X1 - 8), g.r.r(Z0 + 28, Z1 - 28), g.r.r(0.8f, 1.2f));
+        for (int i = 0; i < 3; i++) if (g.r.f() < 0.6f) { float x = g.r.r(X0 + 8, X1 - 8), z = g.r.r(Z0 + 28, Z1 - 28), s2 = g.r.r(0.8f, 1.2f); if (cellAt(x, z) == C_LOT) tree(g, x, z, s2); }
     } else if (st == S_WARE) {
         int n = g.r.i(1, 2);
         // Bayview container terminal: blocks on the bay get a crane yard instead of sheds
@@ -1510,15 +1545,14 @@ static void lotBuildings(Gen &g, int bx, int bz) {
             n = 0;
         }
         for (int i = 0; i < n; i++) {
-            float x0 = X0 + 2 + i * 32, x1 = n == 1 ? X1 - 2 : x0 + 28;
-            float z0 = Z0 + 2, z1 = Z1 - g.r.r(2, 20);
-            if (!lotOK(x0, z0, x1, z1)) continue;
+            fitLot(X0 + 2 + i * W / 2, Z0 + 2, n == 1 ? X1 - 2 : X0 + (i + 1) * W / 2 - 2, Z1 - g.r.r(2, 20), 11, [&](float x0, float z0, float x1, float z1) {
             building(g, x0, z0, x1, z1, g.r.r(7, 13), pick(g, D), rgb(150, 152, 150), 2);
             float top = g.boxes.back().top;
-            for (float x = x0 + 2; x < x1 - 2; x += 3) // corrugated roof ribs + skylights
+            if (!lifeAt(x0, z0, x1, z1)) for (float x = x0 + 2; x < x1 - 2; x += 3) // corrugated roof ribs + skylights
                 g.op.box(x, top, z0 + 1.5f, x + 1.2f, top + 0.25f, z1 - 1.5f, ((int)(x - x0) / 3) % 4 == 1 ? rgb(150, 208, 228) : shade(roofPaint(x0, z0), 0.82f));
             Rng tr(hash2((int)x0, (int)z1, 2525));   // a rig backed up to the loading yard
             if (Z1 - z1 > 6.5f && x1 - x0 > 16 && tr.f() < 0.55f && lotOK(x0 + 1, z1 + 1, x0 + 16, z1 + 4.4f)) semiTruck(g, x0 + 1.2f, z1 + 2.7f, tr);
+            });
         }
         if (di == 7) { // shipping containers
             static const RGB cc[] = {rgb(200, 70, 50), rgb(50, 110, 170), rgb(220, 170, 40), rgb(60, 140, 90)};
@@ -1545,6 +1579,22 @@ static void lotBuildings(Gen &g, int bx, int bz) {
         }
     }
 }
+// where a drive slices through a block it leaves slivers: fill them with narrow corner buildings, stepping along the diagonal
+static void fillSlivers(Gen &g, int bx, int bz, size_t firstBox) {
+    int di = districtAt(bx * BLOCK + 56.f, bz * BLOCK + 56.f); if (di < 0) return; Style st = DISTRICTS[di].style; if (st == S_FOREST || st == S_SPARSE) return;
+    float X0, Z0, X1, Z1; blockRect(bx, bz, X0, Z0, X1, Z1); int c0 = (int)X0 / CELL, c1 = (int)X1 / CELL, r0 = (int)Z0 / CELL, r1 = (int)Z1 / CELL; bool cut = false;
+    for (int cz = r0; cz < r1 && !cut; cz++) for (int cx = c0; cx < c1; cx++) if (cx >= 0 && cz >= 0 && cx < NC && cz < NC && over[cz * NC + cx]) { cut = true; break; }
+    if (!cut) return;
+    auto freeAt = [&](float x0, float z0, float x1, float z1) { if (!lotOK(x0, z0, x1, z1)) return false; for (size_t k = firstBox; k < g.boxes.size(); k++) { const Box &b = g.boxes[k]; if (x1 > b.x0 - 0.4f && x0 < b.x1 + 0.4f && z1 > b.z0 - 0.4f && z0 < b.z1 + 0.4f) return false; } return true; };
+    static const int SZ[][2] = {{3, 3}, {3, 2}, {2, 3}, {2, 2}, {2, 1}, {1, 2}, {1, 1}}; const District &D = DISTRICTS[di];
+    for (auto &q : SZ) for (int cz = r0; cz + q[1] <= r1; cz++) for (int cx = c0; cx + q[0] <= c1; cx++) {
+        float x0 = cx * CELL + 0.4f, z0 = cz * CELL + 0.4f, x1 = (cx + q[0]) * CELL - 0.4f, z1 = (cz + q[1]) * CELL - 0.4f; if (!freeAt(x0, z0, x1, z1)) continue;
+        Rng r(hash2(cx, cz, 6006)); if (r.f() < 0.12f) continue;
+        Rng keep = g.r; g.r = r; float a = q[0] * q[1]; RGB w = pick(g, D);
+        float h = st == S_TOWER ? r.r(12, 18) + a * r.r(1.5f, 4.f) : st == S_MID ? r.r(9, 14) + a * 0.8f : st == S_ROW ? r.r(7, 10) : r.r(6, 9) + a * 0.4f;
+        building(g, x0, z0, x1, z1, h, st == S_ROW ? PASTEL[r.i(0, 7)] : w, rgb(118, 112, 108), st == S_TOWER ? 0 : st == S_WARE ? 2 : 1, false); g.r = keep;
+    }
+}
 static RGB cellColor(uint8_t t, int cx, int cz, int di) {
     uint32_t h = hash2(cx, cz, 99);
     float v = 0.95f + (h & 15) / 150.f;
@@ -1553,7 +1603,7 @@ static RGB cellColor(uint8_t t, int cx, int cz, int di) {
         case C_WALK: {   // every district has its own pavement
             RGB p = rgb(212, 196, 168); if (di >= 0) { Style st = DISTRICTS[di].style; if (di == 10) p = rgb(214, 168, 140); else if (di == 6) p = rgb(224, 192, 138); else if (st == S_TOWER) p = rgb(186, 188, 208); else if (st == S_WARE) p = rgb(190, 182, 170); else if (st == S_MID) p = rgb(210, 190, 170); }
             return shade(p, ((cx + cz) & 1) ? 1.0f : 0.955f); }
-        case C_LOT: return di >= 0 && DISTRICTS[di].style == S_ROW ? shade(rgb(112, 158, 76), v) : di >= 0 && DISTRICTS[di].style == S_TOWER ? shade(rgb(168, 160, 172), v) : shade(rgb(156, 138, 118), v);
+        case C_LOT: return di >= 0 && (DISTRICTS[di].style == S_ROW || DISTRICTS[di].style == S_SPARSE) ? shade(DISTRICTS[di].style == S_ROW ? rgb(112, 158, 76) : rgb(132, 160, 84), v) : di >= 0 && DISTRICTS[di].style == S_TOWER ? shade(rgb(168, 160, 172), v) : shade(rgb(156, 138, 118), v);
         case C_PARK: return shade(rgb(94, 166, 74), v * (((cx / 2 + cz / 2) & 1) ? 1.0f : 0.94f));
         case C_BEACH: return shade(rgb(226, 206, 152), v);
         case C_PIER: return shade(rgb(125, 95, 65), ((cz & 1) ? 1.0f : 0.9f));
@@ -1564,7 +1614,7 @@ static RGB cellColor(uint8_t t, int cx, int cz, int di) {
 }
 static float cornerH(uint8_t t, float x, float z) {
     if (t == C_PIER) return 2.5f;
-    if (t == C_BRIDGE) return deckH(z);
+    if (t == C_BRIDGE) return deckH(x, z);
     return gridH(x, z);
 }
 static void fquad_south(Gen &g, float x0, float x1, float z, float y0, float y1, RGB c) {
@@ -1673,8 +1723,9 @@ static void storeInterior(Gen &g, const rob::Layout &L) {
     wall(hw - t, -d, hw, 0, wc);
     wall(-hw, -t, -1.5f, 0, wc);
     wall(1.5f, -t, hw, 0, wc);
+    if (!storeFront(g, L, wallH)) {
     lbox(-hw, -0.05f, hw, 0.35f, wallH - 0.9f, wallH + 0.2f, band, false);
-    lbox(-hw - 0.05f, 0.33f, hw + 0.05f, 0.42f, wallH - 0.95f, wallH + 0.25f, INK, false);
+    lbox(-hw - 0.05f, 0.33f, hw + 0.05f, 0.42f, wallH - 0.95f, wallH + 0.25f, INK, false); }
     lbox(-1.6f, 0.3f, 1.6f, 1.6f, wallH - 1.3f, wallH - 1.1f, shade(band, 0.8f), false);        // awning over the door
     // fittings
     RGB counter = rgb(150, 110, 75), counterTop = rgb(230, 225, 210), shelf = rgb(150, 150, 160);
@@ -1701,10 +1752,31 @@ static void storeInterior(Gen &g, const rob::Layout &L) {
         lbox(1.5f, -3.4f, hw - 1.6f, -2.6f, 0, 1.05f, counter);
         lbox(1.5f, -3.45f, hw - 1.6f, -2.55f, 1.05f, 1.15f, counterTop, false);
         lbox(2.0f, -3.2f, 2.8f, -2.8f, 1.15f, 1.45f, rgb(60, 60, 70), false);                           // register
-        lbox(hw - 2.4f, -5.8f, hw - 0.4f, -5.2f, 0, 2.0f, rgb(90, 70, 60));                             // smokes rack behind
-        goodsShelf(-hw + 1.6f, -4.3f, 0.2f, -3.5f);
-        goodsShelf(-hw + 1.6f, -7.0f, 0.2f, -6.2f);
-        lbox(-hw + 0.4f, -d + 3.6f, -hw + 1.1f, -1.4f, 0, 2.2f, rgb(170, 220, 240));                    // fridges
+        // a corner shop the way they are: too much of everything
+        static const RGB PACK[9] = {rgb(230, 72, 46), rgb(64, 140, 200), rgb(250, 204, 70), rgb(94, 170, 96), rgb(250, 140, 40), rgb(250, 244, 230), rgb(120, 78, 52), rgb(52, 160, 160), rgb(196, 44, 40)};
+        auto pk = [&](int k) { return PACK[(uint32_t)(k * 7 + (int)(L.x + L.z)) % 9]; };
+        lbox(hw - 2.4f, -5.8f, hw - 0.4f, -5.2f, 0, 2.0f, rgb(74, 54, 44));                             // smokes rack behind
+        for (int i = 0; i < 6; i++) { float a = hw - 2.3f + i * 0.31f; lbox(a, -5.5f, a + 0.24f, -5.24f, 2.0f, 2.22f, pk(i), false); lbox(a, -5.2f, a + 0.24f, -5.14f, 1.35f, 1.75f, pk(i + 3), false); }
+        for (int r = 0; r < 2; r++) {                                                                   // two aisles, stocked on both sides
+            float z0 = r ? -7.0f : -4.3f, x0 = -hw + 1.6f; int n = (int)((0.2f - x0) / 0.44f); lbox(x0, z0, 0.2f, z0 + 0.8f, 0, 1.25f, rgb(206, 198, 184)); lbox(x0, z0 + 0.36f, 0.2f, z0 + 0.44f, 1.25f, 1.95f, rgb(168, 160, 148), false);
+            for (int i = 0; i < n; i++) for (int q = 0; q < 2; q++) { int k = i / 2 + r * 5 + q * 3; float a = x0 + 0.1f + i * 0.44f, z = z0 + (q ? 0.47f : 0.05f), tall = 0.26f + (k * 5 % 4) * 0.09f; lbox(a, z, a + 0.36f, z + 0.28f, 1.25f, 1.25f + tall, pk(k), false); }
+            lbox(0.2f, z0 + 0.1f, 0.42f, z0 + 0.7f, 0.3f, 1.5f, rgb(236, 108, 44), false);                // whatever's on offer, on the end
+        }
+        lbox(-hw + 0.4f, -d + 3.6f, -hw + 1.05f, -1.6f, 0, 2.2f, rgb(60, 66, 74));                      // fridges, lit, bottles showing
+        lbox(-hw + 0.45f, -d + 3.65f, -hw + 1.0f, -1.65f, 2.2f, 2.26f, rgb(214, 236, 244), false);
+        { float z0 = -d + 3.75f, len = d - 5.5f; int n = (int)(len / 0.42f); for (int i = 0; i < n; i++) for (int q = 0; q < 2; q++) lbox(-hw + 1.05f, z0 + i * 0.42f, -hw + 1.14f, z0 + i * 0.42f + 0.28f, 0.45f + q * 0.8f, 1.0f + q * 0.8f, pk(i / 3 + q * 4), false); }
+        lbox(-hw + 1.7f, -1.25f, -hw + 3.3f, -0.55f, 0, 0.95f, rgb(240, 240, 236)); lbox(-hw + 1.8f, -1.15f, -hw + 3.2f, -0.65f, 0.95f, 0.99f, rgb(150, 204, 224), false);   // ice cream
+        for (int i = 0; i < 4; i++) lbox(-hw + 1.9f + i * 0.33f, -1.05f, -hw + 2.12f + i * 0.33f, -0.75f, 0.99f, 1.03f, pk(i + 2), false);
+        lbox(-hw + 1.6f, -d + 0.5f, -hw + 4.3f, -d + 1.2f, 0, 1.0f, counter); lbox(-hw + 1.55f, -d + 0.45f, -hw + 4.35f, -d + 1.25f, 1.0f, 1.08f, counterTop, false);   // coffee, of a kind
+        for (int i = 0; i < 2; i++) { float a = -hw + 1.8f + i * 0.75f; lbox(a, -d + 0.55f, a + 0.55f, -d + 1.0f, 1.08f, 1.8f, rgb(48, 44, 46), false); lbox(a + 0.12f, -d + 1.0f, a + 0.43f, -d + 1.05f, 1.2f, 1.42f, rgb(240, 90, 50), false); }
+        for (int i = 0; i < 3; i++) lbox(-hw + 3.4f + i * 0.27f, -d + 0.7f, -hw + 3.58f + i * 0.27f, -d + 0.88f, 1.08f, 1.4f + i * 0.08f, rgb(252, 248, 238), false);
+        {   // on the counter: the scratch cards in their case, and the hot dogs going round
+            float a = L.type == MART ? 3.35f : 2.95f, b = L.type == MART ? 4.45f : 3.68f; lbox(a, -3.2f, a + 0.62f, -2.8f, 1.15f, 1.62f, rgb(36, 28, 26), false); static const RGB C[4] = {rgb(255, 178, 70), rgb(96, 128, 170), rgb(120, 190, 180), rgb(212, 150, 108)};
+            for (int i = 0; i < 4; i++) lbox(a + 0.04f + i * 0.14f, -2.8f, a + 0.16f + i * 0.14f, -2.74f, 1.2f, 1.56f, C[i], false); lbox(a - 0.03f, -3.23f, a + 0.65f, -2.77f, 1.62f, 1.7f, rgb(255, 98, 36), false);
+            lbox(b, -3.25f, b + 0.6f, -2.75f, 1.15f, 1.32f, rgb(190, 194, 200), false); for (int i = 0; i < 4; i++) lbox(b + 0.05f, -3.2f + i * 0.12f, b + 0.55f, -3.13f + i * 0.12f, 1.32f, 1.4f, rgb(176, 70, 44), false);
+        }
+        lbox(-1.35f, -1.6f, 1.35f, -0.45f, 0.05f, 0.09f, rgb(74, 58, 50), false); lbox(-1.2f, -1.45f, 1.2f, -0.6f, 0.09f, 0.1f, band, false);   // the mat
+        if (L.type == MART) { lbox(-hw + 0.4f, -d + 0.4f, hw - 0.4f, -d + 0.43f, 2.1f, 2.55f, band, false); lbox(-hw + 0.4f, -d + 0.4f, hw - 0.4f, -d + 0.44f, 2.55f, 2.7f, rgb(255, 236, 200), false); }
         office(0.9f, hw, 1.4f, 2.9f);
     } else if (L.type == PAWN) {
         lbox(-hw + 0.4f, -6.2f, hw - 2.0f, -5.6f, 0, 1.05f, counter);
@@ -1789,23 +1861,65 @@ template <class F> static bool forBoxes(const Chunk &c, float qx0, float qz0, fl
 // Chunk generation runs in small resumable parts so streaming never stalls a frame for a whole chunk:
 // parts 0..GBANDS-1 = ground rows, GBANDS = shop/hideout interiors, then one part per city block, then landmarks.
 // Running every part in order on the same Gen gives exactly the same chunk as one monolithic pass.
-const int GROWS = 4, GBANDS = CHUNK / CELL / GROWS, P_ROOMS = GBANDS, P_BLOCK0 = GBANDS + 1, P_LANDMARKS = P_BLOCK0 + 4, NPARTS = P_LANDMARKS + 1;
+const int GROWS = 4, GBANDS = CHUNK / CELL / GROWS, P_ROOMS = GBANDS, P_BLOCK0 = GBANDS + 1, P_LANDMARKS = P_BLOCK0 + 4, P_TOWN = P_LANDMARKS + 1, TOWN_STEPS = 3, NPARTS = P_TOWN + TOWN_STEPS;
+static void shoreCorner(Gen &g, int cx, int cz) {   // the filled triangle of a bevelled shore cell, its sea wall and foam
+    int k = cut[cz * NC + cx]; bool ox = k == 2 || k == 3, oz = k == 3 || k == 4; uint8_t a = C(cx, oz ? cz + 1 : cz - 1), b = C(ox ? cx + 1 : cx - 1, cz); int di = dists[cz * NC + (ox ? cx + 1 : cx - 1)];
+    uint8_t t = a == C_BEACH || b == C_BEACH ? C_BEACH : a == C_PARK || b == C_PARK ? C_PARK : a == C_LOT && b == C_LOT ? C_LOT : C_WALK;
+    float X = (cx + ox) * CELL, Z = (cz + oz) * CELL, dx = ox ? -CELL : CELL, dz = oz ? -CELL : CELL; auto y = [&](float x, float z) { return H[(int)(z / CELL + 0.5f) * (NC + 1) + (int)(x / CELL + 0.5f)]; };
+    V3 o = {X, y(X, Z), Z}, p = {X + dx, y(X + dx, Z), Z}, q = {X, y(X, Z + dz), Z + dz}; bool flip = (dx > 0) == (dz > 0);
+    int gm = t == C_WALK ? G_PAVING : t == C_PARK ? G_GRASS : t == C_BEACH ? G_SAND : (di >= 0 && DISTRICTS[di].style == S_ROW ? G_GRASS : G_GRAVEL); float S = 1.f / GROUND_SCALE[gm]; MeshBuilder &m = g.gr[gm]; size_t v0 = m.v.size();
+    V3 nn = flip ? cross(q - o, p - o) : cross(p - o, q - o); if (flip) m.tri(o, q, p, shade(cellColor(t, cx, cz, di), (0.62f + 0.25f * faceLight(nn)) * 1.1f)); else m.tri(o, p, q, shade(cellColor(t, cx, cz, di), (0.62f + 0.25f * faceLight(nn)) * 1.1f));
+    for (size_t v = v0; v < m.v.size(); v++) { m.v[v].u = m.v[v].x * S; m.v[v].v = m.v[v].z * S; }
+    V3 e0 = flip ? p : q, e1 = flip ? q : p; float ux = (dx > 0 ? 1 : -1) * 0.7071f, uz = (dz > 0 ? 1 : -1) * 0.7071f;   // seen from the water: e0 on the right
+    g.op.quadShaded({e0.x, -3, e0.z}, {e1.x, -3, e1.z}, e1, e0, rgb(150, 145, 135)); g.op.quadShaded({e1.x, -3, e1.z}, {e0.x, -3, e0.z}, e0, e1, rgb(150, 145, 135));
+    auto band = [&](float d0, float d1, float h, RGB c) { V3 A = {e0.x + ux * d0, h, e0.z + uz * d0}, B = {e1.x + ux * d0, h, e1.z + uz * d0}, D2 = {e0.x + ux * d1, h, e0.z + uz * d1}, E = {e1.x + ux * d1, h, e1.z + uz * d1}; g.op.quad(A, B, E, D2, c); g.op.quad(B, A, D2, E, c); };
+    band(0, 1.1f, 0.05f, rgb(236, 248, 255)); band(1.1f, 2.2f, 0.04f, rgb(120, 196, 236));
+}
+#include "shore.inc"
+// town.cpp's landmarks, poured into this chunk with the city's own materials
+static void townInto(Gen &g, int ci, int cj, int step) {
+    town::Out o{g.op, g.neon, g.boxes, {}, {}, {}, {}, {}, {}, {}, {}}; inTown = true;
+    o.glow = [&](V3 p, RGB c, float r) { g.glows.push_back({p, c, r}); };
+    o.shadow = [&](float x0, float z0, float x1, float z1, float h) { boxShadow(g, x0, z0, x1, z1, h, 0); };
+    o.wall = [&](V3 a, V3 b, V3 c, V3 d, RGB col, float w, float h, float lit) { facadeWall(g, 0, a, b, c, d, col, w, h, lit); };
+    o.pave = [&](int m, float x0, float z0, float x1, float z1, RGB c, float lift) {
+        static const int GM[6] = {G_PAVING, G_GRASS, G_GRAVEL, G_PLANKS, G_SAND, G_ASPHALT}; int gm = GM[m]; float S = 1.f / GROUND_SCALE[gm];
+        for (float z = z0; z < z1 - 0.01f;) { float zn = std::min(z1, (floorf(z / CELL + 1e-3f) + 1) * CELL);   // cut on the cell lines, so it lies on the hill
+            for (float x = x0; x < x1 - 0.01f;) { float xn = std::min(x1, (floorf(x / CELL + 1e-3f) + 1) * CELL); auto P2 = [&](float a, float b) { return V3{a, height(std::min(a, xn - 0.01f), std::min(b, zn - 0.01f)) + lift, b}; }; V3 a = P2(x, zn), b = P2(xn, zn), c2 = P2(xn, z), d = P2(x, z);
+                g.gr[gm].quad(a, b, c2, d, shade(c, (0.82f + 0.25f * faceLight(cross(b - a, c2 - a)) - 0.2f) * 1.1f), 255, x * S, z * S, xn * S, zn * S); x = xn; }
+            z = zn; } };
+    o.tree = [&](float x, float z, float s) { tree(g, x, z, s); };
+    o.palm = [&](float x, float z, float s) { Rng r(hash2((int)x, (int)z, 5)); palm(g, x, z, s, r); };
+    o.lamp = [&](float x, float z, float dx, float dz) { lampDir(g, x, z, dx, dz); };
+    o.house = [&](float x0, float z0, float x1, float z1, float h, RGB wall, RGB roof, int k) {
+        building(g, x0, z0, x1, z1, h, wall, rgb(150, 100, 90), 1, false, -1e9f, false); Box b = g.boxes.back(); g.noRoof.push_back(g.boxes.size() - 1); Rng r(hash2((int)(x0 * 4), (int)(z0 * 4), 77));
+        gableRoof(g, b, k < 2, roof, wall, rgb(250, 248, 238), k); Face f = boxFace(b, k); float gy = faceGround(f, 0, f.len), da = f.len - 2.1f; RGB trim = rgb(250, 248, 238);
+        fquad(g.op, f, 0.5f, std::min(3.3f, f.len - 2.6f), 0.06f, gy + 0.05f, gy + 2.4f, rgb(235, 232, 222)); fquad(g.op, f, da, da + 1.2f, 0.06f, gy + 1.0f, gy + 3.0f, AWN[r.i(0, 6)]); fbox(g.op, f, da - 0.2f, da + 1.4f, 0, 1.4f, gy - 0.3f, gy + 0.9f, rgb(200, 195, 185));
+        if (b.top - gy > 5.5f) bayWindow(g, f, f.len * 0.16f, f.len * 0.84f, gy + 3.2f, b.top - 0.6f, wall, trim, 0.9f);
+        fbox(g.op, f, -0.05f, f.len + 0.05f, 0, 0.35f, b.top - 0.25f, b.top + 0.15f, trim); };
+    town::build(ci, cj, o, step, TOWN_STEPS); inTown = false;
+}
+#include "paint.inc"
 static void genChunkPart(Gen &g, int ci, int cj, int part) {
     int c0x = ci * CHUNK / CELL, c0z = cj * CHUNK / CELL, n = CHUNK / CELL;
     // ground
     int r0 = part < GBANDS ? part * GROWS : n, r1 = part < GBANDS ? r0 + GROWS : n;
     for (int cz = c0z + r0; cz < c0z + r1; cz++) for (int cx = c0x; cx < c0x + n; cx++) {
         uint8_t t = C(cx, cz);
-        if (t == C_WATER) continue;
+        if (t == C_WATER) { if (cut[cz * NC + cx]) shoreCorner(g, cx, cz); continue; }
         float x0 = cx * CELL, z0 = cz * CELL, x1 = x0 + CELL, z1 = z0 + CELL;
         int di = dists[cz * NC + cx];
         V3 a = {x0, cornerH(t, x0 + .01f, z1 - .01f), z1}, b = {x1, cornerH(t, x1 - .01f, z1 - .01f), z1},
            c = {x1, cornerH(t, x1 - .01f, z0 + .01f), z0}, d = {x0, cornerH(t, x0 + .01f, z0 + .01f), z0};
-        if (t == C_PIER || t == C_BRIDGE) { a.y = b.y = cornerH(t, x0, z1 - .01f); c.y = d.y = cornerH(t, x0, z0 + .01f); }
-        RGB col = cellColor(t, cx, cz, di);
+        if (t == C_DRIVE) {   // the road surface lies on top: sink the ground beneath it so no tuft can show through
+            auto deep = [&](int vx, int vz) { for (int q = 0; q < 4; q++) { int ix = vx - (q & 1), iz = vz - (q >> 1); if (ix < 0 || iz < 0 || ix >= NC || iz >= NC || C(ix, iz) != C_DRIVE || !(over[iz * NC + ix] & 4)) return 0.f; } return 0.4f; };
+            a.y -= deep(cx, cz + 1); b.y -= deep(cx + 1, cz + 1); c.y -= deep(cx + 1, cz); d.y -= deep(cx, cz);
+        }
         V3 nn = cross(b - a, c - a);
+        bool wild = di >= 0 && DISTRICTS[di].style == S_FOREST; if (t == C_DRIVE) t = wild || (over[cz * NC + cx] & 3) == 2 ? C_PARK : C_WALK;   // under a drive: whatever's beside it
+        RGB col = cellColor(t, cx, cz, di);
         int gm = t == C_ROAD || t == C_BRIDGE ? G_ASPHALT : t == C_WALK || t == C_PLAZA ? G_PAVING : t == C_PARK ? G_GRASS
-               : t == C_PIER ? G_PLANKS : t == C_BEACH ? G_SAND : (di >= 0 && DISTRICTS[di].style == S_ROW ? G_GRASS : G_GRAVEL);
+               : t == C_PIER ? G_PLANKS : t == C_BEACH ? G_SAND : (di >= 0 && (DISTRICTS[di].style == S_ROW || DISTRICTS[di].style == S_SPARSE) ? G_GRASS : G_GRAVEL);
         float S = 1.f / GROUND_SCALE[gm];
         g.gr[gm].quad(a, b, c, d, shade(col, (0.82f + 0.25f * faceLight(nn) - 0.2f) * 1.1f), 255, x0 * S, z0 * S, x1 * S, z1 * S);
         // sea walls / pier sides
@@ -1813,10 +1927,11 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
         for (int k = 0; k < 4; k++) {
             bool w = nx[k] < 0 || nz[k] < 0 || nx[k] >= NC || nz[k] >= NC || C(nx[k], nz[k]) == C_WATER;
             if (!w) continue;
+            if (nx[k] >= 0 && nz[k] >= 0 && nx[k] < NC && nz[k] < NC && cut[nz[k] * NC + nx[k]]) continue;   // the bevel covers this side
             V3 e0 = k == 0 ? a : k == 1 ? b : k == 2 ? c : d, e1 = k == 0 ? b : k == 1 ? c : k == 2 ? d : a;
             RGB wc = t == C_PIER ? rgb(90, 65, 45) : t == C_BRIDGE ? rgb(170, 50, 40) : rgb(150, 145, 135);
-            float bot = t == C_BRIDGE ? e0.y - 3.f : -3.f;
-            g.op.quadShaded(e1, e0, {e0.x, bot, e0.z}, {e1.x, bot, e1.z}, wc);
+            float bot = t == C_BRIDGE ? e0.y - 3.f : -3.f, bot1 = t == C_BRIDGE ? e1.y - 3.f : -3.f;
+            g.op.quadShaded(e1, e0, {e0.x, bot, e0.z}, {e1.x, bot1, e1.z}, wc);
             if (t != C_BRIDGE) {   // comic surf: a bold white foam band hugging the wall, then a pale fringe
                 float nx2 = k == 1 ? 1.f : k == 3 ? -1.f : 0.f, nz2 = k == 0 ? 1.f : k == 2 ? -1.f : 0.f;
                 float wa = 0.9f + (hash2(cx, cz, 77 + k) & 7) * 0.08f, wb = wa + 0.8f + (hash2(cx, cz, 91 + k) & 7) * 0.1f;
@@ -1839,7 +1954,8 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
             }
         }
         // street wear: patches, cracks, manholes, drains, oil - breaks up the big flat asphalt the camera stares at
-        if (t == C_ROAD) {
+        const bool under = over[cz * NC + cx];   // a drive runs over this cell: it brings its own surface and paint
+        if (t == C_ROAD && !under) {
             uint32_t h = hash2(cx, cz, 4242);
             auto flat = [&](float ax, float az, float bx2, float bz2, RGB c, float o) {   // ground-hugging quad, under the paint
                 g.op.quad({ax, height(ax, bz2) + o, bz2}, {bx2, height(bx2, bz2) + o, bz2}, {bx2, height(bx2, az) + o, az}, {ax, height(ax, az) + o, az}, c); };
@@ -1891,31 +2007,32 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
                                      for (int k = 0; k < 4; k++) flat(xx + 0.12f, gz + 0.15f + k * 0.37f, xx + 0.58f, gz + 0.32f + k * 0.37f, rgb(80, 78, 86), 0.06f); }
             }
         }
-        if (t == C_ROAD) {   // where the tyres run: two dark tracks a lane
+        if (t == C_ROAD && !under) {   // where the tyres run: two dark tracks a lane
             int lx = (int)x0 % BLOCK, lz = (int)z0 % BLOCK; bool vr = lx < 16, hr = lz < 16; auto track = [&](float ax, float az, float bx2, float bz2, uint8_t al) { g.sh.quad({ax, height(ax, bz2) + 0.05f, bz2}, {bx2, height(bx2, bz2) + 0.05f, bz2}, {bx2, height(bx2, az) + 0.05f, az}, {ax, height(ax, az) + 0.05f, az}, rgb(26, 22, 20), al); };
             if (vr != hr) for (float q : {2.5f, 5.3f}) { if (vr) track(x0 + q - 0.45f, z0, x0 + q + 0.45f, z1, 24); else track(x0, z0 + q - 0.45f, x1, z0 + q + 0.45f, 24); }
         }
         // road markings
-        if (t == C_ROAD) {
+        if (t == C_ROAD && !under) {
             int lx = (int)x0 % BLOCK, lz = (int)z0 % BLOCK;
             bool vr = lx < 16, hr = lz < 16;
             RGB yl = rgb(226, 176, 62), wh = rgb(226, 221, 206);
             if (vr && !hr && lx == 0 && lz >= 24 && lz < 88) { markQuad(g, x1 - 0.34f, z0, x1 - 0.12f, z1, yl); markQuad(g, x1 + 0.12f, z0, x1 + 0.34f, z1, yl); }
             if (hr && !vr && lz == 0 && lx >= 24 && lx < 88) { markQuad(g, x0, z1 - 0.34f, x1, z1 - 0.12f, yl); markQuad(g, x0, z1 + 0.12f, x1, z1 + 0.34f, yl); }
             if (vr && !hr && (lz == 16 || lz == 88) && lx == 0)
-                for (int s = 0; s < 6; s++) markQuad(g, x0 + 1 + s * 2.4f, z0 + 2, x0 + 2.2f + s * 2.4f, z0 + 6.5f, wh);
+                for (int s = 0; s < 6; s++) markQuad(g, x0 + 1 + s * 2.4f, z0 + 2, x0 + 2.2f + s * 2.4f, z0 + 6.5f, zebra((int)x0 / BLOCK, ((int)z0 + 40) / BLOCK, 0, s, wh));
             if (hr && !vr && (lx == 16 || lx == 88) && lz == 0)
-                for (int s = 0; s < 6; s++) markQuad(g, x0 + 2, z0 + 1 + s * 2.4f, x0 + 6.5f, z0 + 2.2f + s * 2.4f, wh);
+                for (int s = 0; s < 6; s++) markQuad(g, x0 + 2, z0 + 1 + s * 2.4f, x0 + 6.5f, z0 + 2.2f + s * 2.4f, zebra(((int)x0 + 40) / BLOCK, (int)z0 / BLOCK, 0, s, wh));
         }
-        if (t == C_PARK && (DISTRICTS[di].style == S_FOREST || di == 5)) {
-            float dens = di == 0 ? 0.45f : 0.22f;
+        if (under || lawn(x0 + 4, z0 + 4)) {}
+        else if (t == C_PARK && (wild || di == 5 || z0 > 47 * 96)) {
+            float dens = di == 0 ? 0.4f : z0 > 47 * 96 ? 0.3f : di >= NTURF ? 0.1f : 0.24f;
             if (g.r.f() < dens) tree(g, x0 + g.r.r(1.5f, 6.5f), z0 + g.r.r(1.5f, 6.5f), g.r.r(0.9f, 1.5f));
         } else if (t == C_PARK && g.r.f() < 0.12f) tree(g, x0 + 4, z0 + 4, g.r.r(0.9f, 1.3f));
-        if (t == C_PLAZA && ((cx + cz) % 5 == 0)) tree(g, x0 + 4, z0 + 4, 0.9f);
+        if (t == C_PLAZA && !under && ((cx + cz) % 5 == 0) && !reserved(x0 + 4, z0 + 4)) tree(g, x0 + 4, z0 + 4, 0.9f);
         // cable car tracks on two north-south streets (Nob Knoll -> Lantern -> downtown)
-        if (t == C_ROAD && (int)x0 % BLOCK < 16 && cx * CELL / BLOCK == 32 && z0 > 700 && z0 < 2150) {
+        if (t == C_ROAD && (int)x0 % BLOCK < 16 && cx * CELL / BLOCK == 29 && z0 > 900 && z0 < 1500) {
             for (float lc : {4.f, 12.f}) {
-                float lx = 32 * BLOCK + lc;
+                float lx = 29 * BLOCK + lc;
                 if (lx < x0 || lx >= x1) continue;
                 auto strip = [&](float a, float b, float o, RGB c) {
                     g.op.quad({a, height(a, z1) + o, z1}, {b, height(b, z1) + o, z1}, {b, height(b, z0) + o, z0}, {a, height(a, z0) + o, z0}, c); };
@@ -1924,7 +2041,7 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
             }
         }
         // waterfront palms on sidewalks within a couple of cells of the bay
-        if (t == C_WALK && di != 0 && ((cx * 7 + cz * 3) % 5) == 0) {
+        if (t == C_WALK && !under && di != 0 && ((cx * 7 + cz * 3) % 5) == 0) {
             bool shore = false;
             for (int dz = -2; dz <= 2 && !shore; dz++) for (int dx = -2; dx <= 2; dx++) {
                 int ix = cx + dx, iz = cz + dz;
@@ -1961,11 +2078,13 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
         }
     }
     if (part == P_ROOMS) {
+    driveMesh(g, ci, cj);
     // robbable store rooms whose door is in this chunk
     for (int i = 0; i < rob::layoutCount(); i++) {
         const rob::Layout &L = rob::layout(i);
         if (L.x >= ci * CHUNK && L.x < (ci + 1) * CHUNK && L.z >= cj * CHUNK && L.z < (cj + 1) * CHUNK) storeInterior(g, L);
     }
+    forecourts(g, ci * CHUNK, cj * CHUNK, CHUNK); driveNames(g, ci * CHUNK, cj * CHUNK, CHUNK);
     for (int i = 0; i < gangs::hideoutCount(); i++) {   // gang hideouts
         const rob::Layout &L = gangs::hideout(i);
         if (L.x >= ci * CHUNK && L.x < (ci + 1) * CHUNK && L.z >= cj * CHUNK && L.z < (cj + 1) * CHUNK) hideoutInterior(g, L);
@@ -1975,7 +2094,7 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
     for (int bz = cj * 2; bz < cj * 2 + 2; bz++) for (int bx = ci * 2; bx < ci * 2 + 2; bx++) {
         if (part != P_BLOCK0 + (bz - cj * 2) * 2 + (bx - ci * 2)) continue;
         size_t firstBox = g.boxes.size();
-        lotBuildings(g, bx, bz);
+        lotBuildings(g, bx, bz); fillSlivers(g, bx, bz, firstBox);
         lotLitter(g, bx, bz, firstBox);
         size_t lastBuilt = g.boxes.size();
         {
@@ -1987,16 +2106,16 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
                 float hgt = b.top - groundMax(b.x0, b.z0, b.x1, b.z1);
                 if (hgt < 6) continue;
                 bool neonish = dd == 10 || dd == 6 || dd == 12 || dd == 8;
-                if (neonish && g.r.f() < 0.55f) neonSign(g, b);
-                if ((dd == 9 || dd == 10 || dd == 11 || dd == 8 || dd == 15) && hgt > 12 && g.r.f() < 0.12f) billboard(g, b);
+                if (neonish && g.r.f() < 0.55f) neonSign(g, b, dd);
             }
             g.r = keep;
         }
-        dressBlock(g, bx, bz, firstBox, lastBuilt);
+        { int sd = districtAt(bx * BLOCK + 56, bz * BLOCK + 56); roofSigns(g, firstBox, lastBuilt, sd); dressBlock(g, bx, bz, firstBox, lastBuilt); wallSigns(g, firstBox, lastBuilt, sd); roadsideBoard(g, bx * BLOCK, bz * BLOCK, BLOCK, hash2(bx, bz, 8118)); }
         float lxp = bx * BLOCK + 20, lzp = bz * BLOCK + 20;
         if (cellAt(lxp, lzp) == C_WALK) lamp(g, lxp, lzp);
         streetProps(g, bx, bz);
-        if (signalized(bx, bz)) {
+        streetPaint(g, bx, bz);
+        if (signalized(bx, bz)) { junctionNames(g, bx, bz);
             float cx = bx * BLOCK + 8.f, cz = bz * BLOCK + 8.f;
             for (int k = 0; k < 4; k++) {
                 float x = cx + ((k & 1) ? 10.5f : -10.5f), z = cz + ((k & 2) ? 10.5f : -10.5f);
@@ -2038,7 +2157,7 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
             if (pr.f() < 0.05f) type = 4;
             spawns.push_back({x, z, heading, type, pr.next()});
         }
-        if (cellAt(bx * BLOCK + 56, bz * BLOCK + 56) == C_PLAZA && !creekBank(bx * BLOCK + 56, bz * BLOCK + 56)
+        if (cellAt(bx * BLOCK + 56, bz * BLOCK + 56) == C_PLAZA && !reserved(bx * BLOCK + 56, bz * BLOCK + 56) && !creekBank(bx * BLOCK + 56, bz * BLOCK + 56)
             && !rob::blocksLot(bx * BLOCK + 46, bz * BLOCK + 46, bx * BLOCK + 66, bz * BLOCK + 66) && !gangs::blocksLot(bx * BLOCK + 46, bz * BLOCK + 46, bx * BLOCK + 66, bz * BLOCK + 66))
             fountain(g, bx * BLOCK + 56, bz * BLOCK + 56);
         if (di == 6) {   // Mission: papel picado strung across the street
@@ -2059,15 +2178,12 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
             }
         }
     }
+    if (part >= P_TOWN) { townInto(g, ci, cj, part - P_TOWN); return; }
     if (part != P_LANDMARKS) return;
     // landmarks
     auto inChunk = [&](float x, float z) { return x >= ci * CHUNK && x < (ci + 1) * CHUNK && z >= cj * CHUNK && z < (cj + 1) * CHUNK; };
-    {   // Lantern District gate across the north-south road at x 3072..3088
-        float gz = 12 * BLOCK + 50;
-        if (inChunk(3080, gz) && cellAt(3080, gz) == C_ROAD && cellAt(3068, gz) == C_WALK && cellAt(3092, gz) == C_WALK) dragonGate(g, 3072, 3088, gz);
-    }
-    for (float gx : {2976.f, 3168.f}) {   // two more Lantern gates on the side streets
-        float gz = 12 * BLOCK + 50;
+    for (int gb : {30, 31, 32}) {   // the Lantern District gates
+        float gx = gb * BLOCK, gz = 13 * BLOCK + 50;
         if (inChunk(gx + 8, gz) && cellAt(gx + 8, gz) == C_ROAD && cellAt(gx - 4, gz) == C_WALK && cellAt(gx + 20, gz) == C_WALK) dragonGate(g, gx, gx + 16, gz);
     }
     {   // Ferro Creek: barriers at the dead-end bridge-out streets, leaving the ramp lane open
@@ -2086,124 +2202,10 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
             }
         }
     }
-    {   // Ferris wheel near the tip of the third pier (Pier Row)
-        float px = 2560 + 192.f * 2 + 20; int pc = (int)(px / CELL); float tipZ = -1;
-        for (int cz = 0; cz < NC / 2; cz++) if (C(pc, cz) == C_PIER) { tipZ = cz * CELL; break; }
-        float wz = tipZ + 34;
-        if (tipZ > 0 && inChunk(px, wz) && cellAt(px, wz) == C_PIER) {
-            float R = 14, cy = 2.5f + R + 3, zf = wz + 1.6f, zb = wz - 1.6f; int N = 16;
-            RGB rim = rgb(240, 240, 245), sp = rgb(200, 200, 210);
-            static const RGB GC[] = {rgb(230, 50, 50), rgb(250, 200, 40), rgb(40, 150, 220), rgb(80, 190, 90)};
-            for (int i = 0; i < N; i++) {
-                float a0 = i * 2 * PI / N, a1 = (i + 1) * 2 * PI / N;
-                for (float zz : {zf, zb}) {
-                    V3 o0 = {px + cosf(a0) * R, cy + sinf(a0) * R, zz}, o1 = {px + cosf(a1) * R, cy + sinf(a1) * R, zz};
-                    V3 i0 = {px + cosf(a0) * (R - 0.7f), cy + sinf(a0) * (R - 0.7f), zz}, i1 = {px + cosf(a1) * (R - 0.7f), cy + sinf(a1) * (R - 0.7f), zz};
-                    g.op.quad(i0, i1, o1, o0, rim);
-                    if (zz == zf) g.neon.quad({o0.x, o0.y, zz + 0.05f}, {o1.x, o1.y, zz + 0.05f}, {o1.x * 0 + px + cosf(a1) * (R - 0.3f), cy + sinf(a1) * (R - 0.3f), zz + 0.05f}, {px + cosf(a0) * (R - 0.3f), cy + sinf(a0) * (R - 0.3f), zz + 0.05f}, NEON[i % 6]);
-                    if (i % 2 == 0) { float ca = cosf(a0), sa = sinf(a0), nx = -sa * 0.15f, ny = ca * 0.15f;
-                        g.op.quad({px + nx, cy + ny, zz}, {px - nx, cy - ny, zz}, {px + ca * R - nx, cy + sa * R - ny, zz}, {px + ca * R + nx, cy + sa * R + ny, zz}, sp); }
-                }
-                if (i % 4 == 0 || i % 4 == 2) {   // gondolas hang under every other rim joint
-                    float gx2 = px + cosf(a0) * R, gy = cy + sinf(a0) * R;
-                    g.op.box(gx2 - 0.9f, gy - 2.4f, wz - 1.1f, gx2 + 0.9f, gy - 0.6f, wz + 1.1f, GC[(i / 2) % 4]);
-                    g.op.box(gx2 - 1.0f, gy - 0.6f, wz - 1.2f, gx2 + 1.0f, gy - 0.4f, wz + 1.2f, rgb(245, 245, 240));
-                }
-            }
-            g.op.box(px - 0.8f, cy - 0.8f, zb - 0.6f, px + 0.8f, cy + 0.8f, zf + 0.6f, rgb(90, 90, 100));   // hub
-            for (float zz : {zf + 0.9f, zb - 0.9f}) for (int s2 = -1; s2 <= 1; s2 += 2) {   // A-frame legs
-                V3 a = {px + s2 * 8.f, 2.5f, zz}, b = {px + s2 * 6.6f, 2.5f, zz}, c = {px + s2 * 0.2f, cy, zz}, d = {px + s2 * 1.2f, cy, zz};
-                g.op.quadShaded(b, a, d, c, rgb(200, 60, 50));
-            }
-            g.op.box(px - 9, 2.5f, wz - 4, px + 9, 3.3f, wz + 4, rgb(170, 160, 150));   // platform + ticket booth
-            g.op.box(px + 10, 2.5f, wz + 2, px + 13, 5.2f, wz + 5, rgb(230, 60, 60));
-            g.boxes.push_back({px - 9, wz - 4, px + 9, wz + 4, 3.3f}); g.boxes.push_back({px + 10, wz + 2, px + 13, wz + 5, 5.2f});
-            g.boxes.push_back({px - 1, wz - 2.5f, px + 1, wz + 2.5f, cy});
-            for (int s2 = -1; s2 <= 1; s2 += 2) g.boxes.push_back({px + s2 * 7.4f - 0.6f, wz - 2.5f, px + s2 * 7.4f + 0.6f, wz + 2.5f, 8.f});
-            boxShadow(g, px - R, wz - 2, px + R, wz + 2, cy + R, 0);
-            g.glows.push_back({{px, 2.5f, wz + 6}, rgb(255, 120, 200), 14});
-        }
-    }
-    {   // bridge lamps along both railings + a toll gantry on the south approach
-        for (float lz = 40; lz < bridgeShoreZ - 10; lz += 48) for (int s2 = 0; s2 < 2; s2++) {
-            float lx = s2 ? 879.4f : 864.6f;
-            if (inChunk(lx, lz) && cellAt(lx, lz) == C_BRIDGE) lampDir(g, lx, lz, s2 ? -1.f : 1.f, 0);
-        }
-        float tz = bridgeShoreZ + 56;
-        if (inChunk(872, tz) && cellAt(872, tz) == C_ROAD) {
-            float y = height(872, tz); RGB gc = rgb(60, 62, 70);
-            g.op.box(860.5f, y, tz - 0.4f, 861.5f, y + 7.4f, tz + 0.4f, gc, false); g.op.box(882.5f, y, tz - 0.4f, 883.5f, y + 7.4f, tz + 0.4f, gc, false);
-            g.op.box(860.5f, y + 6.6f, tz - 0.5f, 883.5f, y + 7.4f, tz + 0.5f, gc);
-            g.op.box(864.5f, y + 7.4f, tz - 0.2f, 871.5f, y + 9.6f, tz + 0.2f, rgb(30, 120, 70));     // green signs
-            g.op.box(872.5f, y + 7.4f, tz - 0.2f, 879.5f, y + 9.6f, tz + 0.2f, rgb(30, 120, 70));
-            g.op.box(865.f, y + 8.8f, tz + 0.2f, 871.f, y + 9.0f, tz + 0.25f, rgb(245, 245, 240)); g.op.box(873.f, y + 8.8f, tz + 0.2f, 879.f, y + 9.0f, tz + 0.25f, rgb(245, 245, 240));
-            for (float bx2 : {855.f, 885.f}) {   // toll booths on the verges
-                float by = height(bx2 + 1.5f, tz + 6);
-                g.op.box(bx2, by, tz + 4, bx2 + 3, by + 2.8f, tz + 8, rgb(240, 235, 220));
-                g.op.box(bx2 - 0.4f, by + 2.8f, tz + 3.6f, bx2 + 3.4f, by + 3.2f, tz + 8.4f, rgb(200, 62, 44));
-                g.boxes.push_back({bx2, tz + 4, bx2 + 3, tz + 8, by + 3.2f});
-            }
-            g.boxes.push_back({860.5f, tz - 0.4f, 861.5f, tz + 0.4f, y + 7.f}); g.boxes.push_back({882.5f, tz - 0.4f, 883.5f, tz + 0.4f, y + 7.f});
-        }
-    }
-    if (inChunk(720, 2278) && cellAt(720, 2278) == C_PARK) {   // the Dutch windmill at the west end of Golden Fields
-        float x = 720, z = 2278, y = height(x, z) - 0.5f;
-        g.op.cylinder({x, y, z}, 5.f, 3.2f, 14, 8, rgb(240, 232, 210), false);
-        g.op.cylinder({x, y + 14, z}, 3.8f, 0.4f, 3.6f, 8, rgb(70, 60, 60));
-        float hy = y + 13.f, hz = z + 4.2f;
-        g.op.box(x - 0.6f, hy - 0.6f, z + 2.8f, x + 0.6f, hy + 0.6f, hz + 0.3f, rgb(60, 50, 45));
-        for (int k = 0; k < 4; k++) {
-            float a = PI / 4 + k * PI / 2, ca = cosf(a), sa = sinf(a), nx = -sa * 1.1f, ny = ca * 1.1f, L = 11.5f;
-            g.op.quad({x + ca * 1.5f, hy + sa * 1.5f, hz}, {x + ca * L, hy + sa * L, hz}, {x + ca * L + nx, hy + sa * L + ny, hz}, {x + ca * 1.5f + nx, hy + sa * 1.5f + ny, hz}, rgb(235, 225, 200));
-            g.op.quad({x, hy, hz + 0.05f}, {x + ca * L, hy + sa * L, hz + 0.05f}, {x + ca * L - sa * 0.2f, hy + sa * L + ca * 0.2f, hz + 0.05f}, {x - sa * 0.2f, hy + ca * 0.2f, hz + 0.05f}, rgb(110, 70, 45));
-        }
-        static const RGB TU[] = {rgb(240, 50, 60), rgb(250, 200, 40), rgb(240, 120, 200), rgb(250, 130, 40)};
-        for (int k = 0; k < 4; k++) { float bx2 = x - 14 + k * 7; markQuad(g, bx2, z + 8, bx2 + 6, z + 14, TU[k]); }
-        g.boxes.push_back({x - 4, z - 4, x + 4, z + 4, y + 14}); boxShadow(g, x - 4, z - 4, x + 4, z + 4, 16, 0);
-    }
-    if (inChunk(1480, 2290) && cellAt(1480, 2290) == C_PARK) {   // the glasshouse conservatory in Golden Fields
-        float x = 1480, z = 2290, y = height(x, z) - 0.5f; RGB wh = rgb(245, 245, 240), gl = rgb(170, 215, 235);
-        g.op.box(x - 18, y, z - 4, x + 18, y + 5, z + 4, gl); g.op.box(x - 18.3f, y + 5, z - 4.3f, x + 18.3f, y + 5.5f, z + 4.3f, wh);
-        g.op.cylinder({x, y, z}, 7.f, 7.f, 7, 8, gl, false); g.op.cylinder({x, y + 7, z}, 7.4f, 7.4f, 0.6f, 8, wh, false);
-        g.op.cylinder({x, y + 7.6f, z}, 7.f, 1.f, 5.f, 8, gl, false); g.op.cylinder({x, y + 12.6f, z}, 1.2f, 0.f, 2.f, 8, wh);
-        for (int k = -2; k <= 2; k++) g.op.box(x + k * 7 - 0.2f, y, z + 4.01f, x + k * 7 + 0.2f, y + 5, z + 4.1f, wh);
-        static const RGB FL[] = {rgb(240, 60, 110), rgb(250, 200, 40), rgb(170, 80, 220), rgb(250, 120, 40)};
-        for (int k = 0; k < 6; k++) markQuad(g, x - 20 + k * 7, z + 9, x - 15 + k * 7, z + 13, FL[k % 4]);
-        g.boxes.push_back({x - 18, z - 7, x + 18, z + 7, y + 7}); boxShadow(g, x - 18, z - 4, x + 18, z + 4, 6, 0);
-        g.glows.push_back({{x, y + 0.5f, z + 6}, rgb(200, 240, 255), 9});
-    }
-    for (int k = 0; k < 6; k++) {   // fishing boats moored along the piers
-        float px0 = 2560 + 192.f * k; int pc = (int)(px0 / CELL);
-        float tipZ = -1, endZ = -1;
-        for (int cz = 0; cz < NC / 2; cz++) if (C(pc, cz) == C_PIER) { if (tipZ < 0) tipZ = cz * CELL; endZ = cz * CELL; }
-        if (tipZ < 0) continue;
-        for (int side = 0; side < 2; side++) for (int j = 0; j < 3; j++) {
-            Rng br(hash2(k, j * 2 + side, 999));
-            float bxp = side ? px0 + 40 + 3.f : px0 - 3.f, bzp = tipZ + 18 + j * 48.f;
-            if (br.f() > 0.4f || bzp > endZ - 20 || !inChunk(bxp, bzp)) continue;
-            if (!isWater(bxp - 2, bzp - 6) || !isWater(bxp + 2, bzp + 6) || !isWater(bxp + 2, bzp - 6) || !isWater(bxp - 2, bzp + 6)) continue;
-            boat(g, bxp, bzp, br);
-        }
-    }
-    if (inChunk(3420, 880)) { // Signal Tower (Coit-style): fluted shaft, arched lookout windows, crown, a loggia at its foot
-        float y = height(3420, 880) - 1; RGB cr = rgb(236, 226, 204);
-        g.op.box(3406, y - 1, 868, 3434, y + 6.5f, 892, rgb(225, 214, 190));                 // loggia
-        g.op.box(3405.5f, y + 6.5f, 867.5f, 3434.5f, y + 7.3f, 892.5f, rgb(205, 195, 172));
-        for (int k = 0; k < 6; k++) fquad_south(g, 3408.f + k * 4.4f, 3410.5f + k * 4.4f, 892.06f, y + 1.f, y + 5.2f, rgb(70, 60, 70));
-        g.op.cylinder({3420, y + 7, 880}, 5.6f, 5.0f, 46, 12, cr, false);
-        g.op.cylinder({3420, y + 53, 880}, 5.0f, 5.0f, 4.5f, 12, rgb(70, 60, 75), false);    // lookout band
-        for (int k = 0; k < 12; k++) { float a = k * PI / 6; float cx2 = 3420 + cosf(a) * 5.05f, cz2 = 880 + sinf(a) * 5.05f;
-            g.op.box(cx2 - 0.5f, y + 53, cz2 - 0.5f, cx2 + 0.5f, y + 57.5f, cz2 + 0.5f, cr, false); }
-        g.neon.cylinder({3420, y + 53.3f, 880}, 4.95f, 4.95f, 3.6f, 12, rgb(255, 220, 150), false);
-        g.op.cylinder({3420, y + 57.5f, 880}, 5.9f, 5.9f, 1.4f, 12, rgb(215, 204, 180));
-        g.op.cylinder({3420, y + 58.9f, 880}, 4.6f, 3.8f, 2.4f, 12, cr);
-        g.boxes.push_back({3406, 868, 3434, 892, y + 7.3f});
-        g.boxes.push_back({3414, 874, 3426, 886, y + 61}); boxShadow(g, 3415, 875, 3425, 885, 58, 0); boxShadow(g, 3406, 868, 3434, 892, 7, 0);
-        g.glows.push_back({{3420, y, 880}, rgb(255, 230, 170), 16});
-    }
+    shoreLandmarks(g, ci, cj, inChunk);
     {   // the Signal Hill steps: a long public stair down the hill's south face, lamp posts beside it
-        float sx = 3420, z0s = 896, z1s = 896;
-        for (float zz = 900; zz < 1060; zz += 4) { if (cellAt(sx, zz) == C_ROAD) break; z1s = zz; }
+        float sx = SIGX, z0s = SIGZ + 16, z1s; for (auto &t : town::sites()) if (t.kind == town::NOZZLE) { sx = t.x; z0s = t.z1 + 1; } z1s = z0s;
+        for (float zz = z0s + 4; zz < z0s + 160; zz += 4) { if (cellAt(sx, zz) == C_ROAD) break; z1s = zz; }
         for (float zz = z0s; zz < z1s; zz += 1.2f) {
             if (!inChunk(sx, zz)) continue;
             float ya = height(sx, zz), yb = height(sx, zz + 1.2f), top = std::max(ya, yb) + 0.12f, lo = std::min(ya, yb) - 0.2f;
@@ -2213,43 +2215,12 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
             if (fmodf(zz - z0s, 24.f) < 1.2f) lampDir(g, sx + 2.6f, zz + 0.6f, -1, 0);
         }
     }
-    if (inChunk(1950, 3150)) { // Crown mast
-        float y = height(1950, 3150);
-        for (int s = 0; s < 8; s++)
-            g.op.cylinder({1950, y + s * 15.f, 3150}, 4.f - s * 0.4f, 3.6f - s * 0.4f, 15, 3, s & 1 ? rgb(230, 230, 230) : rgb(210, 50, 40), false);
-        g.boxes.push_back({1945, 3145, 1955, 3155, y + 120}); boxShadow(g, 1947, 3147, 1953, 3153, 120, 0);
-        g.glows.push_back({{1950, y, 3150}, rgb(255, 60, 40), 10});
-    }
-    for (float tz : {bridgeShoreZ - 150.f, 110.f}) { // bridge towers
-        if (!inChunk(872, tz)) continue;
-        RGB red = rgb(200, 62, 44);
-        g.op.box(855, -4, tz - 3, 861, 100, tz + 3, red); g.op.box(883, -4, tz - 3, 889, 100, tz + 3, red);
-        for (float by : {50.f, 75.f, 96.f}) g.op.box(855, by, tz - 2, 889, by + 4, tz + 2, red);
-        g.boxes.push_back({855, tz - 3, 861, tz + 3, 100}); g.boxes.push_back({883, tz - 3, 889, tz + 3, 100});
-        boxShadow(g, 855, tz - 3, 889, tz + 3, 100, 0);
-    }
-    if (inChunk(872, 30)) { // road closed barrier at the map edge
-        float y = deckH(30);
-        for (int i = 0; i < 4; i++) g.op.box(864 + i * 4, y, 28, 867 + i * 4, y + 1.2f, 30, i & 1 ? rgb(240, 240, 240) : rgb(230, 60, 40));
-        g.boxes.push_back({860, 26, 884, 31, y + 2});
-    }
-    // main cables (suspension) drawn in every chunk that the bridge crosses
-    if (ci == (int)(872 / CHUNK)) {
-        float t0z = bridgeShoreZ - 150, t1z = 110;
-        for (float z = cj * CHUNK; z < (cj + 1) * CHUNK; z += 4) {
-            if (z > bridgeShoreZ + 40 || z < 0) continue;
-            float yc;
-            if (z <= t0z && z >= t1z) { float u = (z - t1z) / (t0z - t1z) * 2 - 1; yc = deckH(z) + 4 + (98 - deckH(z) - 4) * u * u; }
-            else if (z > t0z) yc = lerpf(98, deckH(z) + 2, clampf((z - t0z) / (bridgeShoreZ - t0z + 30), 0, 1));
-            else yc = lerpf(98, deckH(z) + 2, clampf((t1z - z) / 100.f, 0, 1));
-            for (float x : {858.f, 886.f}) g.op.box(x - 0.5f, yc, z, x + 0.5f, yc + 1.0f, z + 4, rgb(190, 58, 42));
-        }
-    }
 }
 // sort one mesh's triangles into the chunk's tiles (by centroid), growing the tile boxes; off[t]..off[t+1] = tile t
-static std::vector<Vtx> sortBuf;
-static void tileSort(MeshBuilder &m, int ci, int cj, int *off, float (*tb)[6]) {
-    int ntri = (int)m.v.size() / 3, cnt[NT + 1] = {0};
+static VtxVec sortBuf;
+// with fine: each tile's crumbs (nothing over 60 cm across, and not lettering, which is marked with alpha 254) go last, so a distant tile can be drawn without them
+static void tileSort(MeshBuilder &m, int ci, int cj, int *off, float (*tb)[6], int *fine = 0) {
+    int ntri = (int)m.v.size() / 3, cnt[NT * 2 + 1] = {0};
     static std::vector<uint8_t> key; key.resize(ntri);
     float bx = ci * CHUNK, bz = cj * CHUNK, ts = CHUNK / (float)TG;
     for (int i = 0; i < ntri; i++) {
@@ -2257,22 +2228,23 @@ static void tileSort(MeshBuilder &m, int ci, int cj, int *off, float (*tb)[6]) {
         float cx = (v[0].x + v[1].x + v[2].x) * (1 / 3.f), cz = (v[0].z + v[1].z + v[2].z) * (1 / 3.f);
         int tx = (int)((cx - bx) / ts), tz = (int)((cz - bz) / ts);
         tx = tx < 0 ? 0 : tx >= TG ? TG - 1 : tx; tz = tz < 0 ? 0 : tz >= TG ? TG - 1 : tz;
-        int t = tz * TG + tx; key[i] = (uint8_t)t; cnt[t + 1]++;
+        int t = tz * TG + tx, c = t * 2; if (fine && v[0].a != 254) { auto d2 = [&](int p, int q) { float x = v[p].x - v[q].x, y = v[p].y - v[q].y, z = v[p].z - v[q].z; return x * x + y * y + z * z; }; if (d2(0, 1) < 0.36f && d2(1, 2) < 0.36f && d2(2, 0) < 0.36f) c++; }
+        key[i] = (uint8_t)c; cnt[c + 1]++;
         float *b = tb[t];
         for (int k = 0; k < 3; k++) {
             b[0] = std::min(b[0], v[k].x); b[1] = std::min(b[1], v[k].y); b[2] = std::min(b[2], v[k].z);
             b[3] = std::max(b[3], v[k].x); b[4] = std::max(b[4], v[k].y); b[5] = std::max(b[5], v[k].z);
         }
     }
-    for (int t = 0; t < NT; t++) cnt[t + 1] += cnt[t];
-    for (int t = 0; t <= NT; t++) off[t] = cnt[t] * 3;
+    for (int t = 0; t < NT * 2; t++) cnt[t + 1] += cnt[t];
+    for (int t = 0; t <= NT; t++) { off[t] = cnt[t * 2] * 3; if (fine && t < NT) fine[t] = cnt[t * 2 + 1] * 3; }
     sortBuf.resize(m.v.size());
     for (int i = 0; i < ntri; i++) { int d = cnt[key[i]]++ * 3; sortBuf[d] = m.v[i * 3]; sortBuf[d + 1] = m.v[i * 3 + 1]; sortBuf[d + 2] = m.v[i * 3 + 2]; }
     m.v.swap(sortBuf);
 }
 // ---- streaming job: one chunk at a time, advanced a few parts per frame under a time budget
 static Gen genG;
-static int jobI = -1, jobJ = -1, jobStep = 0;
+static int jobI = -1, jobJ = -1, jobStep = 0, jobSub = 0; static size_t jobPos = 0;   // finishing a mesh is itself cut into slices, so no single step is long enough to feel
 static const int STEP_UPLOAD = NPARTS, STEP_DONE = NPARTS + NMESH;
 static void freeChunk(Chunk &c);
 static void dropJob() {   // abandon a half-built chunk (frees any meshes it already uploaded)
@@ -2288,16 +2260,20 @@ static void jobBegin(int i, int j) {
     g.r = Rng(hash2(i, j, 4242));
     Chunk &ch = chunks[j * NCH + i];
     for (int t = 0; t < NT; t++) { float *b = ch.tbox[t]; b[0] = b[1] = b[2] = 1e30f; b[3] = b[4] = b[5] = -1e30f; }
-    jobI = i; jobJ = j; jobStep = 0;
+    jobI = i; jobJ = j; jobStep = 0; jobSub = 0; jobPos = 0;
 }
 // Chinatown Wars' palette: big surfaces go dusty and warm, and only the small things (signs, awnings, doors) keep their colour
-static void weather_(MeshBuilder &m, bool ground) {
-    for (size_t i = 0; i + 2 < m.v.size(); i += 3) {
-        Vtx *v = &m.v[i]; V3 a = {v[1].x - v[0].x, v[1].y - v[0].y, v[1].z - v[0].z}, b = {v[2].x - v[0].x, v[2].y - v[0].y, v[2].z - v[0].z}, n = cross(a, b); float area = ground ? 32.f : 0.5f * sqrtf(n.x * n.x + n.y * n.y + n.z * n.z), big = clampf((area - 1.5f) / 14.f, 0, 1);
+static void weather_(MeshBuilder &m, bool ground, size_t from, size_t to) {
+    uint32_t lastIn = 0, lastOut = 0; float lastBig = -1;   // neighbouring corners nearly always share a colour: only work it out when it changes
+    for (size_t i = from; i + 2 < m.v.size() && i < to; i += 3) {
+        Vtx *v = &m.v[i]; float big = 1;
+        if (!ground) { V3 a = {v[1].x - v[0].x, v[1].y - v[0].y, v[1].z - v[0].z}, b = {v[2].x - v[0].x, v[2].y - v[0].y, v[2].z - v[0].z}, n = cross(a, b); float q = n.x * n.x + n.y * n.y + n.z * n.z; big = q <= 9.f ? 0 : q >= 961.f ? 1 : (0.5f * sqrtf(q) - 1.5f) / 14.f; }
         for (int k = 0; k < 3; k++) {
+            uint32_t in; memcpy(&in, &v[k].r, 4); if (in == lastIn && big == lastBig) { memcpy(&v[k].r, &lastOut, 4); continue; }
             float r = v[k].r, g = v[k].g, bl = v[k].b, L = 0.3f * r + 0.59f * g + 0.11f * bl, s = lerpf(0.86f, 0.46f, big), d = lerpf(1.f, 0.93f, big);
             r = (L + (r - L) * s) * d; g = (L + (g - L) * s) * d * lerpf(1.f, 0.975f, big); bl = (L + (bl - L) * s) * d * lerpf(1.f, 0.875f, big);
             v[k].r = (uint8_t)clampf(r, 0, 255); v[k].g = (uint8_t)clampf(g, 0, 255); v[k].b = (uint8_t)clampf(bl, 0, 255);
+            lastIn = in; lastBig = big; memcpy(&lastOut, &v[k].r, 4);
         }
     }
 }
@@ -2310,9 +2286,10 @@ static bool jobStepOnce() {
         spawns.swap(g.spawns); pickupSpawns.swap(g.pickups);
     } else if (jobStep < STEP_DONE) {
         int k = jobStep - STEP_UPLOAD;
-        MeshBuilder *mb = g.slot(k); if (k < 4 || k > 8) weather_(*mb, k > 8);
-        tileSort(*mb, jobI, jobJ, ch.toff[k], ch.tbox);
-        ch.slot(k)->upload(*mb);
+        MeshBuilder *mb = g.slot(k);
+        if (jobSub == 0) { if (k < 4 || (k > 8 && k < SGN)) { weather_(*mb, k > 8, jobPos, jobPos + 9000); jobPos += 9000; if (jobPos < mb->v.size()) return false; } jobSub = 1; jobPos = 0; if (mb->v.size() > 6000) return false; }
+        if (jobSub == 1) { tileSort(*mb, jobI, jobJ, ch.toff[k], ch.tbox, k == 0 ? ch.fine : 0); jobSub = 2; if (mb->v.size() > 6000) return false; }
+        ch.slot(k)->upload(*mb); jobSub = 0;
     }
     if (++jobStep < STEP_DONE) return false;
     float *cb = ch.cbox; cb[0] = cb[1] = cb[2] = 1e30f; cb[3] = cb[4] = cb[5] = -1e30f;
@@ -2338,6 +2315,7 @@ static void freeChunk(Chunk &c) {
     c.opaque.free(); c.shadow.free(); c.neon.free();
     for (int m = 0; m < NGT; m++) c.ground[m].free();
     for (int s = 0; s < 3; s++) { c.facade[s].free(); c.lit[s].free(); }
+    c.sign[0].free(); c.sign[1].free();
     c.boxes.clear(); c.glows.clear(); c.binStart.clear(); c.binIdx.clear(); c.gw = c.gh = 0; c.loaded = false;
 }
 bool blocksShot(float x, float z, float y) {
@@ -2413,6 +2391,7 @@ bool collide(float x, float z, float r, float maxStep, float y, float &px, float
         // open water is a wall; over Ferro Creek something flying clear of the banks (a stunt jump) passes
         bool solid = cx < 0 || cz < 0 || cx >= NC || cz >= NC || (C(cx, cz) == C_WATER && !(y > 3.6f && creekWater(cx * CELL + 4.f, cz * CELL + 4.f)));
         if (!solid) continue;
+        if (cx >= 0 && cz >= 0 && cx < NC && cz < NC && cut[cz * NC + cx]) { if (x < cx * CELL - 0.1f || z < cz * CELL - 0.1f || x > cx * CELL + CELL + 0.1f || z > cz * CELL + CELL + 0.1f) continue; float d = cutDepth(cx, cz, x, z); int k = cut[cz * NC + cx]; if (d < r) { px += (k == 2 || k == 3 ? 0.7071f : -0.7071f) * (r - d); pz += (k == 3 || k == 4 ? 0.7071f : -0.7071f) * (r - d); hit = true; } continue; }
         hit |= pushBox(cx * CELL, cz * CELL, cx * CELL + CELL, cz * CELL + CELL, x, z, r, px, pz);
     }
     int ci = (int)(x / CHUNK), cj = (int)(z / CHUNK);
@@ -2435,6 +2414,7 @@ bool collideBoat(float x, float z, float r, float &px, float &pz) {
     for (int cz = c0z; cz <= c1z; cz++) for (int cx = c0x; cx <= c1x; cx++) {
         if (cx < 0 || cz < 0 || cx >= NC || cz >= NC) continue;   // open sea past the map edge... keep them on the map below
         uint8_t t = C(cx, cz);
+        if (cut[cz * NC + cx] && x >= cx * CELL && z >= cz * CELL && x <= cx * CELL + CELL && z <= cz * CELL + CELL) { float d = -cutDepth(cx, cz, x, z); int k = cut[cz * NC + cx]; if (d < r) { px += (k == 2 || k == 3 ? -0.7071f : 0.7071f) * (r - d); pz += (k == 3 || k == 4 ? -0.7071f : 0.7071f) * (r - d); hit = true; } continue; }
         if (t == C_WATER || t == C_BRIDGE) continue;
         hit |= pushBox(cx * CELL, cz * CELL, cx * CELL + CELL, cz * CELL + CELL, x, z, r, px, pz);
     }
@@ -2455,18 +2435,20 @@ static int drawn;
 int vertexCount() { return drawn; }
 static int visList[NCH * NCH], nVis;
 // pick the chunks and tiles in view (frustum when the city camera set one, else the old radius test)
+static V3 eyeP;
 static void computeVisible() {
     nVis = 0;
     int ci = (int)(viewX / CHUNK), cj = (int)(viewZ / CHUNK);
     for (int j = std::max(0, cj - 3); j <= std::min(NCH - 1, cj + 3); j++) for (int i = std::max(0, ci - 3); i <= std::min(NCH - 1, ci + 3); i++) {
         int idx = j * NCH + i; Chunk &c = chunks[idx];
-        c.vis = 0;
+        c.vis = c.far_ = 0;
         if (!visible(c, idx)) continue;
         if (cull::on) {
             if (c.cbox[0] > c.cbox[3] || !cull::box(c.cbox[0], c.cbox[1], c.cbox[2], c.cbox[3], c.cbox[4], c.cbox[5])) continue;
             for (int t = 0; t < NT; t++) {
                 const float *b = c.tbox[t];
-                if (b[0] <= b[3] && cull::box(b[0], b[1], b[2], b[3], b[4], b[5])) c.vis |= 1 << t;
+                if (b[0] <= b[3] && cull::box(b[0], b[1], b[2], b[3], b[4], b[5])) { c.vis |= 1 << t;
+                    float dx = std::max(0.f, std::max(b[0] - eyeP.x, eyeP.x - b[3])), dy = std::max(0.f, eyeP.y - b[4]), dz = std::max(0.f, std::max(b[2] - eyeP.z, eyeP.z - b[5])); if (dx * dx + dy * dy + dz * dz > 62 * 62 || (eyeP.y - (b[1] + 3) > 62 && dy * dy + dx * dx + dz * dz > 40 * 40)) c.far_ |= 1 << t; }
             }
         } else c.vis = 0xFFFF;
         visList[nVis++] = idx;
@@ -2478,12 +2460,13 @@ static void drawSlot(Chunk &c, int k) {
     if (!m->n || !c.vis) return;
     const int *off = c.toff[k];
     int rs = -1, re = -1;
-    bool bound = false;
+    bool bound = false; const bool lod = k == 0 && c.far_;
     for (int t = 0; t < NT; t++) {
         if (!(c.vis & (1 << t)) || off[t + 1] == off[t]) continue;
-        if (rs >= 0 && off[t] - re <= 240) { re = off[t + 1]; continue; }   // merge across a short gap
+        const int end = lod && (c.far_ & (1 << t)) ? c.fine[t] : off[t + 1]; if (end == off[t]) continue;
+        if (rs >= 0 && off[t] - re <= 240) { re = end; continue; }   // merge across a short gap
         if (rs >= 0) { if (!bound) { m->bind(); bound = true; } m->drawRange(rs, re - rs); }
-        rs = off[t]; re = off[t + 1];
+        rs = off[t]; re = end;
     }
     if (rs >= 0) { if (!bound) { m->bind(); bound = true; } m->drawRange(rs, re - rs); }
     if (bound) { Mesh::unbind(); drawn += 0; }
@@ -2517,7 +2500,7 @@ static void drawWater() {
     int nt = (int)ceilf((viewR + 40) / T); float bx = floorf(viewX / T) * T, bz = floorf(viewZ / T) * T;
     float rx0 = -1e30f, rz0 = -1e30f, rx1 = 1e30f, rz1 = 1e30f;
     if (cull::groundRect(-0.5f, 0.5f, rx0, rz0, rx1, rz1)) { rx0 -= 1; rz0 -= 1; rx1 += 1; rz1 += 1; }
-    static std::vector<Vtx> wv; wv.clear();
+    static VtxVec wv; wv.clear();
     for (int j = -nt; j < nt; j++) for (int i = -nt; i < nt; i++) {
         float x0 = bx + i * T, x1 = x0 + T, z0 = bz + j * T, z1 = z0 + T;
         if (x1 < rx0 || x0 > rx1 || z1 < rz0 || z0 > rz1) continue;
@@ -2531,10 +2514,13 @@ static void drawWater() {
     glDepthFunc(GL_LEQUAL);
     glDisable(GL_TEXTURE_2D);
 }
+static void drawSigns() {   // the same quads by day and, additively, lit up at night (vertex alpha = how bright)
+    for (int p = 0; p < 2; p++) if (signTex[p][signFar]) { glBindTexture(GL_TEXTURE_2D, signTex[p][signFar]); for (int v = 0; v < nVis; v++) drawSlot(chunks[visList[v]], SGN + p); }
+}
 void draw(V3 cam, float night) {
-    (void)night; (void)cam;
+    (void)night; signFar = cam.y - height(cam.x, cam.z) > 46;
     waterT += 1 / 60.f;
-    computeVisible();
+    eyeP = cam; computeVisible();
     drawn = 0;
     // opaque first, then ground and facades, then the sea (depth test rejects whatever the land already covers)
     for (int v = 0; v < nVis; v++) { Chunk &c = chunks[visList[v]]; drawSlot(c, 0); drawn += slotVerts(c, 0) + slotVerts(c, 7) + slotVerts(c, 1) + slotVerts(c, 2) + slotVerts(c, 3); }
@@ -2550,6 +2536,7 @@ void draw(V3 cam, float night) {
         glBindTexture(GL_TEXTURE_2D, facadeTex[st]);
         for (int v = 0; v < nVis; v++) drawSlot(chunks[visList[v]], 1 + st);
     }
+    drawSigns();
     glDisable(GL_TEXTURE_2D);
     drawWater();
     glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(GL_FALSE);
@@ -2571,11 +2558,12 @@ void drawNight(float night) {
         glBindTexture(GL_TEXTURE_2D, litTex[st]);
         for (int v = 0; v < nVis; v++) drawSlot(chunks[visList[v]], 4 + st);
     }
+    if (night > 0.35f) drawSigns();
     glDisable(GL_TEXTURE_2D);
     if (night > 0.25f) for (int v = 0; v < nVis; v++) drawSlot(chunks[visList[v]], 8);
     glEnable(GL_TEXTURE_2D);
     glBindTexture(GL_TEXTURE_2D, glowTex);
-    static std::vector<Vtx> gv; gv.clear();
+    static VtxVec gv; gv.clear();
     for (int v = 0; v < nVis; v++) for (auto &g : chunks[visList[v]].glows) {
         float r = g.r, y = g.p.y + 0.3f;
         if (!cull::box(g.p.x - r, y - 0.1f, g.p.z - r, g.p.x + r, y + 0.1f, g.p.z + r)) continue;

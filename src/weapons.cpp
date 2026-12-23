@@ -121,7 +121,7 @@ static void shot(const Def &d, float x, float z, float y, float h, int by, uint3
         if (P.car >= 0) { damageCar(cars[P.car], d.dmg * 0.5f * CAR_TYPES[cars[P.car].type].mass); fx::sparks(b); hurtPlayer(d.dmg * 0.1f, x, z, 0); }
         else { hurtPlayer(d.dmg * 0.33f, x, z, 0); fx::blood({P.x, P.y + 2, P.z}); }
         break;
-    case WALL: fx::sparks(b); break;
+    case WALL: fx::sparks(b); if (by == BY_PLAYER) gas::shot(b.x, b.z, d.dmg); break;
     default: break;
     }
 }
@@ -174,7 +174,7 @@ void update(float dt) {
 }
 void draw() {
     if (tracers.empty()) return;
-    static std::vector<Vtx> v; v.clear();
+    static VtxVec v; v.clear();
     for (auto &t : tracers) {
         V3 d = norm(t.b - t.a); V3 s = {-d.z * 0.16f, 0, d.x * 0.16f};
         uint8_t a = (uint8_t)(255 * clampf(t.t / 0.11f, 0, 1));
@@ -187,7 +187,7 @@ void draw() {
     glDepthMask(GL_TRUE); glDisable(GL_BLEND);
 }
 void drawPickups(float t) {
-    static MeshBuilder m; static std::vector<Vtx> glow; m.clear(); glow.clear();   // reused: no heap churn per frame
+    static MeshBuilder m; static VtxVec glow; m.clear(); glow.clear();   // reused: no heap churn per frame
     for (auto &p : pickups) {
         float dx = p.x - P.x, dz = p.z - P.z; if (dx * dx + dz * dz > 140 * 140) continue;
         float y = world::height(p.x, p.z), bob = sinf(t * 3 + p.x) * 0.3f + 1.6f;

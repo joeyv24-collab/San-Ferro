@@ -9,6 +9,8 @@
 #include "audio.h"
 #include "texts.h"
 #include "act.h"
+#include "town.h"
+#include "mart.h"
 #include <functional>
 static std::function<void(float, float, RGB, const char *, bool)> radarBlip;
 float crewDrawScale = 1;   // safehouse rooms draw people life-size (the street view exaggerates them)
@@ -19,7 +21,6 @@ float crewDrawScale = 1;   // safehouse rooms draw people life-size (the street 
 #include <vector>
 #include <algorithm>
 
-static const float CAM_PITCH = 1.15f; // ~66 degrees down, Chinatown Wars style
 Player P;
 std::vector<Car> cars;
 #include "animator.h"
@@ -199,7 +200,7 @@ void debugTeleport(float x, float z) { char t[64]; snprintf(t, sizeof t, "tp %.1
 void debugEnterCar(int idx) { enterCar(idx); }
 static void debugCmd(const char *s) {
     float a, b; char w[32];
-    { char t[64]; snprintf(t, sizeof t, "%s", s); int n = (int)strlen(t); while (n > 0 && t[n - 1] == ' ') t[--n] = 0; if (act::debug(t)) return; }
+    { char t[64]; snprintf(t, sizeof t, "%s", s); int n = (int)strlen(t); while (n > 0 && t[n - 1] == ' ') t[--n] = 0; if (act::debug(t) || town::debug(t)) return; }
     if (sscanf(s, "tp %f %f", &a, &b) == 2) {
         P.x = a; P.z = b; P.y = world::height(a, b);
         if (P.car >= 0) { Car &c = cars[P.car]; c.x = a; c.z = b; c.y = P.y; c.vx = c.vz = 0; }
@@ -238,12 +239,15 @@ static void debugCmd(const char *s) {
     }
     else if (!strcmp(s, "mask  ")) { rob::maskOwned = true; }
     else if (!strcmp(s, "robcode  ")) rob::debugCode();
+    else if (!strcmp(s, "stores  ")) rob::debugStores();
     else if (!strcmp(s, "crewcar  ")) { for (auto &c : cars) if (c.ai == AI_CREW) { P.x = c.x + cosf(c.h) * 2.2f; P.z = c.z - sinf(c.h) * 2.2f; P.y = world::height(P.x, P.z); break; } }
     else if (sscanf(s, "money %f", &a) == 1) money = (int)a;
     else if (!strcmp(s, "enter  ")) { int best = -1; float bd = 1e9f; for (size_t i = 0; i < cars.size(); i++) { float dx = cars[i].x - P.x, dz = cars[i].z - P.z; if (dx * dx + dz * dz < bd) { bd = dx * dx + dz * dz; best = (int)i; } } if (best >= 0) enterCar(best); }
     else if (!strcmp(s, "trunkinfo  ")) { for (auto &c : cars) if (c.personal >= 0) printf("PV car %s trunk %d bags value %d\n", CAR_TYPES[c.type].name, (int)c.trunk.size(), c.trunk.empty() ? 0 : econ::value(c.trunk[0])); }
     else if (!strcmp(s, "stowbag  ")) { if (P.car >= 0 && !econ::mine().empty()) { cars[P.car].trunk.push_back(econ::mine()[0]); econ::mine().erase(econ::mine().begin()); } }
     else if (sscanf(s, "goods %f %f", &a, &b) == 2) { for (int k = 0; k < (int)b; k++) econ::addGoods((int)a); }
+    else if (!strcmp(s, "copinfo  ")) { printf("COPS P %.0f %.0f stars %d:", P.x, P.z, police::stars()); for (auto &c : cars) if (c.cop && !c.wrecked) printf(" [ai%d %.0f,%.0f v%.0f h%.1f dir%d stuck%.1f]", (int)c.ai, c.x - P.x, c.z - P.z, carSpeed(c), c.h, c.dir, c.stuckT); printf("\n"); }
+    else if (!strcmp(s, "drivestat  ")) { int on = 0, civ = 0, still = 0; float v = 0; for (auto &c : cars) if (c.ai == AI_TRAFFIC || c.ai == AI_PURSUIT) { civ++; if (c.rib >= 0) { on++; float sp = fabsf(carSpeed(c)); v += sp; still += sp < 0.5f; } } printf("DRIVES cars %d on drives %d still %d mean %.1f\n", civ, on, still, on ? v / on : 0); }
     else if (!strcmp(s, "save  ")) prop::save(0);
     else if (sscanf(s, "job %f", &a) == 1) {   // spawn that job's vehicle, get in, start
         static const int veh[] = {CAR_CABBIE, CAR_CRUISER, CAR_ENGINE, CAR_AMBULANCE, CAR_PICO, CAR_BISON};
@@ -568,7 +572,7 @@ static void updatePlayer(const Input &in0, float dt) {
         float lx = still ? 0 : in.lx, ly = still ? 0 : in.ly;
         float mx = rx * lx - fx * ly, mz = rz * lx - fz * ly;
         float mag = clampf(sqrtf(lx * lx + ly * ly), 0, 1);
-        float target = mag < 0.15f ? 0 : mag < 0.7f ? 1.6f + mag * 2.2f : ((in.held & B_CROSS) && act::canSprint() ? 7.6f : 5.4f);
+        float target = mag < 0.15f ? 0 : mag < 0.7f ? 1.6f + mag * 2.2f : ((in.held & B_CROSS) && act::canSprint() ? 7.6f * act::sprintMul() : 5.4f);
         if (P.punchT > 0) target = std::min(target, 1.f);
         static float rollCool = 0; if (rollCool > 0) rollCool -= dt;
         if ((in.pressed & B_CIRCLE) && !busyWas && !still && !board.kind && P.rollT <= 0 && rollCool <= 0 && !rob::hostageHeld() && !act::frozen()) {
@@ -797,7 +801,7 @@ static void updatePlayer(const Input &in0, float dt) {
 }
 static void respawn(bool busted) {
     float deathX = P.x, deathZ = P.z;
-    float tx = busted ? 3290.f : 2640.f, tz = busted ? 1400.f : 1720.f;
+    float tx = busted ? 3215.f : 2690.f, tz = busted ? 1420.f : 1500.f;
     // nearest sidewalk to the station / hospital
     float bx = tx, bz = tz;
     for (int r = 0; r < 200; r += 4) {
@@ -897,6 +901,13 @@ static void updateCamera(float dt) {
     // rise above tall buildings around the target so towers never swallow the camera
     float roof = world::tallestNear(tx, tz, 22) - P.y;
     wantH = std::max(wantH, std::min(roof + 12.f, 90.f));
+    {   // frame the landmarks, look a little further ahead than behind, and never let a building stand in the way
+        float sp = P.car >= 0 ? fabsf(carSpeed(cars[P.car])) : 0; bool calm = gameState == ST_PLAY && police::stars() < 1 && !(P.car < 0 && P.aimT > 0) && !P.hide && trMode == 0;
+        look::update(dt, camYaw, wantH, P.car >= 0, sp, calm); float fwd = P.car >= 0 ? 2.f : 3.f; tx += look::shiftX() + sinf(camYaw) * fwd; tz += look::shiftZ() + cosf(camYaw) * fwd;
+        // whatever it's showing off, you stay on the screen: well clear of the bottom edge, the top and the sides
+        float fx = sinf(camYaw), fz = cosf(camYaw), ox = tx - P.x, oz = tz - P.z, f = ox * fx + oz * fz, s = ox * fz - oz * fx, p = look::pitch(), back = camH / tanf(p), m = P.car >= 0 ? 0.30f : 0.235f;
+        f = clampf(f, back - camH / tanf(p - 0.24f), back - camH / tanf(std::min(p + m, 1.5f))); s = clampf(s, -camH * 0.5f, camH * 0.5f); tx = P.x + fx * f + fz * s; tz = P.z + fz * f - fx * s;
+    }
     float k = clampf(5 * dt, 0, 1);
     camX = lerpf(camX, tx, k); camZ = lerpf(camZ, tz, k);
     camY = lerpf(camY, P.y, k); camH = lerpf(camH, wantH, clampf(1.5f * dt, 0, 1));
@@ -906,7 +917,7 @@ float debugCamH = 0;   // test harness: pull the camera in for model close-ups
 static M4 viewMatrix(V3 &eyeOut) {
     float camH = debugCamH > 0 ? debugCamH : ::camH;
     if (cine::on()) { V3 e, a; cine::view(e, a); eyeOut = e; return m4lookat(e, a, {0, 1, 0}); }
-    float back = camH / tanf(CAM_PITCH);
+    float back = camH / tanf(look::pitch());
     V3 at = {camX, camY, camZ};
     V3 eye = {camX - sinf(camYaw) * back, camY + camH, camZ - cosf(camYaw) * back};
     if (shake > 0) {   // smooth layered sines instead of white noise: punchy, not nauseating
@@ -999,7 +1010,7 @@ void drawFace(int who, float cx, float cy, float r, RGB bg) {
     int S = (int)(r * 2 + 0.5f), X = (int)(cx - r), Y = (int)(cy - r); sfSync(); glViewport(X, SCREEN_H - Y - S, S, S);
     glClear(GL_DEPTH_BUFFER_BIT); glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDepthMask(GL_TRUE); cull::off(); glDisable(GL_TEXTURE_2D);
     glMatrixMode(GL_PROJECTION); M4 o = m4ortho(-1, 1, -1, 1, -1, 1); glLoadMatrixf(o.m); glMatrixMode(GL_MODELVIEW); glLoadIdentity();
-    static std::vector<Vtx> v; v.clear(); auto P2 = [&](float a, float q, float z, RGB c, uint8_t al) { v.push_back({cosf(a) * q, sinf(a) * q, z, 0, 0, c.r, c.g, c.b, al}); };
+    static VtxVec v; v.clear(); auto P2 = [&](float a, float q, float z, RGB c, uint8_t al) { v.push_back({cosf(a) * q, sinf(a) * q, z, 0, 0, c.r, c.g, c.b, al}); };
     for (int i = 0; i < 24; i++) { float a = i * PI / 12, b = (i + 1) * PI / 12; P2(a, 0.97f, 0.99f, bg, 0); P2(a, 2, 0.99f, bg, 0); P2(b, 2, 0.99f, bg, 0); P2(a, 0.97f, 0.99f, bg, 0); P2(b, 2, 0.99f, bg, 0); P2(b, 0.97f, 0.99f, bg, 0); }
     glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); drawArrays(v.data(), (int)v.size()); v.clear();
     for (int i = 0; i < 24; i++) { float a = i * PI / 12, b = (i + 1) * PI / 12; P2(0, 0, -0.99f, mix(bg, rgb(255, 255, 255), 0.25f), 255); P2(a, 1, -0.99f, bg, 255); P2(b, 1, -0.99f, bg, 255); }
@@ -1115,7 +1126,7 @@ static void blob(float x, float z, float r, uint8_t a) {
 }
 // light glows: brake lights day and night, head/tail lamps after dark
 static void drawCarLights(float night) {
-    static std::vector<Vtx> v; v.clear();
+    static VtxVec v; v.clear();
     auto glow = [&](float x, float y, float z, float r, RGB c, uint8_t a) {
         Vtx q[6] = {{x-r,y,z-r,0,0,c.r,c.g,c.b,a},{x+r,y,z-r,1,0,c.r,c.g,c.b,a},{x+r,y,z+r,1,1,c.r,c.g,c.b,a},
                     {x-r,y,z-r,0,0,c.r,c.g,c.b,a},{x+r,y,z+r,1,1,c.r,c.g,c.b,a},{x-r,y,z+r,0,1,c.r,c.g,c.b,a}};
@@ -1161,7 +1172,7 @@ static void drawHeadlights(float night) {
     night = std::max(night, weather::gloom() * 0.6f);
     if (night < 0.05f) return;
     glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE); glDepthMask(GL_FALSE);
-    static std::vector<Vtx> v; v.clear();
+    static VtxVec v; v.clear();
     uint8_t a = (uint8_t)(night * 128);
     for (auto &c : cars) {
         if (!c.lights) continue;
@@ -1187,7 +1198,7 @@ static void rrPoly(float cx, float cy, float hw, float hh, float r, std::vector<
         out.push_back(cx + cxs[c] + cosf(a) * r); out.push_back(cy + cys[c] + sinf(a) * r);
     }
 }
-static void fillPoly(std::vector<Vtx> &B, float cx, float cy, const std::vector<float> &pts, RGB c, uint8_t a) {
+static void fillPoly(VtxVec &B, float cx, float cy, const std::vector<float> &pts, RGB c, uint8_t a) {
     int n = (int)pts.size() / 2;
     for (int i = 0; i < n; i++) { int j = (i + 1) % n;
         B.push_back({cx, cy, 0, 0, 0, c.r, c.g, c.b, a}); B.push_back({pts[i * 2], pts[i * 2 + 1], 0, 0, 0, c.r, c.g, c.b, a}); B.push_back({pts[j * 2], pts[j * 2 + 1], 0, 0, 0, c.r, c.g, c.b, a}); }
@@ -1198,7 +1209,7 @@ static void drawRadar() {
     float range = P.car >= 0 ? 300 + fabsf(carSpeed(cars[P.car])) * 4 : 240;
     bool seen = police::stars() > 0 && police::copSees(P.x, P.z, 70);
     RGB rim = seen ? (fmodf(clock_, 0.5f) < 0.25f ? rgb(230, 40, 40) : rgb(40, 80, 240)) : rgb(32, 26, 23);
-    static std::vector<Vtx> B; B.clear();
+    static VtxVec B; B.clear();
     static std::vector<float> poly;
     rrPoly(cx + 5, cy + 6, hw + 6, hh + 6, MM_RAD + 6, poly); fillPoly(B, cx + 5, cy + 6, poly, rgb(0, 0, 0), 110);   // drop shadow
     rrPoly(cx, cy, hw + 7, hh + 7, MM_RAD + 7, poly); fillPoly(B, cx, cy, poly, hud::INK, 240);
@@ -1213,7 +1224,7 @@ static void drawRadar() {
     };
     rrPoly(cx, cy, hw, hh, MM_RAD, poly);
     {
-        static std::vector<Vtx> v; v.clear(); int n = (int)poly.size() / 2;
+        static VtxVec v; v.clear(); int n = (int)poly.size() / 2;
         for (int i = 0; i < n; i++) { int j = (i + 1) % n;
             Vtx c0 = {cx, cy, 0, 0, 0, 255, 255, 255, 255}; uvAt(0, 0, c0);
             Vtx c1 = {poly[i * 2], poly[i * 2 + 1], 0, 0, 0, 255, 255, 255, 255}; uvAt(poly[i * 2] - cx, poly[i * 2 + 1] - cy, c1);
@@ -1331,7 +1342,7 @@ static void drawWanted() {
     static float starFade = 0;
     float zx, zz, zr, zl; bool zone = police::heatZone(zx, zz, zr, zl);
     float sfa = hud::fadeTo(starFade, s > 0 || zone || police::probation(), hudDt, 6, 0.7f);   // GTA 6: no stars on screen until you've earned some
-    static std::vector<Vtx> B; B.clear();
+    static VtxVec B; B.clear();
     auto star = [&](float cx, float cy, float r, RGB c, uint8_t a) {
         for (int i = 0; i < 10; i++) {
             float a0 = -PI / 2 + i * PI / 5, a1 = -PI / 2 + (i + 1) * PI / 5, r0 = (i & 1) ? r * 0.45f : r, r1 = (i & 1) ? r : r * 0.45f;
@@ -1678,14 +1689,14 @@ int main() {
             if (!wheels::active() && (board.kind == BD_NONE || board.kind == BD_OUT) && !rob::controlsLocked() && !act::frozen() && !act::modal() && !ui::active() && !act::riding()) {   // stop time
                 if (in.pressed & B_RIGHT) { wheels::openCrew(); in.pressed = 0; } else if (in.pressed & B_SQUARE) { wheels::openWeapons(); in.pressed = 0; }
             }
-            bool actUsed; { PROF_SCOPE(P_ACT); actUsed = act::update(dt, in); }
+            bool actUsed; { PROF_SCOPE(P_ACT); actUsed = act::update(dt, in); town::update(dt); }
             if (actUsed) { in.pressed &= ~B_TRIANGLE; in.held &= ~B_TRIANGLE; }
             if (act::frozen()) { in.lx = in.ly = in.rx = in.ry = 0; in.pressed &= ~(B_R | B_L); in.held &= ~(B_R | B_L); }
         }
         { PROF_SCOPE(P_PLAYER); updatePlayer(in, dt); }
         { PROF_SCOPE(P_PEDS); peds::update(dt); }
         { PROF_SCOPE(P_POLICE); police::update(dt); }
-        { PROF_SCOPE(P_FX); fx::update(dt); }
+        { PROF_SCOPE(P_FX); fx::update(dt); gas::update(dt); }
         { PROF_SCOPE(P_WEAPONS); weapons::update(dt); }
         if (!menu) { texts::update(dt); PROF_SCOPE(P_ECON); econ::update(dt); prop::update(dt); police::updateAir(dt); }
         if (ui::waypoint && fabsf(P.x - ui::wpX) < 18 && fabsf(P.z - ui::wpZ) < 18) { ui::waypoint = false; showPopup("ARRIVED"); }
@@ -1708,8 +1719,8 @@ int main() {
         weather::clearColor();
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         double tRender0 = plat_time();
-        if ((comic::active() || farm::active()) && trMode == 0) {   // these fill the screen: the city behind them needn't be drawn
-            cull::off(); hudClear = true; ledger::update(); act::drawModal(); if (getenv("SF_PERF")) { glFinish(); perfR += plat_time() - tRender0; perfD += perfDraws; perfT += perfTris; if (++perfN == 150) { printf("PERF full-screen %.2fms draws %ld tris %ld\n", perfR / perfN * 1000, perfD / perfN, perfT / perfN); perfU = perfR = perfMax = 0; perfD = perfT = 0; perfN = 0; } }
+        if ((comic::active() || farm::active() || mart::full() || ui::covers()) && trMode == 0) {   // these fill the screen: the city behind them needn't be drawn
+            cull::off(); hudClear = true; ledger::update(); ui::draw(); act::drawModal(); if (getenv("SF_PERF")) { glFinish(); perfR += plat_time() - tRender0; perfD += perfDraws; perfT += perfTris; if (++perfN == 150) { printf("PERF full-screen %.2fms draws %ld tris %ld\n", perfR / perfN * 1000, perfD / perfN, perfT / perfN); perfU = perfR = perfMax = 0; perfD = perfT = 0; perfN = 0; } }
             plat_swap(); continue;
         }
         static const bool gprof = getenv("SF_GPROF") != nullptr; static double gph[12]; static int gpn = 0; double gpt = tRender0;
@@ -1726,7 +1737,7 @@ int main() {
         for (auto &c : cars) { float dx = c.x - camX, dz = c.z - camZ; if (dx * dx + dz * dz < 260 * 260 && cull::sphere(c.x - 1.5f, c.y, c.z - 1.3f, 6.5f)) drawCarShadow(c); }
         if (P.car < 0) blob(P.x - 1.1f, P.z - 0.95f, 1.1f, 110);
         peds::drawShadows();
-        fx::drawSkids(); fx::drawScorches();
+        gas::draw(); fx::drawSkids(); fx::drawScorches();
         endBatch();
         glDepthMask(GL_TRUE); glDisable(GL_BLEND);
         GP(1);
@@ -1737,13 +1748,13 @@ int main() {
         jobs::drawWorld(clock_);
         act::drawWorld(clock_);
         police::drawAir(clock_, night);
-        rob::drawWorld(clock_);
+        rob::drawWorld(clock_); town::draw(clock_);
         GP(2);
         bool lockOn = lockPed >= 0 && lockPed < (int)peds::list.size(), rideOn = P.passenger && P.car >= 0 && rideLock;
         if (lockOn || rideOn) {   // lock-on ring (on foot, or riding shotgun)
             struct { float x, z; } t = {rideOn ? rideX : peds::list[lockPed].x, rideOn ? rideZ : peds::list[lockPed].z};
             float y = world::height(t.x, t.z) + 0.3f, sc = rideOn ? rideR / 1.5f : 1.f;
-            std::vector<Vtx> ring;
+            VtxVec ring;
             for (int i = 0; i < 20; i++) {
                 float a0 = i * PI / 10, a1 = (i + 1) * PI / 10, r0 = 1.4f * sc, r1 = 1.75f * sc;
                 V3 p[4] = {{t.x + cosf(a0) * r0, y, t.z + sinf(a0) * r0}, {t.x + cosf(a0) * r1, y, t.z + sinf(a0) * r1},
@@ -1779,14 +1790,14 @@ int main() {
             fx::draw(r, u);
             weapons::draw();
             fx::drawSirens(clock_);
-            traffic::drawSignals(camX, camZ);
+            traffic::drawSignals(camX, camZ); town::drawNight(night, clock_);
         }
         GP(6);
         weather::drawHaze(view, amb);
         GP(7);
         cull::off();
         hudClear = ui::active() || wheels::active() || act::modal(); ledger::update();
-        if (cine::letterbox() > 0.01f && !hudClear && !hideHUD) { begin2D(); cine::hud(); end2D(); texts::draw(dt); } else if (!hideHUD && !hudClear) { controls::glyphs(true); drawHUD(dt); HP(7); crew::drawHUD(); texts::draw(dt); HP(8); controls::glyphs(false); }
+        if (cine::letterbox() > 0.01f && !hudClear && !hideHUD) { begin2D(); cine::hud(); end2D(); texts::draw(dt); } else if (!hideHUD && !hudClear) { controls::glyphs(true); drawHUD(dt); town::hud(dt); HP(7); crew::drawHUD(); texts::draw(dt); HP(8); controls::glyphs(false); }
         ui::draw(); wheels::draw(realDt); drawTransit();
         HP(9);
         act::drawModal();

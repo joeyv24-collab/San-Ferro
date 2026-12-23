@@ -2,6 +2,7 @@
 // at stops. Hop on (triangle) anywhere they're slow enough - even mid-chase: you get your breath back, patch
 // up, and if no cop has eyes on you for a while the heat starts to drop. Triangle again to jump off.
 #include "act.h"
+#include "citymap.h"
 #include "audio.h"
 #include <stdlib.h>
 #include <algorithm>
@@ -51,11 +52,11 @@ static bool tryRoute(int ix, int iz, int w, int hgt, const char *name) {
     return true;
 }
 void init() {
-    static const struct { float x, z; const char *n; } SEEDS[] = {{3000, 1300, "POWELL + LANTERN LINE"}, {2500, 2200, "HYDE HILL LINE"}, {1900, 2900, "BEACH LINE"}};
+    static const struct { float x, z; const char *n; } SEEDS[] = {{2790, 1200, "HOWELL + LANTERN LINE"}, {2300, 1300, "HIDE HILL LINE"}, {700, 2700, "BEACH LINE"}};
     for (auto &sd : SEEDS) {
         int bx = (int)floorf((sd.x - 8) / 96.f + 0.5f), bz = (int)floorf((sd.z - 8) / 96.f + 0.5f);
         bool done = false;
-        for (int rr = 0; rr < 6 && !done; rr++)
+        for (int rr = 0; rr < 9 && !done; rr++)
             for (int dx = -rr; dx <= rr && !done; dx++) for (int dz = -rr; dz <= rr && !done; dz++)
                 for (int w = 4; w >= 2 && !done; w--) for (int h = 3; h >= 2 && !done; h--) done = tryRoute(bx + dx, bz + dz, w, h, sd.n);
     }

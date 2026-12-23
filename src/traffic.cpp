@@ -4,6 +4,7 @@
 // navigation police cruisers use to chase the player.
 #include "game.h"
 #include "world.h"
+#include "citymap.h"
 #include <stdlib.h>
 #include <algorithm>
 #include "texts.h"
@@ -57,7 +58,7 @@ static float obstacle(const Car &c, float look) {
     };
     for (auto &o : cars) if (&o != &c) { float dx = o.x - c.x, dz = o.z - c.z; if (dx * dx + dz * dz < look * look + 40) test(o.x, o.z, 2.3f); }
     if (P.car < 0) test(P.x, P.z, 2.0f);
-    for (auto &p : peds::list) if (p.state != PED_DEAD && p.state != PED_DOWN) test(p.x, p.z, 1.8f);
+    for (auto &p : peds::list) if (fabsf(p.x - c.x) < look + 2 && fabsf(p.z - c.z) < look + 2 && p.state != PED_DEAD && p.state != PED_DOWN) test(p.x, p.z, 1.8f);
     return best;
 }
 static CarInput steerTo(Car &c, float tx, float tz, float want, float dt) {
@@ -76,6 +77,73 @@ static CarInput steerTo(Car &c, float tx, float tz, float want, float dt) {
     return in;
 }
 extern bool s_wheelman, s_hot;
+// ---------------------------------------------------------------- roads off the grid (city::drives)
+static std::vector<std::vector<float>> s_cross;   // per drive: where a street crosses it
+static const std::vector<float> &crossings(int k) {
+    if (s_cross.empty()) { s_cross.resize(city::drives.size()); for (size_t i = 0; i < city::drives.size(); i++) { auto &d = city::drives[i]; float in = -1; for (size_t j = 0; j < d.p.size(); j++) { bool r = roadAt(d.p[j].x, d.p[j].z); if (r && in < 0) in = d.s[j]; if (!r && in >= 0) { s_cross[i].push_back((in + d.s[j]) / 2); in = -1; } } } }
+    return s_cross[k];
+}
+static bool joinDrive(Car &c, float maxR) {   // hop onto the nearest one, going the way we're pointing
+    int k; float s; if (city::driveDist(c.x, c.z, &k, &s, maxR, false) > 1e8f || !city::drives[k].traffic) return false;
+    float x, z, hx, hz; city::at(city::drives[k], s, x, z, hx, hz); c.rib = (int16_t)k; c.ribS = s; c.ribDir = hx * sinf(c.h) + hz * cosf(c.h) >= 0 ? 1 : -1; return true;
+}
+static void leaveDrive(Car &c) {   // end of the road: into the junction, or onto whatever drive it meets, or round again
+    int ix = (int)floorf((c.x - 8) / 96.f + 0.5f), iz = (int)floorf((c.z - 8) / 96.f + 0.5f); float jx = ix * 96 + 8.f, jz = iz * 96 + 8.f;
+    if (fabsf(c.x - jx) + fabsf(c.z - jz) < 26) {
+        int opts[4], n = 0, best = -1; float bd = -2; for (int d = 0; d < 4; d++) if (validDir(ix, iz, d)) { float k = DX[d] * sinf(c.h) + DZ[d] * cosf(c.h); if (k > -0.5f) opts[n++] = d; if (k > bd) { bd = k; best = d; } }
+        if (best >= 0) { c.rib = -1; c.dir = n ? opts[rand() % n] : best; c.nextDir = -1; c.lockT = 1.6f; return; }
+    }
+    int k = -1; float s = 0; for (size_t i = 0; i < city::drives.size(); i++) { if ((int)i == c.rib || !city::drives[i].traffic) continue; auto &d = city::drives[i]; if (c.x < d.x0 - 16 || c.x > d.x1 + 16 || c.z < d.z0 - 16 || c.z > d.z1 + 16) continue; for (size_t j = 0; j < d.p.size(); j++) { float dx = d.p[j].x - c.x, dz = d.p[j].z - c.z; if (dx * dx + dz * dz < 15 * 15) { k = (int)i; s = d.s[j]; } } }
+    if (k >= 0) { auto &d = city::drives[k]; c.rib = (int16_t)k; c.ribS = s; c.ribDir = s < 30 ? 1 : s > d.len() - 30 ? -1 : (rand() & 1 ? 1 : -1); return; }
+    c.ribDir = -c.ribDir;
+}
+static CarInput ribDrive(Car &c, float dt, float speed, bool rude) {
+    const city::Drive &d = city::drives[c.rib]; float x, z, hx, hz, L = d.len(); city::at(d, c.ribS, x, z, hx, hz);
+    c.ribS += clampf((c.x - x) * hx + (c.z - z) * hz, -12, 12); if (d.loop) c.ribS = fmodf(c.ribS + L, L); else c.ribS = clampf(c.ribS, 0, L);
+    city::at(d, c.ribS, x, z, hx, hz); float off = sqrtf((c.x - x) * (c.x - x) + (c.z - z) * (c.z - z));
+    if (off > 30) { c.rib = -1; return CarInput{0, 1, 0, false}; }
+    float sp = fabsf(carSpeed(c)), left = d.loop ? 1e9f : c.ribDir > 0 ? L - c.ribS : c.ribS;
+    if (left < 9) { leaveDrive(c); if (c.rib < 0) { int ix = (int)floorf((c.x - 8) / 96.f + 0.5f), iz = (int)floorf((c.z - 8) / 96.f + 0.5f); return steerTo(c, ix * 96 + 8 + DX[c.dir] * 16, iz * 96 + 8 + DZ[c.dir] * 16, 6, dt); } return CarInput{0, 0.4f, 0, false}; }
+    auto wrap = [&](float s) { return d.loop ? fmodf(s + L * 2, L) : clampf(s, 0, L); };
+    float look = 7 + sp * 0.55f, tx, tz, ux, uz, vx, vz, q0, q1; city::at(d, wrap(c.ribS + c.ribDir * look), tx, tz, ux, uz); city::at(d, wrap(c.ribS + c.ribDir * (look + 14)), q0, q1, vx, vz);
+    float bend = 1 - (hx * vx + hz * vz); speed = std::min(speed, rude ? 34 - bend * 40 : 15.f - bend * 26); speed = std::max(speed, 5.f); if (left < 40) speed = std::min(speed, 6 + left * 0.2f);
+    float fx = ux * c.ribDir, fz = uz * c.ribDir, lane = d.half * 0.45f + (c.passT > 0 ? -d.half * 0.9f : 0); if (c.passT > 0) c.passT -= dt;
+    if (!rude) for (float s : crossings(c.rib)) {   // somebody coming across? let them
+        float a = (s - c.ribS) * c.ribDir; if (d.loop && a < -L / 2) a += L; if (a < 9 || a > 26) continue; float cx, cz, ax, az; city::at(d, s, cx, cz, ax, az);
+        bool busy = false; for (auto &o : cars) { if (&o == &c || o.rib == c.rib || o.wrecked) continue; float ox = o.x - cx, oz = o.z - cz, v = -(ox * o.vx + oz * o.vz); if (ox * ox + oz * oz < 26 * 26 && (o.vx * o.vx + o.vz * o.vz > 4) && (v > 0 || ox * ox + oz * oz < 64)) { busy = true; break; } }
+        if (busy && c.waitT < 5) { speed = std::min(speed, std::max(0.f, (a - 14) * 0.9f)); c.waitT += dt; }
+        break;
+    }
+    CarInput in = steerTo(c, tx - fz * lane, tz + fx * lane, speed, dt);
+    if (!rude) { float ob = obstacle(c, 6 + sp * 1.1f); if (c.waitT < 0) c.waitT += dt; else if (ob < 3.5f + sp * 0.7f) { in.throttle = 0; in.brake = 1; if (sp < 0.5f) { c.waitT += dt; if (c.waitT > 2.6f && c.passT <= 0) { c.passT = 3; c.waitT = -1.4f; } } } else if (speed > 1) c.waitT = std::max(0.f, c.waitT - dt); }
+    if (in.brake > 0 && in.throttle <= 0 && c.reverseT <= 0 && carSpeed(c) < 0.8f) { in.brake = 0; in.handbrake = true; c.stuckT = 0; }
+    return in;
+}
+// ---- across open ground: a small distance field over the cells round the goal, for anyone who has to leave the streets
+// (a chase through the park, over a bridge, along the beach) or find the way back to them
+enum { FN = 96 };
+struct Ground { int cx = -999, cz = -999, tx = -1, tz = -1; float t = -99; bool toGoal = false; uint16_t d[FN * FN]; };
+static Ground grounds[3]; static int groundNext = 0;
+static int groundCost(int t) { return t == world::C_ROAD || t == world::C_DRIVE || t == world::C_BRIDGE ? 8 : t == world::C_PLAZA || t == world::C_WALK || t == world::C_PIER ? 13 : t == world::C_PARK || t == world::C_BEACH ? 15 : 0; }
+static const Ground &groundTo(const Car &c, float tx, float tz) {
+    int gx = (int)(tx / 8), gz = (int)(tz / 8); float ddx = tx - c.x, ddz = tz - c.z; bool goal = ddx * ddx + ddz * ddz < 330 * 330; int cx = goal ? gx : (int)(c.x / 8), cz = goal ? gz : (int)(c.z / 8);
+    for (auto &g : grounds) if (g.toGoal == goal && abs(g.cx - cx) < (goal ? 3 : 12) && abs(g.cz - cz) < (goal ? 3 : 12) && abs(g.tx - gx) + abs(g.tz - gz) < (goal ? 3 : 60) && tclock - g.t < (goal ? 0.8f : 2.5f)) return g;
+    Ground &g = grounds[groundNext]; groundNext = (groundNext + 1) % 3; g.cx = cx; g.cz = cz; g.tx = gx; g.tz = gz; g.t = tclock; g.toGoal = goal; memset(g.d, 0xff, sizeof g.d);
+    static uint8_t cost[FN * FN]; int x0 = cx - FN / 2, z0 = cz - FN / 2; for (int z = 0; z < FN; z++) for (int x = 0; x < FN; x++) cost[z * FN + x] = (uint8_t)groundCost(world::cellAt((x0 + x) * 8 + 4.f, (z0 + z) * 8 + 4.f));
+    static uint16_t q[65536]; uint16_t h = 0, t = 0; static uint8_t inq[FN * FN]; memset(inq, 0, sizeof inq);
+    auto push = [&](int i, int d) { if (d < g.d[i]) { g.d[i] = (uint16_t)d; if (!inq[i]) { inq[i] = 1; q[t++] = (uint16_t)i; } } };
+    if (goal) { for (int r = 0; r < 6 && h == t; r++) for (int b = -r; b <= r; b++) for (int a = -r; a <= r; a++) { int x = gx - x0 + a, z = gz - z0 + b; if (x >= 0 && z >= 0 && x < FN && z < FN && cost[z * FN + x]) push(z * FN + x, 0); } }
+    else for (int i = 0; i < FN * FN; i++) { float wx = (x0 + i % FN) * 8 + 4.f, wz = (z0 + i / FN) * 8 + 4.f; if (cost[i] == 8 && roadAt(wx, wz)) push(i, (int)(sqrtf((wx - tx) * (wx - tx) + (wz - tz) * (wz - tz)))); }   // any street will do, the nearer the goal the better
+    while (h != t) { int i = q[h++], x = i % FN, z = i / FN; inq[i] = 0; static const int AX[4] = {1, -1, 0, 0}, AZ[4] = {0, 0, 1, -1}; for (int k = 0; k < 4; k++) { int nx = x + AX[k], nz = z + AZ[k]; if (nx < 0 || nz < 0 || nx >= FN || nz >= FN) continue; int j = nz * FN + nx; if (cost[j]) push(j, g.d[i] + cost[i]); } }
+    return g;
+}
+static bool groundDrive(Car &c, float dt, float tx, float tz, float speed, CarInput &out) {
+    const Ground &g = groundTo(c, tx, tz); int x = (int)(c.x / 8) - g.cx + FN / 2, z = (int)(c.z / 8) - g.cz + FN / 2; if (x < 1 || z < 1 || x >= FN - 1 || z >= FN - 1) return false;
+    int steps = world::drivable(world::cellAt(c.x, c.z)) ? 3 + (int)(fabsf(carSpeed(c)) * 0.12f) : 2;   // up on the kerb: straight back down to the road, not along it if (g.d[z * FN + x] == 0xffff) { int b = -1; for (int k = 0; k < 9; k++) { int nx = x + k % 3 - 1, nz = z + k / 3 - 1; if (g.d[nz * FN + nx] != 0xffff && (b < 0 || g.d[nz * FN + nx] < g.d[b])) b = nz * FN + nx; } if (b < 0) return false; x = b % FN; z = b / FN; }
+    for (int s = 0; s < steps; s++) { int bx = x, bz = z; for (int b = -1; b <= 1; b++) for (int a = -1; a <= 1; a++) { int nx = x + a, nz = z + b; if (nx < 0 || nz < 0 || nx >= FN || nz >= FN || g.d[nz * FN + nx] >= g.d[bz * FN + bx]) continue; if (a && b && (g.d[z * FN + nx] == 0xffff || g.d[nz * FN + x] == 0xffff)) continue; bx = nx; bz = nz; } if (bx == x && bz == z) break; x = bx; z = bz; }
+    if (g.d[z * FN + x] < 8 && g.toGoal) out = steerTo(c, tx, tz, speed, dt); else out = steerTo(c, (g.cx - FN / 2 + x) * 8 + 4.f, (g.cz - FN / 2 + z) * 8 + 4.f, std::min(speed, 24.f), dt);
+    return true;
+}
 static int routeDir(const Car &c, int ix, int iz, float tx, float tz, bool avoidCops);
 // pick the exit from intersection (ix,iz): random for traffic, toward target for pursuit
 static int choose(const Car &c, int ix, int iz, bool pursue, float tx, float tz) {
@@ -109,6 +177,10 @@ static void goalEdge(float tx, float tz, int &ax, int &az, int &bx, int &bz, flo
     else { az = bz = (int)rv; ax = (int)floorf(u); bx = ax + 1; da = (u - ax) * 96; }
     db = 96 - da; int m = GN - 1;
     ax = std::max(0, std::min(m, ax)); bx = std::max(0, std::min(m, bx)); az = std::max(0, std::min(m, az)); bz = std::max(0, std::min(m, bz));
+    if (edgesReady && !((edgeMask[ax][az] >> (bx > ax ? 1 : 2)) & 1)) {   // no street there (a hill, a park, a double block): make for the nearest corner that has one
+        int best = -1; float bd = 1e18f; for (int r = 0; r < 14 && (best < 0 || r * 96.f * r * 96.f < bd); r++) for (int j = -r; j <= r; j++) for (int i = -r; i <= r; i++) { if (std::max(abs(i), abs(j)) != r) continue; int x = (int)(u + 0.5f) + i, z = (int)(v + 0.5f) + j; if (x < 0 || z < 0 || x > m || z > m || !edgeMask[x][z]) continue; float ex = (x - u) * 96, ez = (z - v) * 96, d = ex * ex + ez * ez; if (d < bd) { bd = d; best = x * GN + z; } }
+        if (best >= 0) { ax = bx = best / GN; az = bz = best % GN; da = db = sqrtf(bd); }
+    }
 }
 static const Field &fieldTo(float tx, float tz, bool avoidCops) {
     if (!edgesReady) { edgesReady = true; for (int x = 0; x < GN; x++) for (int z = 0; z < GN; z++) { edgeMask[x][z] = 0; for (int d = 0; d < 4; d++) if (validDir(x, z, d)) edgeMask[x][z] |= 1 << d; } }
@@ -157,7 +229,10 @@ static bool s_polite = false;   // one of the girls with no reason to hurry: lig
 static CarInput laneDrive(Car &c, float dt, bool pursue, float tx, float tz, float speed) {
     if (c.lockT > 0) c.lockT -= dt;
     // off the road grid (pushed onto a sidewalk, spawned oddly): head for the nearest intersection
+    if (c.rib >= 0) { if (c.ai == AI_TRAFFIC || c.ai == AI_FLEE) return ribDrive(c, dt, speed, c.ai == AI_FLEE); c.rib = -1; }
     if (!roadAt(c.x, c.z)) {
+        if (c.ai == AI_TRAFFIC && joinDrive(c, 13)) return ribDrive(c, dt, speed, false);
+        if (c.ai != AI_TRAFFIC && (tx != 0 || tz != 0)) { CarInput in; if (groundDrive(c, dt, tx, tz, speed, in)) return in; }
         float ix = floorf((c.x - 8) / 96.f + 0.5f) * 96 + 8, iz = floorf((c.z - 8) / 96.f + 0.5f) * 96 + 8;
         if (fabsf(c.x - ix) < 12 && fabsf(c.z - iz) < 12) c.dir = headingDir(c.h);
         return steerTo(c, ix, iz, 6, dt);
@@ -165,6 +240,9 @@ static CarInput laneDrive(Car &c, float dt, bool pursue, float tx, float tz, flo
     int ix, iz;
     float dist = ahead(c, c.dir, ix, iz);
     if (c.nextDir < 0 && dist < 36 && c.lockT <= 0) c.nextDir = choose(c, ix, iz, pursue || routeGuide, tx, tz);
+    if (c.ai == AI_TRAFFIC && dist < 7 && c.lockT <= 0) {   // a drive leaves from this junction: some take it, and all do if it's the only way on
+        bool end; int k = city::driveAt(ix, iz, end); if (k >= 0 && (rnd() < 0.5f || !validDir(ix, iz, c.nextDir >= 0 ? c.nextDir : c.dir) || c.nextDir == ((c.dir + 2) & 3))) { c.rib = (int16_t)k; c.ribS = end ? city::drives[k].len() : 0; c.ribDir = end ? -1 : 1; c.nextDir = -1; return ribDrive(c, dt, speed, false); }
+    }
     if (c.nextDir >= 0 && dist < 7 && c.lockT <= 0) { c.dir = c.nextDir; c.nextDir = -1; c.lockT = 1.5f; }
     int d = c.dir;
     float sp = fabsf(carSpeed(c)), look = 7 + sp * 0.55f;
@@ -252,7 +330,7 @@ static CarInput pursuit(Car &c, float dt) {
         for (int i = 1; i < n && direct; i++) {
             float t = i / (float)n, x = c.x + dx * t, z = c.z + dz * t;
             uint8_t cell = world::cellAt(x, z);
-            bool open = cell == world::C_ROAD || cell == world::C_BRIDGE || cell == world::C_PLAZA;
+            bool open = world::drivable(cell) || cell == world::C_PLAZA;
             if (!open && (dist * (1 - t) > 14 || world::blocksShot(x, z, c.y + 1))) direct = false;
         }
     }
@@ -273,6 +351,7 @@ static CarInput pursuit(Car &c, float dt) {
         CarInput in = steerTo(c, tx, tz, playerSlow ? std::min(top, dist * 0.8f + 4) : want, dt);
         return in;
     }
+    if (dist < 330 && !roadAt(tx, tz)) { CarInput in; c.rib = -1; if (groundDrive(c, dt, tx, tz, std::min(top, playerSlow ? 16.f : 32.f), in)) return in; }   // you've left the streets: so do they
     s_wheelman = s_hot = true; CarInput in = laneDrive(c, dt, false, tx, tz, std::min(top, 34.f)); s_wheelman = s_hot = false;   // planned route, weaving through traffic
     return in;
 }
@@ -405,13 +484,19 @@ static CarInput routeDrive(Car &c, float dt) {
     return in;
 }
 CarInput autopilot(Car &c, float dt) { return laneDrive(c, dt, false, 0, 0, 24); }
-void initLane(Car &c) { c.dir = headingDir(c.h); c.nextDir = -1; }
-bool laneSpawn(float minR, float maxR, Car &out) {
+void initLane(Car &c) { c.dir = headingDir(c.h); c.nextDir = -1; c.rib = -1; }
+bool laneSpawn(float minR, float maxR, Car &out, bool drives) {
     for (int t = 0; t < 14; t++) {
         float a = rnd() * 2 * PI, r = minR + rnd() * (maxR - minR);
         float px = P.x + cosf(a) * r, pz = P.z + sinf(a) * r;
         int ix = (int)floorf((px - 8) / 96.f + 0.5f), iz = (int)floorf((pz - 8) / 96.f + 0.5f);
         int d = rand() & 3;
+        if (drives && (t % 3 == 0 || !validDir(ix, iz, d))) {   // somewhere along a drive instead
+            int k; float s; if (city::driveDist(px, pz, &k, &s, 60, false) > 1e8f || !city::drives[k].traffic) continue; auto &dv = city::drives[k]; if (!dv.loop && (s < 30 || s > dv.len() - 30)) continue;
+            float x, z, hx, hz; city::at(dv, s, x, z, hx, hz); int w = rand() & 1 ? 1 : -1; hx *= w; hz *= w; x -= hz * dv.half * 0.45f; z += hx * dv.half * 0.45f; float dd = sqrtf((x - P.x) * (x - P.x) + (z - P.z) * (z - P.z)); if (dd < minR || dd > maxR) continue;
+            bool clear = true; for (auto &o : cars) if (fabsf(o.x - x) < 12 && fabsf(o.z - z) < 12) { clear = false; break; } if (!clear) continue;
+            out = Car(); out.x = x; out.z = z; out.h = atan2f(hx, hz); out.dir = headingDir(out.h); out.y = world::height(x, z); out.vx = hx * 8; out.vz = hz * 8; out.lights = true; out.hasDriver = true; out.rib = (int16_t)k; out.ribS = s; out.ribDir = (int8_t)w; return true;
+        }
         if (!validDir(ix, iz, d)) continue;
         bool vert = d == 0 || d == 2;
         float along = 24 + rnd() * 50;
@@ -430,14 +515,14 @@ bool laneSpawn(float minR, float maxR, Car &out) {
 }
 static float spawnT;
 void drawSignals(float cx, float cz) {
-    static std::vector<Vtx> v; v.clear();
+    static VtxVec v; v.clear();
     int i0 = (int)floorf((cx - 130) / 96.f), i1 = (int)floorf((cx + 130) / 96.f), j0 = (int)floorf((cz - 130) / 96.f), j1 = (int)floorf((cz + 130) / 96.f);
     for (int iz = j0; iz <= j1; iz++) for (int ix = i0; ix <= i1; ix++) {
         if (!world::signalized(ix, iz)) continue;
         float icx = ix * 96 + 8.f, icz = iz * 96 + 8.f;
         for (int k = 0; k < 4; k++) {
             float x = icx + ((k & 1) ? 10.5f : -10.5f), z = icz + ((k & 2) ? 10.5f : -10.5f);
-            if (world::cellAt(x, z) != world::C_WALK) continue;
+            if (!cull::sphere(x, world::height(x, z) + 5, z, 3.2f) || world::cellAt(x, z) != world::C_WALK) continue;
             int st = signal(ix, iz, (k == 0 || k == 3) ? 0 : 1);
             RGB c = st == 1 ? rgb(60, 255, 100) : st == 2 ? rgb(255, 200, 40) : rgb(255, 45, 35);
             float g = world::height(x, z), y = g + 6.34f; bool ns = k == 0 || k == 3; int l = st == 1 ? 2 : st == 2 ? 1 : 0; float ly = g + 5.86f - l * 0.56f; RGB hot = mix(c, rgb(255, 255, 255), 0.35f);
@@ -465,15 +550,15 @@ void update(float dt) {
     spawnT -= dt;
     if (spawnT <= 0) {
         spawnT = 0.35f;
-        int civ = 0, patrol = 0;
-        for (auto &c : cars) if (c.ai == AI_TRAFFIC) { if (c.cop) patrol++; else civ++; }
+        int civ = 0, patrol = 0, onDrives = 0;
+        for (auto &c : cars) if (c.ai == AI_TRAFFIC) { if (c.cop) patrol++; else civ++; onDrives += c.rib >= 0; }
         Car c;
-        if (civ < 18 && laneSpawn(140, 230, c)) {
+        if (civ < 18 && laneSpawn(140, 230, c, onDrives < 9)) {
             float k = rnd();
             c.type = k < 0.3f ? CAR_FEROCE : k < 0.42f ? CAR_PICO : k < 0.52f ? CAR_BISON : k < 0.65f ? CAR_CABBIE : k < 0.8f ? CAR_MULE : k < 0.95f ? CAR_VELA : k < 0.975f ? CAR_ENGINE : CAR_AMBULANCE;
             c.color = rand() % 10; c.ai = AI_TRAFFIC;
             addCar(c);
-        } else if (patrol < 2 && police::stars() == 0 && laneSpawn(150, 230, c)) {
+        } else if (patrol < 2 && police::stars() == 0 && laneSpawn(150, 230, c, onDrives < 10)) {
             c.type = CAR_CRUISER; c.cop = true; c.ai = AI_TRAFFIC;
             addCar(c);
         }

@@ -2,6 +2,7 @@
 // plus Threadz (clothes) and Clipperz (hair). Outfits recolour the character's own texture: the shirt,
 // trousers and hair regions are found by colour, and repainted keeping the original shading and print.
 #include "act.h"
+#include "citymap.h"
 #include "hud.h"
 #include "audio.h"
 #include "platform.h"
@@ -343,6 +344,7 @@ static void openBiz(int i) {
 
 // ---------------------------------------------------------------- world
 void init() {
+    for (auto &b : list) city::remap(b.sx, b.sz); for (auto &q : shops) city::remap(q.sx, q.sz);   // the tables are in the old map's coordinates
     for (auto &b : list) b.ok = act::shopSpot(b.sx, b.sz, b.x, b.z, b.h);
     for (auto &s : shops) s.ok = act::shopSpot(s.sx, s.sz, s.x, s.z, s.h);
     // never two counters on the same door

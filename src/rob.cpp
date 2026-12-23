@@ -7,6 +7,8 @@
 // delivering - step inside and the alarm goes, 30 seconds until the cavalry. Vault cash is marked: fences only.
 #include "game.h"
 #include "world.h"
+#include "mart.h"
+#include "citymap.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -14,15 +16,15 @@
 #include <algorithm>
 
 namespace rob {
-static const char *TYPE_NAME[NTYPES] = {"GAS STATION", "24/7", "PAWN SHOP", "JEWELERS", "BANK"};
+static const char *TYPE_NAME[NTYPES] = {"GAS STATION", "25/8", "PAWN SHOP", "JEWELERS", "BANK"};
 static const RGB TYPE_COL[NTYPES] = {rgb(60, 200, 90), rgb(240, 120, 40), rgb(200, 160, 60), rgb(240, 200, 60), rgb(90, 140, 255)};
 static const float ROOM_W[NTYPES] = {12, 14, 13, 14, 24}, ROOM_D[NTYPES] = {10, 11, 11, 12, 20};
-static const int REG_MIN[NTYPES] = {250, 350, 300, 400, 0}, REG_MAX[NTYPES] = {450, 700, 500, 700, 0};
-static const int SAFE_MIN[NTYPES] = {600, 800, 400, 1500, 4000}, SAFE_MAX[NTYPES] = {1200, 1500, 800, 2500, 7000};
-static const float REG_TIME[NTYPES] = {6, 7, 7, 7, 0};
-static const int STARS[NTYPES] = {2, 2, 3, 3, 3};
+static const int REG_MIN[NTYPES] = {90, 40, 300, 400, 0}, REG_MAX[NTYPES] = {240, 180, 500, 700, 0};   // corner shops: quick, easy and hardly worth it
+static const int SAFE_MIN[NTYPES] = {180, 120, 400, 1500, 4000}, SAFE_MAX[NTYPES] = {420, 320, 800, 2500, 7000};
+static const float REG_TIME[NTYPES] = {3.4f, 2.8f, 7, 7, 0};
+static const int STARS[NTYPES] = {1, 1, 3, 3, 3};
 static const float ETA[NTYPES] = {40, 40, 40, 35, 30};
-static const float FIGHT_CHANCE[NTYPES] = {0.15f, 0.12f, 0.35f, 0.2f, 0};
+static const float FIGHT_CHANCE[NTYPES] = {0.08f, 0.05f, 0.35f, 0.2f, 0};
 
 // ---------------------------------------------------------------- stores
 struct Store {
@@ -36,6 +38,7 @@ struct Store {
     bool drawerTaken[3] = {false};
     bool trolleyTaken[3] = {false};
     int truckHour = 9;
+    int hits = 0;                    // times you've robbed it: the clerk remembers
     int claimedSlot = -1, skipSlot = -1;   // delivery slot (day*24+hour) a real truck was sent for / that got called off
     bool truckHere = false, tailed = false;   // the real truck is parked out front unloading
 };
@@ -46,7 +49,7 @@ bool maskOwned = false, maskOn = false;
 static const int PLAN[][2] = {
     {0, GAS}, {1, MART}, {1, PAWN}, {2, GAS}, {2, MART}, {3, MART}, {4, BANK}, {4, GAS}, {5, MART}, {5, PAWN},
     {6, GAS}, {7, MART}, {8, PAWN}, {8, GAS}, {9, BANK}, {9, JEWEL}, {9, MART}, {10, PAWN}, {10, MART}, {10, JEWEL},
-    {11, BANK}, {11, JEWEL}, {11, GAS}, {12, PAWN}, {13, MART}, {13, GAS}, {14, MART}, {15, GAS}, {15, PAWN}, {16, MART}, {16, GAS}};
+    {11, BANK}, {11, JEWEL}, {11, GAS}, {12, PAWN}, {13, MART}, {13, GAS}, {14, MART}, {15, GAS}, {15, PAWN}, {16, MART}, {16, GAS}};   // and a 25/8 for every district that's still without one: those go on the end, so everything here keeps its spot
 // fences: marked bills and nothing-asked
 struct Fence { float x, z, h; };
 static std::vector<Fence> fences;
@@ -79,12 +82,10 @@ void init() {
     stores.clear(); fences.clear();
     uint32_t seed = 0x5F3759DFu;
     int slot[64] = {0};
-    for (auto &pl : PLAN) {
-        int d = pl[0], type = pl[1];
-        if (d >= world::NDIST) continue;
+    auto place = [&](int d, int type, int most, float steep) {
         const world::District &D = world::DISTRICTS[d];
-        for (int tries = 0; tries < 80; tries++) {
-            float a = rnd(seed) * 2 * PI, r = 50 + rnd(seed) * 260 + slot[d] * 30;
+        for (int tries = 0; tries < most; tries++) {
+            float a = rnd(seed) * 2 * PI, r = 50 + rnd(seed) * (tries < 80 ? 260 : 420) + slot[d] * 30;
             float wx, wz;
             if (!world::nearestCell(D.sx + cosf(a) * r, D.sz + sinf(a) * r, world::C_WALK, 60, wx, wz)) continue;
             if (world::districtAt(wx, wz) != d) continue;
@@ -105,7 +106,7 @@ void init() {
                 if (world::cellAt(p.x, p.z) != world::C_LOT) { ok = false; break; }
                 float y = world::height(p.x, p.z); gmin = std::min(gmin, y); gmax = std::max(gmax, y);
             }
-            if (!ok || gmax - gmin > 0.6f) continue;
+            if (!ok || gmax - gmin > steep) continue;
             L.floorY = gmax + 0.02f;
             float x0, z0, x1, z1; roomRect(L, x0, z0, x1, z1, 8);
             bool clash = false;
@@ -131,12 +132,19 @@ void init() {
             }
             s.truckHour = 9 + (int)(rnd(seed) * 3);
             stores.push_back(s); slot[d]++;
-            break;
+            return true;
         }
+        return false;
+    };
+    std::vector<int> missed; for (int i = 0; i < (int)(sizeof PLAN / sizeof *PLAN); i++) if (PLAN[i][0] < world::NTURF && !place(PLAN[i][0], PLAN[i][1], 80, 0.6f)) missed.push_back(i);
+    for (int i : missed) place(PLAN[i][0], PLAN[i][1], 600, 0.6f);   // a second look, further out
+    for (int d = 0; d < world::NTURF; d++) {
+        bool any = false; for (auto &s : stores) any = any || (s.district == d && s.L.type == MART);
+        if (!any && !place(d, MART, 500, 0.6f)) place(d, MART, 900, 1.1f);   // the hills make you look harder
     }
     // two fences: back of Pier Row and the Mission
     static const float FS[][2] = {{3000, 760}, {2560, 2350}};
-    for (auto &f : FS) { float x, z; if (world::nearestCell(f[0], f[1], world::C_WALK, 120, x, z)) fences.push_back({x, z, 0}); }
+    for (auto &f : FS) { float a = f[0], b = f[1], x, z; city::remap(a, b); if (world::nearestCell(a, b, world::C_WALK, 240, x, z)) fences.push_back({x, z, 0}); }
 }
 
 // ---------------------------------------------------------------- people inside
@@ -161,6 +169,13 @@ static float holdT = 0; static int holdWhat = -1, holdIdx = -1;   // hold-triang
 // safe cracking
 static bool cracking = false; static int crackStep = 0; static float dial = 0, crackHold = 0, lastAng = 0; static bool angValid = false, crackTouch = false;
 static float vaultAlarmT = -1;
+static bool corner(int t) { return t == GAS || t == MART; }   // small shops: nobody's paid enough to argue
+static float shrugT = 0;                                       // the clerk's got something to say about it
+static const char *shrug() {
+    static const char *L[] = {"\"TAKE IT. IT ISN'T MY MONEY.\"", "\"YOU WANT A BAG FOR THAT?\"", "\"TAKE THE PENNIES TOO. PLEASE.\"", "\"DO YOU HAVE A REWARDS CARD?\"", "\"THAT'S THE WHOLE TILL. PEOPLE USE PHONES NOW.\"", "\"YOU'RE MY SECOND ONE TODAY.\"",
+        "\"I GET OFF IN TEN MINUTES. JUST GO.\"", "\"RECEIPT?\"", "\"THEY PAY ME ELEVEN DOLLARS AN HOUR.\"", "\"COOL MASK. AISLE THREE.\"", "\"SMILE. MY MOM WATCHES THE CAMERA.\""};
+    static int last = -1; int k; do k = rand() % 11; while (k == last || (k == 9 && !maskOn) || (k == 10 && act >= 0 && !stores[act].camAlive)); last = k; return L[k];
+}
 
 static bool armed() { int w = weapons::inv.cur; return w != weapons::W_FISTS && weapons::inv.ammo[w] > 0; }
 static bool inRoom(const Store &s, float x, float z, float pad = 0) {
@@ -186,7 +201,7 @@ static void spawnPeople(int si) {
     npcs.clear(); act = si;
     Store &s = stores[si]; const Layout &L = s.L;
     robbing = false; regProg = 0; regState = 0; regCash = REG_MIN[L.type] + rndf() * (REG_MAX[L.type] - REG_MIN[L.type]);
-    report = 0; etaT = 0; sawFace = camSaw = false; hostage = -1; vaultAlarmT = -1; cracking = false; stallT = 0;
+    report = 0; etaT = 0; sawFace = camSaw = false; hostage = -1; vaultAlarmT = -1; cracking = false; stallT = shrugT = 0;
     if (now() < s.closedUntil) return;              // closed: lights off, nobody home
     auto add = [&](int role, float lx, float lz, float hrel) {
         Npc n; n.role = role; V3 p = L.at(lx, lz); n.x = n.homeX = p.x; n.z = n.homeZ = p.z; n.h = L.h + hrel;
@@ -212,7 +227,7 @@ bool active() { return robbing; }
 bool hostageHeld() { return hostage >= 0 && hostage < (int)npcs.size() && npcs[hostage].state == N_HOSTAGE; }
 bool consumedTriangle() { return triUsed; }
 void toggleMask() {   // from the weapon wheel
-    if (!maskOwned) { showPopup("NO MASK - BUY ONE AT A 24/7"); return; }
+    if (!maskOwned) { showPopup("NO MASK - BUY ONE AT A 25/8"); return; }
     maskOn = !maskOn;
     if (maskOn) { showPopup("MASK ON"); return; }
     if (police::stars() > 0 && police::copSees(P.x, P.z, 40)) { showPopup("THEY SAW YOUR FACE"); police::setKnown(360); }
@@ -241,13 +256,14 @@ static void arrive() {
     if (d < 45) {   // still here: they surround the place
         float fx = sinf(s.L.h), fz = cosf(s.L.h), rx = cosf(s.L.h), rz = -sinf(s.L.h);
         for (int k = -1; k <= 1; k += 2) {
+            if (k > 0 && corner(s.L.type)) break;   // for forty dollars they send one car
             Car c; c.type = CAR_CRUISER; c.cop = true; c.ai = AI_IDLE; c.hasDriver = false; c.lights = true;
             c.x = s.L.x + fx * 11 + rx * k * 5; c.z = s.L.z + fz * 11 + rz * k * 5; c.h = s.L.h + PI / 2 + k * 0.4f; c.y = world::height(c.x, c.z);
             bool clear = true; for (auto &o : cars) if (fabsf(o.x - c.x) < 4 && fabsf(o.z - c.z) < 4) clear = false;
             if (!clear) continue;
             int idx = addCar(c); peds::spawnCops(cars[idx], 2);
         }
-        showPopup(hostageHeld() ? "SURROUNDED - THEY WON'T SHOOT WHILE YOU HOLD A HOSTAGE" : "THE STORE IS SURROUNDED!");
+        showPopup(hostageHeld() ? "SURROUNDED - THEY WON'T SHOOT WHILE YOU HOLD A HOSTAGE" : corner(s.L.type) ? "ONE COP CAR OUT FRONT. ONE." : "THE STORE IS SURROUNDED!");
     }
 }
 static void startRobbery(const char *line) {
@@ -257,6 +273,7 @@ static void startRobbery(const char *line) {
     if (!maskOn) sawFace = true;
     peds::scare(s.L.x, s.L.z, 30);
     showPopup(line);
+    if (corner(s.L.type)) { shrugT = 0.9f; if (rndf() < 0.4f) regProg = 0.75f; }   // some of them had the bag ready
     // customers: some drop, some bolt for the door to call it in
     for (auto &n : npcs) {
         if (n.role == R_CUSTOMER && n.state == N_IDLE) { n.state = rndf() < 0.55f ? N_DOWN : N_FLEE; n.t = 0; }
@@ -324,6 +341,7 @@ static void updateNpcs(float dt) {
     Store &s = stores[act]; const Layout &L = s.L;
     V3 door = L.at(0, 0.8f), outside = L.at(0, 7);
     bool shout = shoutT > 0;
+    if (shrugT > 0 && robbing && (shrugT -= dt) <= 0 && !npcs.empty() && npcs[0].state == N_HANDSUP) showPopup(shrug());
     for (int i = 0; i < (int)npcs.size(); i++) {
         Npc &n = npcs[i];
         n.t += dt;
@@ -467,7 +485,7 @@ void cancel() {
 }
 static void finishRobbery() {
     if (!robbing || act < 0) return;
-    stores[act].closedUntil = now() + 1440;
+    stores[act].closedUntil = now() + 1440; stores[act].hits++;
     robbing = false; robbed++;
 }
 // ---------------------------------------------------------------- fences
@@ -612,10 +630,10 @@ void update(float dt, const Input &in0) {
         for (int k = 0; k < 3; k++) { V3 dpos = L.at((k - 1) * 5.0f - 0.5f, -8.9f); if (!s.drawerTaken[k] && dist(P.x, P.z, dpos.x, dpos.z) < 1.6f) { what = 3; idx = k; txt = "HOLD TRIANGLE: EMPTY THE DRAWER"; need = 1.8f; } }
         for (int k = 0; k < 3; k++) { V3 tp = L.at(4.8f + k * 2.2f, -18.0f); if (!s.trolleyTaken[k] && dist(P.x, P.z, tp.x, tp.z) < 1.5f) { what = 4; idx = k; txt = "HOLD TRIANGLE: BAG THE VAULT CASH"; need = 3.0f; } }
     }
-    if (what < 0 && L.type == MART && !robbing && weapons::inv.cur == weapons::W_FISTS && dist(P.x, P.z, reg.x, reg.z) < 2.6f && !npcs.empty() && npcs[0].state == N_IDLE) {
-        what = 5; txt = maskOwned ? "YOU'VE GOT A MASK ALREADY (WEAPONS PAGE)" : "TRIANGLE: BUY A MASK $60";
+    if (what < 0 && corner(L.type) && !robbing && now() >= s.closedUntil && P.aimT <= 0 && dist(P.x, P.z, reg.x, reg.z) < 2.6f && !npcs.empty() && npcs[0].state == N_IDLE) {
+        what = 5; txt = armed() ? "TRIANGLE: SHOP   OR AIM AT THE CLERK" : "TRIANGLE: SHOP";   // shopping with a gun out: this is San Ferro
     }
-    if (what < 0 && !robbing && armed() && !npcs.empty() && npcs[0].state == N_IDLE) txt = L.type == BANK ? "AIM AT A TELLER TO START" : "AIM AT THE CLERK TO START";
+    if (!txt && !robbing && armed() && !npcs.empty() && npcs[0].state == N_IDLE) txt = L.type == BANK ? "AIM AT A TELLER TO START" : "AIM AT THE CLERK TO START";
     if (txt) promptTxt = txt;
     if (what < 0) { holdT = 0; holdWhat = -1; return; }
     if (what != holdWhat || idx != holdIdx) { holdT = 0; holdWhat = what; holdIdx = idx; }
@@ -625,7 +643,7 @@ void update(float dt, const Input &in0) {
         if (!press) return;
         if (what == 0) { regState = 2; takeCash((int)regCash, "REGISTER"); if (!report) {} }
         else if (what == 2) { cracking = true; crackStep = 0; crackHold = 0; dial = 0; angValid = false; showPopup("SPIN THE RIGHT STICK - FEEL FOR THE CLICK"); }
-        else if (what == 5 && !maskOwned) { ledger::tag(ledger::STYLE); if (wallet::pay(60)) { maskOwned = true; showPopup("BOUGHT A MASK - IT'S ON THE WEAPONS PAGE"); } else showPopup("NOT ENOUGH CASH"); }
+        else if (what == 5) mart::open(act, L.type == MART, s.hits);
         return;
     }
     if (!held) { holdT = 0; return; }
@@ -778,6 +796,10 @@ bool coverSpot(int slot, float &x, float &z, float &h) {
     h = atan2f(t.x - x, t.z - z);
     return true;
 }
+void debugStores() {
+    int n[NTYPES] = {0}, has[32] = {0}, dn = 0; for (auto &s : stores) { n[s.L.type]++; if (s.L.type == MART && s.district < 32) has[s.district]++; } for (int d = 0; d < world::NTURF; d++) dn += has[d] > 0;
+    for (int d = 0; d < world::NTURF; d++) if (!has[d]) printf("NO 25/8 IN %s\n", world::districtName(d)); printf("STORES %d (%d planned) gas %d mart %d pawn %d jewel %d bank %d | districts with a 25/8 %d of %d\n", (int)stores.size(), (int)(sizeof PLAN / sizeof *PLAN), n[GAS], n[MART], n[PAWN], n[JEWEL], n[BANK], dn, world::NTURF); fflush(stdout);
+}
 void debugCode() { if (act >= 0) { stores[act].codeKnown = true; stores[act].truckHour = (int)(minutes / 60); } }
 bool debugLocal(float lx, float lz, float &x, float &z) {
     int best = -1; float bd = 1e9f;
@@ -789,14 +811,14 @@ void debugGoto(float &x, float &z, int type) {
     if (type == 9 && !fences.empty()) { x = fences[0].x; z = fences[0].z + 1; return; }
     for (auto &s : stores) if (type < 0 || s.L.type == type) { V3 p = s.L.at(0, 3); x = p.x; z = p.z; return; }
 }
-static void quadFlat(std::vector<Vtx> &v, float x, float y, float z, float r, RGB c, uint8_t a) {
+static void quadFlat(VtxVec &v, float x, float y, float z, float r, RGB c, uint8_t a) {
     Vtx q[6] = {{x-r,y,z-r,0,0,c.r,c.g,c.b,a},{x+r,y,z-r,1,0,c.r,c.g,c.b,a},{x+r,y,z+r,1,1,c.r,c.g,c.b,a},
                 {x-r,y,z-r,0,0,c.r,c.g,c.b,a},{x+r,y,z+r,1,1,c.r,c.g,c.b,a},{x-r,y,z+r,0,1,c.r,c.g,c.b,a}};
     v.insert(v.end(), q, q + 6);
 }
 void drawWorld(float tm) {
     MeshBuilder m;
-    std::vector<Vtx> glow;
+    VtxVec glow;
     auto lbox = [&](const Layout &L, float lx0, float lz0, float lx1, float lz1, float ya, float yb, RGB c) {
         V3 a = L.at(lx0, lz0, ya), b = L.at(lx1, lz1, yb);
         m.box(std::min(a.x, b.x), a.y, std::min(a.z, b.z), std::max(a.x, b.x), b.y, std::max(a.z, b.z), c);
@@ -875,7 +897,7 @@ void drawWorld(float tm) {
             glMultMatrixf(sq.m); peds::drawFixture(n.x, n.z, n.h, look, 0, true); glPopMatrix();
         } else peds::drawFixture(n.x, n.z, n.h, look, lie, up);
         if (n.state == N_CALL) {   // phone to the ear
-            std::vector<Vtx> ph; quadFlat(ph, n.x, world::height(n.x, n.z) + 4.2f, n.z, 0.45f, rgb(255, 255, 255), 255);
+            VtxVec ph; quadFlat(ph, n.x, world::height(n.x, n.z) + 4.2f, n.z, 0.45f, rgb(255, 255, 255), 255);
             MeshBuilder pm; pm.box(n.x - 0.2f, world::height(n.x, n.z) + 4.0f, n.z - 0.12f, n.x + 0.2f, world::height(n.x, n.z) + 4.6f, n.z + 0.12f, rgb(40, 32, 28));
             drawArrays(pm.v.data(), (int)pm.v.size());
         }

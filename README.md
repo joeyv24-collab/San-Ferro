@@ -267,10 +267,14 @@ Three playable characters, the three sisters: **NEATO**, **NYX** (short, black+y
 
 Modelled on GTA 6's free-roam robberies, done Chinatown Wars top-down. Stores are now real rooms you walk into, with the roof cut away so the camera sees inside.
 
-**Stores:** gas stations, 24/7s, pawn shops, jewelers (new) and banks, 30 or so across the districts.
+**Stores:** gas stations, 25/8s, pawn shops, jewelers (new) and banks, 30 or so across the districts.
+
+**25/8 ("Open an extra day")** is the corner shop, and nearly every district has one. The till holds $40-$180 and the clerk isn't paid enough to argue: one star at most, once somebody's reported it. Stand at the counter and press **△** (don't aim at anybody) to shop instead: snacks that heal, an energy drink that lets you sprint for 45 seconds, a first aid kit, the mask, and **scratchers**. Gas stations sell the same.
+
+**Scratchers:** four cards at $5, $20, $50 and $100, each with its own rules and a top prize of $5,000 to $25,000. Rub the foil off with a finger, or move the coin with the **left stick** while holding **✕**. **△** scratches the lot, **○** has the clerk check it for you. They give back about 70% over time and each shop only gets a few a day.
 
 **How a hold-up goes**
-1. **Mask up (optional).** Buy one at a 24/7 counter ($60, unarmed) and press **○** to wear it. Unmasked, the store camera and anyone who sees you can identify you. Shoot out the camera (it has a blinking red light) to wipe the footage.
+1. **Mask up (optional).** Buy one at a 25/8 counter ($60, unarmed) and press **○** to wear it. Unmasked, the store camera and anyone who sees you can identify you. Shoot out the camera (it has a blinking red light) to wipe the footage.
 2. **Hold the clerk at gunpoint** (aim at them). The hold-up starts and they put their hands up.
 3. **Keep them covered.** The register only fills while you aim at them. **L** shouts, which speeds them up and puts runners on the floor. Look away and they stall, then either hit the silent alarm or pull a shotgun. Pawn shop owners are the most likely to fight.
 4. **Customers** either hit the floor or run outside to call 911. Punch a caller to knock the phone away. If you leave people cowering unwatched, they'll eventually make a run for it.
@@ -337,7 +341,7 @@ Get in the right vehicle and press **SELECT** to start (SELECT again quits). Hop
 - Job records and gold perks show on the PDA's STATS tab and are saved.
 
 ### Robberies
-28 stores across the city: gas stations, 24/7s, pawn shops and banks (**R**/**B** on the radar, gray = closed).
+28 stores across the city: gas stations, 25/8s, pawn shops and banks (**R**/**B** on the radar, gray = closed).
 
 - Walk into the marker armed and press **△**. Stay inside while the bar fills. The clerk puts their hands up.
 - Sometimes the clerk stalls. Press **R** to fire a warning shot, or nothing moves.

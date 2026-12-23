@@ -17,6 +17,9 @@ void hose();                                     // call every frame the water c
 void pickup();
 void ui(int kind);                               // 0 move, 1 accept, 2 back
 void popup();
+void critter(int kind, float x, float z, float pitch);   // town.cpp: 0 sea lion, 1 parrot, 2/3 bongos, 4 duck, 5 scooters going everywhere, 6 a street piano
+void scratch(float k);                           // a coin on foil: call every frame it moves, k = how hard (0..1)
+void win(int size);                              // 0 a little one, 1 a winner, 2 the jackpot
 void wasted();
 void busted();
 }

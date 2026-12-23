@@ -1,6 +1,7 @@
 // Things to do between jobs (CTW / classic GTA): unique stunt jumps off ramps in the parks and beaches,
 // dumpster diving, hidden packages, rampages, street races and time trials.
 #include "act.h"
+#include "citymap.h"
 #include "hud.h"
 #include "audio.h"
 #include <stdlib.h>
@@ -56,7 +57,7 @@ static void genRamps() {
         float x = cx * 8 + 4.f, z = cz * 8 + 4.f;
         uint8_t c = world::cellAt(x, z);
         if (c != world::C_PARK && c != world::C_BEACH && c != world::C_PLAZA) continue;
-        if (x > 3450 && z > 2680 && z < 2800) continue;   // Ferro Creek banks: its jumps are hand-placed (keeps the old ramps' order)
+        if (x > 3050 && z > 2680 && z < 2800) continue;   // Ferro Creek banks: its jumps are hand-placed (keeps the old ramps' order)
         int di = world::districtAt(x, z); if (di >= 0 && world::DISTRICTS[di].style == world::S_FOREST) continue;
         int d = g.i(4);
         // a road behind for the run-up, and open ground ahead for the landing
@@ -81,20 +82,20 @@ static void addRamp(float x, float z, float h, float need) {
     ramps.push_back(r);
 }
 static void handRamps() {
-    addRamp(38 * 96 + 8, 28 * 96 + 48 - 9.5f, 0, 18);          // Ferro Creek, southbound over the gap
-    addRamp(40 * 96 + 8, 28 * 96 + 64 + 9.5f, PI, 18);         // Ferro Creek, northbound
-    for (int k : {1, 4}) {                                      // down the pier toward the tip
-        float px = 2560 + 192.f * k + 20, tip = -1, base = -1;
-        for (float z = 0; z < 2304; z += 8) if (world::cellAt(px, z) == world::C_PIER) { if (tip < 0) tip = z; base = z; }
-        if (tip > 0 && base - tip > 130) addRamp(px, base - 62, PI, 20);
+    float ca, cb, c0, c1; world::creekJumps(ca, cb, c0, c1);
+    addRamp(ca, c0 - 9.5f, 0, 18);          // Ferro Creek, southbound over the gap
+    addRamp(cb, c1 + 9.5f, PI, 18);         // Ferro Creek, northbound
+    for (auto &p : city::piers) if (p.kind == 0) {              // down the open wharves toward the tip
+        if (p.vert) { float px = (p.x0 + p.x1) / 2, base = p.z0; for (float z = p.z0; z < p.z1; z += 8) if (world::cellAt(px, z) == world::C_PIER) base = z; if (base - p.z0 > 90) addRamp(px, base - 40, PI, 20); }
+        else { float pz = (p.z0 + p.z1) / 2, base = p.x1; for (float x = p.x1 - 4; x > p.x0; x -= 8) if (world::cellAt(x, pz) == world::C_PIER) base = x; if (p.x1 - base > 90) addRamp(base + 40, pz, PI / 2, 20); }
     }
-    for (float z : {3000.f, 3900.f}) {                          // along the Sunset beach sand
-        for (float x = 250; x < 800; x += 8) if (world::cellAt(x, z) == world::C_BEACH && world::cellAt(x + 8, z) == world::C_BEACH && world::cellAt(x + 16, z) == world::C_BEACH) {
-            addRamp(x + 14, z, z < 3500 ? 0 : PI, 20); break; }
+    for (float z : {2700.f, 3600.f}) {                          // along the Sunset beach sand
+        for (float x = 130; x < 600; x += 8) if (world::cellAt(x, z) == world::C_BEACH && world::cellAt(x + 8, z) == world::C_BEACH && world::cellAt(x + 16, z) == world::C_BEACH) {
+            addRamp(x + 14, z, z < 3200 ? 0 : PI, 20); break; }
     }
-    for (float x : {1000.f, 1650.f}) {                          // the Golden Fields park road
-        float z = 24 * 96 + 8;
-        if (world::cellAt(x, z) == world::C_ROAD) addRamp(x, z, PI / 2, 20);
+    for (int k : {1, 2}) {                                      // 19th Avenue where it cuts through Golden Fields
+        float x = 13 * 96 + 8, z = 21 * 96 + 30 + k * 96;
+        if (world::cellAt(x, z) == world::C_ROAD) addRamp(x, z, k == 1 ? 0 : PI, 20);
     }
 }
 static bool airOn = false; static float airX, airZ, airT; static int airRamp = -1; static int stuntsDone = 0;
@@ -249,7 +250,7 @@ static void buildRoute(Race &r) {
         int nd = g.f() < 0.55f ? dir : (dir + (g.f() < 0.5f ? 1 : 3)) % 4;
         int len = 1 + g.i(3);
         float x0 = ix * 96 + 8.f, z0 = iz * 96 + 8.f, x1 = (ix + DX[nd] * len) * 96 + 8.f, z1 = (iz + DZ[nd] * len) * 96 + 8.f;
-        if (x1 < 300 || z1 < 300 || x1 > world::SIZE - 300 || z1 > world::SIZE - 300 || !roadSeg(x0, z0, x1, z1)) continue;
+        if (x1 < 150 || z1 < 300 || x1 > world::SIZE - 300 || z1 > world::SIZE - 300 || !roadSeg(x0, z0, x1, z1)) continue;
         bool repeat = false; for (auto &c : r.cps) if (dist(c.x, c.z, x1, z1) < 30) repeat = true;
         if (repeat) continue;
         ix += DX[nd] * len; iz += DZ[nd] * len; dir = nd; steps++;
@@ -260,7 +261,7 @@ static void genRaces() {
     static const float SPOTS[NRACE][2] = {{3000, 1500}, {2300, 2400}, {1500, 3000}, {3300, 2800}, {2600, 1200}};
     for (int i = 0; i < NRACE; i++) {
         Race r; float x, z;
-        if (!world::nearestCell(SPOTS[i][0], SPOTS[i][1], world::C_ROAD, 200, x, z)) continue;
+        float sx = SPOTS[i][0], sz = SPOTS[i][1]; city::remap(sx, sz); if (!world::nearestCell(sx, sz, world::C_ROAD, 260, x, z)) continue;
         int ix = (int)floorf((x - 8) / 96.f + 0.5f), iz = (int)floorf((z - 8) / 96.f + 0.5f);
         r.x = ix * 96 + 8.f; r.z = iz * 96 + 8.f; r.seed = 1234 + i * 77; r.bestT = 0; r.won = false;
         buildRoute(r);
@@ -440,6 +441,8 @@ int markers(float *xz, RGB *col, int max) {
     }
     return n;
 }
+// places the town builder leaves alone
+void spots(BlipFn f) { RGB c = rgb(0, 0, 0); for (auto &d : dumps) f(d.x, d.z, c, ""); for (auto &p : pkgs) f(p.x, p.z, c, ""); for (auto &r : rampages) f(r.x, r.z, c, ""); for (auto &r : races) f(r.x, r.z, c, ""); }
 void blips(BlipFn f) {
     for (auto &r : races) f(r.x, r.z, r.won ? rgb(150, 150, 150) : rgb(255, 120, 40), "R");
     for (auto &r : rampages) if (!r.done && dist(r.x, r.z, P.x, P.z) < 400) f(r.x, r.z, rgb(255, 50, 50), "!");

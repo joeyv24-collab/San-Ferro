@@ -1,6 +1,7 @@
 // The story. One mission so far: WELCOME BACK. Talking happens in full-screen scenes with the sisters' real models; on the move
 // they bicker in subtitles. Everything they say is in the tables below, so rewriting the script never touches the code.
 #include "act.h"
+#include "citymap.h"
 #include "hud.h"
 #include "audio.h"
 void leaveCar();   // main.cpp
@@ -88,12 +89,12 @@ static void route(float x, float z) { if (!ui::waypoint || gps) { ui::waypoint =
 static void unroute() { if (gps) ui::waypoint = false; gps = false; }
 static Car *lem() { return lemon ? carById(lemon) : 0; }
 static void places() {
-    if (!world::nearestCell(3150, 1730, world::C_WALK, 60, mx, mz)) { mx = 3150; mz = 1730; }
+    { float x = 3150, z = 1730; city::remap(x, z); if (!world::nearestCell(x, z, world::C_WALK, 200, mx, mz)) { mx = x; mz = z; } }
     // the Saints' corner: the closest street on their turf with room to park
-    float best = 1e18f; lx = 2888; lz = 2990; for (float x = 200; x < world::SIZE - 200; x += 96) for (float z = 200; z < world::SIZE - 200; z += 96) {
+    float best = 1e18f; lx = 2696; lz = 2700; for (float x = 200; x < world::SIZE - 200; x += 96) for (float z = 200; z < world::SIZE - 200; z += 96) {
         float gx = floorf(x / 96) * 96 + 8, gz = floorf(z / 96) * 96 + 56; int d = world::districtAt(gx, gz); if (d < 0 || gangs::owner(d) != 1 || world::cellAt(gx, gz) != world::C_ROAD || world::cellAt(gx + 10, gz) != world::C_WALK) continue;
         float q = dist(gx, gz, mx, mz); if (q > 350 && q < best) { best = q; lx = gx + 5; lz = gz; } }
-    if (!world::nearestCell(3300, 2300, world::C_ROAD, 90, hx, hz)) { hx = 3300; hz = 2300; }
+    { float x = 3300, z = 2300; city::remap(x, z); if (!world::nearestCell(x, z, world::C_ROAD, 200, hx, hz)) { hx = x; hz = z; } }
 }
 static void clean() {
     unroute(); sub = 0; for (uint32_t id : heavies) if (Car *g = carById(id)) { g->job = 0; if (g->ai == AI_GANG) { g->ai = AI_TRAFFIC; traffic::initLane(*g); } } heavies.clear();

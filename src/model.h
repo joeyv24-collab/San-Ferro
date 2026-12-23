@@ -24,7 +24,7 @@ struct Model {
     V3 sway = {0, 0, 0};             // how far the tips of long hair trail behind, model units
     int headBone = -1; bool longHair = false;
     M4 boneMatrix(int b) const;       // carries bind-pose coordinates along with a bone
-    std::vector<Vtx> scratch;
+    VtxVec scratch;
     bool load(const char *asset);
     int find(const char *name) const;         // 0 if it isn't there
     int bone(const char *name) const;         // -1 if it isn't there

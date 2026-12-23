@@ -44,6 +44,7 @@ void hurtPlayer(float dmg, float fromX, float fromZ, float knock);
 enum PedState { PED_WALK, PED_FLEE, PED_DOWN, PED_DEAD, PED_COP_CHASE, PED_COP_RETURN, PED_WANDER_OFF, PED_CROSS, PED_IDLE, PED_GANG,
                 PED_CALL, PED_FIGHT, PED_HANDSUP };   // witness phoning it in / a civilian who fights back / hands up at gunpoint
 struct Ped {
+    float jamT = 0, sideT = 0, sideA = 0, jamX = 0, jamZ = 0;   // walking into something: how long, and which way round it
     int tac = 0; float tacT = 0, coverX = 0, coverZ = 0, duck = 0;   // gunfights: what they're up to, for how long, where the cover is, how far they're crouched
     float x, z, y, h, speed = 0, animT = 0, stateT = 0;
     float vx = 0, vz = 0, vy = 0, lie = 0;
@@ -99,12 +100,14 @@ namespace traffic {
 void update(float dt);                       // spawning/despawn + AI driving for all AI cars
 void initLane(Car &c);                       // snap a freshly placed car onto its lane
 CarInput autopilot(Car &c, float dt);        // test harness: drive the player's car
-bool laneSpawn(float minR, float maxR, Car &out);
+bool laneSpawn(float minR, float maxR, Car &out, bool drives = false);   // drives: off-grid roads will do too
 int signal(int ix, int iz, int axis);        // 0 red, 1 green, 2 yellow; axis 0 = north-south
 void drawSignals(float cx, float cz); extern int lightsMet, lightsRun;
 void panic(float x, float z, float r);       // gunfire: nearby civilian drivers flee
 }
 // ------------------------------------------------ police
+const float CAM_PITCH = 1.15f;   // ~66 degrees down, Chinatown Wars style. Only a landmark can tip it.
+namespace look { void update(float dt, float yaw, float &wantH, bool car, float speed, bool calm); float pitch(); float shiftX(); float shiftZ(); void snap(); }   // where the camera ought to be to see the good stuff
 namespace cine { bool on(); float letterbox(); void update(float dt, const Input &in, bool busy); void view(V3 &eye, V3 &at); void hud(); }   // the film camera, when somebody else drives
 namespace police {
 bool hidden();                               // ducked and nobody saw you do it
@@ -233,7 +236,7 @@ int lastHouse();
 }
 // ------------------------------------------------ money: pocket cash (lost when wasted/busted) vs the bank (safe)
 namespace ledger {   // where the money comes from and goes: one tag per change, a page a week
-enum { DEALS, HEISTS, JOBS, TAKINGS, STREET, PRODUCT, SUPPLIES, WAGES, PROPERTY, CARS, STYLE, TROUBLE, OTHER, NCAT };
+enum { DEALS, HEISTS, JOBS, TAKINGS, STREET, PRODUCT, SUPPLIES, WAGES, PROPERTY, CARS, STYLE, TROUBLE, OTHER, LUCK, NCAT };   // new ones go last: books are saved by number
 void tag(int cat); void update(); void drawPage(float x, float y, float w, float h); void card(float dt); bool slip(); void flip(int d); bool debug(const char *s);
 }
 namespace wallet {
@@ -259,7 +262,7 @@ bool debug(const char *s);
 }
 // ------------------------------------------------ menus + PDA
 namespace ui {
-bool active();
+bool active(); bool covers();
 void openPDA(); void setTab(int t);
 void openHouse(int h);
 void openBuyHouse(int h);
@@ -338,7 +341,7 @@ bool hostileNear(float x, float z, float r, float &hx, float &hz);   // staff sh
 bool inActiveRoom(float x, float z);
 bool doorPoints(float &ox, float &oz, float &ix, float &iz);
 bool coverSpot(int slot, float &x, float &z, float &h);      // where a partner stands to hold the room
-void debugCode();
+void debugCode(); void debugStores();
 int count();
 // armoured truck deliveries (heists.cpp drives the real truck): the vault is open while it's parked out front
 bool crewWaitSpot(float &lx, float &lz);
@@ -442,6 +445,7 @@ void onKill(float x, float z);
 bool clearZone(float x, float z);                  // world gen: no trees on a ramp's landing
 float rampH(float x, float z);                     // stunt ramps raise the ground (world::height adds this)
 bool canSprint();
+void sprintBoost(float sec); float sprintMul();     // an energy drink: no getting tired, and a bit quicker
 bool riding();                                     // on a cable car
 bool frozen();                                     // a stick minigame owns the sticks
 void ride(const Input &in, float dt);
@@ -456,6 +460,8 @@ void update(const Input &in, float dt);
 void draw();
 bool debug(const char *s);
 }
+// ------------------------------------------------ petrol pumps (gas.cpp)
+namespace gas { void shot(float x, float z, float dmg); void rammed(float x, float z, float speed); void update(float dt); void draw(); }
 // ------------------------------------------------ effects
 namespace fx {
 void init();

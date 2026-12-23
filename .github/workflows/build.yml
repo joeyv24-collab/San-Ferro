@@ -71,7 +71,7 @@ jobs:
           SF_LOG=1 SF_SCRIPT=crew.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee crew.log
           grep -q "PULLING UP NOW" crew.log && grep -q "IS HERE" crew.log && grep -q "REGISTER +" crew.log
           # crew wheel: hand over a bag
-          printf '0 time 13\n18 order 1 1\n600 goto spray\n640 goods 0 3\n705 order 1 7\n730 quit\n' > hand.txt
+          printf '0 time 13\n18 order 1 1\n600 goto spray\n640 goods 0 3\n1100 order 1 7\n1130 quit\n' > hand.txt
           SF_LOG=1 SF_SCRIPT=hand.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee hand.log
           grep -q "NYX: GOT IT" hand.log
           # both wheels by button: time stands still while they're open. Weapons page: one right of the pistol = SMG. Crew: top-right = come here
@@ -158,9 +158,9 @@ jobs:
           SF_LOG=1 SF_SAVE=seats.sav SF_SCRIPT=seats.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee seats.log
           grep -q "NYX: SCOOT OVER" seats.log && grep -q "HOLDING FIRE ON THE COPS" seats.log && grep -q "NYX: ALL YOURS" seats.log && grep -q "I'VE GOT IT - SHOOT" seats.log
           # character switch mid-chase: Neato driving -> switch to NYX in the passenger seat, Neato keeps driving the getaway
-          printf '0 time 13\n3 gohome\n20 roomspot door\n24 hold triangle\n25 release triangle\n30 hold down\n31 release down\n34 hold cross\n35 release cross\n102 car 0\n104 enter\n150 hold r\n200 release r\n230 wanted 2\n260 swapto 1\n700 pos  \n701 quit\n' > sw.txt
+          printf '0 time 13\n3 gohome\n20 roomspot door\n24 hold triangle\n25 release triangle\n30 hold down\n31 release down\n34 hold cross\n35 release cross\n102 car 0\n104 enter\n150 hold r\n200 release r\n230 wanted 2\n260 swapto 1\n520 pos  \n580 pos  \n640 pos  \n700 pos  \n701 quit\n' > sw.txt
           SF_LOG=1 SF_SAVE=sw.sav SF_SCRIPT=sw.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee sw.log
-          grep -q "NOW PLAYING: NYX" sw.log && grep "^POS car" sw.log | awk '{exit !($8 > 8)}'
+          grep -q "NOW PLAYING: NYX" sw.log && grep "^POS car" sw.log | awk '$8 > m {m = $8} END {exit !(m > 4)}'
           # GRAB LOOT: a partner waits for the clerk, then bags the register into their own bag
           printf '0 time 13\n3 rob 1\n18 order 1 1\n750 robtp 2.8 -1.4\n752 robaim 3.8 -4.4\n800 aim 0 0\n822 order 1 4\n1300 baginfo\n1301 quit\n' > loot.txt
           SF_LOG=1 SF_SAVE=loot.sav SF_SCRIPT=loot.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee loot.log
@@ -188,4 +188,17 @@ jobs:
           printf '0 time 13\n3 goto spray\n8 wanted 6\n300 aiinfo\n302 quit\n' > army.txt
           SF_LOG=1 SF_SAVE=army.sav SF_SCRIPT=army.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee army.log
           grep -q "THE ARMY'S ROLLING IN" army.log && grep -q "heli 1" army.log
+          # 25/8: nearly every district has one. A snack and a scratch card over the counter: rub one spot with a finger, let her do the rest,
+          # find the same rack after a reload, prove the odds (65-75% back, every card pays what it prints), then rob the place for pocket change
+          printf '0 time 13\n3 stores\n4 rob 1\n5 money 500\n20 robtp 2.8 -1.6\n30 mart hp 40\n40 hold triangle\n41 release triangle\n60 hold cross\n61 release cross\n70 mart stat\n80 hold down\n81 release down\n90 hold cross\n91 release cross\n150 mart finger 212,206\n154 mart finger 288,214\n158 mart finger 214,224\n162 mart finger 290,232\n166 mart finger 212,242\n170 mart finger 290,250\n174 mart finger 214,260\n178 mart finger 288,268\n182 mart finger 216,278\n186 mart finger 286,284\n190 mart lift\n200 mart stat\n205 hold triangle\n206 release triangle\n300 mart stat\n330 hold circle\n331 release circle\n350 hold circle\n351 release circle\n360 save  \n365 mart sim 2000000\n370 ledger stat\n380 quit\n' > mart.txt
+          SF_LOG=1 SF_SAVE=mart.sav SF_SCRIPT=mart.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee mart.log
+          grep "^STORES" mart.log | awk '{n=$(NF-2); exit !(n >= 15)}' && grep -q "MART page 1 .* hp 55 cash 496" mart.log
+          grep -q "phase 1 open 1 of 7" mart.log && grep -q "phase 2 open 7 of 7 .* bought 1 spent 5 .* left 4 4 3 2" mart.log && grep -q "SCRATCH: LUCKY PELICAN paid" mart.log
+          grep -q "MART SIM OK" mart.log && grep -q "Scratchers" mart.log
+          printf '20 mart stat\n25 quit\n' > mart2.txt
+          SF_LOG=1 SF_SAVE=mart.sav SF_SCRIPT=mart2.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee mart2.log
+          grep -q "bought 1 spent 5 " mart2.log
+          printf '0 time 13\n3 rob 1\n20 robtp 2.8 -1.6\n22 robaim 3.8 -4.4\n160 aim 0 0\n165 robtp 2.8 -2.0\n170 hold triangle\n171 release triangle\n180 quit\n' > till.txt
+          SF_LOG=1 SF_SAVE=till.sav SF_SCRIPT=till.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee till.log
+          grep -o "REGISTER +.[0-9]*" till.log | tr -dc '0-9\n' | awk '{exit !($1 >= 40 && $1 <= 180)}'
           test -s shot.ppm

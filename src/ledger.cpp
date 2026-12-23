@@ -4,7 +4,7 @@
 #include "hud.h"
 #include "audio.h"
 namespace ledger {
-static const char *NAME[NCAT] = {"Dealing", "Robberies", "Side jobs", "Businesses", "Street money", "Product", "Supplies", "Wages", "Property", "Cars", "Clothes + style", "Cops + hospital", "Everything else"};
+static const char *NAME[NCAT] = {"Dealing", "Robberies", "Side jobs", "Businesses", "Street money", "Product", "Supplies", "Wages", "Property", "Cars", "Clothes + style", "Cops + hospital", "Everything else", "Scratchers"};
 struct Week { int in[NCAT], out[NCAT], day[7][2]; };
 static std::vector<Week> book; static int week0 = 0, last = -1, tagged = -1, look = 0; static float cardT = 0;
 static const int KEEP = 8;

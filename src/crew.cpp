@@ -306,7 +306,8 @@ static void moveTo(Member &m, float tx, float tz, float dt, float arrive = 3.5f)
         float ox, oz, ix, iz;
         if (rob::doorPoints(ox, oz, ix, iz)) {
             float ax = selfIn ? ix : ox, az = selfIn ? iz : oz, bx = selfIn ? ox : ix, bz = selfIn ? oz : iz;
-            if (dist(m.p.x, m.p.z, ax, az) > 1.0f) { tx = ax; tz = az; } else { tx = bx; tz = bz; }
+            float ux = bx - ax, uz = bz - az, l2 = ux * ux + uz * uz + 1e-4f, t = ((m.p.x - ax) * ux + (m.p.z - az) * uz) / l2, off = fabsf((m.p.x - ax) * uz - (m.p.z - az) * ux) / sqrtf(l2);
+            if (dist(m.p.x, m.p.z, ax, az) > 1.0f && !(t > 0 && t < 1.3f && off < 0.6f)) { tx = ax; tz = az; } else { tx = bx; tz = bz; }   // lined up with the doorway: keep going, don't turn back on the step
             arrive = 0.3f;
         }
     }
@@ -861,7 +862,7 @@ void drawHUDInner() {
         int nb = (int)econ::carry[i].size();
         if (nb) { char b[8]; snprintf(b, sizeof b, "%dB", nb); text2D(x + w - textWidth(b, 1.5f) - 6, y + 4, b, 1.5f, rgb(255, 210, 120)); }
         if (!out) text2D(x + w - 40, y + 5, "HOME", 1.3f, rgb(134, 123, 105));
-        else if (!mine && m.mode != M_FOLLOW && m.downT <= 0) text2D(x + w - 44, y + 7, m.mode == M_WAIT ? "WAIT" : m.mode == M_GUARD ? "GUARD" : m.mode == M_DRIVER ? "DRIVE" : m.mode == M_BOARD ? "CAR" : m.mode == M_LOOT ? "LOOT" : "BYE", 1.4f, rgb(211, 194, 165));
+        else if (!mine && m.mode != M_FOLLOW && m.downT <= 0) { const char *t = m.mode == M_WAIT ? "WAIT" : m.mode == M_GUARD ? "GUARD" : m.mode == M_DRIVER ? "DRIVE" : m.mode == M_BOARD ? "CAR" : m.mode == M_LOOT ? "LOOT" : "BYE"; float room = w - 36 - textWidth(m.name, 1.7f), sz = std::min(1.4f, 1.4f * room / textWidth(t, 1.4f)); text2D(x + w - 4 - textWidth(t, sz), y + 5, t, sz, rgb(211, 194, 165)); }
         x += w + 6;
     }
     if (holdFire && police::stars() > 0) {   // the order's on: a chip so you don't forget

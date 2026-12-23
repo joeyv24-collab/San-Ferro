@@ -174,7 +174,7 @@ void update(float dt) {
         if (inZone && (zoneSpawnT -= dt) <= 0) {   // extra patrols working the area
             zoneSpawnT = 6;
             int near = 0; for (auto &c : cars) if (c.cop && c.ai == AI_TRAFFIC && (c.x - P.x) * (c.x - P.x) + (c.z - P.z) * (c.z - P.z) < 200 * 200) near++;
-            Car c; if (near < 3 && traffic::laneSpawn(70, 150, c)) { c.type = CAR_CRUISER; c.cop = true; c.ai = AI_TRAFFIC; addCar(c); }
+            Car c; if (near < 3 && traffic::laneSpawn(70, 150, c, true)) { c.type = CAR_CRUISER; c.cop = true; c.ai = AI_TRAFFIC; addCar(c); }
         }
         H = 0; done = 0; unseenT = 0; searchAnnounced = false; dispatchT = 0;
         for (auto &c : cars) if (c.cop && (c.ai == AI_PURSUIT || (c.ai == AI_IDLE && c.crewOut == 0))) { c.ai = AI_TRAFFIC; traffic::initLane(c); }
@@ -212,7 +212,7 @@ void update(float dt) {
     spawnT -= dt;
     if (have < want && spawnT <= 0) {
         Car c;
-        if (traffic::laneSpawn(90, 160, c)) {
+        if (traffic::laneSpawn(90, 160, c, true)) {
             // CTW's ladder: LCPD cruisers; 3 stars NOOSE Enforcers (tough); 4 FIB (fast, a bit softer); 6 the army (very hard to stop)
             c.cop = true; c.ai = AI_PURSUIT; c.type = CAR_CRUISER; c.unit = 0;
             int roll = rand() % 100;
@@ -457,7 +457,7 @@ void drawAir(float t, float night) {
     glPopMatrix();
     (void)fx; (void)fz;
     // ground shadow + searchlight pool
-    static std::vector<Vtx> g; g.clear();
+    static VtxVec g; g.clear();
     auto disc = [&](float x, float z, float r, RGB c, uint8_t a) {
         float gy = world::height(x, z) + 0.35f;
         Vtx q[6] = {{x-r,gy,z-r,0,0,c.r,c.g,c.b,a},{x+r,gy,z-r,1,0,c.r,c.g,c.b,a},{x+r,gy,z+r,1,1,c.r,c.g,c.b,a},

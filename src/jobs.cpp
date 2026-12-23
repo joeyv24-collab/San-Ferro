@@ -14,7 +14,7 @@ static const char *NAMES[NJOBS] = {"TAXI", "VIGILANTE", "FIREFIGHTER", "PARAMEDI
 static const int VEH[NJOBS] = {CAR_CABBIE, CAR_CRUISER, CAR_ENGINE, CAR_AMBULANCE, CAR_PICO, CAR_BISON};
 static const int GOLD[NJOBS] = {25, 12, 12, 12, 8, 8};
 static const char *PERKS[NJOBS] = {"FARES PAY DOUBLE", "MAX HEALTH 150", "FIREPROOF", "HEALTH REGENERATES", "STAMINA LASTS TWICE AS LONG", "100 FREE ROUNDS EVERY DAY"};
-static const float HOSP_X = 2640, HOSP_Z = 1720;
+static const float HOSP_X = 2690, HOSP_Z = 1500;
 int best[NJOBS];
 
 static int kind = -1, level = 0, count = 0, phase = 0;
@@ -116,7 +116,7 @@ static void startDelivery() {
         else if (fare == F_THRILL) showPopup("THRILL SEEKER: GET SOME AIR AND I'LL PAY");
         else if (!secondLeg) showPopup("GROUP: TWO STOPS, TWO FARES");
     } else {
-        if (!world::nearestCell(HOSP_X, HOSP_Z, world::C_ROAD, 60, dX, dZ)) { dX = HOSP_X; dZ = HOSP_Z; }
+        if (!world::nearestCell(HOSP_X, HOSP_Z, world::C_ROAD, 160, dX, dZ)) { dX = HOSP_X; dZ = HOSP_Z; }
         showPopup(rand() & 1 ? "HANG IN THERE, BUDDY" : "PATIENT ON BOARD - GO!");
     }
     tripDist = dist(P.x, P.z, dX, dZ);
@@ -559,7 +559,7 @@ void drawWorld(float t) {
     }
     if (kind < 0) return;
     MeshBuilder m;
-    std::vector<Vtx> glow;
+    VtxVec glow;
     float pulse = 0.85f + 0.15f * sinf(t * 4);
     auto ring = [&](float x, float z, float r, RGB c) {
         float y = world::height(x, z) + 0.3f; uint8_t a = 210;

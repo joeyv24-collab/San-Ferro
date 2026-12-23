@@ -175,7 +175,7 @@ static void drawFlash() {   // white-violet sheet over the frame, flickering twi
 void drawWorld(const M4 &view) {
     if (rainK < 0.01f && wet < 0.02f) return;
     if (!sheenTex) makeTextures();
-    static std::vector<Vtx> v; v.clear();
+    static VtxVec v; v.clear();
     glEnable(GL_BLEND); glDepthMask(GL_FALSE);
     // ---- wet sheen on paved cells around the player (additive, before the grade so night dims it)
     if (wet > 0.02f) {
@@ -323,8 +323,8 @@ bool drawGrade(const M4 &view, float hour) {
         float n = lerpf(lerpf(r(ix, iz), r(ix + 1, iz), fx), lerpf(r(ix, iz + 1), r(ix + 1, iz + 1), fx), fz);
         return smooth(clampf((n - 0.5f) * 5.f, 0, 1)); };
     const int GX = 20, GY = 12;
-    static Vtx g[(GX + 1) * (GY + 1)];
-    for (int j = 0; j <= GY; j++) for (int i = 0; i <= GX; i++) {
+    static Vtx g[(GX + 1) * (GY + 1)]; static int tick = 0; static float lastX = -1e9f, lastZ = 0; bool jump = fabsf(eye.x - lastX) + fabsf(eye.z - lastZ) > 6; lastX = eye.x; lastZ = eye.z;
+    if ((tick++ & 1) == 0 || jump) for (int j = 0; j <= GY; j++) for (int i = 0; i <= GX; i++) {
         float x = i * (float)SCREEN_W / GX, y = j * (float)SCREEN_H / GY;
         float vy = 1 - y / SCREEN_H;
         float dx = (x - psx) / SCREEN_W, dy = (y - psy) / SCREEN_H * 0.8f, rp = sqrtf(dx * dx + dy * dy);
@@ -335,7 +335,7 @@ bool drawGrade(const M4 &view, float hour) {
         if (cl > 0.02f) c = mul(c, mix(rgb(255, 255, 255), rgb(120, 126, 190), cl * 1.6f * cloudAt(x, y)));
         g[j * (GX + 1) + i] = {x, y, 0, 0, 0, (uint8_t)(c.r * vf), (uint8_t)(c.g * vf), (uint8_t)(c.b * vf), 255};
     }
-    static std::vector<Vtx> v; v.clear();
+    static VtxVec v; v.clear();
     for (int j = 0; j < GY; j++) for (int i = 0; i < GX; i++) {
         const Vtx &a = g[j * (GX + 1) + i], &b = g[j * (GX + 1) + i + 1], &c = g[(j + 1) * (GX + 1) + i + 1], &d = g[(j + 1) * (GX + 1) + i];
         auto white = [](const Vtx &q) { return q.r >= 254 && q.g >= 254 && q.b >= 254; };
@@ -363,7 +363,7 @@ void drawHaze(const M4 &view, RGB amb) {
     const int SEG = 20, NR = 6;
     const float R[NR] = {0, 130, 230, 340, 480, 1150}, A[NR] = {0.03f, 0.03f, 0.28f, 0.58f, 0.85f, 1.f};
     float maxA = 0.5f * fogK;
-    static std::vector<Vtx> v; v.clear();
+    static VtxVec v; v.clear();
     auto vert = [&](int ring, int s) {
         float ang = s * 2 * PI / SEG;
         float wob = ring >= 2 ? 0.82f + 0.18f * sinf(ang * 3 + t_ * 0.11f + ring * 1.7f) * sinf(ang * 2 - t_ * 0.07f) : 1.f;

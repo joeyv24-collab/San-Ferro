@@ -22,11 +22,8 @@ inline float approach(float v, float t, float d) { return v < t ? (v + d > t ? t
 struct M4 { float m[16]; };
 inline M4 m4id() { M4 r = {{1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1}}; return r; }
 inline M4 operator*(const M4 &a, const M4 &b) {
-    M4 r;
-    for (int c = 0; c < 4; c++) for (int rr = 0; rr < 4; rr++) {
-        float s = 0; for (int k = 0; k < 4; k++) s += a.m[k * 4 + rr] * b.m[c * 4 + k];
-        r.m[c * 4 + rr] = s;
-    }
+    M4 r;   // a column at a time: four lanes wide, so it turns into four vector multiply-adds per column
+    for (int c = 0; c < 16; c += 4) { const float x = b.m[c], y = b.m[c + 1], z = b.m[c + 2], w = b.m[c + 3]; for (int i = 0; i < 4; i++) r.m[c + i] = a.m[i] * x + a.m[4 + i] * y + a.m[8 + i] * z + a.m[12 + i] * w; }
     return r;
 }
 inline M4 m4trans(float x, float y, float z) { M4 r = m4id(); r.m[12] = x; r.m[13] = y; r.m[14] = z; return r; }

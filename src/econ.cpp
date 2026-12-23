@@ -24,7 +24,7 @@ static const Gang GANGS[] = {
     {"Fog Row Irish", 3, 4}, {"Financial Suits", 5, 4}, {"Hashbury Heads", 1, 2},
 };
 // district index -> gang (see world.cpp DISTRICTS order)
-static const int DGANG[] = {3, 3, 3, 5, 5, 5, 1, 2, 2, 4, 0, 4, 0, 4, 5, 5, 1};
+static const int DGANG[] = {3, 3, 3, 5, 5, 5, 1, 2, 2, 4, 0, 4, 0, 4, 5, 5, 1, 1, 2, 5, 2, 3};
 std::vector<Dealer> dealers;
 std::vector<Mail> mail;
 int stash[NGOODS];
@@ -51,7 +51,7 @@ bool camDead[NCAMS];
 static V3 cams[NCAMS];
 static float mailClock;
 
-int gangOf(int d, const char **name) { int g = DGANG[d < 0 ? 0 : d % 17]; if (name) *name = GANGS[g].name; return g; }
+int gangOf(int d, const char **name) { int g = DGANG[d < 0 ? 0 : d % (int)(sizeof DGANG / sizeof DGANG[0])]; if (name) *name = GANGS[g].name; return g; }
 int carried() { int n = 0; for (auto &b : mine()) n += units(b); return n; }
 int camerasDestroyed() { int n = 0; for (bool b : camDead) n += b; return n; }
 float cameraDiscount() { return camerasDestroyed() * 0.004f; }   // up to 40% off, like CTW
@@ -68,8 +68,8 @@ void forceMail() { mailClock = 999; }
 void init() {
     // dealers: spread over the districts on sidewalks, at least 70 m apart
     for (int k = 0; (int)dealers.size() < NDEALERS && k < 4000; k++) {
-        int d = k % world::NDIST;
-        if (d == 3) continue; // nobody deals in the middle of the park
+        int d = k % world::NTURF;
+        if (d == 3 || d == 0) continue; // nobody deals in the middle of the park
         uint32_t h = hash2(k, 77, 5);
         float x = world::DISTRICTS[d].sx + ((h & 1023) / 1023.f - 0.5f) * 700.f;
         float z = world::DISTRICTS[d].sz + (((h >> 10) & 1023) / 1023.f - 0.5f) * 700.f;
@@ -205,7 +205,7 @@ void drawWorld(float t) {
         peds::drawFixture(d.x, d.z, d.h + sinf(t * 0.7f + d.x) * 0.4f, d.look);
     }
     // CCTV cameras with a blinking record light
-    static MeshBuilder m; static std::vector<Vtx> glow; m.clear(); glow.clear();
+    static MeshBuilder m; static VtxVec glow; m.clear(); glow.clear();
     bool on = fmodf(t, 1.2f) < 0.6f;
     for (int i = 0; i < NCAMS; i++) {
         if (camDead[i]) continue;

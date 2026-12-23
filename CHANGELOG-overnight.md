@@ -106,3 +106,21 @@
 79. Menus that fill the screen no longer draw the city behind them, so they run quicker.
 80. **Cutscenes redrawn as pixel art**, like Chinatown Wars: still drawings, two of each sister and Richie, one of the new girl as a shadow in the office door. Seven painted rooms, a pixel title, and a flamingo. Whoever is talking gives a little hop and the others dim.
 81. Saves from before this play the new opening once more.
+
+## The San Francisco update
+
+82. **A new map, shaped like San Francisco.** Ocean on the left, bay on the right, a traced coastline with beaches, cliffs, piers and lakes. 22 districts. Roads that aren't a grid: Markup Street cuts across on the diagonal, the Embarcadon't follows the water, Drive-By Drive runs along the ocean, and there are winding park roads.
+83. **Golden Fields**, the big park: windmill, glasshouse, bandshell, tea garden, swan boats, and bison you should not VENMOO.
+84. **Two bridges.** Golden Bridge goes to Vista Point and a rainbow tunnel. Bay Bridge reaches Pleasure Island and stops there; Oakland is behind the barrier.
+85. **Things worth a detour:** the Big Fork, the Pointy Building, Captain Crusty, the Standoff, the Overpriced Sisters, City Hall, the Palace of Fine-ish Arts, the Wiggle, Greg, Pier 69, the Ferry Building, the ballpark, Alcatrash and more. Walk up to one and the camera pulls back and tips down to show it off. Everywhere else it stays at the usual Chinatown Wars angle.
+86. **Rooftops have lives.** Hot tubs, washing lines, raves, sunbathers (censored), "tomatoes", crime scenes, tents to rent, and messages painted for passing helicopters.
+87. **Painted streets.** Lane markings that face whoever is driving at them, chalk on the pavements, coloured crossings, and big paintings in the middle of some junctions.
+88. **Every street has a name**, on signs you can read whichever way you arrive, and on the map.
+89. **Made-up brands everywhere:** shop fronts, blade signs, two-sided billboards that face the traffic, painted roof ads, bus shelters and posters.
+90. **Gas stations**, GASP and PUMP & DUMP. The pumps explode.
+91. **25/8 stores** in 16 districts: rob the till for very little money, or buy snacks, masks and four kinds of scratch card. Rub the screen to scratch.
+92. **Park Mercedes Pad:** a new safehouse on the circle by the lake, with a garage. Yours from the start, even in an old save.
+93. **The map page zooms** (SQUARE), shows road and landmark names, and draws your route.
+94. Neato's eyes are level in the cutscene drawings.
+95. Fixed: cops stuck behind their own car, partners stuck in shop doorways, a partner shuffling along the kerb when told to drive, overlapping words on the crew chips.
+96. **Runs lighter:** about half the work per frame on the busiest streets. People, wheels, signals and lighting all cost less, the city loads in smaller bites, and details too small to see from far away are skipped.

@@ -2,6 +2,7 @@
 // trace the stencil with your finger on the front touchscreen (desktop/test: right stick moves the needle,
 // hold R to ink). Coverage and neatness decide the pay - and whether they storm out.
 #include "act.h"
+#include "citymap.h"
 #include "hud.h"
 #include "audio.h"
 #include <stdlib.h>
@@ -168,7 +169,7 @@ void update(const Input &in, float dt) {
     lastDown = down;
     if ((in.pressed & B_SQUARE) || timeLeft <= 0) finish();
 }
-static void dots(std::vector<Vtx> &v, float x, float y, float r, RGB c, uint8_t a) {
+static void dots(VtxVec &v, float x, float y, float r, RGB c, uint8_t a) {
     Vtx q[6] = {{x-r,y-r,0,0,0,c.r,c.g,c.b,a},{x+r,y-r,0,0,0,c.r,c.g,c.b,a},{x+r,y+r,0,0,0,c.r,c.g,c.b,a},
                 {x-r,y-r,0,0,0,c.r,c.g,c.b,a},{x+r,y+r,0,0,0,c.r,c.g,c.b,a},{x-r,y+r,0,0,0,c.r,c.g,c.b,a}};
     v.insert(v.end(), q, q + 6);
@@ -184,7 +185,7 @@ void draw() {
     hud::panel2D(CX - half - 6, CY - half - 6, half * 2 + 12, half * 2 + 12, 0, hud::INK, 255);
     hud::panel2D(CX - half, CY - half, half * 2, half * 2, 0, skin, 255);
     for (int i = 0; i < 5; i++) rect2D(CX - half + 20, CY - half + 30 + i * 70, half * 2 - 40, 2, shade(skin, 0.94f), 255);   // skin creases
-    static std::vector<Vtx> v; v.clear();
+    static VtxVec v; v.clear();
     // stencil: purple transfer dashes
     for (size_t i = 0; i < path.size(); i++) if ((i / 3) % 2 == 0) dots(v, path[i].x, path[i].y, 2.2f, rgb(90, 70, 200), 200);
     // fresh ink, with a red halo (it's sore)
@@ -228,6 +229,7 @@ void draw() {
 // ---------------------------------------------------------------- the world side
 void init() {
     buildDesigns();
+    for (auto &p : parlors) city::remap(p.sx, p.sz);
     for (auto &p : parlors) p.ok = act::shopSpot(p.sx, p.sz, p.x, p.z, p.h);
 }
 static int at() { for (int i = 0; i < NP; i++) if (parlors[i].ok && act::near(parlors[i].x, parlors[i].z, 2.6f)) return i; return -1; }

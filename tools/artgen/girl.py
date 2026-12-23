@@ -24,7 +24,18 @@ def load(w,c,t):
     dump([(w,c,t)]); d=open(path(w,c,t),'rb').read(); p=4; ns,=struct.unpack_from('<i',d,0); S=[]
     for _ in range(ns):
         tx,n=struct.unpack_from('<ii',d,p); p+=8; S.append((tx,n,np.frombuffer(d,np.float32,n*2,p).reshape(n,2))); p+=n*8
-    n,=struct.unpack_from('<i',d,p); p+=4; V=np.frombuffer(d,np.float32,n*3,p).reshape(n,3); return S,V
+    n,=struct.unpack_from('<i',d,p); p+=4; V=np.frombuffer(d,np.float32,n*3,p).reshape(n,3)
+    for _ in range(4): V=level(w,S,V)
+    return S,V
+def level(w,S,V):
+    """Her head leans to one side in most poses. A drawing wants both eyes on one line: turn the head back upright about the neck."""
+    if w!=0: return V
+    s=[q[0] for q in MD[w][1] if q[1]==0][0]; o=sum(n for _,n,_ in S[:s]); e=V[o:o+S[s][1]]; m=e[:,0].mean(); e=e.copy(); a,b=e[e[:,0]>m].mean(0),e[e[:,0]<=m].mean(0); d=a-b; f=np.cross(d,[0,1,0]); f/=np.linalg.norm(f); flat=np.array([d[0],0,d[2]]); ang=np.arctan2(d[1],np.linalg.norm(flat))
+    c=(a+b)/2; pv=np.array([c[0]*.3,1.46,c[2]*.3]); t=np.clip((V[:,1]-1.40)/.07,0,1); t=t*t*(3-2*t)
+    for sg in (1,-1):
+        k=f*sg; th=ang*t; P=V-pv; R=P*np.cos(th)[:,None]+np.cross(k,P)*np.sin(th)[:,None]+k*(P@k)[:,None]*(1-np.cos(th))[:,None]+pv; q=R[o:o+S[s][1]]; d2=q[q[:,0]>q[:,0].mean()].mean(0)-q[q[:,0]<=q[:,0].mean()].mean(0)
+        if abs(d2[1])<abs(d[1])*.9: return R.astype(np.float32)
+    return V
 def normals(V,sid):
     P=V.reshape(-1,3,3); fn=np.cross(P[:,1]-P[:,0],P[:,2]-P[:,0]); key=np.concatenate([np.round(V*2000).astype(np.int64),np.repeat(sid,3)[:,None]*0],1); _,inv=np.unique(key,axis=0,return_inverse=True); inv=inv.ravel()
     acc=np.zeros((inv.max()+1,3)); np.add.at(acc,inv,np.repeat(fn,3,0)); N=acc[inv]; return N/np.maximum(np.linalg.norm(N,axis=1,keepdims=True),1e-9)

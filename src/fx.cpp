@@ -53,7 +53,7 @@ struct Scorch { float x, z, r, t; };
 static Scorch scorches[24]; static int scorchHead;
 void scorch(float x, float z, float r) { scorches[scorchHead] = {x, z, r, 120}; scorchHead = (scorchHead + 1) % 24; }
 void drawScorches() {
-    static std::vector<Vtx> v; v.clear();
+    static VtxVec v; v.clear();
     for (auto &s : scorches) {
         if (s.t <= 0) continue;
         float dx = s.x - P.x, dz = s.z - P.z; if (dx * dx + dz * dz > 150 * 150) continue;
@@ -89,7 +89,7 @@ void skid(V3 a0, V3 a1, V3 b0, V3 b1) {
     skidHead = (skidHead + 1) % 700; if (skidN < 700) skidN++;
 }
 void drawSkids() {
-    static std::vector<Vtx> v; v.clear();
+    static VtxVec v; v.clear();
     for (int i = 0; i < skidN; i++) {
         Skid &s = skids[i]; if (s.t <= 0) continue;
         float dx = s.p[0].x - P.x, dz = s.p[0].z - P.z; if (dx * dx + dz * dz > 150 * 150) continue;
@@ -130,7 +130,7 @@ void update(float dt) {
     for (size_t i = 0; i < parts.size(); i++) if (parts[i].life > 0) parts[w++] = parts[i];
     parts.resize(w);
 }
-static void quad(std::vector<Vtx> &v, V3 c, float s, V3 r, V3 u, RGB col, uint8_t a) {
+static void quad(VtxVec &v, V3 c, float s, V3 r, V3 u, RGB col, uint8_t a) {
     V3 p0 = c - r * s - u * s, p1 = c + r * s - u * s, p2 = c + r * s + u * s, p3 = c - r * s + u * s;
     Vtx A = {p0.x, p0.y, p0.z, 0, 1, col.r, col.g, col.b, a}, B = {p1.x, p1.y, p1.z, 1, 1, col.r, col.g, col.b, a};
     Vtx C = {p2.x, p2.y, p2.z, 1, 0, col.r, col.g, col.b, a}, D = {p3.x, p3.y, p3.z, 0, 0, col.r, col.g, col.b, a};
@@ -138,7 +138,7 @@ static void quad(std::vector<Vtx> &v, V3 c, float s, V3 r, V3 u, RGB col, uint8_
 }
 void draw(V3 r, V3 u) {
     if (parts.empty()) return;
-    static std::vector<Vtx> sm, fi;
+    static VtxVec sm, fi;
     sm.clear(); fi.clear();
     for (auto &p : parts) {
         float k = p.life / p.max;
@@ -167,7 +167,7 @@ void draw(V3 r, V3 u) {
     glDepthMask(GL_TRUE); glDisable(GL_BLEND); glDisable(GL_TEXTURE_2D);
 }
 void drawSirens(float t) {
-    static std::vector<Vtx> v; v.clear();
+    static VtxVec v; v.clear();
     bool phase = fmodf(t, 0.5f) < 0.25f;
     for (auto &c : cars) {
         if (c.wrecked || !((c.cop && c.ai == AI_PURSUIT) || c.siren)) continue;

@@ -3,10 +3,19 @@
 #undef quad   // the Vita's newlib has "#define quad quad_t", which renames MeshBuilder::quad in some files and not others
 #include "gl_api.h"
 #include "mathx.h"
+#include <memory>
 #include <vector>
 #include <stdint.h>
 
 struct Vtx { float x, y, z, u, v; uint8_t r, g, b, a; };
+// a vector of vertices that doesn't zero what it's about to have written into it (resize() is on every frame's hot path)
+template <class T> struct RawAlloc : std::allocator<T> {
+    template <class U> struct rebind { typedef RawAlloc<U> other; };
+    RawAlloc() {} template <class U> RawAlloc(const RawAlloc<U> &) {}
+    template <class U> void construct(U *p) { ::new ((void *)p) U; }
+    template <class U, class... A> void construct(U *p, A &&...a) { ::new ((void *)p) U(std::forward<A>(a)...); }
+};
+typedef std::vector<Vtx, RawAlloc<Vtx>> VtxVec;
 struct RGB { uint8_t r, g, b; };
 inline RGB rgb(int r, int g, int b) { return {(uint8_t)r, (uint8_t)g, (uint8_t)b}; }
 RGB shade(RGB c, float k);
@@ -14,7 +23,7 @@ RGB mix(RGB a, RGB b, float t);
 float faceLight(V3 n);  // baked sun shading factor for a face normal
 
 struct MeshBuilder {
-    std::vector<Vtx> v;
+    VtxVec v;
     void tri(V3 a, V3 b, V3 c, RGB col, uint8_t alpha = 255);
     // quad a-b-c-d counter-clockwise when seen from outside; optional uv rect
     void quad(V3 a, V3 b, V3 c, V3 d, RGB col, uint8_t alpha = 255,

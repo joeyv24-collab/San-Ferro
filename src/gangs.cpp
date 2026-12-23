@@ -27,7 +27,7 @@ static float heat[NGANGS];
 static int warKills[MAXD];
 static int turfTaken = 0, opsCleared = 0, lastPayDay = -1;
 int owner(int d) { return d < 0 || d >= MAXD ? 0 : own[d]; }
-static int ndist() { return std::min(world::NDIST, MAXD); }
+static int ndist() { return std::min(world::NTURF, MAXD); }
 static int districtHere() { return world::districtAt(P.x, P.z); }
 
 // ---------------------------------------------------------------- hideouts

@@ -23,16 +23,13 @@ inline void quad2D(float x0, float y0, float x1, float y1, float x2, float y2, f
     drawArrays(v, 6);
 }
 // batched 2D shapes: append to a vertex list, flush with one drawArrays (radar etc.)
-inline void bCircle(std::vector<Vtx> &v, float cx, float cy, float r, RGB c, uint8_t a, int seg) {
-    float s0 = 0, c0 = 1;
-    for (int i = 1; i <= seg; i++) {
-        float an = i * 2 * 3.14159265f / seg, s1 = sinf(an), c1 = cosf(an);
-        v.push_back({cx, cy, 0, 0, 0, c.r, c.g, c.b, a}); v.push_back({cx + c0 * r, cy + s0 * r, 0, 0, 0, c.r, c.g, c.b, a});
-        v.push_back({cx + c1 * r, cy + s1 * r, 0, 0, 0, c.r, c.g, c.b, a});
-        s0 = s1; c0 = c1;
-    }
+inline void bCircle(VtxVec &v, float cx, float cy, float r, RGB c, uint8_t a, int seg) {
+    static float T[33][33][2]; static bool have[33]; if (seg > 32) seg = 32;   // the same few circle sizes, dozens of times a frame
+    if (!have[seg]) { have[seg] = true; for (int i = 0; i <= seg; i++) { float an = i * 2 * 3.14159265f / seg; T[seg][i][0] = cosf(an); T[seg][i][1] = sinf(an); } }
+    size_t n = v.size(); v.resize(n + seg * 3); Vtx *o = &v[n]; const float (*t)[2] = T[seg]; Vtx mid = {cx, cy, 0, 0, 0, c.r, c.g, c.b, a}, p = {cx + r, cy, 0, 0, 0, c.r, c.g, c.b, a};
+    for (int i = 1; i <= seg; i++) { Vtx q = {cx + t[i][0] * r, cy + t[i][1] * r, 0, 0, 0, c.r, c.g, c.b, a}; o[0] = mid; o[1] = p; o[2] = q; o += 3; p = q; }
 }
-inline void bQuad(std::vector<Vtx> &v, float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, RGB c, uint8_t a) {
+inline void bQuad(VtxVec &v, float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, RGB c, uint8_t a) {
     Vtx q[4] = {{x0, y0, 0, 0, 0, c.r, c.g, c.b, a}, {x1, y1, 0, 0, 0, c.r, c.g, c.b, a}, {x2, y2, 0, 0, 0, c.r, c.g, c.b, a}, {x3, y3, 0, 0, 0, c.r, c.g, c.b, a}};
     v.push_back(q[0]); v.push_back(q[1]); v.push_back(q[2]); v.push_back(q[0]); v.push_back(q[2]); v.push_back(q[3]);
 }
@@ -59,7 +56,7 @@ inline void comicText(float x, float y, const char *s, float size, RGB fill, uin
 enum { POP_INFO, POP_GOOD, POP_BAD };
 static const RGB ORANGE = {255, 98, 36};   // the game's accent: Golden Gate paint on a sunny day
 inline void round2D(float x, float y, float w, float h, float r, RGB c, uint8_t a) {
-    static std::vector<Vtx> v; v.clear(); float X[28], Y[28]; r = std::min(r, std::min(w, h) / 2);
+    static VtxVec v; v.clear(); float X[28], Y[28]; r = std::min(r, std::min(w, h) / 2);
     for (int k = 0; k < 4; k++) for (int i = 0; i < 7; i++) { float q = (k + i / 6.f) * 1.5707963f; X[k * 7 + i] = (k == 0 || k == 3 ? x + w - r : x + r) + cosf(q) * r; Y[k * 7 + i] = (k < 2 ? y + h - r : y + r) + sinf(q) * r; }
     float mx = x + w / 2, my = y + h / 2; for (int i = 0; i < 28; i++) { int j = (i + 1) % 28; v.push_back({mx, my, 0, 0, 0, c.r, c.g, c.b, a}); v.push_back({X[i], Y[i], 0, 0, 0, c.r, c.g, c.b, a}); v.push_back({X[j], Y[j], 0, 0, 0, c.r, c.g, c.b, a}); }
     drawArrays(v.data(), (int)v.size());

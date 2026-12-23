@@ -7,7 +7,7 @@
 namespace world {
 const int CELL = 8, BLOCK = 96, CHUNK = 192, NCH = 24, SIZE = NCH * CHUNK, NC = SIZE / CELL;
 
-enum Cell : uint8_t { C_WATER, C_ROAD, C_WALK, C_LOT, C_PARK, C_BEACH, C_PIER, C_BRIDGE, C_PLAZA };
+enum Cell : uint8_t { C_WATER, C_ROAD, C_WALK, C_LOT, C_PARK, C_BEACH, C_PIER, C_BRIDGE, C_PLAZA, C_DRIVE };   // C_DRIVE: a road off the grid (citymap.h) - asphalt, but not one of the streets the grid drivers know
 
 enum Style { S_TOWER, S_MID, S_ROW, S_WARE, S_SPARSE, S_FOREST };
 struct District {
@@ -16,6 +16,7 @@ struct District {
 };
 extern const District DISTRICTS[];
 extern const int NDIST;
+const int NTURF = 19;                     // the districts gangs fight over; the rest are islands
 
 struct Box { float x0, z0, x1, z1, top; };
 struct Spawn { float x, z, heading; int type; uint32_t seed; };
@@ -27,6 +28,7 @@ int districtAt(float x, float z);
 const char *districtName(int d);
 float height(float x, float z);           // walkable surface (deck on bridge)
 bool isWater(float x, float z);
+inline bool drivable(int c) { return c == C_ROAD || c == C_DRIVE || c == C_BRIDGE; }
 // circle-vs-world collision. returns true if pushed; writes push-out vector.
 bool collide(float x, float z, float r, float maxStep, float y, float &px, float &pz);
 bool collideBoat(float x, float z, float r, float &px, float &pz);   // boats: everything but open water (and under bridges) is solid
@@ -39,9 +41,11 @@ GLuint minimap();                          // 512x512 texture of the whole city
 std::vector<Spawn> &pendingSpawns();
 std::vector<Spawn> &pendingPickups();       // type = weapon index or 9 (health)
 bool blocksShot(float x, float z, float y);  // building/prop in the way of a bullet
+bool pumpAt(float x, float z, float r, int &id, V3 &p);   // nearest petrol pump within r (signs.inc)
 bool signalized(int ix, int iz);            // intersection (ix*96+8, iz*96+8) has traffic lights
 bool nearestCell(float x, float z, int type, float maxR, float &ox, float &oz); // centre of nearest cell of a type
 int loadedChunks();
+void creekJumps(float &xa, float &xb, float &z0, float &z1);   // the two bridge-out streets over Ferro Creek and its banks
 int vertexCount();
 void setView(float x, float z, float r);   // cull chunks outside this circle
 float tallestNear(float x, float z, float r); // highest roof around a point

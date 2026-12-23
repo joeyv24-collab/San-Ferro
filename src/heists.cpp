@@ -6,6 +6,7 @@
 //    you know where the fresh load is (double score). The armoured truck runs its cash to a bank - follow it in
 //    and the vault's open while it unloads (and the trolleys are fatter if you tailed it).
 #include "act.h"
+#include "citymap.h"
 #include "hud.h"
 #include "audio.h"
 #include <stdlib.h>
@@ -53,7 +54,7 @@ static const char *runName(const Run &r) {
 }
 
 void init() {
-    for (auto &l : locks) l.ok = world::nearestCell(l.sx, l.sz, world::C_ROAD, 140, l.x, l.z);
+    for (auto &l : locks) { city::remap(l.sx, l.sz); l.ok = world::nearestCell(l.sx, l.sz, world::C_ROAD, 260, l.x, l.z); }
 }
 
 // ---------------------------------------------------------------- spawning
@@ -224,7 +225,7 @@ void draw() {
         float R = 130;
         hud::panel2D(cx - 200, cy - 180, 400, 360, 0, mg.kind == K_MONEY ? rgb(60, 64, 72) : rgb(210, 214, 222), 255);
         if (mg.kind == K_AMMU) { star2D(cx, cy - 150, 18, rgb(40, 90, 230), 255); }
-        static std::vector<Vtx> v; v.clear();
+        static VtxVec v; v.clear();
         int segs = 64; float need = mg.kind == K_MONEY ? 3 * PI : 2 * PI;
         for (int i = 0; i < segs; i++) {
             float a0 = i * 2 * PI / segs, a1 = (i + 1) * 2 * PI / segs;
@@ -463,6 +464,7 @@ bool debug(const char *s) {
         if (runs.empty()) return true;
         Run &r = runs.back(); Car *c = carById(r.car); if (!c || r.state != S_DRIVE) return true;
         float dx = c->goX - c->x, dz = c->goZ - c->z, l = sqrtf(dx * dx + dz * dz) + 1e-3f;
+        for (int k = 0; k < 4 && r.kind != K_AMMU; k++) { float a = k * PI / 2, ux = sinf(a), uz = cosf(a); if (world::cellAt(c->goX - ux * 20, c->goZ - uz * 20) == world::C_ROAD && world::cellAt(c->goX - ux * 70, c->goZ - uz * 70) == world::C_ROAD) { dx = ux; dz = uz; l = 1; break; } }   // up the street it's on
         r.tailT = 30; c->x = c->goX - dx / l * 20; c->z = c->goZ - dz / l * 20; c->y = world::height(c->x, c->z); c->h = atan2f(dx, dz); c->vx = c->vz = 0;
         if (P.car >= 0) { Car &pc = cars[P.car]; pc.x = c->x - dx / l * 50; pc.z = c->z - dz / l * 50; pc.y = world::height(pc.x, pc.z); pc.vx = pc.vz = 0; P.x = pc.x; P.z = pc.z; }
         else { P.x = c->x - dx / l * 50; P.z = c->z - dz / l * 50; P.y = world::height(P.x, P.z); }

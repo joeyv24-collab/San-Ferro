@@ -115,7 +115,7 @@ void SpatialMesh::build(const MeshBuilder &mb, float cell) {
         key.push_back({cz * 100000 + cx, i});
     }
     std::stable_sort(key.begin(), key.end(), [](const std::pair<long long, int> &a, const std::pair<long long, int> &b) { return a.first < b.first; });
-    std::vector<Vtx> buf;
+    VtxVec buf;
     for (size_t s = 0; s < key.size();) {
         size_t e = s; buf.clear();
         Part p; p.b[0] = p.b[1] = p.b[2] = 1e30f; p.b[3] = p.b[4] = p.b[5] = -1e30f;
@@ -224,7 +224,7 @@ static const float FONT_TH = 128.f;   // atlas height: plain glyphs in rows 0-31
 static float WHITE_U = 124 / 128.f, WHITE_V = 28 / FONT_TH;   // centre of a solid white block in the font texture
 namespace r2d {
 bool pending = false, texOn = false;
-static std::vector<Vtx> q;
+static VtxVec q;
 static int mode = 0;          // 0: draw with the caller's texture state; 1: font texture (glyphs + white-texel shapes)
 static bool in2D = false;
 void flush() {
@@ -314,7 +314,7 @@ void rect2D(float x, float y, float w, float h, RGB c, uint8_t a) {
     put(o, x, y, u, vv, c, a); put(o, x + w, y + h, u, vv, c, a); put(o, x, y + h, u, vv, c, a);
 }
 void circle2D(float cx, float cy, float r, RGB c, uint8_t a, int seg) {
-    static std::vector<Vtx> tmp; tmp.resize(seg * 3);
+    static VtxVec tmp; tmp.resize(seg * 3);
     Vtx *o = tmp.data();
     float c0 = 1, s0 = 0;
     for (int i = 0; i < seg; i++) {
@@ -447,7 +447,7 @@ static Vtx *glyphs(Vtx *o, float x, float y, const char *s, float size, RGB c, u
 static void textRun(float x, float y, const char *s, float size, RGB c, uint8_t a, float skew, int how) {   // how: 0 plain, 1 ink then letters, 2 the ink shape in one colour
     int n = glyphCount(s) * 6 * (how == 1 ? 2 : 1);
     if (!n) return;
-    static std::vector<Vtx> tmp;
+    static VtxVec tmp;
     Vtx *o;
     if (r2d::in2D) o = r2d::alloc(1, n);
     else { tmp.resize(n); o = tmp.data(); }

@@ -29,7 +29,7 @@ static bool berth(float sx, float sz, float &ox, float &oz, float &oh) {
     return false;
 }
 void init() {
-    static const struct { float x, z; const char *n; } SEEDS[] = {{2700, 700, "PIER 9 MARINA"}, {3500, 900, "SIGNAL POINT DOCK"}, {1400, 1800, "WEST BAY LANDING"}, {2200, 600, "FISHERMAN'S WHARF"}};
+    static const struct { float x, z; const char *n; } SEEDS[] = {{2790, 700, "PIER 45 MARINA"}, {3480, 1390, "FERRY DOCK"}, {2120, 820, "YACHT HARBOR"}, {2660, 300, "ALCATRASH LANDING"}, {4040, 1240, "PLEASURE ISLAND DOCK"}, {3640, 2700, "CATPATCH SLIP"}};
     for (auto &s : SEEDS) { Marina m{}; m.name = s.n; m.ok = berth(s.x, s.z, m.x, m.z, m.h); if (m.ok) marinas.push_back(m); }
 }
 void update(float dt) {

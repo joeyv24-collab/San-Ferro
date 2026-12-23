@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <algorithm>
+#include <string.h>
 
 namespace peds {
 std::vector<Ped> list;
@@ -451,7 +452,12 @@ void update(float dt) {
             float dxt = tx - p.x, dzt = tz - p.z, dt2 = sqrtf(dxt * dxt + dzt * dzt) + 1e-4f;
             p.speed *= stagger;
             if (st >= 2 && dp > 4 && dp < 27 && !(playerInCar && pcarSp < 1.5f && dp < 9)) armed = gunfight(p, px, pz, dp, armed, p.speed, dt) && armed;
-            else if (dp > stop) move(p, dxt / dt2 * p.speed, dzt / dt2 * p.speed, dt, true, 9);
+            else if (dp > stop) {
+                float ux = dxt / dt2, uz = dzt / dt2; p.jamT += dt;
+                if (p.jamT > 0.5f) { float mx = p.x - p.jamX, mz = p.z - p.jamZ; if (mx * mx + mz * mz < 1.2f && p.sideT <= 0) { p.sideT = 1.1f; p.sideA = p.sideA > 0 ? -1.75f : 1.75f; } p.jamT = 0; p.jamX = p.x; p.jamZ = p.z; }   // their own cruiser's in the way: go round it
+                if (p.sideT > 0) { p.sideT -= dt; float c = cosf(p.sideA), n = sinf(p.sideA), rx = ux * c - uz * n; uz = ux * n + uz * c; ux = rx; }
+                move(p, ux * p.speed, uz * p.speed, dt, true, 9);
+            }
             else { p.speed = 0; p.h = atan2f(dxp, dzp); }
             if (armed && p.shootT <= 0) {
                 float moving = playerInCar ? pcarSp * 0.004f : P.speed * 0.01f;
@@ -586,7 +592,7 @@ void update(float dt) {
 
 // ---------------------------------------------------------------- drawing
 static MeshBuilder mb;
-static std::vector<Vtx> s_ink;   // CTW ink outline: slightly fattened near-black copy of every part, drawn first
+static VtxVec s_ink;   // CTW ink outline: slightly fattened near-black copy of every part, drawn first
 static bool s_inkOn = false;
 // one box of a person: corners from the matrix axes (3 scaled columns + adds instead of 8 full
 // transforms), and the 5 face shades from 3 normals (a box's opposite faces share one) instead
@@ -600,6 +606,15 @@ static inline void boxCorners(const M4 &m, float x0, float y0, float z0, float x
     ex = v3(m.m[0], m.m[1], m.m[2]) * (x1 - x0); ey = v3(m.m[4], m.m[5], m.m[6]) * (y1 - y0); ez = v3(m.m[8], m.m[9], m.m[10]) * (z1 - z0);
     p[0] = o; p[1] = o + ex; p[3] = o + ez; p[2] = p[1] + ez; p[4] = o + ey; p[5] = p[1] + ey; p[6] = p[2] + ey; p[7] = p[3] + ey;
 }
+static inline uint32_t pack(RGB c) { Vtx v; v.r = c.r; v.g = c.g; v.b = c.b; v.a = 255; uint32_t w; memcpy(&w, &v.r, 4); return w; }
+struct Bands {   // lit / mid / shadow / deep, ready to store; the band test needs no square root
+    uint32_t c[4]; Bands(RGB q) { c[0] = pack(shade(q, 1.06f)); c[1] = pack(shade(q, 0.88f)); c[2] = pack(shade(q, 0.72f)); c[3] = pack(shade(q, 0.62f)); }
+    inline uint32_t of(V3 n) const { float d = n.x * SUN_N.x + n.y * SUN_N.y + n.z * SUN_N.z, l2 = n.x * n.x + n.y * n.y + n.z * n.z, d2 = d * d; return d > 0 ? (d2 > 0.25f * l2 ? c[0] : d2 > 0.0025f * l2 ? c[1] : c[2]) : (d2 < 0.2025f * l2 ? c[2] : c[3]); }
+};
+struct VtxW { float x, y, z, u, v; uint32_t c; };
+static inline void putV(Vtx *o, V3 p, uint32_t c) { VtxW *w = (VtxW *)(void *)o; w->x = p.x; w->y = p.y; w->z = p.z; w->u = 0; w->v = 0; w->c = c; }
+static inline void putC(Vtx *o, const VtxW &p, uint32_t c) { VtxW *w = (VtxW *)(void *)o; *w = p; w->c = c; }
+static inline void putQuadW(Vtx *&o, V3 a, V3 b, V3 c, V3 d, uint32_t k) { putV(o, a, k); putV(o + 1, b, k); putV(o + 2, c, k); putV(o + 3, a, k); putV(o + 4, c, k); putV(o + 5, d, k); o += 6; }
 static inline void putQuad(Vtx *&o, V3 a, V3 b, V3 c, V3 d, RGB col) {
     Vtx A = {a.x, a.y, a.z, 0, 0, col.r, col.g, col.b, 255}, B = {b.x, b.y, b.z, 0, 0, col.r, col.g, col.b, 255};
     Vtx C = {c.x, c.y, c.z, 0, 0, col.r, col.g, col.b, 255}, D = {d.x, d.y, d.z, 0, 0, col.r, col.g, col.b, 255};
@@ -617,34 +632,39 @@ static void part(const M4 &m, float x0, float y0, float z0, float x1, float y1, 
         putQuad(o, p[7], p[6], p[5], p[4], k);
     }
     boxCorners(m, x0, y0, z0, x1, y1, z1, p, ex, ey, ez);
-    float dz = sunDot(cross(ex, ey)), dx = sunDot(cross(ey, ez)), dy = sunDot(cross(ez, ex));
+    V3 nz = cross(ex, ey), nx = cross(ey, ez), ny = cross(ez, ex); const Bands K(c);
     size_t n = mb.v.size(); mb.v.resize(n + 30); Vtx *o = &mb.v[n];
-    putQuad(o, p[3], p[2], p[6], p[7], shade(c, lightK(dz))); putQuad(o, p[1], p[0], p[4], p[5], shade(c, lightK(-dz)));
-    putQuad(o, p[2], p[1], p[5], p[6], shade(c, lightK(dx))); putQuad(o, p[0], p[3], p[7], p[4], shade(c, lightK(-dx)));
-    putQuad(o, p[7], p[6], p[5], p[4], shade(c, lightK(dy)));
+    putQuadW(o, p[3], p[2], p[6], p[7], K.of(nz)); putQuadW(o, p[1], p[0], p[4], p[5], K.of(nz * -1.f));
+    putQuadW(o, p[2], p[1], p[5], p[6], K.of(nx)); putQuadW(o, p[0], p[3], p[7], p[4], K.of(nx * -1.f));
+    putQuadW(o, p[7], p[6], p[5], p[4], K.of(ny));
 }
 // ---- shaped parts: a stack of soft-cornered cross-sections, bottom to top, capped. Limbs taper, heads round off, coats flare
 struct Ring { float y, hx, hz, cz; };
-static void ringPts(const M4 &m, const Ring &r, float e, float dy, V3 *o, int n) {
-    float a = r.hx + e, b = r.hz + e, ka = a * 0.56f, kb = b * 0.56f, y = r.y + dy; V3 c = m4xform(m, v3(0, y, r.cz)), X = v3(m.m[0], m.m[1], m.m[2]), Z = v3(m.m[8], m.m[9], m.m[10]);
-    if (n == 4) { V3 x = X * (a * 0.94f), z = Z * (b * 0.94f); o[0] = c - x + z; o[1] = c + x + z; o[2] = c + x - z; o[3] = c - x - z; return; }
-    V3 x = X * a, z = Z * b, x2 = X * ka, z2 = Z * kb;   // counter-clockwise from above, starting front left
-    o[0] = c - x2 + z; o[1] = c + x2 + z; o[2] = c + x + z2; o[3] = c + x - z2; o[4] = c + x2 - z; o[5] = c - x2 - z; o[6] = c - x - z2; o[7] = c - x + z2;
+static void ringPts(const M4 &m, const Ring &r, float e, float dy, VtxW *o, int n) {
+    float a = r.hx + e, b = r.hz + e, y = r.y + dy; V3 c = m4xform(m, v3(0, y, r.cz)); const float *M = m.m;
+    auto P = [&](int i, float dx, float dyy, float dz) { o[i].x = c.x + dx; o[i].y = c.y + dyy; o[i].z = c.z + dz; };
+    if (n == 4) { a *= 0.94f; b *= 0.94f; float xx = M[0] * a, xy = M[1] * a, xz = M[2] * a, zx = M[8] * b, zy = M[9] * b, zz = M[10] * b; P(0, zx - xx, zy - xy, zz - xz); P(1, xx + zx, xy + zy, xz + zz); P(2, xx - zx, xy - zy, xz - zz); P(3, -xx - zx, -xy - zy, -xz - zz); return; }
+    float xx = M[0] * a, xy = M[1] * a, xz = M[2] * a, zx = M[8] * b, zy = M[9] * b, zz = M[10] * b, ux = xx * 0.56f, uy = xy * 0.56f, uz = xz * 0.56f, wx = zx * 0.56f, wy = zy * 0.56f, wz = zz * 0.56f;   // counter-clockwise from above, starting front left
+    P(0, zx - ux, zy - uy, zz - uz); P(1, zx + ux, zy + uy, zz + uz); P(2, xx + wx, xy + wy, xz + wz); P(3, xx - wx, xy - wy, xz - wz); P(4, ux - zx, uy - zy, uz - zz); P(5, -ux - zx, -uy - zy, -uz - zz); P(6, -xx - wx, -xy - wy, -xz - wz); P(7, wx - xx, wy - xy, wz - xz);
 }
 static bool s_detail = true;   // faces, belts, badges, soft corners: only close enough to read (Vita vertex budget)
 static void rings(const M4 &m, const Ring *r, int k, RGB c, bool ink = true) {
-    int n = s_detail ? 8 : 4; V3 a[8], b[8];
+    int n = s_detail ? 8 : 4; static VtxW buf[2][9]; const Bands K(c); static const uint32_t INKW = pack(rgb(14, 8, 24));   // (texture coordinates in buf stay 0)
     for (int pass = s_inkOn && ink ? 0 : 1; pass < 2; pass++) {
         float e = pass ? 0.f : 0.028f; int step = pass || !s_detail ? n : 4;   // the ink copy is always the simple shape
-        std::vector<Vtx> &out = pass ? mb.v : s_ink; size_t at = out.size(); out.resize(at + (k - 1) * step * 6 + (step - 2) * 3); Vtx *o = &out[at]; RGB q = rgb(14, 8, 24);
-        ringPts(m, r[0], e, pass ? 0 : -0.012f, a, step);
+        VtxVec &out = pass ? mb.v : s_ink; size_t at = out.size(); out.resize(at + (k - 1) * step * 6 + (step - 2) * 3); Vtx *o = &out[at]; uint32_t q = INKW;
+        VtxW *a = buf[0], *b = buf[1]; ringPts(m, r[0], e, pass ? 0 : -0.012f, a, step); a[step] = a[0];
         for (int i = 1; i < k; i++) {
-            ringPts(m, r[i], e, pass ? 0 : i == k - 1 ? 0.014f : 0, b, step);
-            for (int j = 0; j < step; j++) { int j2 = (j + 1) % step; if (pass) q = shade(c, lightK(sunDot(cross(a[j2] - a[j], b[j] - a[j])))); putQuad(o, a[j], a[j2], b[j2], b[j], q); }
-            for (int j = 0; j < step; j++) a[j] = b[j];
+            ringPts(m, r[i], e, pass ? 0 : i == k - 1 ? 0.014f : 0, b, step); b[step] = b[0];
+            for (int j = 0; j < step; j++) {
+                const VtxW &p0 = a[j], &p1 = a[j + 1], &q1 = b[j + 1], &q0 = b[j];
+                if (pass) { float ex = p1.x - p0.x, ey = p1.y - p0.y, ez = p1.z - p0.z, fx = q0.x - p0.x, fy = q0.y - p0.y, fz = q0.z - p0.z; q = K.of({ey * fz - ez * fy, ez * fx - ex * fz, ex * fy - ey * fx}); }
+                putC(o, p0, q); putC(o + 1, p1, q); putC(o + 2, q1, q); putC(o + 3, p0, q); putC(o + 4, q1, q); putC(o + 5, q0, q); o += 6;
+            }
+            std::swap(a, b);
         }
-        if (pass) q = shade(c, lightK(sunDot(cross(a[1] - a[0], a[2] - a[1]))));
-        for (int j = 1; j + 1 < step; j++) { V3 t[3] = {a[0], a[j], a[j + 1]}; for (V3 &p : t) { Vtx x = {p.x, p.y, p.z, 0, 0, q.r, q.g, q.b, 255}; *o++ = x; } }
+        if (pass) { V3 u = {a[1].x - a[0].x, a[1].y - a[0].y, a[1].z - a[0].z}, w = {a[2].x - a[1].x, a[2].y - a[1].y, a[2].z - a[1].z}; q = K.of(cross(u, w)); }
+        for (int j = 1; j + 1 < step; j++) { putC(o, a[0], q); putC(o + 1, a[j], q); putC(o + 2, a[j + 1], q); o += 3; }
     }
 }
 // a flat patch on the front (+z) plane of a part's space at depth z: faces, badges, prints. One quad, never inked.
@@ -874,7 +894,7 @@ static void person(const Ped &p, bool far) {
         V3 hand = m4xform(rf, v3(0, -0.34f - du, 0)); float k = PLAYER_SCALE, top2 = p.y + 2.22f * k * tall + 0.02f * sinf(s_clock * 3 + (L & 63)), R1 = 0.66f * k, R0 = 0.36f * k;
         V3 tip = {lerpf(hand.x, p.x, 0.75f), top2, lerpf(hand.z, p.z, 0.75f)}; float cs[9], sn[9];
         for (int i = 0; i <= 8; i++) { cs[i] = cosf(i * PI / 4 + p.h); sn[i] = sinf(i * PI / 4 + p.h); }
-        auto tri = [&](std::vector<Vtx> &o, V3 a, V3 b, V3 c, RGB q) { for (V3 v : {a, b, c}) o.push_back({v.x, v.y, v.z, 0, 0, q.r, q.g, q.b, 255}); };
+        auto tri = [&](VtxVec &o, V3 a, V3 b, V3 c, RGB q) { for (V3 v : {a, b, c}) o.push_back({v.x, v.y, v.z, 0, 0, q.r, q.g, q.b, 255}); };
         for (int i = 0; i < 8; i++) {
             auto at = [&](int j, float r, float y) { return v3(tip.x + cs[j] * r, tip.y - y * k, tip.z + sn[j] * r); };
             V3 a = at(i, R0, 0.07f), b = at(i + 1, R0, 0.07f), c = at(i, R1, 0.25f), d = at(i + 1, R1, 0.25f);
@@ -1010,7 +1030,7 @@ void draw() {
         { float bd = 130.f - 22.f * g_quality; if (d2 > bd * bd) continue; }
         if (!cull::sphere(p.x, p.y + 0.9f, p.z, 2.6f)) continue;   // off screen: skip the whole body build
         if (p.hs > 1e8f || p.state == PED_DOWN || p.state == PED_DEAD) p.hs = p.h; else { float dh = wrapAngle(p.h - p.hs); p.hs = wrapAngle(p.hs + clampf(dh, -0.2f, 0.2f)); }
-        const float inkD = 60.f - 16.f * g_quality, detD = 42.f - 11.f * g_quality;
+        const float zoom = clampf(1 - (cameraHeight() - P.y - 60) / 14, 0.22f, 1), inkD = 60.f - 16.f * g_quality, detD = (42.f - 11.f * g_quality) * zoom;   // pulled right out (landmarks), nobody has a face
         bool outline = d2 < inkD * inkD;   // ink only where it reads (keeps Vita vertex cost down)
         s_inkOn = outline;
         s_detail = d2 < detD * detD;
@@ -1038,7 +1058,7 @@ void draw() {
     drawArrays(mb.v.data(), (int)mb.v.size());
 }
 void drawShadows() {
-    static std::vector<Vtx> v; v.clear();
+    static VtxVec v; v.clear();
     for (auto &p : list) {
         float dx = p.x - P.x, dz = p.z - P.z;
         if (dx * dx + dz * dz > 130 * 130) continue;
