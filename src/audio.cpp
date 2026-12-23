@@ -419,7 +419,7 @@ void update() {
     float engG = 0, skidG = 0, engF = 40, bright = 0;
     if (P.car >= 0 && P.car < (int)cars.size() && !menu) {
         const Car &c = cars[P.car];
-        if (!c.wrecked) {
+        if (!c.wrecked && !P.hide) {
             float sp = fabsf(carSpeed(c)), top = CAR_TYPES[c.type].top;
             // fake gearbox: rpm climbs through each gear then drops
             float g = sp / (top * 0.25f + 1); int gear = (int)g; if (gear > 3) gear = 3;

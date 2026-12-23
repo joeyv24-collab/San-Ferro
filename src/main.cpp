@@ -7,6 +7,7 @@
 #include "game.h"
 #include "prof.h"
 #include "audio.h"
+#include "texts.h"
 #include "act.h"
 #include <functional>
 static std::function<void(float, float, RGB, const char *, bool)> radarBlip;
@@ -256,7 +257,7 @@ static void debugCmd(const char *s) {
     else if (sscanf(s, "jobt %f", &a) == 1) jobs::addTimeForTest(a);
     else if (sscanf(s, "rob %f", &a) == 1) { float x = P.x, z = P.z; rob::debugGoto(x, z, (int)a); char t2[48]; snprintf(t2, sizeof t2, "tp %.1f %.1f", x, z); debugCmd(t2); }
     else if (!strcmp(s, "mail  ")) { extern void forceMailHook(); forceMailHook(); }
-    else if (sscanf(s, "pda %f", &a) == 1) { ui::openPDA(); }
+    else if (sscanf(s, "pda %f", &a) == 1) { ui::openPDA(); ui::setTab((int)a); }
     else if (sscanf(s, "goto %31s", w) == 1) {   // teleport to a named feature
         float tx = P.x, tz = P.z;
         if (!strcmp(w, "spray") && !prop::sprays.empty()) { tx = prop::sprays[0].x; tz = prop::sprays[0].z - (P.car >= 0 ? 0 : 14); }
@@ -288,6 +289,7 @@ static void debugCmd(const char *s) {
         static const int T[] = {CAR_FEROCE, CAR_CABBIE, CAR_VELA, CAR_CRUISER, CAR_PICO, CAR_BISON, CAR_MULE, CAR_AMBULANCE, CAR_FEROCE, CAR_VELA, CAR_PICO, CAR_BISON};
         for (int i = 0; i < 12; i++) { Car c; c.type = T[i]; c.color = i; c.h = a; c.x = P.x - 9 + (i % 6) * 3.7f; c.z = P.z - 3 - (i / 6) * 7.5f; c.y = world::height(c.x, c.z); c.cop = c.type == CAR_CRUISER; addCar(c); }
     }
+    else if (!strcmp(s, "lightstat  ")) printf("LIGHTS met %d run %d\n", traffic::lightsMet, traffic::lightsRun);
     else if (!strcmp(s, "trafstat  ")) { int n = 0, st = 0, w8 = 0; float v = 0, hp = 0; for (auto &c : cars) if (c.ai == AI_TRAFFIC && c.hasDriver) { float q = sqrtf(c.vx * c.vx + c.vz * c.vz); n++; v += q; st += q < 0.5f; hp += c.health; } else if (c.wrecked) w8++; printf("TRAF n %d v %.1f stopped %d hp %.0f wrecks %d\n", n, v / (n + 1e-3f), st, hp / (n + 1e-3f), w8); }
     else if (sscanf(s, "car %31s", w) == 1) {
         Car c; c.type = atoi(w) % NCARTYPES; c.color = rand() % 10; c.h = P.h;
@@ -513,7 +515,8 @@ static bool updateBoard(const Input &in, float dt) {   // true while she's busy 
     P.y = world::height(P.x, P.z); P.idleT += dt; P.walkW = P.speed > 1;
     return true;
 }
-static void updatePlayer(const Input &in, float dt) {
+static void updatePlayer(const Input &in0, float dt) {
+    Input in = in0;
     float fx = sinf(camYaw), fz = cosf(camYaw), rx = -cosf(camYaw), rz = sinf(camYaw);
     bool busyWas = hotCar || board.kind;   // CIRCLE cancels these: the same press mustn't roll too
     if (hotCar || board.kind || P.car >= 0) P.rollT = 0;   // a roll ends when she gets busy with a car
@@ -749,6 +752,10 @@ static void updatePlayer(const Input &in, float dt) {
     } else {
         Car &c = cars[P.car];
         CarInput ci;
+        {   // parked, CIRCLE held: engine off, lights off, everybody down
+            bool can = !isBoat(c.type) && c.type != CAR_TRAM && fabsf(carSpeed(c)) < 1.8f && !c.wrecked && (in.held & B_CIRCLE); P.hideT = can ? P.hideT + dt : 0; bool was = P.hide; P.hide = can && P.hideT > 0.22f;
+            if (P.hide) { in.held &= ~(B_R | B_L); in.lx = 0; in.rx = in.ry = 0; c.lights = false; in.held |= B_CROSS; if (!was) audio::ui(2); } else if (was) { c.lights = true; audio::ui(1); }
+        }
         ci.throttle = (in.held & B_R) ? 1.f : 0.f;
         ci.brake = (in.held & B_L) ? 1.f : 0.f;
         P.steer = approach(P.steer, in.lx, (fabsf(in.lx) > fabsf(P.steer) ? 5.f : 9.f) * dt);  // smooth analog steering
@@ -762,6 +769,7 @@ static void updatePlayer(const Input &in, float dt) {
             weapons::fire(w, c.x, c.z, c.y + 1.9f, aimH, weapons::BY_PLAYER, c.id, 0.04f);
             weapons::inv.ammo[w]--; weapons::inv.cool = 1.f / weapons::DEFS[w].rate;
         }
+        { static float ph = 0; float w = wrapAngle(c.h - ph) / std::max(dt, 1e-3f), v = carSpeed(c); ph = c.h; static float hold = 0; int8_t b = v > 2 && v < 15 && fabsf(w) > 0.30f && !ci.handbrake ? (w > 0 ? 1 : -1) : 0; c.blinkT += dt; if (b) { if (!c.blink) c.blinkT = 0; c.blink = b; hold = 0.7f; } else if ((hold -= dt) <= 0) c.blink = 0; }   // yours come on as you turn in
         updateCar(c, ci, dt);
         audio::playerInput(ci.throttle);
         P.x = c.x; P.z = c.z; P.y = c.y; P.h = c.h;
@@ -866,7 +874,7 @@ static void updateCamera(float dt) {
     float tx = P.x, tz = P.z, wantH = 30, wlx = 0, wlz = 0;
     if (P.car >= 0) {
         Car &c = cars[P.car]; float sp = fabsf(carSpeed(c)), vel = sqrtf(c.vx * c.vx + c.vz * c.vz);
-        wlx = c.vx * 0.6f; wlz = c.vz * 0.6f; wantH = 38 + std::min(sp, 45.f) * 0.7f;
+        wlx = c.vx * 0.6f; wlz = c.vz * 0.6f; wantH = P.hide ? 27 : 38 + std::min(sp, 45.f) * 0.7f;
         float l = sqrtf(wlx * wlx + wlz * wlz); if (l > 22) { wlx *= 22 / l; wlz *= 22 / l; }
         // swing round behind the direction of travel (not the nose: a drift or a spin doesn't whip the camera),
         // quicker the faster you go; reversing never flips it round
@@ -897,6 +905,7 @@ static void updateCamera(float dt) {
 float debugCamH = 0;   // test harness: pull the camera in for model close-ups
 static M4 viewMatrix(V3 &eyeOut) {
     float camH = debugCamH > 0 ? debugCamH : ::camH;
+    if (cine::on()) { V3 e, a; cine::view(e, a); eyeOut = e; return m4lookat(e, a, {0, 1, 0}); }
     float back = camH / tanf(CAM_PITCH);
     V3 at = {camX, camY, camZ};
     V3 eye = {camX - sinf(camYaw) * back, camY + camH, camZ - cosf(camYaw) * back};
@@ -973,6 +982,37 @@ void drawTalkers(int left, int right, int speaking, const char *clip, float t, f
         glPopMatrix();
     }
     selectModel(econ::who);
+}
+// one of the sisters standing on a set, holding a pose. Face: -1 leaves it to the clip
+void drawActress(int who, float x, float y, float z, float yaw, const char *clip, float ct, const int *face, RGB tint, int slot, bool fresh) {
+    static Animator S[6]; Animator &A = S[slot % 6]; if (fresh) A = Animator(); selectModel(who); GLuint saved = neato.tex.size() > 3 && curModel == 0 ? neato.tex[3] : 0; if (saved) if (GLuint t = act::outfitTex(who)) neato.tex[3] = t;
+    float s = 1.09f * (1 + (MODEL_SCALE[curModel] - 1) * 0.8f); AnimIn an; an.unit = s; an.x = 3.f + who; an.idleT = 1.3f + who; if (clip) { an.extra = neato.find(clip); an.extraT = ct; } if (fresh) { A.update(neato, an, 0.4f); A.update(neato, an, 0.4f); } else A.update(neato, an, 0.0001f);
+    if (face) { static const int R_[3] = {0, 2, 3}; for (int k = 0; k < 3; k++) if (face[k] >= 0) neato.cell[R_[k]] = face[k]; }
+    M4 m = m4trans(x, y, z) * m4roty(yaw) * m4scale(s); glPushMatrix(); glMultMatrixf(m.m);
+    { M4 o = m4trans(0, -0.006f, 0) * m4scale3(1.045f, 1.008f, 1.045f); glPushMatrix(); glMultMatrixf(o.m); glDepthMask(GL_FALSE); neato.render(false, rgb(14, 8, 16), 255); glDepthMask(GL_TRUE); glPopMatrix(); }
+    glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.5f); neato.render(true, tint); glDisable(GL_ALPHA_TEST);
+    if (neato.headBone >= 0) { M4 hm = neato.boneMatrix(neato.headBone); glPushMatrix(); glMultMatrixf(hm.m); biz::drawAccessories(who, headLo, headLo, headHi); glPopMatrix(); }
+    glPopMatrix(); if (saved) neato.tex[3] = saved; selectModel(econ::who); glDisable(GL_TEXTURE_2D);
+}
+// her face in a small circle, for texts. A ring drawn first at the front of the depth buffer cuts the square picture to a disc
+void drawFace(int who, float cx, float cy, float r, RGB bg) {
+    int S = (int)(r * 2 + 0.5f), X = (int)(cx - r), Y = (int)(cy - r); sfSync(); glViewport(X, SCREEN_H - Y - S, S, S);
+    glClear(GL_DEPTH_BUFFER_BIT); glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDepthMask(GL_TRUE); cull::off(); glDisable(GL_TEXTURE_2D);
+    glMatrixMode(GL_PROJECTION); M4 o = m4ortho(-1, 1, -1, 1, -1, 1); glLoadMatrixf(o.m); glMatrixMode(GL_MODELVIEW); glLoadIdentity();
+    static std::vector<Vtx> v; v.clear(); auto P2 = [&](float a, float q, float z, RGB c, uint8_t al) { v.push_back({cosf(a) * q, sinf(a) * q, z, 0, 0, c.r, c.g, c.b, al}); };
+    for (int i = 0; i < 24; i++) { float a = i * PI / 12, b = (i + 1) * PI / 12; P2(a, 0.97f, 0.99f, bg, 0); P2(a, 2, 0.99f, bg, 0); P2(b, 2, 0.99f, bg, 0); P2(a, 0.97f, 0.99f, bg, 0); P2(b, 2, 0.99f, bg, 0); P2(b, 0.97f, 0.99f, bg, 0); }
+    glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); drawArrays(v.data(), (int)v.size()); v.clear();
+    for (int i = 0; i < 24; i++) { float a = i * PI / 12, b = (i + 1) * PI / 12; P2(0, 0, -0.99f, mix(bg, rgb(255, 255, 255), 0.25f), 255); P2(a, 1, -0.99f, bg, 255); P2(b, 1, -0.99f, bg, 255); }
+    drawArrays(v.data(), (int)v.size()); glDisable(GL_BLEND);
+    selectModel(who); GLuint saved = neato.tex.size() > 3 && curModel == 0 ? neato.tex[3] : 0; if (saved) if (GLuint t = act::outfitTex(who)) neato.tex[3] = t;
+    static Animator face[NMODELS]; static float fc = 0; fc += 1 / 60.f; AnimIn an; an.unit = 1; an.idleT = fc; face[curModel].update(neato, an, 1 / 60.f);
+    V3 e = neato.eyes; if (neato.headBone >= 0) { M4 hm = neato.boneMatrix(neato.headBone); (void)hm; }
+    glMatrixMode(GL_PROJECTION); M4 pr = m4persp(20.f * PI / 180.f, 1, 0.3f, 12.f); glLoadMatrixf(pr.m); glMatrixMode(GL_MODELVIEW);
+    M4 vw = m4lookat({e.x + 0.35f, e.y + 0.02f, e.z + 1.75f}, {e.x, e.y - 0.05f, 0}, {0, 1, 0}); glLoadMatrixf(vw.m);
+    { M4 q = m4trans(0, -0.004f, 0) * m4scale3(1.05f, 1.006f, 1.05f); glPushMatrix(); glMultMatrixf(q.m); glDepthMask(GL_FALSE); neato.render(false, rgb(14, 8, 24), 255); glDepthMask(GL_TRUE); glPopMatrix(); }
+    glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.5f); neato.render(true, rgb(255, 255, 255)); glDisable(GL_ALPHA_TEST);
+    if (neato.headBone >= 0) { M4 hm = neato.boneMatrix(neato.headBone); glPushMatrix(); glMultMatrixf(hm.m); biz::drawAccessories(who, headLo, headLo, headHi); glPopMatrix(); }
+    if (saved) neato.tex[3] = saved; selectModel(econ::who); glDisable(GL_TEXTURE_2D); glViewport(0, 0, SCREEN_W, SCREEN_H);
 }
 static V3 s_xrayEye = {0, 0, 0};
 static float boardScale = 1; static V3 boardOff = {0, 0, 0};
@@ -1098,10 +1138,12 @@ static void drawCarLights(float night) {
     for (auto &c : cars) {
         if (c.wrecked) continue;
         float dx = c.x - P.x, dz = c.z - P.z; if (dx * dx + dz * dz > 160 * 160) continue;
-        bool lit = night > 0.1f && (c.lights || c.driven || c.hasDriver);
-        if (!c.braking && !lit) continue;
+        if (P.hide && P.car >= 0 && &c == &cars[P.car]) continue;
+        bool lit = night > 0.1f && (c.lights || c.driven || c.hasDriver), flash = c.blink && fmodf(c.blinkT, 0.74f) < 0.4f;
+        if (!c.braking && !lit && !flash) continue;
         const CarType &t = CAR_TYPES[c.type];
         float fx = sinf(c.h), fz = cosf(c.h), rx = cosf(c.h), rz = -sinf(c.h), L = t.len / 2 + 0.1f, Wd = t.wid / 2 - 0.35f, y = c.y + 0.75f;
+        if (flash) for (int s = -1; s <= 1; s += 2) if (c.blink == 2 || c.blink == s) for (int e = -1; e <= 1; e += 2) { float q = (Wd + 0.28f) * s, bx = c.x + fx * (L - 0.12f) * e + rx * q, bz = c.z + fz * (L - 0.12f) * e + rz * q; glow(bx, y + 0.12f, bz, 0.95f, rgb(255, 150, 20), 255); glow(bx, y + 0.13f, bz, 0.42f, rgb(255, 220, 120), 255); streak(bx, bz, 0.4f, rgb(255, 140, 20), (uint8_t)(120 + night * 120)); }
         for (int s = -1; s <= 1; s += 2) {
             float ox = rx * Wd * s, oz = rz * Wd * s;
             if (c.braking) { glow(c.x - fx * L + ox, y, c.z - fz * L + oz, 0.9f, rgb(255, 40, 30), 230); streak(c.x - fx * L + ox, c.z - fz * L + oz, 0.35f, rgb(255, 40, 30), 230); }
@@ -1120,20 +1162,16 @@ static void drawHeadlights(float night) {
     if (night < 0.05f) return;
     glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE); glDepthMask(GL_FALSE);
     static std::vector<Vtx> v; v.clear();
-    uint8_t a = (uint8_t)(night * 150);
+    uint8_t a = (uint8_t)(night * 128);
     for (auto &c : cars) {
         if (!c.lights) continue;
         float dx = c.x - P.x, dz = c.z - P.z; if (dx * dx + dz * dz > 200 * 200) continue;
         const CarType &t = CAR_TYPES[c.type];
         float fx = sinf(c.h), fz = cosf(c.h), rx = cosf(c.h), rz = -sinf(c.h), L = t.len / 2;
         V3 o = {c.x + fx * L, 0, c.z + fz * L};
-        V3 p0 = {o.x + rx * 0.8f, 0, o.z + rz * 0.8f}, p1 = {o.x - rx * 0.8f, 0, o.z - rz * 0.8f};
-        V3 p2 = {o.x + fx * 16 - rx * 5, 0, o.z + fz * 16 - rz * 5}, p3 = {o.x + fx * 16 + rx * 5, 0, o.z + fz * 16 + rz * 5};
-        for (V3 *p : {&p0, &p1, &p2, &p3}) p->y = world::height(p->x, p->z) + 0.25f;
-        v.push_back({p0.x, p0.y, p0.z, 0, 0, 255, 240, 200, a}); v.push_back({p1.x, p1.y, p1.z, 0, 0, 255, 240, 200, a});
-        v.push_back({p2.x, p2.y, p2.z, 0, 0, 255, 240, 200, 0});
-        v.push_back({p0.x, p0.y, p0.z, 0, 0, 255, 240, 200, a}); v.push_back({p2.x, p2.y, p2.z, 0, 0, 255, 240, 200, 0});
-        v.push_back({p3.x, p3.y, p3.z, 0, 0, 255, 240, 200, 0});
+        static const float NX[5] = {-0.95f, -0.55f, 0, 0.55f, 0.95f}, FX[5] = {-5.6f, -2.8f, 0, 2.8f, 5.6f}, K[5] = {0, 0.8f, 1, 0.8f, 0}; Vtx q[3][5];   // bright in the middle, fading to nothing at the edges and the far end
+        for (int j = 0; j < 3; j++) for (int i = 0; i < 5; i++) { float d = j == 0 ? 0 : j == 1 ? 6.f : 17.f, w = lerpf(NX[i], FX[i], d / 17.f), x = o.x + fx * d + rx * w, z = o.z + fz * d + rz * w; q[j][i] = Vtx{x, world::height(x, z) + 0.25f, z, 0, 0, 255, 236, 196, (uint8_t)(a * K[i] * (j == 0 ? 0.95f : j == 1 ? 0.6f : 0))}; }
+        for (int j = 0; j < 2; j++) for (int i = 0; i < 4; i++) { Vtx t6[6] = {q[j][i], q[j][i + 1], q[j + 1][i + 1], q[j][i], q[j + 1][i + 1], q[j + 1][i]}; v.insert(v.end(), t6, t6 + 6); }
     }
     drawArrays(v.data(), (int)v.size());
     glDepthMask(GL_TRUE); glDisable(GL_BLEND);
@@ -1159,7 +1197,7 @@ static void drawRadar() {
     const float hw = MM_W / 2, hh = MM_H / 2, cx = MM_X + hw, cy = SCREEN_H - 18 - hh, R = hh;
     float range = P.car >= 0 ? 300 + fabsf(carSpeed(cars[P.car])) * 4 : 240;
     bool seen = police::stars() > 0 && police::copSees(P.x, P.z, 70);
-    RGB rim = seen ? (fmodf(clock_, 0.5f) < 0.25f ? rgb(230, 40, 40) : rgb(40, 80, 240)) : rgb(20, 16, 40);
+    RGB rim = seen ? (fmodf(clock_, 0.5f) < 0.25f ? rgb(230, 40, 40) : rgb(40, 80, 240)) : rgb(32, 26, 23);
     static std::vector<Vtx> B; B.clear();
     static std::vector<float> poly;
     rrPoly(cx + 5, cy + 6, hw + 6, hh + 6, MM_RAD + 6, poly); fillPoly(B, cx + 5, cy + 6, poly, rgb(0, 0, 0), 110);   // drop shadow
@@ -1197,7 +1235,7 @@ static void drawRadar() {
         }
     };
     { float zx, zz, zr, zl; if (police::heatZone(zx, zz, zr, zl)) zoneDisc(zx, zz, zr, rgb(230, 40, 40), (uint8_t)(70 + 30 * sinf(clock_ * 3))); }
-    { float zx, zz, zr; if (police::searchArea(zx, zz, zr)) zoneDisc(zx, zz, zr, rgb(255, 60, 110), (uint8_t)(80 + 40 * sinf(clock_ * 5))); }
+    { float zx, zz, zr; if (police::searchArea(zx, zz, zr)) zoneDisc(zx, zz, zr, rgb(255, 60, 40), (uint8_t)(80 + 40 * sinf(clock_ * 5))); }
     if (ui::waypoint) {   // the pink GPS line, along the streets
         static std::vector<V3> path; gps::line(P.x, P.z, ui::wpX, ui::wpZ, path);
         for (int pass = 0; pass < 2; pass++) for (size_t i = 0; i + 1 < path.size(); i++) {
@@ -1206,7 +1244,7 @@ static void drawRadar() {
             auto clip = [&](float p, float q) { if (fabsf(p) < 1e-5f) { if (q < 0) ok = false; return; } float r = q / p; if (p < 0) t0 = std::max(t0, r); else t1 = std::min(t1, r); };
             clip(-dx, x0 + lx); clip(dx, lx - x0); clip(-dy, y0 + ly); clip(dy, ly - y0); if (!ok || t0 >= t1) continue;
             float ax = x0 + dx * t0, ay = y0 + dy * t0, bx = x0 + dx * t1, by = y0 + dy * t1, l = sqrtf((bx - ax) * (bx - ax) + (by - ay) * (by - ay)); if (l < 0.5f) continue;
-            float w = pass ? 2.6f : 4.6f, nx = -(by - ay) / l * w, ny = (bx - ax) / l * w; RGB c = pass ? rgb(255, 60, 160) : rgb(255, 255, 255);
+            float w = pass ? 2.6f : 4.6f, nx = -(by - ay) / l * w, ny = (bx - ax) / l * w; RGB c = pass ? hud::ORANGE : rgb(255, 255, 255);
             hud::bQuad(B, cx + ax + nx, cy + ay + ny, cx + bx + nx, cy + by + ny, cx + bx - nx, cy + by - ny, cx + ax - nx, cy + ay - ny, c, 255);
             hud::bCircle(B, cx + bx, cy + by, w, c, 255, 10);
         }
@@ -1238,7 +1276,7 @@ static void drawRadar() {
         if (ch && nLab < 48) { lab[nLab].x = cx + bx - 3; lab[nLab].y = cy + by - 4; snprintf(lab[nLab].s, 4, "%s", ch); nLab++; }
     };
     for (auto &d : econ::dealers) if (d.found) blip(d.x, d.z, rgb(110, 255, 120), "$", false);
-    for (auto &s : prop::sprays) blip(s.x, s.z, rgb(255, 80, 200), "P", false);
+    for (auto &s : prop::sprays) blip(s.x, s.z, rgb(40, 170, 170), "P", false);
     blip(prop::dealershipX, prop::dealershipZ, rgb(90, 220, 255), "C", false);
     for (auto &h : prop::houses) blip(h.x, h.z, h.owned ? rgb(80, 255, 120) : rgb(170, 170, 170), "H", h.owned);
     for (auto &v : prop::pvs) if (v.out) if (Car *c = carById(v.carId)) if (P.car < 0 || c != &cars[P.car]) blip(c->x, c->z, rgb(90, 160, 255), 0, false);
@@ -1249,7 +1287,7 @@ static void drawRadar() {
     { radarBlip = blip; act::blips([](float x, float z, RGB c, const char *ch) { radarBlip(x, z, c, ch, false); }); }
     { float xz[16]; RGB col[8]; int n = act::markers(xz, col, 8); for (int i = 0; i < n; i++) blip(xz[i * 2], xz[i * 2 + 1], col[i], 0, true); }
     { float hx, hz; if (police::heliBlip(hx, hz)) blip(hx, hz, fmodf(clock_, 0.6f) < 0.3f ? rgb(255, 60, 60) : rgb(80, 120, 255), "X", true); }
-    if (ui::waypoint) blip(ui::wpX, ui::wpZ, rgb(255, 90, 180), "W", true);
+    if (ui::waypoint) blip(ui::wpX, ui::wpZ, hud::ORANGE, "W", true);
     for (auto &q : peds::list) if (q.state == PED_CALL) blip(q.x, q.z, fmodf(clock_, 0.4f) < 0.2f ? rgb(255, 60, 60) : rgb(255, 230, 230), "!", false);   // witnesses on the phone
     drawArrays(B.data(), (int)B.size()); B.clear();
     for (int i = 0; i < nLab; i++) text2D(lab[i].x, lab[i].y, lab[i].s, 1.2f, hud::INK, 255, 0, false);
@@ -1267,8 +1305,8 @@ static void drawRadar() {
         float d = sqrtf((ui::wpX - P.x) * (ui::wpX - P.x) + (ui::wpZ - P.z) * (ui::wpZ - P.z));
         char b[24]; if (d < 1000) snprintf(b, sizeof b, "%d M", (int)(d / 10) * 10); else snprintf(b, sizeof b, "%.1f KM", d / 1000);
         float w = textWidth(b, 1.9f) + 26, x = MM_X + 6, y = cy - hh - 34;
-        hud::panel2D(x, y, w, 22, 5, rgb(24, 18, 44), 235);
-        rect2D(x + 6, y + 6, 8, 10, rgb(255, 90, 180));
+        hud::panel2D(x, y, w, 22, 5, rgb(35, 29, 25), 235);
+        rect2D(x + 6, y + 6, 8, 10, hud::ORANGE);
         text2D(x + 18, y + 4, b, 1.9f, rgb(255, 255, 255), 255, 0, false);
     }
 }
@@ -1283,7 +1321,7 @@ void star2D(float cx, float cy, float r, RGB c, uint8_t a) {
     }
     drawArrays(v, n);
 }
-static float hudDt;
+static float hudDt; static bool hudClear = false;   // a menu's up: nothing of the HUD behind it
 // right column, top to bottom (GTA 6 order): clock, cash, bank, stars, what they know + takedowns, weapon, bags
 static float HUD_STAR_Y = 118, HUD_ID_Y = 146, HUD_WPN_Y = 176;   // these slide up when the cash is off screen
 static void drawWanted() {
@@ -1310,11 +1348,11 @@ static void drawWanted() {
             float cx = x0 + i * 30 + 15, pu = hud::updateStars(s, i, hudDt), sc = 1 + 0.8f * pu * pu;
             y = HUD_STAR_Y + (i < s ? sinf(clock_ * 5 - i * 0.7f) * 1.5f : 0);   // lit stars ride a little wave (CTW)
             star(cx + 2, y + 3, 14 * sc, rgb(0, 0, 0), (uint8_t)(90 * sfa));
-            star(cx, y, 14 * sc, rgb(15, 10, 25), (uint8_t)(220 * sfa));
+            star(cx, y, 14 * sc, rgb(20, 16, 14), (uint8_t)(220 * sfa));
             bool dim = police::searching() && fmodf(clock_, 0.8f) < 0.4f;   // out of sight, the stars blink while they search
-            if (i < s) { star(cx, y, 11 * sc, dim ? rgb(120, 112, 140) : flash || pu > 0.6f ? rgb(255, 255, 255) : mix(lit, rgb(255, 255, 255), pu), fa);
+            if (i < s) { star(cx, y, 11 * sc, dim ? rgb(134, 123, 105) : flash || pu > 0.6f ? rgb(255, 255, 255) : mix(lit, rgb(255, 255, 255), pu), fa);
                          if (!dim) star(cx - 2 * sc, y - 3 * sc, 3.5f * sc, rgb(255, 255, 230), (uint8_t)(200 * sfa)); }
-            else star(cx, y, 9, rgb(90, 85, 110), (uint8_t)(200 * sfa));
+            else star(cx, y, 9, rgb(88, 72, 63), (uint8_t)(200 * sfa));
         }
         drawArrays(B.data(), (int)B.size()); B.clear();
     }
@@ -1324,9 +1362,9 @@ static void drawWanted() {
         for (int k = police::NIDS - 1; k >= 0; k--) {
             if (!police::idKnown(k)) continue;
             bool lit = police::idMatch(k);
-            RGB g = lit ? rgb(255, 255, 255) : rgb(150, 145, 170);
+            RGB g = lit ? rgb(255, 255, 255) : rgb(163, 150, 128);
             float cy = HUD_ID_Y;
-            circle2D(ix, cy, 13, hud::INK, 255, 18); circle2D(ix, cy, 11, lit ? rgb(215, 40, 55) : rgb(64, 58, 84), 255, 18);
+            circle2D(ix, cy, 13, hud::INK, 255, 18); circle2D(ix, cy, 11, lit ? rgb(215, 40, 55) : rgb(67, 55, 48), 255, 18);
             switch (k) {
             case police::ID_LOOK: rect2D(ix - 4, cy - 7, 8, 4, g); rect2D(ix - 7, cy - 4, 14, 2, g); rect2D(ix - 5, cy - 1, 10, 7, g); break;   // a hanger-ish outfit
             case police::ID_CAR: rect2D(ix - 7, cy - 1, 14, 5, g); rect2D(ix - 4, cy - 5, 8, 4, g); circle2D(ix - 4, cy + 5, 2, g, 255, 8); circle2D(ix + 4, cy + 5, 2, g, 255, 8); break;
@@ -1340,9 +1378,9 @@ static void drawWanted() {
     int need = police::takedownsNeeded(), done = police::takedownsDone();
     for (int i = need - 1; i >= 0; i--) {   // CTW takedown counter: wreck this many cruisers to drop a star
         float x = ix - 22, yy = HUD_ID_Y - 8;
-        rect2D(x, yy, 28, 16, rgb(15, 10, 25), 220);
-        rect2D(x + 3, yy + 3, 22, 10, i < done ? rgb(240, 240, 240) : rgb(70, 70, 90), 255);
-        rect2D(x + 9, yy + 1, 10, 4, i < done ? rgb(230, 40, 40) : rgb(50, 50, 70), 255);
+        rect2D(x, yy, 28, 16, rgb(20, 16, 14), 220);
+        rect2D(x + 3, yy + 3, 22, 10, i < done ? rgb(240, 240, 240) : rgb(72, 58, 51), 255);
+        rect2D(x + 9, yy + 1, 10, 4, i < done ? rgb(230, 40, 40) : rgb(56, 46, 40), 255);
         ix -= 32;
     }
     float su = police::suspicion();
@@ -1377,6 +1415,7 @@ static const char *prompt() {
         if (prop::atGarage(c.x, c.z) >= 0) return c.personal >= 0 ? "TRIANGLE: STORE CAR" : "NOT REGISTERED - USE A PAY 'N' SPRAY";
         if (const char *j = jobs::prompt()) return j;
         if (const char *a = act::prompt()) return a;
+        if (P.hide) return 0; if (police::stars() > 0 && !P.passenger && fabsf(carSpeed(c)) < 1.8f && !isBoat(c.type)) return "HOLD CIRCLE: ENGINE OFF, GET DOWN";
         if (isBoat(c.type)) return "TRIANGLE NEAR A PIER OR BEACH: GET OUT";
         if (c.type == CAR_ENGINE) return "RIGHT STICK: WATER CANNON";
         if (P.passenger && c.ai == AI_CREW) return rideLock ? "R: SHOOT   R-STICK: NEXT TARGET" : "R: SHOOT";
@@ -1408,7 +1447,7 @@ static void drawHUD(float dt) {
     const char *pr = prompt(); static float prA = 0, prUp = 0; static char prT[96] = "";   // GTA 6: prompts live bottom-right, white words with the real button
     if (pr) snprintf(prT, sizeof prT, "%s", pr);
     if (hud::fadeTo(prA, pr != 0, dt, 8, 6) > 0.01f) hud::drawPrompt(SCREEN_W - 24, SCREEN_H - (crew::stripUp ? 74 : 42), prT, 2.5f, (uint8_t)(255 * prA), 2);
-    prUp += ((pr ? crew::stripUp ? 66 : 34 : 0) - prUp) * clampf(12 * dt, 0, 1);
+    prUp += ((pr ? crew::stripUp ? 66 : 34 : 0) - prUp) * clampf(12 * dt, 0, 1); texts::floor(SCREEN_H - prUp - 12);
     // cash only shows when it matters: it changed, you can spend it, or you've just started
     static float cashF = 1, cashT = 7; static int lastBank = -1; if (hud::moneyT > 0 || wallet::bank != lastBank || pr) { cashT = std::max(cashT, 4.f); lastBank = wallet::bank; } cashT -= dt;
     hud::fadeTo(cashF, cashT > 0, dt, 6, 1.5f); { float k = hud::easeOut(cashF); HUD_STAR_Y = 54 + 58 * k; HUD_ID_Y = HUD_STAR_Y + 28; }
@@ -1418,7 +1457,7 @@ static void drawHUD(float dt) {
         float bx = SCREEN_W - 172, by = HUD_WPN_Y + 72;
         for (size_t i = 0; i < econ::mine().size(); i++) {
             float fill = econ::units(econ::mine()[i]) / (float)econ::bagCap;
-            rect2D(bx + i * 34, by, 28, 18, rgb(15, 10, 25), 230);
+            rect2D(bx + i * 34, by, 28, 18, rgb(20, 16, 14), 230);
             rect2D(bx + i * 34 + 3, by + 3, 22 * clampf(fill, 0.1f, 1), 12, rgb(70, 160, 90));
             rect2D(bx + i * 34 + 8, by - 4, 12, 4, rgb(40, 40, 40));
         }
@@ -1451,22 +1490,26 @@ static void drawHUD(float dt) {
         if (money >= wallet::CAP) text2D(bx - 34 - textWidth("POCKETS FULL", 1.6f), by + 3, "POCKETS FULL", 1.6f, rgb(255, 180, 60));
     }
     if (districtT > 0) {
-        hud::drawDistrict(popup, districtT, SCREEN_W, SCREEN_H - prUp);
+        hud::drawDistrict(popup, districtT, SCREEN_W, std::min(SCREEN_H - prUp, texts::showing() ? texts::top() + 4 : 1e9f));
         districtT -= dt;
     }
-    hud::drawPopups(dt, (districtT > 0 ? SCREEN_H - 142 : SCREEN_H - 58) - prUp, SCREEN_W - 26);
+    hud::drawPopups(dt, ui::waypoint ? 336 : 362, 18, true); ledger::card(dt);
     if (popupT > 0) popupT -= dt;
     HP(5);
     jobs::drawHUD();
     act::drawHUD();
     rob::drawHUD();
     if (!wheels::active() && trMode == 0) tutorial::draw();
+    if (P.hide) {   // lying low
+        bool ok = police::hidden() || police::stars() == 0; RGB k = rgb(6, 4, 8); float n = clampf((P.hideT - 0.2f) * 4, 0, 1); uint8_t a = (uint8_t)(215 * n); grad2D(0, 0, SCREEN_W, 150, k, a, a, 0, 0); grad2D(0, SCREEN_H - 170, SCREEN_W, 170, k, 0, 0, a, a); grad2D(0, 0, 230, SCREEN_H, k, a, 0, 0, a); grad2D(SCREEN_W - 230, 0, 230, SCREEN_H, k, 0, a, a, 0);
+        const char *t = ok ? "ENGINE OFF. NOBODY'S HERE." : "THEY CAN SEE YOU"; float w = textWidth(t, 2.6f); text2D(SCREEN_W / 2 - w / 2, SCREEN_H - 118, t, 2.6f, ok ? hud::CREAM : rgb(255, 110, 80));
+    }
     HP(6);
     if (hotCar) {
         float w = 380, x = SCREEN_W / 2 - w / 2, y = SCREEN_H - 230;
-        rect2D(x, y, w, 70, rgb(20, 16, 40), 225);
+        rect2D(x, y, w, 70, rgb(32, 26, 23), 225);
         text2D(x + 14, y + 10, hotPhase == 0 ? "HOTWIRE: SPIN THE STICK - STRIP THE WIRES" : hotPhase == 1 ? "L + R TOGETHER IN THE GREEN!" : "SPIN IT AGAIN - TURN IT OVER", 2.f, rgb(255, 255, 255), 255, 0, false);
-        rect2D(x + 14, y + 36, w - 90, 18, rgb(50, 44, 70));
+        rect2D(x + 14, y + 36, w - 90, 18, rgb(56, 46, 40));
         if (hotPhase == 1) {   // spark meter
             float bw = w - 90, sk = 0.5f + 0.5f * sinf(hotSpark * 2.2f);
             rect2D(x + 14 + bw * 0.62f, y + 36, bw * 0.24f, 18, rgb(60, 200, 90));
@@ -1477,11 +1520,11 @@ static void drawHUD(float dt) {
             rect2D(x + 14 + (w - 90) * 0.5f - 1, y + 34, 2, 22, rgb(255, 255, 255));
         }
         float a = clock_ * 9, cx = x + w - 38, cy = y + 44;          // spinning stick hint
-        circle2D(cx, cy, 16, rgb(70, 64, 100), 255, 16);
+        circle2D(cx, cy, 16, rgb(80, 65, 57), 255, 16);
         circle2D(cx + cosf(a) * 8, cy + sinf(a) * 8, 7, rgb(255, 255, 255), 255, 10);
-        text2D(x + 14, y + 74, "O: GIVE UP", 1.6f, rgb(170, 160, 200));
+        text2D(x + 14, y + 74, "O: GIVE UP", 1.6f, rgb(192, 176, 150));
     }
-    if (hintT > 0 && !jobs::active() && !rob::active() && !hotCar && !events::active() && !story::active() && !farm::raiding()) {
+    if (hintT > 0 && !ledger::slip() && !jobs::active() && !rob::active() && !hotCar && !events::active() && !story::active() && !farm::raiding()) {
         const char *h1 = P.car < 0 ? "SQUARE: WEAPONS   O: ROLL   DPAD: CREW" : "R: GAS   L: BRAKE   X: DRIFT   O: NITRO";
         uint8_t a = (uint8_t)(255 * clampf(hintT, 0, 1));
         hud::drawPrompt(SCREEN_W / 2, 22, h1, 2.f, a);
@@ -1550,6 +1593,7 @@ int main() {
     camX = P.x; camZ = P.z; camY = P.y;
     world::stream(P.x, P.z, true);
     spawnCars();
+    if (getenv("SF_SCRIPT")) comic::autoStart(false);   // test runs start in the street
     if (const char *fq = getenv("SF_FORCEQ")) g_quality = atoi(fq);   // test: pin the quality level
     double last = plat_time();
     plat_log("San Ferro boot: world %.0fms models %.0fms fx %.0fms audio %.0fms econ..crew %.0fms act %.0fms stream %.0fms total %.0fms", (tb1 - tb0) * 1000, (tb2 - tb1) * 1000, (tb3 - tb2) * 1000, (tb4 - tb3) * 1000, (tb5 - tb4) * 1000, (tb6 - tb5) * 1000, (last - tb6) * 1000, (last - tb0) * 1000);
@@ -1643,13 +1687,14 @@ int main() {
         { PROF_SCOPE(P_POLICE); police::update(dt); }
         { PROF_SCOPE(P_FX); fx::update(dt); }
         { PROF_SCOPE(P_WEAPONS); weapons::update(dt); }
-        if (!menu) { PROF_SCOPE(P_ECON); econ::update(dt); prop::update(dt); police::updateAir(dt); }
+        if (!menu) { texts::update(dt); PROF_SCOPE(P_ECON); econ::update(dt); prop::update(dt); police::updateAir(dt); }
         if (ui::waypoint && fabsf(P.x - ui::wpX) < 18 && fabsf(P.z - ui::wpZ) < 18) { ui::waypoint = false; showPopup("ARRIVED"); }
         if (gameState == ST_PLAY) {
             if (P.health <= 0) { gameState = ST_WASTED; stateT = 0; P.health = 0; if (P.car >= 0) exitCar(); P.downT = 5; }
             else if (P.bustT > 1.3f) { gameState = ST_BUSTED; stateT = 0; if (P.car >= 0) { bustCarId = cars[P.car].id; exitCar(); } }
         }
         { static int sndState = ST_PLAY; if (gameState != sndState) { if (gameState == ST_WASTED) audio::wasted(); else if (gameState == ST_BUSTED) audio::busted(); sndState = gameState; } }
+        cine::update(dt, in, menu || P.aimT > 0 || rob::active()); if (P.car < 0) P.hide = false;
         updateCamera(dt);
         audio::update();
         { PROF_SCOPE(P_STREAM); double ts0 = plat_time(); if (trMode != 1) world::stream(camX, camZ, false); double ts1 = plat_time(); spawnCars(); double ts2 = plat_time(); lgStream = (ts1 - ts0) * 1000; lgSpawn = (ts2 - ts1) * 1000; }
@@ -1663,12 +1708,16 @@ int main() {
         weather::clearColor();
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         double tRender0 = plat_time();
+        if ((comic::active() || farm::active()) && trMode == 0) {   // these fill the screen: the city behind them needn't be drawn
+            cull::off(); hudClear = true; ledger::update(); act::drawModal(); if (getenv("SF_PERF")) { glFinish(); perfR += plat_time() - tRender0; perfD += perfDraws; perfT += perfTris; if (++perfN == 150) { printf("PERF full-screen %.2fms draws %ld tris %ld\n", perfR / perfN * 1000, perfD / perfN, perfT / perfN); perfU = perfR = perfMax = 0; perfD = perfT = 0; perfN = 0; } }
+            plat_swap(); continue;
+        }
         static const bool gprof = getenv("SF_GPROF") != nullptr; static double gph[12]; static int gpn = 0; double gpt = tRender0;
         auto GP = [&](int i) { if (!gprof) return; glFinish(); double t = plat_time(); gph[i] += t - gpt; gpt = t; };
         V3 eye; M4 view = viewMatrix(eye);
         setup3D(view);
         weather::fogBegin(eye, P.x, P.y, P.z);
-        world::setView(camX, camZ, camH * 1.9f + 40);
+        world::setView(camX, camZ, cine::on() ? 190.f : camH * 1.9f + 40);
         world::draw(eye, night);
         GP(0);
         glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(GL_FALSE);
@@ -1736,7 +1785,8 @@ int main() {
         weather::drawHaze(view, amb);
         GP(7);
         cull::off();
-        if (!hideHUD && !act::modal()) { controls::glyphs(true); drawHUD(dt); HP(7); crew::drawHUD(); HP(8); controls::glyphs(false); }
+        hudClear = ui::active() || wheels::active() || act::modal(); ledger::update();
+        if (cine::letterbox() > 0.01f && !hudClear && !hideHUD) { begin2D(); cine::hud(); end2D(); texts::draw(dt); } else if (!hideHUD && !hudClear) { controls::glyphs(true); drawHUD(dt); HP(7); crew::drawHUD(); texts::draw(dt); HP(8); controls::glyphs(false); }
         ui::draw(); wheels::draw(realDt); drawTransit();
         HP(9);
         act::drawModal();

@@ -87,3 +87,20 @@
 60. **A cleaner HUD**: cash, weapon, crew and health fade away until they matter. Button prompts moved bottom-right, messages are smaller, and the crew wheel is now a ring of square plates.
 61. **Weapon page**: SQUARE stops time and opens a grid of what you're carrying, the way Chinatown Wars did on PSP. Stick or D-pad to move, X to pick.
 62. **Light map with street routes**: the pink line follows the roads instead of pointing straight at the pin.
+63. **The city, repainted**: painted asphalt, paving, brick, tile, plaster and rust on every surface, grey streets with double yellow lines and tyre marks, dusty walls, and the bright colour kept for signs, awnings and cars.
+64. **Golden Gate orange** replaces pink and purple in every menu, the HUD, the route line and the sunset. Nyx is yellow now, so she and Nexa stop looking alike in the UI.
+65. **Farms and labs, built again**: real 3D rooms with lamps, rust, posters and glassware. Four hand-made games: snip the buds as the ring closes, hold the pressure dial, turn the valves in order, crack the slab with a hammer.
+66. **No workers on the weed farms.** Buy one and there's a crop up. Trim it yourself, or send Nyx or Nexa: about an hour of game time, and she texts when it's done. It regrows in 12 game hours. Labs still take hired hands.
+67. **The group chat**: small see-through bubbles bottom right, two at a time, a face and a name on each, yours on the right in orange. Each sister writes in her own way. No phone calls anywhere.
+68. **Meeting up**: ask, she says she's coming, "almost there", then she pulls up in a car.
+69. **Send her to sell**: crew wheel, GO SELL. Pick the product and the dealer; the list shows what each one pays, how long the trip is and what you'd make. She texts on the way, keeps 5% for gas, and the money goes to the bank. You can change the plan while she's out.
+70. **Phone, seven pages.** TEXTS: the chat and the dealers' tip-offs. TRADE: what you, the girls, your cars and the home stash are holding, beside today's best deals. MONEY: the week's books, where it came from, where it went, day by day.
+71. **Monday's slip**: last week's profit drops in at the top of the screen.
+72. **Weapon page** in a red-and-gold frame, with nothing behind it. Messages moved to the left, above the map, so nothing overlaps.
+73. **Cutscenes like Chinatown Wars**: black page, tilted white frames that slam in one at a time, frozen poses, print dots, typed lines, no voices. Three so far: how it starts (the Pink Pelican), the first farm, the first lab. X next, O skip.
+74. **Film camera**: when one of the girls drives, or you're on a cable car, the view drops low and cuts between six shots. D-pad up turns it off. The right stick, trouble, or a gun gives you the normal view.
+75. **They drive like people**: normal speed, stopping at reds, indicators on, until you pick STEP ON IT or somebody shoots at you. Chased, they floor it, and slow down again once you've lost them.
+76. **Indicators and traffic lights**: every car signals before it turns, yours too, and hazards go on while a lift waits at the kerb. The lights are proper three-lamp signals. In a test, 169 of 171 cars stopped for red.
+77. **Lie low**: parked, hold CIRCLE. Engine off, lights off, everybody down. If no cop saw you do it, they have to be right on top of you to find you, and they give up sooner.
+78. All three of you fit in any car with doors.
+79. Menus that fill the screen no longer draw the city behind them, so they run quicker.

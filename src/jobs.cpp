@@ -80,7 +80,7 @@ static void record(int j, int v) {
     }
 }
 static void pay(int amount, const char *what) {
-    wallet::earn(amount);
+    ledger::tag(ledger::JOBS); wallet::earn(amount);
     char b[72]; snprintf(b, sizeof b, "%s +$%d", what, amount); showPopup(b);
 }
 
@@ -615,7 +615,7 @@ void drawHUD() {
     else snprintf(b, sizeof b, "%s  LEVEL %d", NAMES[kind], level);
     float w = std::max(textWidth(b, 2.4f), textWidth(objective, 2.f)) + 120;
     float x = SCREEN_W / 2 - w / 2, y = 14;
-    rect2D(x, y, w, 56, rgb(20, 16, 40), 215);
+    rect2D(x, y, w, 56, rgb(32, 26, 23), 215);
     rect2D(x, y, 6, 56, kind == J_TAXI ? rgb(242, 196, 36) : kind == J_VIG ? rgb(60, 110, 255) : kind == J_FIRE ? rgb(230, 60, 40) : kind == J_NOODLE ? rgb(255, 160, 60) : kind == J_AMMU ? rgb(120, 200, 90) : rgb(240, 240, 240));
     text2D(x + 16, y + 8, b, 2.4f, rgb(255, 255, 255), 255, 0, false);
     text2D(x + 16, y + 34, objective, 2.f, rgb(255, 230, 90), 255, 0, false);

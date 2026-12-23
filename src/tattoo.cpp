@@ -129,7 +129,7 @@ static void finish() {
         float speed = clampf(timeLeft / startT, 0, 1);
         lastPay = (int)(designs[design].pay * (score / 100.f));
         if (score >= 88) lastPay += (int)(designs[design].pay * (0.3f + speed * 0.5f));   // tip
-        wallet::earn(lastPay); shiftPay += lastPay; inked++;
+        ledger::tag(ledger::JOBS); wallet::earn(lastPay); shiftPay += lastPay; inked++;
         audio::ui(1);
     }
 }
@@ -200,20 +200,20 @@ void draw() {
     float lx = 26, ly = 70;
     hud::slant2D(lx - 10, ly - 52, 300, 44, 12, rgb(255, 60, 170), 255);
     hud::comicText(lx, ly - 46, parlors[parlor].name, 2.4f, rgb(255, 255, 255), 255, 0.2f, false);
-    snprintf(b, sizeof b, "CUSTOMER %d/5", cust); text2D(lx, ly, b, 2, rgb(200, 190, 220), 255, 0, false);
+    snprintf(b, sizeof b, "CUSTOMER %d/5", cust); text2D(lx, ly, b, 2, rgb(214, 198, 172), 255, 0, false);
     text2D(lx, ly + 28, CUSTOMERS[custLook % 10], 2.6f, rgb(255, 255, 255));
     snprintf(b, sizeof b, "WANTS: %s", designs[design].name); text2D(lx, ly + 60, b, 2, rgb(255, 220, 90), 255, 0, false);
-    text2D(lx, ly + 86, ASKS[(custLook / 10) % 8], 1.7f, rgb(200, 190, 220), 255, 0, false);
+    text2D(lx, ly + 86, ASKS[(custLook / 10) % 8], 1.7f, rgb(214, 198, 172), 255, 0, false);
     snprintf(b, sizeof b, "SHIFT: $%d", shiftPay); text2D(lx, ly + 130, b, 2.2f, rgb(120, 255, 140));
     for (int i = 0; i < 2; i++) { RGB c = i < botches ? rgb(255, 70, 70) : rgb(70, 60, 90); circle2D(lx + 10 + i * 26, ly + 176, 9, c, 255, 12); }
-    text2D(lx + 60, ly + 168, "BOTCHES", 1.7f, rgb(160, 150, 180), 255, 0, false);
+    text2D(lx + 60, ly + 168, "BOTCHES", 1.7f, rgb(168, 150, 128), 255, 0, false);
     // timer
     int s = (int)ceilf(std::max(0.f, timeLeft));
     snprintf(b, sizeof b, "%d", s);
     RGB tc = timeLeft < 5 && fmodf(timeLeft, 0.5f) < 0.25f ? rgb(255, 80, 80) : rgb(255, 255, 255);
     hud::comicText(SCREEN_W - 120, 40, b, 6, tc, 255, 0.15f);
-    text2D(SCREEN_W - 270, SCREEN_H - 66, "STICK: STEER THE NEEDLE", 1.8f, rgb(200, 190, 220), 255, 0, false);
-    text2D(SCREEN_W - 270, SCREEN_H - 44, "SQUARE DONE   START QUIT", 1.8f, rgb(200, 190, 220), 255, 0, false);
+    text2D(SCREEN_W - 270, SCREEN_H - 66, "STICK: STEER THE NEEDLE", 1.8f, rgb(214, 198, 172), 255, 0, false);
+    text2D(SCREEN_W - 270, SCREEN_H - 44, "SQUARE DONE   START QUIT", 1.8f, rgb(214, 198, 172), 255, 0, false);
     if (resultT > 0 && lastScore >= 0) {
         const char *verdict = lastScore >= 88 ? "FLAWLESS!" : lastScore >= 70 ? "NICE WORK" : lastScore >= 45 ? "...IT'LL HEAL" : "WHAT IS THIS?!";
         float k = hud::easeBack((2.6f - resultT) * 4);

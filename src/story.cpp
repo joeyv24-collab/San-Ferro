@@ -68,14 +68,14 @@ static int wrap(const char *s, float size, float w, char out[][72], int max) {  
 }
 void drawTalk(float dt) {
     if (!talk || talk[li].who < 0) return; const Line &l = talk[li]; float in = hud::easeOut(tt / 0.4f);
-    begin2D(); rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(12, 6, 30), (uint8_t)(150 * in)); rect2D(0, 0, SCREEN_W, 46 * in, rgb(0, 0, 0)); end2D();
+    begin2D(); rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(24, 20, 17), (uint8_t)(150 * in)); rect2D(0, 0, SCREEN_W, 46 * in, rgb(0, 0, 0)); end2D();
     drawTalkers(leftWho, NEATO, l.who, l.clip, lt, dt);
     begin2D(); RGB c = crew::color(l.who); float y = 372 + 60 * (1 - in); bool right = l.who == NEATO;
-    hud::panel2D(26, y, 908, 140, 0, rgb(24, 18, 46), 245); rect2D(26, y, 908, 5, c);
+    hud::panel2D(26, y, 908, 140, 0, rgb(37, 30, 26), 245); rect2D(26, y, 908, 5, c);
     float nw = textWidth(NAME[l.who], 3) + 44, nx = right ? 904 - nw : 48; hud::slant2D(nx - 4, y - 28, nw + 8, 42, 12, hud::INK, 255); hud::slant2D(nx, y - 24, nw, 34, 12, c, 255); text2D(nx + 24, y - 17, NAME[l.who], 3, hud::INK, 255, 0.12f, false);
     char row[4][72]; int nr = wrap(l.text, 2.9f, 850, row, 4), shown = (int)(lt * 42);
     for (int i = 0; i < nr; i++) { int k = (int)strlen(row[i]); if (shown < k) row[i][std::max(0, shown)] = 0; shown -= k; if (row[i][0]) text2D(52, y + 26 + i * 29, row[i], 2.9f, rgb(255, 255, 255), 255, 0, false); if (shown <= 0) break; }
-    hud::drawPrompt(914, y + 116, "X: NEXT   O: SKIP", 1.8f, 255, 2, rgb(170, 160, 205), false); end2D();
+    hud::drawPrompt(914, y + 116, "X: NEXT   O: SKIP", 1.8f, 255, 2, rgb(197, 180, 154), false); end2D();
 }
 // ---------------------------------------------------------------- subtitles
 static const Line *sub = 0; static int si = 0; static float st = 0;
@@ -169,10 +169,10 @@ void drawWorld(float t) {
 }
 void hud() {
     char b[80]; const char *o = cardT > 3.4f ? 0 : objective(b, sizeof b); RGB c = rgb(255, 214, 40);
-    if (o && passT <= 0) { float w = std::max(240.f, textWidth(o, 2.2f) + 44), x = SCREEN_W / 2 - w / 2; hud::panel2D(x, 14, w, 38, 8, rgb(24, 18, 44), 225); hud::slant2D(x, 14, 8, 38, 8, c, 255); text2D(x + 24, 23, o, 2.2f, rgb(255, 255, 255), 255, 0.08f); }
+    if (o && passT <= 0) { float w = std::max(240.f, textWidth(o, 2.2f) + 44), x = SCREEN_W / 2 - w / 2; hud::panel2D(x, 14, w, 38, 8, rgb(35, 29, 25), 225); hud::slant2D(x, 14, 8, 38, 8, c, 255); text2D(x + 24, 23, o, 2.2f, rgb(255, 255, 255), 255, 0.08f); }
     if (sub && st > 0 && st < readTime(sub[si].text)) {
         char row[2][72]; int n = wrap(sub[si].text, 2.2f, 560, row, 2); const char *nm = NAME[sub[si].who]; float w = 0; for (int i = 0; i < n; i++) w = std::max(w, textWidth(row[i], 2.2f)); float nw = textWidth(nm, 1.8f) + 14, y = SCREEN_H - 196 - (n - 1) * 20, x = SCREEN_W / 2 - w / 2;
-        rect2D(x - 14, y - 6, w + 28, 26 + (n - 1) * 20, rgb(12, 8, 26), 190); rect2D(x - 14, y - 24, nw, 18, crew::color(sub[si].who)); text2D(x - 7, y - 21, nm, 1.8f, hud::INK, 255, 0, false);
+        rect2D(x - 14, y - 6, w + 28, 26 + (n - 1) * 20, rgb(21, 17, 15), 190); rect2D(x - 14, y - 24, nw, 18, crew::color(sub[si].who)); text2D(x - 7, y - 21, nm, 1.8f, hud::INK, 255, 0, false);
         for (int i = 0; i < n; i++) text2D(x, y + i * 20, row[i], 2.2f, rgb(255, 255, 255), 255, 0, false);
     }
     auto banner = [&](const char *big, const char *small, RGB col, float t, float life) { float in = hud::easeBack((life - t) / 0.4f), out = clampf(t / 0.5f, 0, 1), s = 7 * (0.6f + 0.4f * in), w = textWidth(big, s), y = 190; hud::quad2D(0, y - 24, SCREEN_W, y - 40, SCREEN_W, y + 84, 0, y + 100, hud::INK, (uint8_t)(215 * out)); hud::comicText(SCREEN_W / 2 - w / 2, y, big, s, col, (uint8_t)(255 * out), 0.2f); text2D(SCREEN_W / 2 - textWidth(small, 2.4f) / 2, y + 60, small, 2.4f, rgb(255, 255, 255), (uint8_t)(255 * out), 0.1f); };

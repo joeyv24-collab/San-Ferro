@@ -263,6 +263,25 @@ GLuint makeTexture(int w, int h, const void *rgba, bool linear, bool repeat) {
     return t;
 }
 
+GLuint paintedTexture(const char *name) {
+    static std::vector<uint8_t> px; char path[512]; GLuint t = 0;
+#ifdef __vita__
+    snprintf(path, sizeof path, "app0:assets/tex.bin");
+#else
+    const char *root = getenv("SF_ASSETS"); snprintf(path, sizeof path, "%s/tex.bin", root ? root : "assets");
+#endif
+    FILE *f = fopen(path, "rb"); if (!f) return 0;
+    char mg[4], nm[12]; uint32_t n = 0; uint16_t wh[2];
+    if (fread(mg, 1, 4, f) == 4 && !memcmp(mg, "SFTX", 4) && fread(&n, 4, 1, f) == 1) for (uint32_t i = 0; i < n && i < 64 && !t; i++) {
+        if (fread(nm, 1, 12, f) != 12 || fread(wh, 2, 2, f) != 2 || wh[0] > 512 || wh[1] > 512) break; size_t k = (size_t)wh[0] * wh[1];
+        if (strncmp(nm, name, 12)) { if (fseek(f, (long)k * 3, SEEK_CUR)) break; continue; }
+        px.resize(k * 4); if (fread(px.data(), 1, k * 3, f) != k * 3) break;
+        for (size_t q = k; q-- > 0;) { px[q * 4 + 3] = 255; px[q * 4 + 2] = px[q * 3 + 2]; px[q * 4 + 1] = px[q * 3 + 1]; px[q * 4] = px[q * 3]; }   // widen in place, back to front
+        t = makeTexture(wh[0], wh[1], px.data(), true, true);
+    }
+    fclose(f); return t;
+}
+
 // ---------------- 2D ----------------
 void begin2D() {
     sfSync();
@@ -279,6 +298,10 @@ void beginBatch() { sfSync(); r2d::in2D = true; }
 void endBatch() { sfSync(); r2d::in2D = false; }
 void end2D() { sfSync(); r2d::in2D = false; glEnable(GL_DEPTH_TEST); glDisable(GL_BLEND); }
 static inline void put(Vtx *&o, float x, float y, float u, float v, RGB c, uint8_t a) { *o++ = {x, y, 0, u, v, c.r, c.g, c.b, a}; }
+void grad2D(float x, float y, float w, float h, RGB c, uint8_t a, uint8_t b, uint8_t d, uint8_t e) {   // one alpha per corner: tl tr br bl
+    if (!r2d::in2D) return; Vtx *o = r2d::shape(6); float u = r2d::mode == 1 ? WHITE_U : 0, vv = r2d::mode == 1 ? WHITE_V : 0;
+    put(o, x, y, u, vv, c, a); put(o, x + w, y, u, vv, c, b); put(o, x + w, y + h, u, vv, c, d); put(o, x, y, u, vv, c, a); put(o, x + w, y + h, u, vv, c, d); put(o, x, y + h, u, vv, c, e);
+}
 void rect2D(float x, float y, float w, float h, RGB c, uint8_t a) {
     if (!r2d::in2D) {   // outside a 2D pass: draw straight away as before
         Vtx v[6], *o = v;
@@ -360,7 +383,8 @@ void initFont() {
 // The lettering: Inter ExtraBold (Open Font License), condensed, baked by tools/mkfont.py at two sizes. A capital is 7 units
 // tall whatever the size, as with the little pixel font above, which is still here for when the file is missing.
 struct Glyph { uint16_t x, y, w, h; float pad, adv, unit; };
-static Glyph glyphTab[2][72]; static int8_t glyphOf[256]; static int nGlyph = 0; static float atlasH = 512, inkRow = 0;
+static Glyph glyphTab[2][72]; static int8_t glyphOf[256]; static int nGlyph = 0; static float atlasH = 1024, inkRow = 0;
+static Glyph chatTab[2][94]; static bool haveChat = false;
 static bool loadFont() {
     char path[512];
 #ifdef __vita__
@@ -373,11 +397,15 @@ static bool loadFont() {
     std::vector<uint8_t> a, px;
     if (ok) for (int s = 0; s < 2; s++) for (uint32_t i = 0; i < n; i++) { Glyph &g = glyphTab[s][i]; ok = ok && fread(&g, 20, 1, f) == 1; }
     if (ok) { a.resize(W * H * 2); ok = fread(a.data(), 1, a.size(), f) == a.size(); }
+    if (ok) { uint32_t ch2, n2; size_t base = a.size();   // the upper and lower case face, for texts and talking
+        if (fread(mg, 1, 4, f) == 4 && !memcmp(mg, "CHAT", 4) && fread(&ch2, 4, 1, f) == 1 && fread(&n2, 4, 1, f) == 1 && n2 == 94 && base + ch2 * 1024 <= 1016 * 1024) {
+            bool k = true; for (int s = 0; s < 2; s++) for (int i = 0; i < 94; i++) { k = k && fread(&chatTab[s][i], 20, 1, f) == 1; chatTab[s][i].y += (uint16_t)(base / 1024); }
+            a.resize(base + ch2 * 1024); haveChat = k && fread(&a[base], 1, ch2 * 1024, f) == ch2 * 1024; } }
     fclose(f); if (!ok) return false;
-    px.assign(1024 * 512 * 4, 255); for (size_t i = 0; i < 1024 * 512; i++) px[i * 4 + 3] = i < a.size() ? a[i] : 0;
-    for (int y = 504; y < 512; y++) for (int x = 1016; x < 1024; x++) px[(y * 1024 + x) * 4 + 3] = 255;
+    px.assign(1024 * 1024 * 4, 255); for (size_t i = 0; i < 1024 * 1024; i++) px[i * 4 + 3] = i < a.size() ? a[i] : 0;
+    for (int y = 1016; y < 1024; y++) for (int x = 1016; x < 1024; x++) px[(y * 1024 + x) * 4 + 3] = 255;
     memset(glyphOf, -1, sizeof glyphOf); for (uint32_t i = 0; i < n; i++) { glyphOf[(uint8_t)ch[i]] = (int8_t)i; if (ch[i] >= 'A' && ch[i] <= 'Z') glyphOf[ch[i] + 32] = (int8_t)i; }
-    fontTex = makeTexture(1024, 512, px.data(), true, false); WHITE_U = 1020 / 1024.f; WHITE_V = 508 / 512.f; inkRow = (float)H; nGlyph = n;
+    fontTex = makeTexture(1024, 1024, px.data(), true, false); WHITE_U = 1020 / 1024.f; WHITE_V = 1020 / 1024.f; inkRow = (float)H; nGlyph = n;
     return true;
 }
 static const float SPACE_ADV = 2.7f, TRACK = 0.22f;
@@ -431,6 +459,30 @@ static void textRun(float x, float y, const char *s, float size, RGB c, uint8_t 
     glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, fontTex);
     rawDraw(start, (int)(o - start));
     glDisable(GL_TEXTURE_2D); r2d::texOn = false;
+}
+// ---- the chat face: sizes match text2D's (a capital is 7 units tall)
+static float chatAdv(char c) { int i = (uint8_t)c - 33; return i < 0 || i > 93 ? 2.5f : chatTab[0][i].adv; }
+float chatWidth(const char *s, float size) { if (!haveChat) return textWidth(s, size); float w = 0; for (; *s; s++) w += chatAdv(*s); return w * size; }
+void chat2D(float x, float y, const char *s, float size, RGB c, uint8_t a) {
+    if (!haveChat) { text2D(x, y, s, size, c, a, 0, false); return; }
+    int n = 0; for (const char *p = s; *p; p++) n += (uint8_t)*p - 33 >= 0 && (uint8_t)*p < 127; if (!n || !r2d::in2D) return;
+    Vtx *o = r2d::alloc(1, n * 6); const Glyph *T = chatTab[size > 2.6f];
+    for (; *s; s++) {
+        int i = (uint8_t)*s - 33; if (i < 0 || i > 93) { x += chatAdv(*s) * size; continue; }
+        const Glyph &g = T[i]; float k = size / g.unit, x0 = x - g.pad * k, y0 = y - g.pad * k, w = g.w * k, h = g.h * k, u0 = g.x / 1024.f, u1 = (g.x + g.w) / 1024.f, v0 = g.y / atlasH, v1 = (g.y + g.h) / atlasH;
+        put(o, x0, y0, u0, v0, c, a); put(o, x0 + w, y0, u1, v0, c, a); put(o, x0 + w, y0 + h, u1, v1, c, a); put(o, x0, y0, u0, v0, c, a); put(o, x0 + w, y0 + h, u1, v1, c, a); put(o, x0, y0 + h, u0, v1, c, a);
+        x += g.adv * size;
+    }
+    r2d::texOn = false;
+}
+int chatWrap(const char *s, float size, float w, char out[][72], int max) {   // greedy word wrap, measured
+    int n = 0, len = 0; out[0][0] = 0; float cur = 0;
+    for (const char *p = s; *p;) {
+        int k = 0; float ww = 0; while (p[k] && p[k] != ' ') ww += chatAdv(p[k++]) * size; float sp = len ? chatAdv(' ') * size : 0;
+        if (len && (cur + sp + ww > w || len + 1 + k > 70)) { if (++n >= max) return max; len = 0; cur = 0; sp = 0; }
+        k = std::min(k, 70); if (len) out[n][len++] = ' '; memcpy(out[n] + len, p, k); len += k; out[n][len] = 0; cur += sp + ww; p += k; while (*p == ' ') p++;
+    }
+    return n + 1;
 }
 void text2D(float x, float y, const char *s, float size, RGB c, uint8_t a, float skew, bool outline) { textRun(x, y, s, size, c, a, skew, outline ? 1 : 0); }
 // the outlined silhouette in one flat colour (comic strokes): glyph + its ink

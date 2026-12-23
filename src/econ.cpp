@@ -128,7 +128,7 @@ int buyPrice(int d, int g) {
     if (fenceGood(g)) return 0;
     const Dealer &dl = dealers[d];
     if (g >= G_WEED) {   // everyone has a taste for it, some more than others; it changes every three days
-        clearGlut(); float w = 0.8f + (hash2(d * 5 + g, day / 3, 17) % 61) / 100.f, full = d < NDEALERS ? std::max(0.45f, 1 - glut[d] * 0.02f) : 1;
+        clearGlut(); float w = 0.7f + (hash2(d * 5 + g, day / 3, 17) % 91) / 100.f, full = d < NDEALERS ? std::max(0.45f, 1 - glut[d] * 0.02f) : 1;
         return std::max(1, (int)(GOODS[g].base * w * full * gangs::priceMod(dl.district, true) + 0.5f));
     }
     float k = g == dl.prefers ? 1.55f : 0.8f;

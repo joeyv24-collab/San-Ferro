@@ -69,3 +69,6 @@ void glCullFace(GLenum); void glFrontFace(GLenum); void glFinish(void); void glP
 void glReadPixels(GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,void*);
 }
 #endif
+#ifndef GL_FRONT
+#define GL_FRONT 0x0404
+#endif

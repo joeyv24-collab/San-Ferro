@@ -255,7 +255,7 @@ static RGB wmul(RGB amb) {   // the weather's share of the multiply
     float dayK = clampf((amb.g - 128) / 127.f, 0, 1);       // weather darkens days more than nights
     RGB m = rgb(255, 255, 255);
     m = mix(m, rgb(204, 212, 236), w[OVERCAST]);
-    m = mix(m, rgb(246, 246, 255), w[FOG]);
+    m = mix(m, rgb(245, 224, 191), w[FOG]);
     m = mix(m, rgb(150, 172, 232), w[RAIN] * (0.12f + 0.88f * dayK));   // cool, saturated blue, not grey
     return m;
 }
@@ -272,13 +272,13 @@ static const TodKey TOD[] = {
     {0.0f,  {132, 134, 212}, { 66,  66, 150}, 0.42f},
     {4.6f,  {132, 134, 212}, { 66,  66, 150}, 0.42f},
     {5.6f,  {196, 166, 214}, {140, 112, 190}, 0.32f},   // pre-dawn violet
-    {6.6f,  {255, 214, 192}, {242, 168, 196}, 0.22f},   // peach dawn
+    {6.6f,  {255, 214, 192}, {255, 178, 140}, 0.22f},   // peach dawn
     {8.0f,  {255, 250, 238}, {240, 240, 255}, 0.12f},
     {10.5f, {255, 255, 255}, {255, 255, 255}, 0.0f},    // midday: no pass at all (bright, flat CTW daylight, zero fill cost)
     {16.2f, {255, 255, 255}, {255, 255, 255}, 0.0f},
     {17.4f, {255, 238, 196}, {255, 212, 162}, 0.16f},   // golden hour
-    {18.6f, {255, 198, 156}, {236, 128, 156}, 0.22f},   // sunset: orange street, hot-pink sky glow
-    {19.6f, {206, 160, 212}, {136,  96, 182}, 0.30f},   // purple dusk
+    {18.6f, {255, 204, 150}, {255, 134, 78}, 0.22f},   // sunset, the colour of the bridge
+    {19.6f, {212, 164, 184}, {168, 98, 116}, 0.30f},   // embers going out
     {21.0f, {132, 134, 212}, { 66,  66, 150}, 0.42f},
     {24.0f, {132, 134, 212}, { 66,  66, 150}, 0.42f},
 };
@@ -382,7 +382,7 @@ void drawHaze(const M4 &view, RGB amb) {
 
 // ---------------------------------------------------------------- HUD icon
 static void cloud(float cx, float cy, RGB c) {
-    RGB o = rgb(15, 10, 25);
+    RGB o = rgb(20, 16, 14);
     circle2D(cx - 6, cy + 2, 7.5f, o, 255, 14); circle2D(cx + 1, cy - 2, 8.5f, o, 255, 14); circle2D(cx + 7, cy + 2, 6.5f, o, 255, 14);
     rect2D(cx - 7.5f, cy + 2, 16, 7.5f, o);
     circle2D(cx - 6, cy + 2, 6, c, 255, 14); circle2D(cx + 1, cy - 2, 7, c, 255, 14); circle2D(cx + 7, cy + 2, 5, c, 255, 14);
@@ -390,7 +390,7 @@ static void cloud(float cx, float cy, RGB c) {
 }
 void drawIcon(float rightX, float y) {
     float cx = rightX - 14, cy = y + 10;
-    RGB o = rgb(15, 10, 25);
+    RGB o = rgb(20, 16, 14);
     bool night = minutes < 6 * 60 || minutes >= 19.5f * 60;
     int s = state();
     if (s == CLEAR) {

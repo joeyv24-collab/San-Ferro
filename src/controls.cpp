@@ -47,12 +47,12 @@ bool menu(const Input &in) {
 }
 void leave() { waiting = false; }
 void drawPage() {
-    const RGB HI = rgb(210, 40, 60), DIM = rgb(150, 142, 185), INK = rgb(232, 228, 246);
+    const RGB HI = hud::ORANGE, DIM = rgb(178, 163, 139), INK = rgb(236, 216, 184);
     for (int c = 0; c < 2; c++) {
         float x = c ? 492 : 40, w = 428; text2D(x + 12, 84, c ? "DRIVING" : "ON FOOT", 2.4f, HI, 255, 0, false);
         for (int i = 0; i < 7; i++) {
             float y = 112 + i * 34; bool sel = c == col && i == row; RGB t = sel ? rgb(255, 255, 255) : INK;
-            if (sel) hud::slant2D(x, y - 4, w, 31, 8, rgb(74, 58, 140), 255);
+            if (sel) hud::slant2D(x, y - 4, w, 31, 8, rgb(196, 74, 24), 255);
             if (i < 6) {
                 text2D(x + 16, y + 3, JOB[c][i], 2.1f, t, 255, 0, false);
                 if (sel && waiting) { if (fmodf(blink, 0.6f) < 0.4f) { const char *s = "PRESS A BUTTON"; text2D(x + w - 16 - textWidth(s, 1.9f), y + 4, s, 1.9f, rgb(255, 220, 90), 255, 0, false); } }

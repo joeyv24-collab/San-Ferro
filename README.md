@@ -225,7 +225,12 @@ Like GTA 6 and Chinatown Wars, the city is the point. All of this is on the rada
 - **Street races + time trials** (chequered flags, "R"): stop on a flag and press △. Races are $100 in, $800 to win, against three rivals. Time trials ask you to beat par.
 
 **Owning the city**
-- **Farms and labs** ("F" and "L" on the map): two nurseries and two "cleaning suppliers" to buy. Start a batch with a stick game, come back in about a game day, bring it in with another, and sell it to dealers. Hire up to three people each; rivals sometimes raid.
+- **Farms and labs** (orange on the map): two nurseries and two "cleaning suppliers" to buy. A nursery comes with a crop up: trim it yourself, or send one of the girls (about a game hour, she texts). It regrows in 12 game hours. Labs run batches and can take up to three hired hands. Rivals raid places with stock in them.
+- **Group chat, bottom right**: two bubbles at a time. Crew wheel > HANG OUT to meet up, GO SELL to send her to a dealer with a bag.
+- **Phone (START)**: MAP, TEXTS, TRADE (stock and today's deals), MONEY (weekly books), PROPERTY, STATS, CONTROLS.
+- **Riding along**: film camera (D-pad up to switch it off); crew wheel > STEP ON IT for speed.
+- **Hold CIRCLE while parked**: engine off, lights off, get down.
+- **Cutscenes** live in `src/comic.cpp`: a table of frames and a table of lines per scene. The rooms are in `src/sets.cpp`.
 - **Businesses** ("$"): car wash, bait shop, laundromat, bar, arcade, towing yard, tea house, nightclub. Each earns per game day, and the safe holds three days of takings, so drop by to collect. Each can be upgraded once for +50%.
 - **Threadz** (shirts, trousers) and **Clipperz** (hair colours): these recolour your character's actual texture, keeping the print and shading. Each crew member has their own look, and it's saved.
 

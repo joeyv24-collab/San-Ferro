@@ -111,7 +111,7 @@ static void icon(int k, float x, float y, float s, RGB c, RGB bg, uint8_t a) {
 }
 static void centred(float cx, float y, const char *t, float size, RGB c, uint8_t a, bool outline = true) { text2D(cx - textWidth(t, size) / 2 + size * 0.5f, y, t, size, c, a, 0, outline); }
 static void key(float x, float y, const char *k, const char *t, uint8_t a) {   // a button chip and what it does
-    float w = textWidth(k, 1.7f) + 12; rect2D(x, y - 5, w, 23, rgb(240, 236, 250), a); text2D(x + 7, y, k, 1.7f, rgb(20, 14, 36), a, 0, false);
+    float w = textWidth(k, 1.7f) + 12; rect2D(x, y - 5, w, 23, rgb(240, 220, 188), a); text2D(x + 7, y, k, 1.7f, rgb(29, 23, 21), a, 0, false);
     text2D(x + w + 8, y, t, 1.7f, rgb(255, 255, 255), a);
 }
 static float keyW(const char *k, const char *t) { return textWidth(k, 1.7f) + 20 + textWidth(t, 1.7f); }
@@ -122,26 +122,25 @@ void weaponIcon(int w, float x, float y, float s, uint8_t a) {   // the HUD's si
     icon(IC[w & 3], x, y, s, rgb(255, 255, 255), hud::INK, a);
 }
 static void drawWeaponPage(float dt) {
-    animT += dt; float k = hud::easeOut(animT / 0.16f); uint8_t A = (uint8_t)(255 * k); RGB col = rgb(255, 200, 60); begin2D();
-    rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(10, 6, 26), (uint8_t)(120 * k));
+    animT += dt; float k = hud::easeOut(animT / 0.16f); uint8_t A = (uint8_t)(255 * k); RGB col = hud::ORANGE; begin2D();
+    rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(21, 17, 15), (uint8_t)(120 * k));
     const float TW = 186, TH = 116, G = 12, W = TW * 3 + G * 2 + 36, X = 480 - W / 2, Y = 74 + (1 - k) * 40, H = 398;
-    rect2D(X + 7, Y + 9, W, H, rgb(0, 0, 0), (uint8_t)(120 * k)); rect2D(X - 5, Y - 5, W + 10, H + 10, hud::INK, A); rect2D(X, Y, W, H, rgb(30, 24, 54), A);
-    hud::slant2D(X - 14, Y - 26, 236, 48, 12, hud::INK, A); hud::slant2D(X - 10, Y - 22, 228, 40, 12, rgb(210, 40, 60), A); text2D(X + 14, Y - 13, "WEAPONS", 3.2f, rgb(255, 255, 255), A, 0.12f, true);
+    hud::frame2D(X, Y, W, H, A); hud::plate2D(X - 12, Y - 24, "WEAPONS", A, 3.2f);
     for (int i = 0; i < nS; i++) {
         hot[i] = approach(hot[i], i == sel ? 1.f : 0.f, 14 * dt); bool ok = S[i].ok, s = i == sel, gun = i < weapons::NW, cur = gun && weapons::inv.cur == i;
         float x = X + 18 + (i % COLS) * (TW + G) + (s && denyT > 0 ? sinf(denyT * 60) * 5 * denyT / 0.35f : 0), y = Y + 36 + (i / COLS) * (TH + G), e = 3 + 3 * hot[i];
-        RGB bg = s ? (ok ? col : rgb(120, 112, 140)) : ok ? rgb(62, 52, 100) : rgb(38, 32, 60), fg = s ? rgb(20, 14, 36) : ok ? rgb(255, 255, 255) : rgb(104, 97, 130);
+        RGB bg = s ? (ok ? col : rgb(134, 123, 105)) : ok ? rgb(80, 65, 57) : rgb(48, 39, 34), fg = s ? rgb(29, 23, 21) : ok ? rgb(255, 255, 255) : rgb(125, 114, 98);
         rect2D(x - e, y - e, TW + 2 * e, TH + 2 * e, s ? rgb(255, 255, 255) : hud::INK, A); if (s) rect2D(x - 3, y - 3, TW + 6, TH + 6, hud::INK, A);
         rect2D(x, y, TW, TH, bg, A); hud::quad2D(x, y, x + TW * 0.45f, y, x + TW * 0.2f, y + TH, x, y + TH, mix(bg, rgb(255, 255, 255), 0.1f), A);   // a comic slash of light
         icon(S[i].icon, x + TW / 2, y + 48, gun ? 2.0f : 1.7f, fg, bg, A); text2D(x + 10, y + TH - 23, S[i].name, 1.9f, fg, A, 0, false);
         if (gun && i) { char n[12]; snprintf(n, sizeof n, "%d", weapons::inv.ammo[i]); text2D(x + TW - 10 - textWidth(n, 1.9f), y + TH - 23, n, 1.9f, fg, A, 0, false); }
         if (cur) { hud::slant2D(x + TW - 62, y + 8, 56, 18, 4, hud::INK, A); text2D(x + TW - 53, y + 12, "IN HAND", 1.1f, col, A, 0, false); }
     }
-    float y = Y + 296; rect2D(X, y, W, H - 296, rgb(16, 11, 32), A); rect2D(X, y, W, 4, col, A);   // what you're looking at
+    float y = Y + 296; rect2D(X, y, W, H - 296, rgb(26, 21, 18), A); rect2D(X, y, W, 4, col, A);   // what you're looking at
     if (sel >= 0 && sel < nS) {
-        text2D(X + 20, y + 18, S[sel].name, 3.2f, S[sel].ok ? col : rgb(255, 120, 100), A, 0, false); text2D(X + 20, y + 52, S[sel].text, 1.9f, rgb(214, 208, 235), A, 0, false);
+        text2D(X + 20, y + 18, S[sel].name, 3.2f, S[sel].ok ? col : rgb(255, 120, 100), A, 0, false); text2D(X + 20, y + 52, S[sel].text, 1.9f, rgb(226, 207, 176), A, 0, false);
         if (sel < weapons::NW) { const weapons::Def &d = weapons::DEFS[sel]; const char *N[] = {"POWER", "SPEED", "RANGE"}; float V[] = {sel ? d.dmg * d.pellets / 120.f : 0.12f, d.rate / 11.f, sel ? d.range / 60.f : 0.05f};
-            for (int i = 0; i < 3; i++) { float bx = X + W - 252, by = y + 18 + i * 20; text2D(bx, by, N[i], 1.7f, rgb(190, 184, 215), A, 0, false); rect2D(bx + 74, by, 160, 12, hud::INK, A); rect2D(bx + 76, by + 2, 156 * clampf(V[i], 0, 1), 8, col, A); } }
+            for (int i = 0; i < 3; i++) { float bx = X + W - 252, by = y + 18 + i * 20; text2D(bx, by, N[i], 1.7f, rgb(206, 189, 161), A, 0, false); rect2D(bx + 74, by, 160, 12, hud::INK, A); rect2D(bx + 76, by + 2, 156 * clampf(V[i], 0, 1), 8, col, A); } }
     }
     hud::drawPrompt(480, 500, "X: CHOOSE   O: CLOSE", 2.1f, A, 1); end2D();
 }
@@ -152,7 +151,7 @@ void draw(float dt) {
     uint8_t A = (uint8_t)(255 * k); const float cx = 480, cy = 256; float grow = 0.86f + 0.14f * k;
     int f = mode == CREWW ? who() : econ::who; RGB col = mode == WEAPONS ? rgb(255, 200, 60) : f < econ::CREW ? color(f) : rgb(255, 214, 90);
     begin2D();
-    rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(10, 6, 26), (uint8_t)(178 * k)); rect2D(0, 480, SCREEN_W, SCREEN_H - 480, rgb(10, 6, 26), (uint8_t)(205 * k));
+    rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(21, 17, 15), (uint8_t)(178 * k)); rect2D(0, 480, SCREEN_W, SCREEN_H - 480, rgb(21, 17, 15), (uint8_t)(205 * k));
     float st = 2 * PIE / nS;   // GTA 6: hard-edged plates in a ring instead of pie slices, with this game's ink round them
     for (int pass = 0; pass < 2; pass++) for (int i = 0; i < nS; i++) {   // the chosen plate goes on top
         if ((i == sel) != (pass == 1)) continue;
@@ -161,7 +160,7 @@ void draw(float dt) {
         float w = (172 + 14 * h) * grow, hh = (82 + 10 * h) * grow, shake = s && denyT > 0 ? sinf(denyT * 60) * 5 * denyT / 0.35f : 0;
         float ix = cx + sinf(mid) * 292 * grow + shake, iy = cy - cosf(mid) * 162 * grow, x = ix - w / 2, y = iy - hh / 2;
         rect2D(x + 5, y + 6, w, hh, rgb(0, 0, 0), (uint8_t)(110 * k)); rect2D(x - 4, y - 4, w + 8, hh + 8, hud::INK, A);
-        RGB bgc = s ? (ok ? col : rgb(120, 112, 140)) : ok ? rgb(48, 40, 78) : rgb(30, 26, 46), fg = s ? rgb(20, 14, 36) : ok ? rgb(255, 255, 255) : rgb(104, 97, 130);
+        RGB bgc = s ? (ok ? col : rgb(134, 123, 105)) : ok ? rgb(62, 51, 44) : rgb(37, 30, 26), fg = s ? rgb(29, 23, 21) : ok ? rgb(255, 255, 255) : rgb(125, 114, 98);
         rect2D(x, y, w, hh, bgc, A); if (!s && ok) rect2D(x, y, w, 3, mix(bgc, rgb(255, 255, 255), 0.22f), A);
         if (current && !s) rect2D(x, y + hh - 5, w, 5, col, A);
         icon(S[i].icon, ix, iy - 12, (mode == WEAPONS ? 1.35f : 1.1f) * grow, fg, bgc, A);
@@ -169,9 +168,9 @@ void draw(float dt) {
         if (mode == WEAPONS && i && i < weapons::NW) { char n[12]; snprintf(n, sizeof n, "%d", weapons::inv.ammo[i]); text2D(x + w - textWidth(n, 1.7f) - 7, y + 7, n, 1.7f, fg, A, 0, false); }
     }
     // the middle: who or what this is about
-    circle2D(cx, cy, 76 * grow, hud::INK, A, 40); circle2D(cx, cy, 71 * grow, rgb(28, 22, 54), A, 40);
+    circle2D(cx, cy, 76 * grow, hud::INK, A, 40); circle2D(cx, cy, 71 * grow, rgb(43, 35, 31), A, 40);
     if (f < econ::CREW) {
-        circle2D(cx, cy - 28, 24, hud::INK, A, 24); circle2D(cx, cy - 28, 21, healthOf(f) > 0 ? col : rgb(110, 100, 120), A, 24);
+        circle2D(cx, cy - 28, 24, hud::INK, A, 24); circle2D(cx, cy - 28, 21, healthOf(f) > 0 ? col : rgb(96, 78, 68), A, 24);
         char ini[2] = {"NYX"[f % 3], 0}; centred(cx, cy - 40, ini, 3.4f, rgb(255, 255, 255), A);
         centred(cx, cy + 4, name(f), 2.2f, rgb(255, 255, 255), A);
         const char *t = status(f); centred(cx, cy + 25, t, textWidth(t, 1.5f) > 124 ? 1.25f : 1.5f, healthOf(f) <= 0 ? rgb(255, 90, 80) : col, A);
@@ -184,14 +183,14 @@ void draw(float dt) {
     if (mode == CREWW) {
         float w = 118, x = cx - (w * 3 + 16) / 2, y = 14; const char *N[3]; RGB C[3]; int n = 0;
         for (int i = 0; i < econ::CREW; i++) if (i != econ::who) { N[n] = name(i); C[n++] = color(i); } N[2] = "BOTH"; C[2] = rgb(255, 214, 90);
-        rect2D(x - 38, y + 1, 28, 24, rgb(240, 236, 250), A); text2D(x - 29, y + 6, "L", 1.9f, rgb(20, 14, 36), A, 0, false);
-        rect2D(x + w * 3 + 26, y + 1, 28, 24, rgb(240, 236, 250), A); text2D(x + w * 3 + 35, y + 6, "R", 1.9f, rgb(20, 14, 36), A, 0, false);
-        for (int i = 0; i < 3; i++) { bool on = i == tab; hud::panel2D(x + i * (w + 8), y, w, 26, 6, on ? C[i] : rgb(38, 31, 68), A); centred(x + i * (w + 8) + w / 2 + 3, y + 7, N[i], 1.9f, on ? rgb(20, 14, 36) : rgb(200, 194, 225), A, false); }
+        rect2D(x - 38, y + 1, 28, 24, rgb(240, 220, 188), A); text2D(x - 29, y + 6, "L", 1.9f, rgb(29, 23, 21), A, 0, false);
+        rect2D(x + w * 3 + 26, y + 1, 28, 24, rgb(240, 220, 188), A); text2D(x + w * 3 + 35, y + 6, "R", 1.9f, rgb(29, 23, 21), A, 0, false);
+        for (int i = 0; i < 3; i++) { bool on = i == tab; hud::panel2D(x + i * (w + 8), y, w, 26, 6, on ? C[i] : rgb(54, 44, 39), A); centred(x + i * (w + 8) + w / 2 + 3, y + 7, N[i], 1.9f, on ? rgb(29, 23, 21) : rgb(216, 198, 169), A, false); }
     }
     // what the chosen slice will do, in plain words
     if (sel >= 0 && sel < nS) {
         const char *t = S[sel].text; float w = std::max(260.f, textWidth(t, 1.8f) + 44), y = 487; RGB c = S[sel].ok ? col : rgb(255, 120, 100);
-        hud::panel2D(cx - w / 2, y, w, 25, 7, rgb(28, 22, 54), A); hud::slant2D(cx - w / 2, y, 7, 25, 7, c, A); centred(cx + 3, y + 7, t, 1.8f, S[sel].ok ? rgb(255, 255, 255) : rgb(255, 170, 150), A, false);
+        hud::panel2D(cx - w / 2, y, w, 25, 7, rgb(43, 35, 31), A); hud::slant2D(cx - w / 2, y, 7, 25, 7, c, A); centred(cx + 3, y + 7, t, 1.8f, S[sel].ok ? rgb(255, 255, 255) : rgb(255, 170, 150), A, false);
     }
     float w = keyW("X", "CHOOSE") + keyW("O", "CLOSE") + keyW("STICK", "POINT") + 60, x = cx - w / 2, y = 523;
     key(x, y, "STICK", "POINT", A); x += keyW("STICK", "POINT") + 30; key(x, y, "X", "CHOOSE", A); x += keyW("X", "CHOOSE") + 30; key(x, y, "O", "CLOSE", A);

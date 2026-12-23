@@ -36,6 +36,7 @@ struct Car {
     bool siren = false;     // player's emergency vehicle with lights on
     float panicT = 0;
     float goX = 0, goZ = 0; int goMode = 0;   // 3 cruise to a destination, 4 drive off (split up & take)
+    int8_t blink = 0; float blinkT = 0;   // indicators: 1 / -1 a side, 2 both (waiting at the kerb)
     bool goFast = false;   // AI_CREW: 0 drive to (goX,goZ) and wait there, 1 hold, 2 getaway run       // civilian driver spooked by gunfire: floors it away from you
     int jobVeh = -1;       // spawned at a job depot (noodle / Ammu-Nation vans only start their job from these)
     uint32_t id = 0;

@@ -1,6 +1,7 @@
 // Phase 6 hub: the open world's activities plug in here. Shared pieces live here too:
 // the comic list menu any shop can open, sprint stamina, world markers, and the save blob.
 #include "act.h"
+#include "errands.h"
 #include "hud.h"
 #include "audio.h"
 #include <stdlib.h>
@@ -73,24 +74,24 @@ static void menuUpdate(const Input &in) {
 static void menuDraw() {
     mOpenT += 1 / 30.f;
     begin2D();
-    rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(10, 7, 22), 150);
+    rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(18, 14, 13), 150);
     float w = 560, rowH = 34, h = 96 + rowH * std::min((int)mItems.size(), 9);
     float k = hud::easeBack(mOpenT * 4), x = SCREEN_W / 2 - w / 2, y = SCREEN_H / 2 - h / 2 + (1 - k) * 60;
     hud::panel2D(x, y, w, h, 0, rgb(244, 238, 222), 245);
     hud::slant2D(x - 10, y - 14, w * 0.7f, 48, 12, hud::INK, 255);
-    hud::slant2D(x - 6, y - 10, w * 0.7f - 8, 40, 12, rgb(210, 40, 60), 255);
+    hud::slant2D(x - 6, y - 10, w * 0.7f - 8, 40, 12, hud::ORANGE, 255);
     hud::comicText(x + 14, y - 2, mTitle.c_str(), 3, rgb(255, 255, 255), 255, 0.2f, false);
     int first = std::max(0, std::min(mCur - 4, (int)mItems.size() - 9));
     for (int i = first; i < (int)mItems.size() && i < first + 9; i++) {
         float ry = y + 50 + (i - first) * rowH;
         bool sel = i == mCur;
         Item &it = mItems[i];
-        RGB c = !it.enabled ? rgb(150, 145, 160) : sel ? rgb(255, 255, 255) : hud::INK;
-        if (sel) hud::slant2D(x + 8, ry - 5, w - 16, rowH - 2, 8, it.enabled ? rgb(40, 30, 80) : rgb(90, 80, 100), 255);
+        RGB c = !it.enabled ? rgb(154, 141, 120) : sel ? rgb(255, 255, 255) : hud::INK;
+        if (sel) hud::slant2D(x + 8, ry - 5, w - 16, rowH - 2, 8, it.enabled ? rgb(64, 52, 46) : rgb(80, 65, 57), 255);
         text2D(x + 22, ry, it.label, 2.3f, c, 255, sel ? 0.12f : 0, sel);
         if (it.right[0]) text2D(x + w - 22 - textWidth(it.right, 2.3f), ry, it.right, 2.3f, sel ? rgb(255, 220, 90) : rgb(40, 120, 60), 255, 0, sel);
     }
-    hud::drawPrompt(x + 16, y + h - 26, mHint.c_str(), 1.8f, 255, 0, rgb(70, 60, 90), false);   // button glyphs, GTA 6 style
+    hud::drawPrompt(x + 16, y + h - 26, mHint.c_str(), 1.8f, 255, 0, rgb(72, 58, 51), false);   // button glyphs, GTA 6 style
     end2D();
 }
 
@@ -110,18 +111,19 @@ static void updateStamina(float dt) {
 
 // ---------------------------------------------------------------- dispatch
 void init() { gangs::init(); tattoo::init(); extras::init(); biz::init(); cable::init(); boats::init(); wallet::init(); heists::init(); farm::init(); }
-bool modal() { return story::talking() || menuOn || tattoo::active() || heists::active() || farm::active(); }
-void updateModal(const Input &in, float dt) { if (story::talking()) story::updateTalk(in); else if (menuOn) menuUpdate(in); else if (farm::active()) farm::updateModal(in, dt); else if (tattoo::active()) tattoo::update(in, dt); else if (heists::active()) heists::updateModal(in, dt); }
-void drawModal() { if (tattoo::active()) tattoo::draw(); if (heists::active()) heists::draw(); if (farm::active()) farm::draw(); if (menuOn) menuDraw(); if (story::talking()) story::drawTalk(1 / 30.f); }
+bool modal() { return comic::active() || story::talking() || menuOn || tattoo::active() || heists::active() || farm::active() || errands::active(); }
+void updateModal(const Input &in, float dt) { if (comic::active()) comic::update(in, dt); else if (story::talking()) story::updateTalk(in); else if (menuOn) menuUpdate(in); else if (farm::active()) farm::updateModal(in, dt); else if (errands::active()) errands::updateModal(in, dt); else if (tattoo::active()) tattoo::update(in, dt); else if (heists::active()) heists::updateModal(in, dt); }
+void drawModal() { if (comic::active()) { comic::draw(); return; } if (tattoo::active()) tattoo::draw(); if (heists::active()) heists::draw(); if (farm::active()) farm::draw(); if (errands::active()) errands::draw(); if (menuOn) menuDraw(); if (story::talking()) story::drawTalk(1 / 30.f); }
 bool riding() { return cable::riding(); }
 bool frozen() { return extras::digging() || gangs::drilling(); }
 void ride(const Input &in, float dt) { cable::ride(in, dt); }
 bool update(float dt, const Input &in) {
+    if (playing() && police::stars() == 0 && P.car < 0 && econ::who == 0 && comic::once(0)) return false;   // a new game opens on this
     updateStamina(dt);
     cable::update(dt);
     flow::update(dt, in);
     { bool busy = jobs::active() || rob::active() || extras::busy() || cable::riding() || heists::active(); story::update(dt, in, busy || events::active()); events::update(dt, busy || story::active()); }
-    boats::update(dt);
+    boats::update(dt); errands::update(dt);
     bool used = false;
     if ((in.pressed & B_TRIANGLE) && P.car < 0 && P.downT <= 0) {
         if (cable::tryBoard()) used = true;
@@ -176,7 +178,7 @@ void stats(char out[][48], int &n) {
 }
 bool debug(const char *s) {
     if (!strncmp(s, "stam ", 5)) { stamina = (float)atof(s + 5); return true; }
-    return controls::debug(s) || flow::debug(s) || events::debug(s) || story::debug(s) || home::debug(s) || wallet::debug(s) || heists::debug(s) || gangs::debug(s) || bags::debug(s) || tattoo::debug(s) || extras::debug(s) || biz::debug(s) || farm::debug(s) || cable::debug(s) || boats::debug(s);
+    return comic::debug(s) || controls::debug(s) || flow::debug(s) || events::debug(s) || story::debug(s) || home::debug(s) || wallet::debug(s) || heists::debug(s) || gangs::debug(s) || bags::debug(s) || tattoo::debug(s) || extras::debug(s) || biz::debug(s) || farm::debug(s) || errands::debug(s) || ledger::debug(s) || cable::debug(s) || boats::debug(s);
 }
 // ---------------------------------------------------------------- save blob: tagged sections, so any piece can grow later
 void save(std::vector<uint8_t> &out) {
@@ -189,7 +191,7 @@ void save(std::vector<uint8_t> &out) {
     };
     section('S', [](ByteW &s) { s.put(econ::stashMarked); });
     section('T', tattoo::save); section('X', extras::save); section('B', biz::save); section('G', gangs::save);
-    section('W', wallet::save); section('A', biz::saveAcc); section('C', controls::save); section('F', flow::save); section('E', events::save); section('M', story::save); section('D', farm::save);
+    section('W', wallet::save); section('A', biz::saveAcc); section('C', controls::save); section('F', flow::save); section('E', events::save); section('M', story::save); section('D', farm::save); section('R', errands::save); section('L', ledger::save); section('K', comic::save);
     w.put((uint32_t)0);
 }
 void load(const uint8_t *p, const uint8_t *e) {
@@ -200,7 +202,7 @@ void load(const uint8_t *p, const uint8_t *e) {
         uint32_t tag = r.get<uint32_t>(); if (!r.ok || tag == 0) break;
         int n = r.get<int>(); if (!r.ok || n < 0 || r.p + n > r.e) break;
         ByteR s{r.p, r.p + n};
-        if (tag == 'C') controls::load(s); else if (tag == 'F') flow::load(s); else if (tag == 'E') events::load(s); else if (tag == 'M') story::load(s); else if (tag == 'D') farm::load(s); else
+        if (tag == 'C') controls::load(s); else if (tag == 'F') flow::load(s); else if (tag == 'E') events::load(s); else if (tag == 'M') story::load(s); else if (tag == 'D') farm::load(s); else if (tag == 'R') errands::load(s); else if (tag == 'L') ledger::load(s); else if (tag == 'K') comic::load(s); else
         if (tag == 'S') { int v = s.get<int>(); if (s.ok) econ::stashMarked = v; }
         else if (tag == 'T') tattoo::load(s); else if (tag == 'X') extras::load(s); else if (tag == 'B') biz::load(s); else if (tag == 'G') gangs::load(s); else if (tag == 'W') wallet::load(s); else if (tag == 'A') biz::loadAcc(s);
         r.p += n;

@@ -37,7 +37,7 @@ static GLuint miniTex, facadeTex[3], litTex[3], waterTex, glowTex;
 // ground materials: each a tiling detail texture multiplied by the vertex colour
 enum { G_ASPHALT, G_PAVING, G_GRASS, G_GRAVEL, G_PLANKS, G_SAND, G_ROOF, NGT };
 static GLuint groundTex[NGT];
-static const float GROUND_SCALE[NGT] = {6.f, 4.f, 8.f, 6.f, 4.f, 8.f, 6.f};   // metres per texture repeat
+static float GROUND_SCALE[NGT] = {6.f, 4.f, 8.f, 6.f, 4.f, 8.f, 6.f};   // metres per texture repeat
 static std::vector<Spawn> spawns, pickupSpawns;
 
 static const float COAST[][2] = {
@@ -219,6 +219,10 @@ static void genTextures() {
         p[0] = p[1] = p[2] = 255; p[3] = (uint8_t)(255 * clampf(1 - d, 0, 1) * clampf(1 - d, 0, 1));
     }
     glowTex = makeTexture(32, 32, px, true, false);
+    // the hand-painted set, if it's there: worn asphalt, cracked slabs, stained brick
+    static const char *GN[NGT] = {"asphalt", "paving", "grass", "gravel", "planks", "sand", "roof"}, *FN[3] = {"front0", "front1", "front2"}; static const float GS[NGT] = {16, 8, 12, 8, 4, 12, 12};
+    for (int m = 0; m < NGT; m++) if (GLuint t = paintedTexture(GN[m])) { glDeleteTextures(1, &groundTex[m]); groundTex[m] = t; GROUND_SCALE[m] = GS[m]; }
+    for (int s = 0; s < 3; s++) if (GLuint t = paintedTexture(FN[s])) { glDeleteTextures(1, &facadeTex[s]); facadeTex[s] = t; }
 }
 
 void init() {
@@ -1545,7 +1549,7 @@ static RGB cellColor(uint8_t t, int cx, int cz, int di) {
     uint32_t h = hash2(cx, cz, 99);
     float v = 0.95f + (h & 15) / 150.f;
     switch (t) {
-        case C_ROAD: return rgb(80, 77, 100);
+        case C_ROAD: return rgb(132, 128, 124);
         case C_WALK: {   // every district has its own pavement
             RGB p = rgb(212, 196, 168); if (di >= 0) { Style st = DISTRICTS[di].style; if (di == 10) p = rgb(214, 168, 140); else if (di == 6) p = rgb(224, 192, 138); else if (st == S_TOWER) p = rgb(186, 188, 208); else if (st == S_WARE) p = rgb(190, 182, 170); else if (st == S_MID) p = rgb(210, 190, 170); }
             return shade(p, ((cx + cz) & 1) ? 1.0f : 0.955f); }
@@ -1553,7 +1557,7 @@ static RGB cellColor(uint8_t t, int cx, int cz, int di) {
         case C_PARK: return shade(rgb(94, 166, 74), v * (((cx / 2 + cz / 2) & 1) ? 1.0f : 0.94f));
         case C_BEACH: return shade(rgb(226, 206, 152), v);
         case C_PIER: return shade(rgb(125, 95, 65), ((cz & 1) ? 1.0f : 0.9f));
-        case C_BRIDGE: return rgb(86, 80, 100);
+        case C_BRIDGE: return rgb(134, 128, 122);
         case C_PLAZA: return shade(rgb(196, 176, 140), ((cx + cz) & 1) ? 1.0f : 0.92f);
     }
     return rgb(255, 0, 255);
@@ -1849,7 +1853,7 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
             if (pick < 2) {                                   // patched asphalt: a darker rectangle with an inked seam
                 float w = 2 + ((h >> 17) & 3), d = 1.5f + ((h >> 19) & 3) * 0.6f;
                 flat(rx - 0.08f, rz - 0.08f, rx + w + 0.08f, rz + d + 0.08f, rgb(36, 34, 42), 0.035f);
-                flat(rx, rz, rx + w, rz + d, rgb(68, 65, 86), 0.045f);
+                flat(rx, rz, rx + w, rz + d, rgb(92, 88, 84), 0.045f);
             } else if (pick < 4) {                            // a crack: three jagged ink strokes
                 float px = rx, pz = rz;
                 for (int k = 0; k < 3; k++) {
@@ -1869,7 +1873,7 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
             // kerb: a pale kerbstone band with an ink line on the road side, wherever the road meets the pavement
             {
                 auto walkish = [&](int ix, int iz) { if (ix < 0 || iz < 0 || ix >= NC || iz >= NC) return false; uint8_t q = C(ix, iz); return q == C_WALK || q == C_PLAZA; };
-                RGB kerb = rgb(240, 230, 208), ink = rgb(22, 18, 28);
+                RGB kerb = rgb(206, 198, 178), ink = rgb(22, 18, 28);
                 const float K = 0.38f, I = 0.12f;
                 if (walkish(cx, cz - 1)) { flat(x0, z0, x1, z0 + K, kerb, 0.06f); flat(x0, z0 + K, x1, z0 + K + I, ink, 0.06f); }
                 if (walkish(cx, cz + 1)) { flat(x0, z1 - K, x1, z1, kerb, 0.06f); flat(x0, z1 - K - I, x1, z1 - K, ink, 0.06f); }
@@ -1887,13 +1891,17 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
                                      for (int k = 0; k < 4; k++) flat(xx + 0.12f, gz + 0.15f + k * 0.37f, xx + 0.58f, gz + 0.32f + k * 0.37f, rgb(80, 78, 86), 0.06f); }
             }
         }
+        if (t == C_ROAD) {   // where the tyres run: two dark tracks a lane
+            int lx = (int)x0 % BLOCK, lz = (int)z0 % BLOCK; bool vr = lx < 16, hr = lz < 16; auto track = [&](float ax, float az, float bx2, float bz2, uint8_t al) { g.sh.quad({ax, height(ax, bz2) + 0.05f, bz2}, {bx2, height(bx2, bz2) + 0.05f, bz2}, {bx2, height(bx2, az) + 0.05f, az}, {ax, height(ax, az) + 0.05f, az}, rgb(26, 22, 20), al); };
+            if (vr != hr) for (float q : {2.5f, 5.3f}) { if (vr) track(x0 + q - 0.45f, z0, x0 + q + 0.45f, z1, 24); else track(x0, z0 + q - 0.45f, x1, z0 + q + 0.45f, 24); }
+        }
         // road markings
         if (t == C_ROAD) {
             int lx = (int)x0 % BLOCK, lz = (int)z0 % BLOCK;
             bool vr = lx < 16, hr = lz < 16;
-            RGB yl = rgb(255, 200, 48), wh = rgb(250, 248, 240);
-            if (vr && !hr && lx == 0 && lz >= 24 && lz < 88) markQuad(g, x1 - 0.2f, z0 + 1, x1 + 0.2f, z0 + 5, yl);
-            if (hr && !vr && lz == 0 && lx >= 24 && lx < 88) markQuad(g, x0 + 1, z1 - 0.2f, x0 + 5, z1 + 0.2f, yl);
+            RGB yl = rgb(226, 176, 62), wh = rgb(226, 221, 206);
+            if (vr && !hr && lx == 0 && lz >= 24 && lz < 88) { markQuad(g, x1 - 0.34f, z0, x1 - 0.12f, z1, yl); markQuad(g, x1 + 0.12f, z0, x1 + 0.34f, z1, yl); }
+            if (hr && !vr && lz == 0 && lx >= 24 && lx < 88) { markQuad(g, x0, z1 - 0.34f, x1, z1 - 0.12f, yl); markQuad(g, x0, z1 + 0.12f, x1, z1 + 0.34f, yl); }
             if (vr && !hr && (lz == 16 || lz == 88) && lx == 0)
                 for (int s = 0; s < 6; s++) markQuad(g, x0 + 1 + s * 2.4f, z0 + 2, x0 + 2.2f + s * 2.4f, z0 + 6.5f, wh);
             if (hr && !vr && (lx == 16 || lx == 88) && lz == 0)
@@ -1994,8 +2002,13 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
                 float x = cx + ((k & 1) ? 10.5f : -10.5f), z = cz + ((k & 2) ? 10.5f : -10.5f);
                 if (cellAt(x, z) != C_WALK) continue;
                 float y = height(x, z);
-                g.op.box(x - 0.18f, y, z - 0.18f, x + 0.18f, y + 5.2f, z + 0.18f, rgb(45, 48, 52));
-                g.op.box(x - 0.5f, y + 5.2f, z - 0.5f, x + 0.5f, y + 5.9f, z + 0.5f, rgb(30, 32, 34));
+                bool ns = k == 0 || k == 3; float hx = ns ? 0.40f : 0.24f, hz = ns ? 0.24f : 0.40f;   // the head faces the two streams it stops
+                g.op.box(x - 0.13f, y, z - 0.13f, x + 0.13f, y + 4.5f, z + 0.13f, rgb(58, 70, 62)); g.op.box(x - 0.26f, y, z - 0.26f, x + 0.26f, y + 0.5f, z + 0.26f, rgb(48, 58, 52));
+                g.op.box(x - hx, y + 4.4f, z - hz, x + hx, y + 6.2f, z + hz, rgb(40, 40, 42)); { float bx2 = ns ? 0.52f : 0.05f, bz2 = ns ? 0.05f : 0.52f; g.op.box(x - bx2, y + 4.3f, z - bz2, x + bx2, y + 6.3f, z + bz2, rgb(232, 178, 40)); }   // yellow backplate
+                static const RGB OFF[3] = {{92, 26, 22}, {96, 70, 20}, {20, 74, 36}};
+                for (int l = 0; l < 3; l++) for (int sd = -1; sd <= 1; sd += 2) { float ly = y + 5.86f - l * 0.56f, d = 0.25f * sd, e = d + 0.03f * sd, r = 0.19f, w0 = std::min(d, e), w1 = std::max(d, e);
+                    if (ns) { g.op.box(x - r, ly - r, z + w0, x + r, ly + r, z + w1, OFF[l]); float v0 = sd > 0 ? d : d - 0.24f; g.op.box(x - 0.25f, ly + 0.2f, z + v0, x + 0.25f, ly + 0.245f, z + v0 + 0.24f, rgb(28, 28, 30)); }
+                    else { g.op.box(x + w0, ly - r, z - r, x + w1, ly + r, z + r, OFF[l]); float v0 = sd > 0 ? d : d - 0.24f; g.op.box(x + v0, ly + 0.2f, z - 0.25f, x + v0 + 0.24f, ly + 0.245f, z + 0.25f, rgb(28, 28, 30)); } }
                 g.boxes.push_back({x - 0.3f, z - 0.3f, x + 0.3f, z + 0.3f, y + 5.f});
             }
         }
@@ -2277,6 +2290,17 @@ static void jobBegin(int i, int j) {
     for (int t = 0; t < NT; t++) { float *b = ch.tbox[t]; b[0] = b[1] = b[2] = 1e30f; b[3] = b[4] = b[5] = -1e30f; }
     jobI = i; jobJ = j; jobStep = 0;
 }
+// Chinatown Wars' palette: big surfaces go dusty and warm, and only the small things (signs, awnings, doors) keep their colour
+static void weather_(MeshBuilder &m, bool ground) {
+    for (size_t i = 0; i + 2 < m.v.size(); i += 3) {
+        Vtx *v = &m.v[i]; V3 a = {v[1].x - v[0].x, v[1].y - v[0].y, v[1].z - v[0].z}, b = {v[2].x - v[0].x, v[2].y - v[0].y, v[2].z - v[0].z}, n = cross(a, b); float area = ground ? 32.f : 0.5f * sqrtf(n.x * n.x + n.y * n.y + n.z * n.z), big = clampf((area - 1.5f) / 14.f, 0, 1);
+        for (int k = 0; k < 3; k++) {
+            float r = v[k].r, g = v[k].g, bl = v[k].b, L = 0.3f * r + 0.59f * g + 0.11f * bl, s = lerpf(0.86f, 0.46f, big), d = lerpf(1.f, 0.93f, big);
+            r = (L + (r - L) * s) * d; g = (L + (g - L) * s) * d * lerpf(1.f, 0.975f, big); bl = (L + (bl - L) * s) * d * lerpf(1.f, 0.875f, big);
+            v[k].r = (uint8_t)clampf(r, 0, 255); v[k].g = (uint8_t)clampf(g, 0, 255); v[k].b = (uint8_t)clampf(bl, 0, 255);
+        }
+    }
+}
 // advance the job by one step; returns true when the chunk is loaded
 static bool jobStepOnce() {
     Gen &g = genG; Chunk &ch = chunks[jobJ * NCH + jobI];
@@ -2286,7 +2310,7 @@ static bool jobStepOnce() {
         spawns.swap(g.spawns); pickupSpawns.swap(g.pickups);
     } else if (jobStep < STEP_DONE) {
         int k = jobStep - STEP_UPLOAD;
-        MeshBuilder *mb = g.slot(k);
+        MeshBuilder *mb = g.slot(k); if (k < 4 || k > 8) weather_(*mb, k > 8);
         tileSort(*mb, jobI, jobJ, ch.toff[k], ch.tbox);
         ch.slot(k)->upload(*mb);
     }

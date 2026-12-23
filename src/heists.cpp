@@ -135,7 +135,7 @@ static void finishCrack(bool ok) {
         if (rnd() < 0.15f) snprintf(b, sizeof b, "JUST INVOICES AND PACKING FOAM. EMPTY");
         else {
             weapons::inv.ammo[weapons::W_PISTOL] += 72; weapons::inv.ammo[weapons::W_SMG] += 120; weapons::inv.ammo[weapons::W_SHOTGUN] += 24;
-            int cash = rnd() < 0.3f ? 400 + rand() % 600 : 0; wallet::earn(cash);
+            int cash = rnd() < 0.3f ? 400 + rand() % 600 : 0; ledger::tag(ledger::HEISTS); wallet::earn(cash);
             if (cash) snprintf(b, sizeof b, "GUN CRATES: SMG, SHOTGUN + PISTOL AMMO, $%d IN THE GLOVEBOX", cash);
             else snprintf(b, sizeof b, "GUN CRATES: SMG, SHOTGUN + PISTOL AMMO");
         }
@@ -193,11 +193,11 @@ void updateModal(const Input &in, float dt) {
 void draw() {
     if (!mg.on) return;
     begin2D();
-    rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(12, 9, 22), 235);
-    for (int i = 0; i < 9; i++) hud::slant2D(-200 + i * 150, 0, 60, SCREEN_H, 180, rgb(34, 24, 56), 80);
+    rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(18, 14, 13), 235);
+    for (int i = 0; i < 9; i++) hud::slant2D(-200 + i * 150, 0, 60, SCREEN_H, 180, rgb(45, 36, 32), 80);
     float cx = SCREEN_W / 2, cy = SCREEN_H / 2 + 10;
     const char *title = mg.kind == K_GANG ? "CROWBAR THE VAN" : mg.kind == K_MONEY ? "TORCH THE SECURITY CASE" : "TORCH THE TRUCK DOORS";
-    hud::slant2D(40, 26, 520, 48, 12, hud::INK, 255); hud::slant2D(44, 30, 512, 40, 12, rgb(210, 40, 60), 255);
+    hud::slant2D(40, 26, 520, 48, 12, hud::INK, 255); hud::slant2D(44, 30, 512, 40, 12, hud::ORANGE, 255);
     hud::comicText(60, 36, title, 3, rgb(255, 255, 255), 255, 0.2f, false);
     if (mg.kind == K_GANG) {
         // the van's back doors and three wall panels
@@ -242,15 +242,15 @@ void draw() {
         circle2D(sx, sy, 14, rgb(255, 255, 255), 90, 14); circle2D(sx, sy, 8, rgb(255, 240, 150), 255, 12);   // where the seam's at
         float tx = cx + sinf(mg.cursor) * R, ty = cy - cosf(mg.cursor) * R;   // your torch
         circle2D(tx, ty, 11, hud::INK, 255, 12);
-        circle2D(tx, ty, 8, mg.lit ? rgb(120, 200, 255) : rgb(120, 110, 140), 255, 12);
+        circle2D(tx, ty, 8, mg.lit ? rgb(120, 200, 255) : rgb(134, 123, 105), 255, 12);
         if (mg.lit) for (int k = 0; k < 4; k++) { float a = (rand() % 628) / 100.f, l = 8 + rand() % 14; rect2D(tx + sinf(a) * l, ty - cosf(a) * l, 3, 3, rgb(255, 220, 120)); }
         text2D(cx - 300, cy + 186, "HOLD R + KEEP THE RIGHT STICK ON THE SPARK", 2.4f, rgb(255, 230, 90), 255, 0, false);
     }
     float w = 400, x = cx - w / 2, y = SCREEN_H - 50;   // progress
     rect2D(x - 3, y - 3, w + 6, 20, hud::INK);
     rect2D(x, y, w * mg.prog, 14, rgb(255, 170, 50));
-    text2D(40, SCREEN_H - 30, "O: LEAVE IT", 1.8f, rgb(170, 160, 200));
-    if (mg.msgT > 0) { float mw = textWidth(mg.msg, 2.6f); hud::panel2D(cx - mw / 2 - 16, 96, mw + 32, 36, 8, rgb(210, 40, 60), 245); text2D(cx - mw / 2, 104, mg.msg, 2.6f, rgb(255, 255, 255), 255, 0.1f, true); }
+    text2D(40, SCREEN_H - 30, "O: LEAVE IT", 1.8f, rgb(192, 176, 150));
+    if (mg.msgT > 0) { float mw = textWidth(mg.msg, 2.6f); hud::panel2D(cx - mw / 2 - 16, 96, mw + 32, 36, 8, hud::ORANGE, 245); text2D(cx - mw / 2, 104, mg.msg, 2.6f, rgb(255, 255, 255), 255, 0.1f, true); }
     end2D();
 }
 
@@ -376,7 +376,7 @@ void hud() {
     for (auto &r : runs) if (r.state == S_DRIVE && r.kind != K_AMMU && r.tailing) if (Car *c = carById(r.car)) { float d = dist(P.x, P.z, c->x, c->z); if (d < bd) { bd = d; best = &r; } }
     if (!best) return;
     float w = 300, x = SCREEN_W / 2 - w / 2, y = 60;
-    hud::panel2D(x, y, w, 58, 6, rgb(24, 18, 44), 225);
+    hud::panel2D(x, y, w, 58, 6, rgb(35, 29, 25), 225);
     char b[64]; snprintf(b, sizeof b, "TAILING: %s", runName(*best));
     text2D(x + 12, y + 6, b, 1.9f, runColor(*best), 255, 0, false);
     // distance strip: too close (red) | sweet spot (green) | losing them (amber)
@@ -385,7 +385,7 @@ void hud() {
     float k = clampf(bd / 175.f, 0, 1);
     rect2D(sx + sw * k - 2, sy - 4, 4, 18, rgb(255, 255, 255));
     rect2D(sx, sy + 14, sw * clampf(best->sus, 0, 1), 5, rgb(255, 80, 60));   // how suspicious they are
-    text2D(x + w - 12 - textWidth(bd < 16 ? "TOO CLOSE!" : bd > 120 ? "LOSING THEM" : "GOOD", 1.6f), y + 8, bd < 16 ? "TOO CLOSE!" : bd > 120 ? "LOSING THEM" : "GOOD", 1.6f, bd < 16 ? rgb(255, 90, 80) : rgb(200, 200, 220), 255, 0, false);
+    text2D(x + w - 12 - textWidth(bd < 16 ? "TOO CLOSE!" : bd > 120 ? "LOSING THEM" : "GOOD", 1.6f), y + 8, bd < 16 ? "TOO CLOSE!" : bd > 120 ? "LOSING THEM" : "GOOD", 1.6f, bd < 16 ? rgb(255, 90, 80) : rgb(211, 194, 165), 255, 0, false);
 }
 void drawWorld(float t) {
     MeshBuilder &m = act::mesh();
@@ -397,7 +397,7 @@ void drawWorld(float t) {
         if (want) act::column(l.x, l.z, 1.0f, 9, c, 150);
         float y = world::height(l.x, l.z) + 3.2f + sinf(t * 2) * 0.25f;   // a padlock
         m.obox({l.x, y, l.z}, 0.45f, 0.35f, 0.15f, t, c);
-        m.obox({l.x, y + 0.5f, l.z}, 0.3f, 0.2f, 0.06f, t, rgb(210, 210, 220));
+        m.obox({l.x, y + 0.5f, l.z}, 0.3f, 0.2f, 0.06f, t, rgb(211, 194, 165));
     }
     for (auto &r : runs) {
         if (!r.cargo || r.state == S_DONE) continue;
@@ -413,8 +413,8 @@ void drawWorld(float t) {
             }
         } else if (r.kind == K_MONEY) {   // armoured plates + a gold bar on top
             m.obox({c->x, y + 0.08f, c->z}, 0.5f, 0.08f, 1.1f, c->h, rgb(255, 205, 60));
-            m.obox({c->x + fz * 1.1f, y - 0.9f, c->z - fx * 1.1f}, 0.04f, 0.35f, 1.6f, c->h, rgb(150, 150, 160));
-            m.obox({c->x - fz * 1.1f, y - 0.9f, c->z + fx * 1.1f}, 0.04f, 0.35f, 1.6f, c->h, rgb(150, 150, 160));
+            m.obox({c->x + fz * 1.1f, y - 0.9f, c->z - fx * 1.1f}, 0.04f, 0.35f, 1.6f, c->h, rgb(154, 141, 120));
+            m.obox({c->x - fz * 1.1f, y - 0.9f, c->z + fx * 1.1f}, 0.04f, 0.35f, 1.6f, c->h, rgb(154, 141, 120));
         } else {                          // a gang van: their colour striped down the roof
             m.obox({c->x, y + 0.03f, c->z}, 0.25f, 0.04f, 2.2f, c->h, col);
         }

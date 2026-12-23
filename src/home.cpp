@@ -75,12 +75,12 @@ static void build(int th, int hs) {
     switch (th) {
     case T_LOFT:      wall = rgb(170, 80, 60);   wall2 = rgb(150, 70, 55);   floorC = rgb(130, 128, 124); couch = rgb(120, 70, 40);  rug1 = rgb(40, 90, 120); rug2 = rgb(230, 200, 120); break;
     case T_WAREHOUSE: wall = rgb(120, 150, 160); wall2 = rgb(100, 130, 140); floorC = rgb(115, 112, 105); couch = rgb(90, 110, 60);  rug1 = rgb(160, 60, 40); rug2 = rgb(220, 170, 60); break;
-    case T_PENTHOUSE: wall = rgb(238, 236, 230); wall2 = rgb(220, 218, 214); floorC = rgb(225, 220, 210); couch = rgb(30, 30, 40);  rug1 = rgb(200, 170, 100); rug2 = rgb(245, 240, 230); break;
+    case T_PENTHOUSE: wall = rgb(238, 236, 230); wall2 = rgb(220, 218, 214); floorC = rgb(225, 220, 210); couch = rgb(32, 26, 23);  rug1 = rgb(200, 170, 100); rug2 = rgb(245, 240, 230); break;
     default:          wall = rgb(230, 196, 150); wall2 = rgb(200, 160, 120); floorC = rgb(150, 100, 64);  couch = rgb(60, 110, 160); rug1 = rgb(170, 50, 70); rug2 = rgb(220, 180, 90); break;
     }
     if (th == T_WALKUP || th == T_LOFT) {   // every flat is decorated a little differently
-        static const RGB WP[] = {rgb(230, 196, 150), rgb(170, 205, 190), rgb(235, 190, 200), rgb(190, 190, 230), rgb(240, 220, 150)};
-        static const RGB CO[] = {rgb(60, 110, 160), rgb(170, 60, 60), rgb(70, 140, 90), rgb(130, 80, 150), rgb(200, 130, 50)};
+        static const RGB WP[] = {rgb(230, 196, 150), rgb(170, 205, 190), rgb(235, 190, 200), rgb(221, 202, 172), rgb(240, 220, 150)};
+        static const RGB CO[] = {rgb(60, 110, 160), rgb(170, 60, 60), rgb(70, 140, 90), rgb(206, 92, 40), rgb(200, 130, 50)};
         int k = (hs * 7 + 3) % 5;
         if (th == T_WALKUP) { wall = WP[k]; wall2 = shade(WP[k], 0.85f); }
         couch = CO[(hs * 3 + 1) % 5]; rug1 = CO[(hs * 3 + 3) % 5];
@@ -319,9 +319,9 @@ void draw() {
     begin2D();
     char b[64];
     hud::slant2D(-10, 14, 420, 44, 12, hud::INK, 255);
-    hud::slant2D(-6, 18, 412, 36, 12, rgb(210, 40, 60), 255);
+    hud::slant2D(-6, 18, 412, 36, 12, hud::ORANGE, 255);
     hud::comicText(18, 22, house >= 0 ? prop::houses[house].name : "SAFEHOUSE", 2.6f, rgb(255, 255, 255), 255, 0.2f, false);
-    if (theme >= 0) text2D(18, 96, THEME_NAME[theme], 1.6f, rgb(200, 190, 230), 255, 0, false);
+    if (theme >= 0) text2D(18, 96, THEME_NAME[theme], 1.6f, rgb(221, 202, 172), 255, 0, false);
     snprintf(b, sizeof b, "$%d", money); text2D(SCREEN_W - textWidth(b, 3) - 18, 20, b, 3, rgb(120, 255, 140));
     hud::drawPopups(1 / 30.f, SCREEN_H - 120, SCREEN_W - 26);
     snprintf(b, sizeof b, "PLAYING: %s", crew::name(econ::who)); text2D(18, 70, b, 2, crew::color(econ::who), 255, 0, false);
@@ -332,7 +332,7 @@ void draw() {
     else if (sp >= 0) { snprintf(pb, sizeof pb, "TRIANGLE: %s", SPOTS[sp].label); pr2 = pb; }
     if (pr2 && !act::modal() && !ui::active()) {
         float w = textWidth(pr2, 2.4f);
-        hud::panel2D(SCREEN_W / 2 - w / 2 - 18, SCREEN_H - 80, w + 36, 34, 8, rgb(24, 18, 44), 225);
+        hud::panel2D(SCREEN_W / 2 - w / 2 - 18, SCREEN_H - 80, w + 36, 34, 8, rgb(35, 29, 25), 225);
         text2D(SCREEN_W / 2 - w / 2, SCREEN_H - 73, pr2, 2.4f, rgb(255, 230, 90));
     }
     end2D();

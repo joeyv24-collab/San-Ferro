@@ -65,17 +65,21 @@ bool box(float x0, float y0, float z0, float x1, float y1, float z1);      // wo
 bool groundRect(float y0, float y1, float &x0, float &z0, float &x1, float &z1);
 }
 
+GLuint paintedTexture(const char *name);   // a surface from assets/tex.bin (tools/mktex.py), 0 if it isn't there
 GLuint makeTexture(int w, int h, const void *rgba, bool linear, bool repeat);
 
 // 2D overlay
 void begin2D();
 void end2D();
+void grad2D(float x, float y, float w, float h, RGB c, uint8_t tl, uint8_t tr, uint8_t br, uint8_t bl);
 void rect2D(float x, float y, float w, float h, RGB c, uint8_t a = 255);
 void circle2D(float cx, float cy, float r, RGB c, uint8_t a, int seg = 28);
 void initFont();
 // size = pixel scale per font pixel; skew > 0 = italic. outline draws a dark rim.
 void text2D(float x, float y, const char *s, float size, RGB c, uint8_t a = 255, float skew = 0, bool outline = true);
 void textMask2D(float x, float y, const char *s, float size, RGB c, uint8_t a = 255, float skew = 0);
+float chatWidth(const char *s, float size); void chat2D(float x, float y, const char *s, float size, RGB c, uint8_t a = 255);   // upper and lower case: texts, talking
+int chatWrap(const char *s, float size, float w, char out[][72], int max);
 float textWidth(const char *s, float size);
 
 // ---- 2D batching. Between begin2D/end2D, rect2D/circle2D/text2D/drawArrays are appended to one vertex batch and

@@ -15,6 +15,7 @@ struct Player {
     float cool = 0, hitDir = 0; int punchN = 0, punchKind = 0, hitN = 0, rollN = 0; float rollT = 0, rollH = 0; bool stagger = false;   // for the animator: see animator.h
     int car = -1;
     bool passenger = false;   // riding in a crew-driven car (getaway driver)
+    bool hide = false; float hideT = 0;   // ducked down in a parked car, engine and lights off
 };
 extern Player P;
 extern std::vector<Car> cars;
@@ -65,6 +66,11 @@ struct Ped {
     float hs = 1e9f;    // drawn heading: eases toward h so snap turns read as a turn
 };
 namespace peds {
+struct Actor {   // a named character on a set: what they wear and how they're standing
+    RGB skin{224, 176, 140}, hair{60, 40, 30}, top{200, 60, 40}, pants{40, 40, 50}; int style = 2, hat = 0, cut = 0; float wide = 1, tall = 1; bool tache = false, loud = false, shadow = false; int talk = 0, prop = 0;
+    float arL = 0, elL = 0.2f, sprL = -0.06f, arR = 0, elR = 0.2f, sprR = 0.06f, lean = 0, headTurn = 0, headTilt = 0, twist = 0, lit[3] = {1, 1, 1};
+};
+void drawActor(const Actor &a, float x, float y, float z, float h, float scale = 1);
 extern std::vector<Ped> list;
 void update(float dt);
 void draw();
@@ -95,11 +101,13 @@ void initLane(Car &c);                       // snap a freshly placed car onto i
 CarInput autopilot(Car &c, float dt);        // test harness: drive the player's car
 bool laneSpawn(float minR, float maxR, Car &out);
 int signal(int ix, int iz, int axis);        // 0 red, 1 green, 2 yellow; axis 0 = north-south
-void drawSignals(float cx, float cz);
+void drawSignals(float cx, float cz); extern int lightsMet, lightsRun;
 void panic(float x, float z, float r);       // gunfire: nearby civilian drivers flee
 }
 // ------------------------------------------------ police
+namespace cine { bool on(); float letterbox(); void update(float dt, const Input &in, bool busy); void view(V3 &eye, V3 &at); void hud(); }   // the film camera, when somebody else drives
 namespace police {
+bool hidden();                               // ducked and nobody saw you do it
 int stars();
 float heat();
 void crime(float minStars, float add, float x, float z, bool needWitness);
@@ -224,6 +232,10 @@ bool load();
 int lastHouse();
 }
 // ------------------------------------------------ money: pocket cash (lost when wasted/busted) vs the bank (safe)
+namespace ledger {   // where the money comes from and goes: one tag per change, a page a week
+enum { DEALS, HEISTS, JOBS, TAKINGS, STREET, PRODUCT, SUPPLIES, WAGES, PROPERTY, CARS, STYLE, TROUBLE, OTHER, NCAT };
+void tag(int cat); void update(); void drawPage(float x, float y, float w, float h); void card(float dt); bool slip(); void flip(int d); bool debug(const char *s);
+}
 namespace wallet {
 extern int bank;
 void dropCash(float x, float z, int n);      // a pile of bills on the ground anyone can grab
@@ -248,7 +260,7 @@ bool debug(const char *s);
 // ------------------------------------------------ menus + PDA
 namespace ui {
 bool active();
-void openPDA();
+void openPDA(); void setTab(int t);
 void openHouse(int h);
 void openBuyHouse(int h);
 void openGarage(int h);
@@ -384,7 +396,7 @@ bool wheelPick(int f, int slot);
 int defaultFocus();
 float healthOf(int i);
 const char *status(int i);
-bool chauffeur(uint32_t carId);              // a YOU DRIVE partner is at this car's wheel                           // L held next to a partner
+int driverOf(uint32_t carId); bool chauffeur(uint32_t carId);              // a YOU DRIVE partner is at this car's wheel                           // L held next to a partner
 const char *name(int i);
 RGB color(int i);
 bool partner(int i);
@@ -399,6 +411,7 @@ void getawayTarget(float &x, float &z);
 void enterCarFromCrew(int idx);
 void shotAt(float x, float z, float h, float range, float dmg);
 bool atHome(int i);                          // safehouse rooms: hanging out inside
+void sendOut(int i); void backFromErrand(int i); bool where(int i, float &x, float &z);   // errands.cpp: she goes off on a job and comes back
 void comeInside(float x, float z);
 void joinFromHome(int i, float x, float z);
 void homeSwap(int t);

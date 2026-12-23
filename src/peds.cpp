@@ -689,6 +689,7 @@ static void drawDog(const Ped &p, V3 hand) {
     V3 col = m4xform(m, v3(0, 0.36f, 0.19f)), mid = (hand + col) * 0.5f; mid.y -= 0.35f;
     rod(hand, mid, 0.06f, rgb(230, 40, 50)); rod(mid, col, 0.06f, rgb(230, 40, 50));
 }
+static const Actor *s_act = 0;   // somebody with a part to play (comic.cpp): their clothes and pose come from the script
 static void person(const Ped &p, bool far) {
     uint32_t L = hash32(p.look), K = hash32(p.look ^ 0x9e3779b9u);
     RGB skin = SKIN[L % 4], shirt = SHIRT[(L >> 3) % 10], pants = PANTS[(L >> 7) % 5], hair = HAIR2[(K >> 20) % 8];
@@ -716,6 +717,7 @@ static void person(const Ped &p, bool far) {
         if (p.unit == 2) { shirt = rgb(235, 235, 240); topCol = SUIT[0]; pants = rgb(26, 26, 32); hat = 0; top = 5; }   // FIB: dark suits
         if (p.unit == 3) { shirt = topCol = rgb(86, 98, 58); pants = rgb(70, 78, 48); hat = 12; }                         // army fatigues
     }
+    if (s_act) { const Actor &A = *s_act; skin = A.skin; hair = A.hair; shirt = topCol = A.top; pants = A.pants; style = A.style; hat = A.hat; top = A.cut; acc = 0; wide = A.wide; tall = A.tall; skirt = shorts = old = false; }
     bool down = p.state == PED_DOWN || p.state == PED_DEAD;
     bool idle = p.state == PED_IDLE, cower = p.state == PED_FLEE && p.cowerT > 0 && !down;
     bool phone = !down && !cower && !p.cop && ((idle && p.act == ACT_PHONE) || p.state == PED_CALL || (acc >= 10 && acc <= 11 && p.state == PED_WALK));
@@ -782,6 +784,7 @@ static void person(const Ped &p, bool far) {
         if (run > 0.5f) headTilt -= 0.1f;   // chin up when sprinting
     }
 
+    if (s_act) { const Actor &A = *s_act; arL = A.arL; elL = A.elL; sprL = A.sprL; arR = A.arR; elR = A.elR; sprR = A.sprR; lean = A.lean; headTurn = A.headTurn; headTilt = A.headTilt; twist = A.twist; sway = 0; breath = 0; thL = -0.04f; thR = 0.06f; knL = knR = 0.04f; bob = 0; }
     // ------------------------------------------------------------ body
     M4 base = m4trans(p.x, p.y, p.z) * m4roty(p.hs < 1e8f ? p.hs : p.h) * m4scale(PLAYER_SCALE);
     if (p.lie > 0) base = base * m4trans(0, 0.15f * p.lie, 0) * m4rotx(-PI / 2 * p.lie);
@@ -847,6 +850,11 @@ static void person(const Ped &p, bool far) {
     if (p.cop && p.unit == 3 && s_detail) partNI(ub, -0.18f, 0.95f, -0.3f, 0.18f, 1.36f, -0.14f, rgb(70, 78, 48));   // army pack
     if (s_detail) { Ring r[] = {{1.40f, 0.058f, 0.060f, -0.004f}, {1.49f, 0.050f, 0.052f, 0.006f}}; rings(ub, r, 2, shade(skin, 0.9f), false); }   // neck
     if (p.gang >= 0 && s_detail && (L >> 4) % 2) { Ring r[] = {{1.34f, 0.128f, 0.128f, 0.012f}, {1.46f, 0.088f, 0.088f, 0.006f}}; rings(ub, r, 2, gangs::color(p.gang)); }   // bandana round the neck
+    if (s_act && s_act->loud) {   // a shirt with a holiday on it, open at the neck, and a chain
+        static const float FX[9][2] = {{-0.15f, 1.02f}, {0.02f, 0.98f}, {0.16f, 1.06f}, {-0.07f, 1.13f}, {0.11f, 1.18f}, {-0.17f, 1.22f}, {0.18f, 1.29f}, {-0.09f, 1.30f}, {0.05f, 1.07f}}; const RGB C1[3] = {rgb(250, 226, 150), rgb(60, 140, 120), rgb(240, 240, 226)};
+        for (int i = 0; i < 9; i++) { float x = FX[i][0], y = FX[i][1], z = 0.192f - fabsf(x) * 0.22f - std::max(0.f, y - 1.12f) * 0.14f; patch(ub, x - 0.03f, y - 0.010f, x + 0.03f, y + 0.010f, z, C1[i % 3]); patch(ub, x - 0.010f, y - 0.03f, x + 0.010f, y + 0.03f, z + 0.002f, C1[i % 3]); }
+        V3 q[3] = {m4xform(ub, v3(-0.075f, 1.415f, 0.135f)), m4xform(ub, v3(0.075f, 1.415f, 0.135f)), m4xform(ub, v3(0, 1.20f, 0.186f))}; for (V3 v : {q[0], q[2], q[1]}) mb.v.push_back({v.x, v.y, v.z, 0, 0, skin.r, skin.g, skin.b, 255});
+        for (int i = 0; i < 7; i++) { float a = -1.f + i / 3.f, y = 1.33f + a * a * 0.075f; patch(ub, a * 0.07f - 0.009f, y - 0.009f, a * 0.07f + 0.009f, y + 0.009f, 0.176f, rgb(250, 204, 70)); } }
     // arms: upper arm + forearm (elbow) + hand
     RGB slvTop = top == 6 ? skin : topCol, slvLow = top <= 1 || top == 6 ? skin : topCol;
     M4 fore[2];
@@ -876,6 +884,7 @@ static void person(const Ped &p, bool far) {
         }
         if (s_detail) { V3 e = {0.02f, 0, 0}; Vtx t[6], *tp = t; RGB q = rgb(60, 56, 66); putQuad(tp, hand - e, hand + e, tip + e, tip - e, q); mb.v.insert(mb.v.end(), t, t + 6); }
     }
+    if (s_act && s_act->prop == 1) { RGB o = s_act->talk == 2 ? rgb(0, 0, 0) : rgb(232, 120, 30); part(rf, -0.05f, -0.52f, -0.05f, 0.05f, -0.30f, 0.06f, rgb(30, 28, 32)); part(rf, -0.055f, -0.54f, -0.02f, 0.055f, -0.42f, 0.26f, o); partNI(rf, -0.012f, -0.492f, 0.26f, 0.012f, -0.468f, 0.46f, rgb(200, 200, 206)); part(rf, -0.06f, -0.30f, -0.06f, 0.06f, -0.22f, 0.10f, rgb(30, 28, 32)); }   // the drill
     if (aiming) part(rf, -0.05f, -0.51f, -0.12f, 0.05f, -0.33f, 0.02f, rgb(25, 25, 28));  // gun
     if (phone) part(rf, -0.065f, -0.46f, -0.04f, 0.065f, -0.26f, 0.07f, rgb(20, 20, 24));
     if (!down && !cower && !s_hands) {
@@ -902,7 +911,8 @@ static void person(const Ped &p, bool far) {
         float bt = cower || hit > 0.3f ? 0.02f : 0;   // brows shoot up when scared
         patch(hd, -0.1f, ey + 0.06f + bt, -0.03f, ey + 0.08f + bt, 0.142f, brow); patch(hd, 0.03f, ey + 0.06f + bt, 0.1f, ey + 0.08f + bt, 0.142f, brow);
         partNI(hd, -0.014f, 1.535f, 0.13f, 0.014f, 1.572f, 0.156f, shade(skin, 0.93f));   // nose
-        float mo = cower || s_hands ? 0.03f : 0.012f;   // open mouth when frightened
+        if (s_act && s_act->tache) { partNI(hd, -0.062f, 1.512f, 0.128f, 0.062f, 1.532f, 0.152f, hair); partNI(hd, -0.066f, 1.490f, 0.126f, -0.046f, 1.520f, 0.148f, hair); partNI(hd, 0.046f, 1.490f, 0.126f, 0.066f, 1.520f, 0.148f, hair); }
+        float mo = s_act ? (s_act->talk ? 0.026f : 0.010f) : cower || s_hands ? 0.03f : 0.012f;   // open mouth when frightened
         patch(hd, -0.04f, 1.495f, 0.04f, 1.495f + mo, 0.142f, cower || s_hands ? rgb(60, 20, 30) : lip);
         if (p.unit == 2 || (p.cop && !p.swat && (L >> 21) % 3 == 0) || (!p.cop && p.gang < 0 && (K >> 3) % 9 == 0))   // shades: FIB always, some cops and civilians
             partNI(hd, -0.115f, ey - 0.01f, 0.142f, 0.115f, ey + 0.055f, 0.158f, rgb(18, 16, 22));
@@ -951,6 +961,11 @@ void drawFixture(float x, float z, float h, uint32_t look, float lie, bool hands
     glDepthMask(GL_FALSE); drawArrays(s_ink.data(), (int)s_ink.size()); glDepthMask(GL_TRUE);
     drawArrays(mb.v.data(), (int)mb.v.size());
     s_hands = false;
+}
+void drawActor(const Actor &A, float x, float y, float z, float h, float scale) {   // on a set, not in the street
+    Ped p; p.x = p.z = 0; p.y = 0; p.h = h; p.look = 77; p.state = PED_WALK; p.speed = 0; s_act = &A; bool det = s_detail; s_detail = true; mb.clear(); s_ink.clear(); s_inkOn = true; person(p, false); s_inkOn = false; s_act = 0; s_detail = det;
+    glPushMatrix(); M4 m = m4trans(x, y, z) * m4scale(scale / PLAYER_SCALE); glMultMatrixf(m.m); if (A.shadow) for (auto &v : mb.v) { v.r = A.top.r; v.g = A.top.g; v.b = A.top.b; } else for (auto &v : mb.v) { v.r = (uint8_t)std::min(255.f, v.r * A.lit[0]); v.g = (uint8_t)std::min(255.f, v.g * A.lit[1]); v.b = (uint8_t)std::min(255.f, v.b * A.lit[2]); }
+    glDepthMask(GL_FALSE); drawArrays(s_ink.data(), (int)s_ink.size()); glDepthMask(GL_TRUE); drawArrays(mb.v.data(), (int)mb.v.size()); glPopMatrix();
 }
 bool nearestCop(float x, float z, float r, float &cx, float &cz) {
     float best = r * r; bool found = false;

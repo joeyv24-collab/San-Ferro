@@ -71,14 +71,14 @@ static float copSeesSlow(float x, float z, float r) {
     }
     return best;
 }
+static bool hid = false; static float unseenRaw = 0; bool hidden() { return hid; }
 bool copSees(float x, float z, float r) {
-    if (heliSees(x, z)) return true;
-    float dx = x - P.x, dz = z - P.z;
+    float dx = x - P.x, dz = z - P.z; if (dx * dx + dz * dz < 4 && P.hide && hid) r = std::min(r, 6.5f); else if (heliSees(x, z)) return true;
     if (dx * dx + dz * dz < 4 && seenRefresh > -0.5f && r <= 90) return seenD < r;   // asking about the player: use this frame's answer
     return copSeesSlow(x, z, r) < r;
 }
 // changed your look (and nothing else matches)? a passing cop has to get much closer to pick you out
-bool seen() { return stars() > 0 && (seenD < (matchAny ? 75.f : 28.f) || heliSees(P.x, P.z) || trackerT > 0); }
+bool seen() { return stars() > 0 && (seenD < (hid ? 6.5f : matchAny ? 75.f : 28.f) || (!hid && heliSees(P.x, P.z)) || trackerT > 0); }
 bool heatZone(float &x, float &z, float &r, float &left) { x = zoneX; z = zoneZ; r = zoneR; left = zoneT; return zoneT > 0 && stars() == 0; }
 static void startZone(float x, float z, int s) {
     zoneX = x; zoneZ = z; zoneR = 110 + 25.f * s; zoneT = 120 + 30.f * s; carHotT = zoneT + 120; lostStars = s; susp = 0; zoneSpawnT = 4;
@@ -147,6 +147,7 @@ static void pitCheck(float dt);
 void update(float dt) {
     // who can see you (5x a second): drives the radar/HUD flash, crime witnesses and the search
     if ((seenRefresh -= dt) <= 0) { seenRefresh = 0.2f; seenD = copSeesSlow(P.x, P.z, 90); }
+    unseenRaw = seenD < 75 ? 0 : unseenRaw + dt; if (!P.hide) hid = false; else if (!hid && unseenRaw > 0.4f) hid = true;   // it only works if nobody watched you do it
     tickKnown(dt);
     if (probT > 0) probT -= dt;
     if (dispatchT > 0) dispatchT -= dt;
@@ -230,10 +231,10 @@ void update(float dt) {
     float lx = P.x - lkX, lz = P.z - lkZ, fromLK = sqrtf(lx * lx + lz * lz);
     bool clear = fromLK > 60 + s * 15.f;
     if (seen() || dispatchT > 0) escapeT = 0;
-    else if (nearest > 35) {   // a unit driving past without seeing you only pauses the clock
+    else if (nearest > (hid ? 13.f : 35.f)) {   // a unit driving past without seeing you only pauses the clock
         int m = idMatch(ID_LOOK) + idMatch(ID_CAR) + idMatch(ID_PARTNER) + idMatch(ID_FACE);
         float id = m == 0 ? 1.8f : 1.f / (1 + 0.25f * (m - 1));   // nothing on you matches: they cool off fast
-        escapeT += dt * (clear ? 1.f : 0.45f) * id;
+        escapeT += dt * (clear ? 1.f : 0.45f) * id * (hid ? 2.4f : 1.f);
         if (escapeT > 7 + s * 1.5f) {
             probLevel = H; probT = 10;
             H = std::max(0.f, (float)s - 1.f + 0.05f); if (H < 1) H = 0;

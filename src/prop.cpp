@@ -123,7 +123,7 @@ void drawWorld(float t) {
     }
     for (auto &s : sprays) {
         if (!vis(s.x, s.z)) continue;
-        ring(s.x, s.z, 6.f * pulse, rgb(255, 80, 200), 160);
+        ring(s.x, s.z, 6.f * pulse, rgb(60, 200, 190), 160);
         // drive-through arch spanning the road
         float y = world::height(s.x, s.z), ax = s.vertical ? 1.f : 0.f, az = s.vertical ? 0.f : 1.f;
         for (int side = -1; side <= 1; side += 2) {

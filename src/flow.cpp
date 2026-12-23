@@ -61,7 +61,7 @@ void update(float dt, const Input &in) {
     if (sp > top * 0.93f && !c.air) { if ((fastT += dt) > 3) { fastT = 0; add(K_FAST, 30, "FLAT OUT"); } } else fastT = std::max(0.f, fastT - dt * 2);
     if (pts > 0 && driftT <= 0 && !c.air && (holdT -= dt) <= 0) bank();
     // nitro
-    bool want = (in.held & B_CIRCLE) && !c.wrecked && c.health > 0 && !c.air; if (!want) empty = false;
+    bool want = (in.held & B_CIRCLE) && !P.hide && fabsf(c.vx * sinf(c.h) + c.vz * cosf(c.h)) > 2.5f && !c.wrecked && c.health > 0 && !c.air; if (!want) empty = false;
     if (want && (in.pressed & B_CIRCLE) && bottle < 0.06f) { showPopup("NITRO'S EMPTY - DRIVE WITH STYLE TO FILL IT"); empty = true; }
     if (want && bottle > 0 && !empty) {
         burning = everUsed = true; bottle -= dt * 0.30f; if (bottle <= 0) { bottle = 0; empty = true; }
@@ -76,7 +76,7 @@ void hud() {
     bool drive = P.car >= 0 && !P.passenger && !isBoat(cars[P.car].type);
     if (drive) {   // the bottle: blue bar under the car's health
         float x = 40, y = 92, w = 150; vit(x, y);
-        RGB f = burning ? mix(rgb(120, 230, 255), rgb(255, 255, 255), 0.5f + 0.5f * sinf(minutes * 60)) : bottle < 0.06f ? rgb(90, 90, 120) : rgb(70, 190, 255); hud::vitalBar(x, y, w, bottle, 0, f, 255);
+        RGB f = burning ? mix(rgb(120, 230, 255), rgb(255, 255, 255), 0.5f + 0.5f * sinf(minutes * 60)) : bottle < 0.06f ? rgb(96, 78, 68) : rgb(70, 190, 255); hud::vitalBar(x, y, w, bottle, 0, f, 255);
     }
     float cx = SCREEN_W / 2; char b[64];
     if (pts > 0 || driftT > 0.7f) {

@@ -490,7 +490,7 @@ static void fencePick(int c) {
     if (sp && p) { pay += (int)(p * fenceRate(fenceAt, 1)); for (auto &b : econ::mine()) b.goods[4] = 0; }
     if (sj && j) { pay += (int)(j * fenceRate(fenceAt, 2)); for (auto &b : econ::mine()) b.goods[5] = 0; }
     econ::tidy(econ::mine());
-    if (pay > 0) { wallet::earn(pay); char b[48]; snprintf(b, sizeof b, "FENCED: +$%d", pay); showPopup(b); }
+    if (pay > 0) { ledger::tag(ledger::HEISTS); wallet::earn(pay); char b[48]; snprintf(b, sizeof b, "FENCED: +$%d", pay); showPopup(b); }
 }
 static void openFence(int fi) {
     fenceAt = fi;
@@ -625,7 +625,7 @@ void update(float dt, const Input &in0) {
         if (!press) return;
         if (what == 0) { regState = 2; takeCash((int)regCash, "REGISTER"); if (!report) {} }
         else if (what == 2) { cracking = true; crackStep = 0; crackHold = 0; dial = 0; angValid = false; showPopup("SPIN THE RIGHT STICK - FEEL FOR THE CLICK"); }
-        else if (what == 5 && !maskOwned) { if (wallet::pay(60)) { maskOwned = true; showPopup("BOUGHT A MASK - IT'S ON THE WEAPONS PAGE"); } else showPopup("NOT ENOUGH CASH"); }
+        else if (what == 5 && !maskOwned) { ledger::tag(ledger::STYLE); if (wallet::pay(60)) { maskOwned = true; showPopup("BOUGHT A MASK - IT'S ON THE WEAPONS PAGE"); } else showPopup("NOT ENOUGH CASH"); }
         return;
     }
     if (!held) { holdT = 0; return; }
@@ -736,7 +736,7 @@ int bankCash() {
     int sum = 0;
     for (auto &b : econ::mine()) { sum += b.cash; b.cash = 0; }
     econ::tidy(econ::mine());
-    wallet::bank += sum;   // laundered straight into the account
+    ledger::tag(ledger::HEISTS); wallet::bank += sum;   // laundered straight into the account
     // a robbery you got home from is a robbery that's over
     if (robbing && act >= 0 && dist(P.x, P.z, stores[act].L.x, stores[act].L.z) > 60) finishRobbery();
     return sum;
@@ -821,7 +821,7 @@ void drawWorld(float tm) {
             if (!s.caseSmashed[k]) {
                 lbox(L, cx - 0.9f, cz - 0.4f, cx + 0.9f, cz + 0.4f, 0.75f, 1.25f, rgb(170, 220, 240));
                 for (int g = 0; g < 3; g++) lbox(L, cx - 0.6f + g * 0.5f, cz - 0.15f, cx - 0.4f + g * 0.5f, cz + 0.15f, 0.76f, 0.86f, g == 1 ? rgb(80, 220, 255) : rgb(255, 210, 60));
-            } else lbox(L, cx - 0.9f, cz - 0.4f, cx + 0.9f, cz + 0.4f, 0.75f, 0.78f, rgb(90, 90, 100));
+            } else lbox(L, cx - 0.9f, cz - 0.4f, cx + 0.9f, cz + 0.4f, 0.75f, 0.78f, rgb(80, 65, 57));
         }
         if (L.type == BANK) {
             bool open = vaultOpenNow(s) || (act == (int)i && vaultAlarmT >= 0);
@@ -831,7 +831,7 @@ void drawWorld(float tm) {
             m.cylinder({wh.x, wh.y, wh.z}, 0.6f, 0.6f, 0.1f, 8, rgb(210, 190, 90));
             for (int k = 0; k < 3; k++) {
                 V3 t = L.at(4.8f + k * 2.2f, -18.0f);
-                m.box(t.x - 0.5f, t.y, t.z - 0.4f, t.x + 0.5f, t.y + 0.9f, t.z + 0.4f, rgb(120, 120, 130));
+                m.box(t.x - 0.5f, t.y, t.z - 0.4f, t.x + 0.5f, t.y + 0.9f, t.z + 0.4f, rgb(125, 114, 98));
                 if (!s.trolleyTaken[k]) m.box(t.x - 0.45f, t.y + 0.9f, t.z - 0.35f, t.x + 0.45f, t.y + 1.3f, t.z + 0.35f, rgb(90, 170, 80));
             }
             for (int k = 0; k < 3; k++) if (!s.drawerTaken[k] || act != (int)i) {
@@ -876,7 +876,7 @@ void drawWorld(float tm) {
         } else peds::drawFixture(n.x, n.z, n.h, look, lie, up);
         if (n.state == N_CALL) {   // phone to the ear
             std::vector<Vtx> ph; quadFlat(ph, n.x, world::height(n.x, n.z) + 4.2f, n.z, 0.45f, rgb(255, 255, 255), 255);
-            MeshBuilder pm; pm.box(n.x - 0.2f, world::height(n.x, n.z) + 4.0f, n.z - 0.12f, n.x + 0.2f, world::height(n.x, n.z) + 4.6f, n.z + 0.12f, rgb(40, 40, 50));
+            MeshBuilder pm; pm.box(n.x - 0.2f, world::height(n.x, n.z) + 4.0f, n.z - 0.12f, n.x + 0.2f, world::height(n.x, n.z) + 4.6f, n.z + 0.12f, rgb(40, 32, 28));
             drawArrays(pm.v.data(), (int)pm.v.size());
         }
         if (n.state == N_FIGHT && n.role == R_CLERK) {
@@ -911,7 +911,7 @@ void drawHUD() {
     if (holdWhat >= 0 && holdT > 0.05f) {   // hold-triangle progress
         float need = holdWhat == 1 ? 2.5f : holdWhat == 2 ? 1.5f : holdWhat == 3 ? 1.8f : 3.0f;
         float w = 200, x = SCREEN_W / 2 - w / 2, y = SCREEN_H - 150;
-        rect2D(x - 3, y - 3, w + 6, 20, rgb(14, 8, 24));
+        rect2D(x - 3, y - 3, w + 6, 20, rgb(19, 16, 14));
         rect2D(x, y, w * clampf(holdT / need, 0, 1), 14, rgb(120, 220, 120));
     }
     // safe-cracking dial
@@ -919,7 +919,7 @@ void drawHUD() {
         Store &s = stores[act];
         float cx = SCREEN_W / 2, cy = SCREEN_H / 2 - 30, r = 80;
         circle2D(cx + 6, cy + 6, r + 12, rgb(0, 0, 0), 120, 32);
-        circle2D(cx, cy, r + 12, rgb(14, 8, 24), 255, 32);
+        circle2D(cx, cy, r + 12, rgb(19, 16, 14), 255, 32);
         // the dial face is white when you're not touching it or you're far off; it turns greener the closer
         // you get, and goes full bright green (with a pulse) when you're on the sweet spot
         int target = s.code[crackStep];
@@ -933,11 +933,11 @@ void drawHUD() {
         circle2D(cx, cy, r * 0.55f, shade(face, 0.86f), 255, 24);    // hub
         for (int t = 0; t < 40; t += 5) {
             float a = t / 40.f * 2 * PI - dial / 40.f * 2 * PI;
-            circle2D(cx + sinf(a) * (r - 12), cy - cosf(a) * (r - 12), t % 10 ? 3 : 5, rgb(14, 8, 24), 255, 6);
+            circle2D(cx + sinf(a) * (r - 12), cy - cosf(a) * (r - 12), t % 10 ? 3 : 5, rgb(19, 16, 14), 255, 6);
         }
         rect2D(cx - 4, cy - r - 18, 8, 22, rgb(255, 60, 60));
         char b[48]; snprintf(b, sizeof b, "%02d", (int)roundf(dial) % 40);
-        text2D(cx - textWidth(b, 3.4f) / 2, cy - 12, b, 3.4f, rgb(14, 8, 24));
+        text2D(cx - textWidth(b, 3.4f) / 2, cy - 12, b, 3.4f, rgb(19, 16, 14));
         for (int k = 0; k < 3; k++) {
             const char *t = k < crackStep ? "OK" : "--";
             text2D(cx - 90 + k * 70, cy + r + 24, t, 2.6f, k < crackStep ? rgb(120, 255, 120) : rgb(200, 200, 200));
@@ -954,7 +954,7 @@ void drawHUD() {
     Store &s = stores[act]; const Layout &L = s.L;
     float w = 430, x = SCREEN_W / 2 - w / 2, y = 14;
     rect2D(x + 5, y + 5, w, 92, rgb(0, 0, 0), 110);
-    rect2D(x, y, w, 92, rgb(20, 16, 40), 225);
+    rect2D(x, y, w, 92, rgb(32, 26, 23), 225);
     rect2D(x, y, 7, 92, TYPE_COL[L.type]);
     char b[80]; snprintf(b, sizeof b, "ROBBING THE %s", TYPE_NAME[L.type]);
     text2D(x + 16, y + 8, b, 2.3f, rgb(255, 255, 255));
@@ -972,7 +972,7 @@ void drawHUD() {
     }
     text2D(x + 16, y + 36, b, 1.9f, rgb(255, 230, 90));
     if (regState == 0 && L.type != BANK && L.type != JEWEL && robbing) {
-        rect2D(x + w - 120, y + 38, 100, 10, rgb(50, 44, 70));
+        rect2D(x + w - 120, y + 38, 100, 10, rgb(56, 46, 40));
         rect2D(x + w - 120, y + 38, 100 * clampf(regProg, 0, 1), 10, rgb(120, 220, 120));
     }
     // heat line
@@ -984,7 +984,7 @@ void drawHUD() {
     else { snprintf(b, sizeof b, "NOT REPORTED%s", s.camAlive && !maskOn ? " - CAMERA'S ON YOU" : ""); hc = rgb(120, 220, 120); }
     text2D(x + 16, y + 62, b, 2.0f, hc);
     // gray stars while it's only been reported
-    if (report == 1) for (int k = 0; k < reportStars; k++) star2D(x + w - 22 - k * 24, y + 70, 10, rgb(160, 160, 170), (uint8_t)(fmodf(now(), 1.f) < 0.5f ? 255 : 150));
+    if (report == 1) for (int k = 0; k < reportStars; k++) star2D(x + w - 22 - k * 24, y + 70, 10, rgb(163, 150, 128), (uint8_t)(fmodf(now(), 1.f) < 0.5f ? 255 : 150));
     if (!maskOn && robbing) text2D(x + w - 116, y + 8, "NO MASK", 1.8f, rgb(255, 120, 120));
     if (hostageHeld()) { const char *h = "HOSTAGE: COPS HOLD FIRE  SQUARE: LET GO"; text2D(SCREEN_W / 2 - textWidth(h, 1.9f) / 2, y + 100, h, 1.9f, rgb(255, 230, 90)); }
     else if (robbing && regState == 0 && L.type != BANK && L.type != JEWEL) { const char *h = stallT > 0.6f ? "KEEP THEM COVERED - L: SHOUT" : "L: SHOUT   SQUARE: GRAB A HOSTAGE"; text2D(SCREEN_W / 2 - textWidth(h, 1.9f) / 2, y + 100, h, 1.9f, stallT > 0.6f ? rgb(255, 90, 90) : rgb(255, 230, 90)); }

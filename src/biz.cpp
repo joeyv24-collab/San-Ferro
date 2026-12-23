@@ -198,7 +198,7 @@ static void accPick(int i) {
     if (acc[who][accCat] == i) { showPopup("YOU'RE ALREADY WEARING IT"); return; }
     if (!((accOwned[accCat] >> i) & 1)) {
         int pr = (int)(L[i].price * (tattoo::done() >= 25 ? 0.8f : 1.f));
-        if (!wallet::pay(pr)) { showPopup("CAN'T AFFORD IT"); return; }
+        ledger::tag(ledger::STYLE); if (!wallet::pay(pr)) { showPopup("CAN'T AFFORD IT"); return; }
         accOwned[accCat] |= 1 << i;
     }
     acc[who][accCat] = (uint8_t)i;
@@ -262,7 +262,7 @@ static void listPick(int i) {
     int pr = priceOf(cat, i);
     if (look[who][cat] == i) { showPopup("YOU'RE ALREADY WEARING IT"); return; }
     if ((ownedLook[cat] >> i) & 1) { look[who][cat] = (uint8_t)i; applyLook(who); showPopup("ALREADY YOURS - PUT IT ON"); return; }
-    if (!wallet::pay(pr)) { showPopup("CAN'T AFFORD IT"); return; }
+    ledger::tag(ledger::STYLE); if (!wallet::pay(pr)) { showPopup("CAN'T AFFORD IT"); return; }
     look[who][cat] = (uint8_t)i; ownedLook[cat] |= 1 << i; applyLook(who);
     const Look *L = cat == 0 ? SHIRTS : cat == 1 ? PANTS : HAIR;
     char b[64]; snprintf(b, sizeof b, "%s: %s", cat == 2 ? "NEW HAIR" : "NEW LOOK", L[i].name); showPopup(b);
@@ -311,16 +311,16 @@ static void bizPick(int c) {
     char m[64];
     if (!b.owned) {
         if (c == 0) {
-            if (!wallet::pay(b.price)) { showPopup("NOT ENOUGH MONEY"); return; }
+            ledger::tag(ledger::PROPERTY); if (!wallet::pay(b.price)) { showPopup("NOT ENOUGH MONEY"); return; }
             b.owned = true; b.earned = 0;
             snprintf(m, sizeof m, "YOU OWN %s!", b.name); showPopup(m); playerEmote(EM_CHEER);
         }
         return;
     }
-    if (c == 0) { int e = (int)b.earned; if (e > 0) { wallet::earn(e); b.earned = 0; snprintf(m, sizeof m, "COLLECTED $%d", e); showPopup(m); } else showPopup("NOTHING TO COLLECT YET"); }
+    if (c == 0) { int e = (int)b.earned; if (e > 0) { ledger::tag(ledger::TAKINGS); wallet::earn(e); b.earned = 0; snprintf(m, sizeof m, "COLLECTED $%d", e); showPopup(m); } else showPopup("NOTHING TO COLLECT YET"); }
     else if (c == 1 && !b.upgraded) {
         int cost = b.price / 2;
-        if (!wallet::pay(cost)) { showPopup("NOT ENOUGH MONEY"); return; }
+        ledger::tag(ledger::PROPERTY); if (!wallet::pay(cost)) { showPopup("NOT ENOUGH MONEY"); return; }
         b.upgraded = true; showPopup("UPGRADED - INCOME +50%");
     }
 }

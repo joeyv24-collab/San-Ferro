@@ -166,7 +166,7 @@ void drawWorld(float clock) {
 void hud() {
     if (ev == E_NONE || !line[0]) return;
     float in = hud::easeOut(t / 0.35f), w = std::max(260.f, textWidth(line, 2.2f) + 44), px = SCREEN_W / 2 - w / 2, y = 14 - 60 * (1 - (phase ? 1 : in)); RGB c = colour();
-    hud::panel2D(px, y, w, 44, 8, rgb(24, 18, 44), 225); hud::slant2D(px, y, 8, 44, 8, c, 255); text2D(px + 24, y + 9, line, 2.2f, rgb(255, 255, 255), 255, 0.08f);
+    hud::panel2D(px, y, w, 44, 8, rgb(35, 29, 25), 225); hud::slant2D(px, y, 8, 44, 8, c, 255); text2D(px + 24, y + 9, line, 2.2f, rgb(255, 255, 255), 255, 0.08f);
     static const float FULL[] = {1, 60, 110, 100, 170, 100}; float k = clampf(timer / FULL[ev], 0, 1); rect2D(px + 14, y + 35, (w - 28) * k, 4, k < 0.25f ? rgb(255, 80, 70) : c);
 }
 void save(ByteW &w) { w.put(done); }

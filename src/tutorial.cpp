@@ -48,14 +48,14 @@ void draw() {
     Step s = S[shown]; static const uint32_t JOB[N] = {B_CROSS, B_CIRCLE, B_SQUARE, B_TRIANGLE, B_CROSS, 0, 0, 0}; if (JOB[shown]) s.key = controls::label(JOB[shown], shown == 4);
     bool ok = (mask >> shown) & 1; float k = clampf(inT / 0.25f, 0, 1); k = 1 - (1 - k) * (1 - k);
     float x = 22 - 330 * (1 - k), y = 118, w = 286, h = kwOf(s.key) < 60 ? 80 : 102; RGB col = ok ? rgb(96, 224, 128) : rgb(255, 206, 64);
-    hud::panel2D(x, y, w, h, 8, rgb(28, 22, 54), 232); hud::slant2D(x + 6, y, w + 2, 22, 2, col, 255);
-    text2D(x + 16, y + 5, s.title, 1.9f, rgb(20, 14, 36), 255, 0.1f, false);
-    int n = 0; for (int i = 0; i < N; i++) n += (mask >> i) & 1; char b[16]; snprintf(b, sizeof b, "%d/%d", n, (int)N); text2D(x + w - textWidth(b, 1.7f) - 4, y + 6, b, 1.7f, rgb(20, 14, 36), 255, 0, false);
+    hud::panel2D(x, y, w, h, 8, rgb(43, 35, 31), 232); hud::slant2D(x + 6, y, w + 2, 22, 2, col, 255);
+    text2D(x + 16, y + 5, s.title, 1.9f, rgb(29, 23, 21), 255, 0.1f, false);
+    int n = 0; for (int i = 0; i < N; i++) n += (mask >> i) & 1; char b[16]; snprintf(b, sizeof b, "%d/%d", n, (int)N); text2D(x + w - textWidth(b, 1.7f) - 4, y + 6, b, 1.7f, rgb(29, 23, 21), 255, 0, false);
     if (ok) { hud::comicText(x + w / 2 - textWidth("NICE", 4) / 2, y + 40, "NICE", 4.f, col, 255, 0.15f, false); return; }
-    float kw = textWidth(s.key, 1.6f) + 12; rect2D(x + 14, y + 31, kw, 20, rgb(240, 236, 250)); text2D(x + 21, y + 36, s.key, 1.6f, rgb(20, 14, 36), 255, 0, false);
+    float kw = textWidth(s.key, 1.6f) + 12; rect2D(x + 14, y + 31, kw, 20, rgb(240, 220, 188)); text2D(x + 21, y + 36, s.key, 1.6f, rgb(29, 23, 21), 255, 0, false);
     if (kw < 60) { text2D(x + 24 + kw, y + 32, s.l1, 1.6f, rgb(255, 255, 255)); text2D(x + 24 + kw, y + 47, s.l2, 1.6f, rgb(255, 255, 255)); }
     else { text2D(x + 14, y + 56, s.l1, 1.6f, rgb(255, 255, 255)); text2D(x + 14, y + 71, s.l2, 1.6f, rgb(255, 255, 255)); }
-    const char *t = "HOLD SELECT: SKIP"; text2D(x + w - textWidth(t, 1.1f) - 4, y + h - 11, t, 1.1f, rgb(150, 142, 185), 255, 0, false);
+    const char *t = "HOLD SELECT: SKIP"; text2D(x + w - textWidth(t, 1.1f) - 4, y + h - 11, t, 1.1f, rgb(178, 163, 139), 255, 0, false);
     if (skipT > 0) rect2D(x + 2, y + h - 2, (w - 4) * clampf(skipT, 0, 1), 3, col);
 }
 }

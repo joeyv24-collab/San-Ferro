@@ -57,6 +57,23 @@ inline void comicText(float x, float y, const char *s, float size, RGB fill, uin
 
 // ------------------------------------------------------------ popups
 enum { POP_INFO, POP_GOOD, POP_BAD };
+static const RGB ORANGE = {255, 98, 36};   // the game's accent: Golden Gate paint on a sunny day
+inline void round2D(float x, float y, float w, float h, float r, RGB c, uint8_t a) {
+    static std::vector<Vtx> v; v.clear(); float X[28], Y[28]; r = std::min(r, std::min(w, h) / 2);
+    for (int k = 0; k < 4; k++) for (int i = 0; i < 7; i++) { float q = (k + i / 6.f) * 1.5707963f; X[k * 7 + i] = (k == 0 || k == 3 ? x + w - r : x + r) + cosf(q) * r; Y[k * 7 + i] = (k < 2 ? y + h - r : y + r) + sinf(q) * r; }
+    float mx = x + w / 2, my = y + h / 2; for (int i = 0; i < 28; i++) { int j = (i + 1) % 28; v.push_back({mx, my, 0, 0, 0, c.r, c.g, c.b, a}); v.push_back({X[i], Y[i], 0, 0, 0, c.r, c.g, c.b, a}); v.push_back({X[j], Y[j], 0, 0, 0, c.r, c.g, c.b, a}); }
+    drawArrays(v.data(), (int)v.size());
+}
+static const RGB CREAM = {246, 232, 204};
+// the menu frame: dark lacquer, an orange edge and gold lattice in the corners
+inline void frame2D(float x, float y, float w, float h, uint8_t a) {
+    rect2D(x + 8, y + 10, w, h, rgb(0, 0, 0), (uint8_t)(a * 0.42f)); rect2D(x - 6, y - 6, w + 12, h + 12, INK, a); rect2D(x - 3, y - 3, w + 6, h + 6, ORANGE, a); rect2D(x, y, w, h, INK, a); rect2D(x + 2, y + 2, w - 4, h - 4, rgb(42, 34, 30), a);
+    RGB g = {196, 150, 76}; auto L = [&](float px, float py, float pw, float ph) { rect2D(px, py, pw, ph, g, (uint8_t)(a * 0.75f)); };
+    for (int c = 0; c < 4; c++) { float sx = c & 1 ? -1.f : 1.f, sy = c & 2 ? -1.f : 1.f, ox = c & 1 ? x + w - 7 : x + 7, oy = c & 2 ? y + h - 7 : y + 7;   // a squared-off key pattern
+        auto B = [&](float u, float v, float du, float dv) { float x0 = ox + sx * u, y0 = oy + sy * v, x1 = ox + sx * (u + du), y1 = oy + sy * (v + dv); L(std::min(x0, x1), std::min(y0, y1), fabsf(x1 - x0), fabsf(y1 - y0)); };
+        B(0, 0, 22, 2); B(0, 0, 2, 22); B(20, 0, 2, 7); B(6, 5, 16, 2); B(0, 20, 7, 2); B(5, 6, 2, 16); }
+}
+inline float plate2D(float x, float y, const char *t, uint8_t a, float sz = 3.f) { float w = textWidth(t, sz) + 44, h = 7 * sz + 19; slant2D(x - 4, y - 4, w + 8, h + 8, 11, INK, a); slant2D(x, y, w, h, 11, ORANGE, a); text2D(x + 24, y + 9, t, sz, rgb(255, 255, 255), a, 0.12f, true); return w; }
 struct Pop { char text[72]; int type; float t, life, y, pulse; };
 inline Pop pops[4]; inline int npops = 0;
 inline bool has(const char *s, const char *k) { return strstr(s, k) != 0; }
@@ -80,27 +97,15 @@ inline void pushPopup(const char *s) {
     snprintf(p.text, sizeof p.text, "%s", s);
     p.type = popType(s); p.t = 0; p.life = 3.f + strlen(s) * 0.025f; p.y = -1; p.pulse = 0;
 }
-inline void drawPopups(float dt, float baseY, float rightX) {
-    static const RGB col[3] = {{255, 220, 70}, {110, 240, 110}, {255, 80, 70}};
-    static const RGB acc[3] = {{235, 170, 20}, {40, 170, 70}, {210, 30, 40}};
-    int w = 0;
-    for (int i = 0; i < npops; i++) { pops[i].t += dt; if (pops[i].t < pops[i].life) pops[w++] = pops[i]; }
-    npops = w;
-    for (int i = npops - 1, slot = 0; i >= 0; i--, slot++) {   // newest at the bottom, older ones stack upward
-        Pop &p = pops[i];
-        float ty = baseY - slot * 33;
-        p.y = p.y < 0 ? ty : lerpf(p.y, ty, clampf(12 * dt, 0, 1));
-        p.pulse = std::max(0.f, p.pulse - dt * 3);
-        float in = easeBack(p.t / 0.32f), out = clampf((p.life - p.t) / 0.35f, 0, 1);
-        float size = std::min(2.15f, 640.f / textWidth(p.text, 1)) * (1 + p.pulse * 0.12f);
-        float tw = textWidth(p.text, size), th = 7 * size;
-        float x = rightX - tw - 14 + (1 - easeOut(p.t / 0.32f)) * 260 + (1 - out) * 120;
-        uint8_t a = (uint8_t)(255 * clampf(p.t / 0.12f, 0, 1) * out);
-        float sc = 0.6f + 0.4f * in;   // pop-in squash
-        float ph = (th + 12) * sc, py = p.y + (th + 12 - ph) / 2;
-        panel2D(x - 12, py, tw + 26, ph, 6, rgb(20, 15, 36), (uint8_t)(a * 0.8f));
-        slant2D(x - 12, py, 6, ph, 6, acc[p.type], a);
-        if (sc > 0.85f) text2D(x + 2, p.y + 6, p.text, size, p.pulse > 0.5f || p.type == POP_INFO ? rgb(255, 255, 255) : col[p.type], a, 0, false);
+inline void drawPopups(float dt, float baseY, float x0, bool left = false) {   // x0: the left edge, or the right one
+    static const RGB col[3] = {{255, 255, 255}, {150, 224, 110}, {255, 116, 84}}, acc[3] = {{255, 190, 60}, {96, 176, 70}, {214, 50, 28}};
+    int w = 0; for (int i = 0; i < npops; i++) { pops[i].t += dt; if (pops[i].t < pops[i].life) pops[w++] = pops[i]; } npops = w; float y = baseY;
+    for (int i = npops - 1; i >= 0; i--) {   // newest at the bottom, older ones stack upward; long ones take two lines
+        Pop &p = pops[i]; p.pulse = std::max(0.f, p.pulse - dt * 3); float size = 1.95f; char a1[72], a2[72] = ""; snprintf(a1, sizeof a1, "%s", p.text);
+        if (textWidth(a1, size) > 370) { int n = (int)strlen(a1), best = -1; for (int k = 1; k < n; k++) if (a1[k] == ' ' && (best < 0 || abs(k - n / 2) < abs(best - n / 2))) best = k; if (best > 0) { snprintf(a2, sizeof a2, "%s", a1 + best + 1); a1[best] = 0; } }
+        float tw = std::max(textWidth(a1, size), textWidth(a2, size)); if (tw > 420) { size *= 420 / tw; tw = 420; } float h = a2[0] ? 47 : 27; y -= h + 5; p.y = p.y < 0 ? y : p.y + (y - p.y) * clampf(16 * dt, 0, 1);
+        float in = easeOut(p.t / 0.2f), out = clampf((p.life - p.t) / 0.2f, 0, 1), off = (1 - in) * 60 + (1 - out) * 40, bw = tw + 26, x = left ? x0 - off : x0 - bw + off; uint8_t a = (uint8_t)(255 * clampf(p.t / 0.1f, 0, 1) * out);
+        rect2D(x, p.y, bw, h, rgb(24, 18, 16), (uint8_t)(a * 0.84f)); rect2D(x, p.y, 5, h, p.pulse > 0.5f ? rgb(255, 255, 255) : acc[p.type], a); text2D(x + 15, p.y + 7, a1, size, col[p.type], a, 0, false); if (a2[0]) text2D(x + 15, p.y + 27, a2, size, col[p.type], a, 0, false);
     }
 }
 
@@ -223,7 +228,7 @@ inline void drawDistrict(const char *name, float t, float W, float H) {   // t c
     unsigned hsh = 0; for (const char *c = name; *c; c++) hsh = hsh * 31 + (unsigned char)*c;
     static const RGB acc[] = {{230, 50, 70}, {255, 190, 40}, {60, 180, 255}, {120, 220, 90}, {200, 90, 230}, {255, 130, 50}};
     RGB a = acc[hsh % 6];
-    panel2D(x - 20, y - 6, tw + 60, 7 * size + 14, 14, rgb(24, 18, 44), 230);
+    panel2D(x - 20, y - 6, tw + 60, 7 * size + 14, 14, rgb(35, 29, 25), 230);
     slant2D(x - 20, y + 7 * size + 4, tw + 60, 4, 1, a, 255);
     slant2D(x - 4, y - 26, 132, 20, 6, a, 255);
     text2D(x + 4, y - 22, "NOW ENTERING", 1.8f, INK, 255, 0.1f, false);
@@ -297,12 +302,12 @@ inline float buttonGlyph(float x, float cy, int g, float sz, uint8_t a, bool dra
     float cx = x + w / 2;
     if (shoulder) {   // a rounded pill with the letter
         rect2D(x - 1.5f, cy - r * 0.8f - 1.5f, w + 3, r * 1.6f + 3, INK, a);
-        rect2D(x, cy - r * 0.8f, w, r * 1.6f, rgb(235, 232, 245), a);
+        rect2D(x, cy - r * 0.8f, w, r * 1.6f, rgb(235, 216, 184), a);
         text2D(cx - textWidth(lab, sz * 0.62f) / 2, cy - 3.2f * sz * 0.62f, lab, sz * 0.62f, INK, a, 0, false);
         return w;
     }
     circle2D(cx, cy, r + 1.5f, INK, a, 18);
-    circle2D(cx, cy, r, rgb(40, 36, 52), a, 18);
+    circle2D(cx, cy, r, rgb(42, 34, 30), a, 18);
     float k = r * 0.52f, t = std::max(1.6f, r * 0.16f);
     RGB c;
     switch (g) {
@@ -312,7 +317,7 @@ inline float buttonGlyph(float x, float cy, int g, float sz, uint8_t a, bool dra
             float dx = x1 - x0, dy = y1 - y0, l = sqrtf(dx * dx + dy * dy), nx = -dy / l * t / 2, ny = dx / l * t / 2;
             quad2D(x0 + nx, y0 + ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny, c, a); }
         break;
-    case BG_CIRC: c = rgb(255, 95, 110); circle2D(cx, cy, k, c, a, 16); circle2D(cx, cy, k - t, rgb(40, 36, 52), a, 16); break;
+    case BG_CIRC: c = rgb(255, 95, 110); circle2D(cx, cy, k, c, a, 16); circle2D(cx, cy, k - t, rgb(42, 34, 30), a, 16); break;
     case BG_CROSS: c = rgb(120, 170, 255);
         for (int s2 = -1; s2 <= 1; s2 += 2) { float d = k * 0.75f, e = t * 0.5f;
             quad2D(cx - d - e * s2, cy - d * s2 + e, cx - d + e * s2, cy - d * s2 - e, cx + d + e * s2, cy + d * s2 - e, cx + d - e * s2, cy + d * s2 + e, c, a); }
@@ -320,7 +325,7 @@ inline float buttonGlyph(float x, float cy, int g, float sz, uint8_t a, bool dra
     case BG_SQ: c = rgb(255, 140, 210); { float d = k * 0.72f;
         rect2D(cx - d, cy - d, 2 * d, t, c, a); rect2D(cx - d, cy + d - t, 2 * d, t, c, a); rect2D(cx - d, cy - d, t, 2 * d, c, a); rect2D(cx + d - t, cy - d, t, 2 * d, c, a); }
         break;
-    default: c = rgb(235, 232, 245); rect2D(cx - k, cy - t / 2, 2 * k, t, c, a); rect2D(cx - t / 2, cy - k, t, 2 * k, c, a); break;
+    default: c = rgb(235, 216, 184); rect2D(cx - k, cy - t / 2, 2 * k, t, c, a); rect2D(cx - t / 2, cy - k, t, 2 * k, c, a); break;
     }
     return w;
 }
@@ -388,10 +393,10 @@ inline void drawVitals(float dt, float health, float hpMax, float stam, float ca
     float jx = hitT > 0.25f ? sinf(clock * 90) * 3 * (hitT - 0.25f) * 5 : 0;
     uint8_t a = (uint8_t)(255 * f);
     bool low = hp <= 0.3f;
-    RGB fill = low && fmodf(clock, 0.5f) < 0.25f ? rgb(255, 170, 200) : rgb(255, 75, 150);
+    RGB fill = low && fmodf(clock, 0.5f) < 0.25f ? rgb(255, 200, 150) : ORANGE;
     if (hitT > 0) fill = mix(fill, rgb(255, 255, 255), clampf(hitT / 0.45f, 0, 1) * (fmodf(clock, 0.1f) < 0.05f ? 1.f : 0.5f));
     float W = 150 * std::min(hpMax, 150.f) / 100.f;
-    if (a) { vitalIcon(x + 12 + jx, y + 11, VI_HEART, rgb(225, 50, 120), a); vitalBar(x + 30 + jx, y + 6, W, hp, hpGhost, fill, a, hpMax > 100 ? 100 / hpMax : 0.5f); }
+    if (a) { vitalIcon(x + 12 + jx, y + 11, VI_HEART, rgb(214, 66, 20), a); vitalBar(x + 30 + jx, y + 6, W, hp, hpGhost, fill, a, hpMax > 100 ? 100 / hpMax : 0.5f); }
     float ry = y + 26;
     if (sf > 0.01f) {
         uint8_t sa = (uint8_t)(255 * sf);
