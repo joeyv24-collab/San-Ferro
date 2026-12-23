@@ -15,7 +15,7 @@ static const Voice V[] = {
     {"HANG", {{"Hey, wanna meet up?", "You around? Come hang.", "Come find me. I'm buying."}, {"wanna hang???", "come outside im bored", "where r u. come here"}, {"Free? Meet me.", "Come and find me.", "You busy? Don't be."}}},
     {"HANG BOTH", {{"Hey, let's meet up.", "Everyone free? Meet me here.", 0}, {"GROUP HANG. no excuses", "everybody come here rn", 0}, {"Both of you. Here. Please.", "Let's meet. All of us.", 0}}},
     {"PULLING UP NOW", {{"I'm down. On my way.", "Sure. Getting my keys.", "On my way."}, {"omw!!!", "im down. already in the car lol", "yesss omw"}, {"On my way.", "Leaving now.", "I'm down."}}},
-    {"ALMOST THERE", {{"Almost there.", "Two minutes. Parking here is a crime.", 0}, {"almost there!! only ran ONE red", "like 2 min. ok 3", 0}, {"Almost there.", "Around the corner.", 0}}},
+    {"ALMOST THERE", {{"Almost there.", "Two minutes. Parking here is a crime.", 0}, {"almost there!! only ran ONE red", "like 2 min ok", 0}, {"Almost there.", "Around the corner.", 0}}},
     {"IS HERE", {{"I'm here.", "Look up. That's me.", 0}, {"here!!", "thats me honking", 0}, {"Here.", "Behind you.", 0}}},
     {"ON MY WAY", {{"Coming.", "On my way.", 0}, {"omw!!", "coming!!", 0}, {"Coming.", "One second.", 0}}},
     {"TURNING AROUND", {{"Turning around.", 0, 0}, {"ok ok turning around", 0, 0}, {"Turning around.", 0, 0}}},
