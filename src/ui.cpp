@@ -38,7 +38,7 @@ static void say(const char *s) { snprintf(note, sizeof note, "%s", s); noteT = 2
 static void open(Mode m, int t) { mode = m; target = t; cur = 0; noteT = 0; audio::ui(1); }
 void openPDA() { open(PDA, 0); mapX = P.x; mapZ = P.z; mapPin = -1; }
 void openHouse(int h) { open(HOUSE, h); }
-static int savesFrom = NONE; bool canSave = false; void openSaves(int h) { savesFrom = mode == HOUSE ? HOUSE : NONE; open(SAVES, h); saves::open(true, h); }
+static int savesFrom = NONE; void openSaves(int h) { savesFrom = mode == HOUSE ? HOUSE : NONE; open(SAVES, h); saves::open(true, h); }
 static bool stashOnly = false;
 void openStash() { open(STASH, 0); stashOnly = true; }
 void openBuyHouse(int h) { open(BUYHOUSE, h); }
@@ -83,7 +83,6 @@ void update(const Input &in) {
         if (tab == 6 && controls::menu(in)) break;
         controls::leave();
         if (tab == 7 && guide::menu(in)) { close(); break; }
-        if ((p & B_SELECT) && tab == 0) { if (canSave) { openSaves(prop::lastHouse()); break; } say("NOT NOW. FINISH WHAT YOU'RE DOING AND LOSE THE COPS"); }
         if (p & B_START || back) { close(); break; }
         if (p & (B_R | B_L)) audio::ui(3);
         if (p & B_R) tab = (tab + 1) % NTABS;
@@ -345,7 +344,7 @@ void draw() {
             else text2D(x + 54 - textWidth(TABS[i], ts) / 2, 33, TABS[i], ts, DIM, 255, 0.1f, false);
         }
         selBar();
-        hint(40, SCREEN_H - 28, "L/R CHANGE TAB    O OR START CLOSE"); if (tab == 0) hud::drawPrompt(936, SCREEN_H - 29, "SELECT: SAVE GAME", 2.1f, canSave ? 255 : 90, 2, rgb(255, 214, 160), false);
+        hint(40, SCREEN_H - 28, "L/R CHANGE TAB    O OR START CLOSE"); if (tab == 0) { const int mi_ = prop::minutesOut(); if (mi_ < 1) snprintf(a, sizeof a, "SAVED JUST NOW"); else snprintf(a, sizeof a, "%d MIN SINCE YOU SAVED. GET TO A SAFEHOUSE", mi_); text2D(936 - textWidth(a, 1.8f), SCREEN_H - 28, a, 1.8f, mi_ < 5 ? rgb(150, 224, 110) : mi_ < 20 ? rgb(255, 214, 110) : rgb(255, 116, 84), 255, 0, false); }
         if (tab == 0) drawMap();
         else if (tab == 1) {
             phone::drawTexts(cur);

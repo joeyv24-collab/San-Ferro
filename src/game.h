@@ -283,7 +283,7 @@ bool save(int house, int slot);   // slot 0: the autosave's, 1 and up: yours
 enum { SLOTS = 9 };
 struct Peek { bool used; int money, bank, day, who, house, district, cat, pct, bytes; float minutes; uint32_t seq; int when[5]; uint32_t learnt; };   // the label on the box
 bool peek(int slot, Peek &p); int newest(); int progress(); extern int mySlot;   // the slot you last used yourself
-void autosave(float realDt, bool calm, bool paused); void worthSaving(float hurry); extern float savedT;   // savedT: show the little disk
+void autosave(int house); void tick(float realDt); int minutesOut(); extern float savedT;   // savedT: show the little disk
 bool load(int slot);
 int lastHouse();
 }
@@ -326,7 +326,7 @@ void openTrade(int d);
 void openDealership();
 void openTrunk(uint32_t carId);
 void openCrewBags(int member);
-void openSaves(int house); extern bool canSave;   // the save menu; canSave: nothing's going on
+void openSaves(int house);   // the save menu
 void openStash();                        // straight to the stash box (safehouse rooms)
 void update(const Input &in);
 void draw();

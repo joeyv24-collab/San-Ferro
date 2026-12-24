@@ -82,7 +82,7 @@ void draw() {
         char pl[48]; title(prop::houses[q.house].name, pl, sizeof pl); snprintf(b, sizeof b, "%s safehouse", pl); ln(b); clock12((int)q.minutes / 60 % 24, (int)q.minutes % 60, t, sizeof t); snprintf(b, sizeof b, "Day %d, %s", q.day + 1, t); ln(b); snprintf(b, sizeof b, q.bank ? "%s, %s in the bank" : "%s", money_(q.money), money_(q.bank)); ln(b);
     } else if (s < 0) { words(x, 222, "Off the bus with nothing. Again.", 2.6f, a); words(x, 256, "Your own saves stay where they are.", 2.2f, a, rgb(176, 176, 190)); words(x, 284, "The autosave starts over with you.", 2.2f, a, rgb(176, 176, 190)); }
     else words(x, 222, "Nobody's been here yet.", 2.6f, a);
-    if (saving) words(352, 494, "The autosave has a slot of its own.", 1.9f, 255, rgb(150, 150, 166));
+    if (saving) words(352, 494, "Autosave runs when you get home.", 1.9f, 255, rgb(150, 150, 166));
     hud::panel2D(690, 480, 280, 36, 8, rgb(40, 40, 52), 215); hud::drawPrompt(700, 491, saving ? "X: SAVE   O: BACK" : s < 0 ? "X: START   O: BACK" : "X: LOAD   O: BACK", 2.f, 255, 0);
     if (ask != ASK_NO || busyT > 0 || doneT > 0) {
         rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(0, 0, 0), 190); rect2D(0, 134, SCREEN_W, 276, rgb(8, 8, 12), 225); rect2D(0, 132, SCREEN_W, 2, rgb(240, 240, 244), 120); rect2D(0, 410, SCREEN_W, 2, rgb(240, 240, 244), 120); auto mid = [&](float y, const char *l, float sz) { words(480 - chatWidth(l, sz) / 2, y, l, sz, 255); };

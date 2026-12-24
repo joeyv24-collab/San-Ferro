@@ -244,6 +244,7 @@ void enter(int h) {
     theme = themeFor(h);
     if (!built || builtTheme != theme * 1000 + h) build(theme, h);
     int c = rob::bankCash(); if (c > 0) { char b[48]; snprintf(b, sizeof b, "LAUNDERED $%d", c); showPopup(b); }
+    prop::autosave(h);
     audio::ui(1);
 }
 static void leave(int mode) {   // mode: 0 solo, 1 everyone, 2+ = just crew member (mode-2)
@@ -252,7 +253,7 @@ static void leave(int mode) {   // mode: 0 solo, 1 everyone, 2+ = just crew memb
         bool go = mode == 1 || mode == 2 + i;
         if (go) crew::joinFromHome(i, doorX, doorZ);
     }
-    on = false;
+    on = false; prop::autosave(house);
     P.x = doorX; P.z = doorZ; P.y = world::height(doorX, doorZ); P.h = doorH + PI;
     audio::ui(1);
 }
@@ -310,6 +311,7 @@ void update(const Input &in, float dt) {
     me.walkW = approach(me.walkW, me.speed > 0.3f ? 1.f : 0.f, 6 * dt);
     me.animT += dt * clampf(me.speed / 2.4f, 0.6f, 2.6f); me.idleT += dt;
     for (auto &c : crewP) { c.idleT += dt; float want = atan2f(me.x - c.x, me.z - c.z); c.h = wrapAngle(c.h + wrapAngle(want - c.h) * clampf(2 * dt, 0, 1)); }
+    if ((in.pressed & B_SQUARE) && enterT > 0.3f) { ui::openSaves(house); return; }   // from anywhere in the room: there's always somebody sitting on the couch
     if (!(in.pressed & B_TRIANGLE) || enterT < 0.3f) return;
     int cm = crewNear();
     if (cm >= 0) {
@@ -317,7 +319,7 @@ void update(const Input &in, float dt) {
         std::vector<act::Item> it(2);
         snprintf(it[0].label, 44, "PLAY AS %s", crew::name(cm)); it[0].enabled = true;
         snprintf(it[1].label, 44, "NEVER MIND"); it[1].enabled = true;
-        act::openMenu(crew::name(cm), it, crewPick, "X PICK   O BACK   (PICK WHO COMES OUT WITH YOU AT THE DOOR)");
+        act::openMenu(crew::name(cm), it, crewPick, "X PICK   O BACK   (TAKE HER ALONG AT THE DOOR)");
         return;
     }
     switch (spotNear()) {
@@ -392,8 +394,9 @@ void draw() {
     if (pr2 && !act::modal() && !ui::active()) {
         float w = textWidth(pr2, 2.4f);
         hud::panel2D(SCREEN_W / 2 - w / 2 - 18, SCREEN_H - 80, w + 36, 34, 8, rgb(35, 29, 25), 225);
-        text2D(SCREEN_W / 2 - w / 2, SCREEN_H - 73, pr2, 2.4f, rgb(255, 230, 90));
+        hud::drawPrompt(SCREEN_W / 2, SCREEN_H - 73, pr2, 2.4f, 255, 1, rgb(255, 230, 90));
     }
+    if (!act::modal() && !ui::active()) { hud::panel2D(14, SCREEN_H - 52, 208, 34, 8, rgb(35, 29, 25), 225); hud::drawPrompt(26, SCREEN_H - 43, "SQUARE: SAVE GAME", 2.f, 255, 0); }
     end2D();
 }
 bool debug(const char *s) {

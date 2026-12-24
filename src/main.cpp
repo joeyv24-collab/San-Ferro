@@ -1557,7 +1557,7 @@ static void drawWanted() {
     if (police::probation() && fmodf(clock_, 0.6f) < 0.4f) text2D(SCREEN_W - textWidth("PROBATION", 1.8f) - 22, HUD_ID_Y + 16, "PROBATION", 1.8f, rgb(255, 255, 255));
 }
 static void drawSaved() {   // a little disk for a couple of seconds: next to the minimap, or in the corner of the PDA
-    if (prop::savedT <= 0) return; const float t = prop::savedT, k = std::min(clampf((2.2f - t) * 6, 0, 1), clampf(t * 4, 0, 1)), e = hud::easeOut(k), x = ui::active() ? SCREEN_W - 118 + 130 * (1 - e) : 250, y = ui::active() ? SCREEN_H - 31 : SCREEN_H - 68 + 14 * (1 - e); const uint8_t a = (uint8_t)(255 * k);
+    if (prop::savedT <= 0) return; const float t = prop::savedT, k = std::min(clampf((2.2f - t) * 6, 0, 1), clampf(t * 4, 0, 1)), e = hud::easeOut(k), x = home::active() ? SCREEN_W - 142 + 160 * (1 - e) : ui::active() ? SCREEN_W - 118 + 130 * (1 - e) : 250, y = home::active() ? 58.f : ui::active() ? SCREEN_H - 31 : SCREEN_H - 68 + 14 * (1 - e); const uint8_t a = (uint8_t)(255 * k);
     hud::slant2D(x - 3, y - 3, 126, 28, 6, hud::INK, a); rect2D(x + 8, y + 2, 17, 17, hud::ORANGE, a); rect2D(x + 12, y + 2, 9, 6, rgb(250, 244, 230), a); rect2D(x + 17, y + 3, 2, 4, hud::INK, a); rect2D(x + 11, y + 11, 11, 8, rgb(250, 244, 230), a); text2D(x + 33, y + 5, "SAVED", 1.8f, rgb(255, 255, 255), a, 0, false);
 }
 static const float L_TAB_Y = 78;
@@ -1833,15 +1833,14 @@ int main() {
         guide::watch();
         if (home::active()) {   // inside a safehouse: its own little scene; the city waits
             if (ui::active()) ui::update(in); else if (act::modal()) act::updateModal(in, dt); else home::update(in, dt);
-            audio::update(); home::draw(); ui::draw(); act::drawModal(); plat_swap();
+            prop::tick(plat_fixed_step() ? 1 / 30.f : clampf((float)lgFrame, 0.001f, 0.05f)); audio::update(); home::draw(); if (prop::savedT > 0 && !ui::active() && !act::modal()) { begin2D(); drawSaved(); end2D(); } ui::draw(); act::drawModal(); plat_swap();
             clock_ += dt;
             continue;
         }
         if (!ui::active() && !act::modal() && !wheels::active()) controls::apply(in, dt);   // from here on 'cross' means 'the button for the job cross does'
         if (trMode == 1 || trMode == 2) memset(&in, 0, sizeof in); else if (trMode == 3) { in.pressed &= ~(B_START | B_SQUARE | B_RIGHT); in.held &= ~B_UP; }   // no menus under the wipe
         bool menu = ui::active() || act::modal() || wheels::active(); float realDt = plat_fixed_step() ? 1 / 30.f : clampf((float)lgFrame, 0.001f, 0.05f);
-        ui::canSave = gameState == ST_PLAY && P.downT <= 0 && !board.kind && !hotCar && police::stars() == 0 && police::suspicion() < 0.3f && !rob::active() && !rob::sneaking() && !sneak::busy() && !moves::holding() && !jobs::active() && !events::active() && !story::active() && !farm::raiding() && !home::active() && trMode == 0 && P.health > 25;
-        prop::autosave(realDt, ui::canSave, menu);
+        prop::tick(realDt);
         if (menu) { if (ui::active()) ui::update(in); else if (act::modal()) act::updateModal(in, dt); else wheels::update(in, realDt); memset(&in, 0, sizeof in); dt = 0; animDt = 0; }
         else {
             bool selUsed = gameState == ST_PLAY && jobs::update(in, dt, camYaw);

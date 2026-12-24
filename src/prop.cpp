@@ -214,14 +214,11 @@ bool peek(int slot, Peek &p) {
 int newest() { int b = -1; uint32_t bs = 0, ms = 0; for (int i = 1; i <= SLOTS; i++) { Peek p; const int k = i % SLOTS; if (!peek(k, p)) continue; seq = std::max(seq, p.seq); if (b < 0 || p.seq > bs) { b = k; bs = p.seq; } if (k && p.seq >= ms) { ms = p.seq; mySlot = k; } } return b; }   // whichever was written last, yours or the autosave
 static float sinceSave = 0; float savedT = 0;
 bool save(int h, int slot) { lastH = h; const std::vector<uint8_t> d = boxed(h); if (!plat_write_save(slot, d.data(), (int)d.size())) return false; sinceSave = 0; if (slot) mySlot = slot; else savedT = 2.2f; return true; }
-// Autosave. It waits for a quiet minute: nobody after you, no job on, both feet (or wheels) on the ground. Opening a menu is as good a moment as any, since the
-// clock's stopped, so START saves. You wake up at the last place you slept, with everything you had
-void worthSaving(float hurry) { sinceSave += hurry; }
-void autosave(float realDt, bool calm, bool paused) {
-    sinceSave += realDt; if (savedT > 0) savedT -= realDt; if (!calm) return;
-    if (sinceSave < (paused ? 20.f : 150.f)) return; if (!paused && P.car >= 0 && fabsf(carSpeed(cars[P.car])) > 3 && sinceSave < 210) return;
-    const std::vector<uint8_t> d = boxed(lastH); if (plat_write_save_later(0, d.data(), (int)d.size())) { sinceSave = 0; savedT = 2.2f; if (getenv("SF_LOG")) { printf("AUTOSAVE %d bytes\n", (int)d.size()); fflush(stdout); } }
-}
+// Nothing's saved out on the street: that's what makes the walk home worth something. The autosave writes itself as you come in the door of a safehouse
+// and again as you go out; your own slots are on the couch.
+void autosave(int h) { lastH = h; const std::vector<uint8_t> d = boxed(h); if (plat_write_save_later(0, d.data(), (int)d.size())) { sinceSave = 0; savedT = 2.6f; if (getenv("SF_LOG")) { printf("AUTOSAVE %d bytes\n", (int)d.size()); fflush(stdout); } } }
+void tick(float realDt) { sinceSave += realDt; if (savedT > 0) savedT -= realDt; }
+int minutesOut() { return (int)(sinceSave / 60); }
 // phase-3 saves (fixed struct) still load; their holdall becomes bags
 struct SaveV1 {
     char magic[4]; int version; int money; float minutes; int day; float health; int house;

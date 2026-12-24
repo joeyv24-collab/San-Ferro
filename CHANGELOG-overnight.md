@@ -282,7 +282,7 @@ Everything in the city that scored 8 or lower got another go.
 
 215. **Save menu**, laid out the way the old handhelds did it: your saves down the left with the one you're on blown up big, the date, how far you've got, which safehouse, the day and the money on the right, the game's own art gone dark behind. Eight slots of your own. It asks before writing over one.
 216. **The autosave has a slot to itself** and only ever writes over itself. The save you already had is slot 1.
-217. **Save from anywhere:** START, then SELECT on the map, as long as nobody's after you. A safehouse couch opens the same menu.
+217. **Saving is for safehouses only.** SQUARE in any safehouse opens the save menu; the autosave writes itself as you come in the door and again as you go out. Out on the street nothing's saved, so get it home. The map page says how long it's been.
 218. **Title screen:** START carries on from whichever save is newest. TRIANGLE lists the lot, with NEW GAME at the bottom.
 219. **HOW TO**, a new last page in the phone (L from the map): twelve lessons, from holding up a store and taking a hostage to losing the cops, dealing, farming, vans and side jobs. X on one pins the nearest place, puts a card in the corner that says what to press next, and hangs an arrow over whoever or whatever it means. Steps tick off as you do them. $250 each, once, and $5,000 for the set. The first-night tutorial is still there.
 220. The first time you wander into something new its card turns up by itself, once. Hold SELECT to put it away.

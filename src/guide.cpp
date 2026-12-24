@@ -28,7 +28,7 @@ static const Lesson LS[] = {
         {BL, "KEEP IT ON THEM WHILE THE TILL FILLS. L SHOUTS, AND THEY HURRY UP", [] { return L.robbing && (L.till == 1 || L.till == 2 || L.till == 3); }, true, rob::PT_CLERK},
         {BT, "GRAB THE CASH OFF THE COUNTER", [] { return L.till == 2; }, true, rob::PT_TILL},
         {BLS, "GET OUT BEFORE THE CLOCK UP TOP HITS ZERO", outside, true, B_NONE},
-        {BLS, "TAKE IT HOME. A SAFEHOUSE TURNS DIRTY CASH INTO MONEY", [] { return home_; }, true, B_NONE}, {0, 0, 0, false, 0}}},
+        {BLS, "TAKE IT HOME. A SAFEHOUSE TURNS DIRTY CASH INTO MONEY, AND IT'S THE ONLY PLACE YOU CAN SAVE", [] { return home_; }, true, B_NONE}, {0, 0, 0, false, 0}}},
     {"TAKE A HOSTAGE", "NO COP SHOOTS WHILE YOU'RE HOLDING ONE.", MI_ALERT, rgb(255, 214, 60), {
         {BRS, "START A HOLD-UP: GUN OUT, AIM AT THE CLERK", robbing, false, rob::PT_CLERK},
         {BQ, "WALK RIGHT UP TO SOMEBODY WITH THEIR HANDS UP, OR ON THE FLOOR, AND TAP IT", [] { return L.hostage; }, false, rob::PT_HOSTAGE},

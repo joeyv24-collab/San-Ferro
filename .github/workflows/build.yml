@@ -224,27 +224,27 @@ jobs:
           printf '3 tp 2700 1300\n10 lockbots 4\n11 lockbots 6\n12 quit\n' > lock.txt
           SF_SAVE=lock.sav SF_SCRIPT=lock.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee lock.log
           grep "^LOCKBOT" lock.log | sed 's/%//' | awk '{for(i=1;i<=NF;i++) if($i=="in") v=$(i+1); if(/watches/){n++; if(v<90) bad=1} else if(v>5) bad=1} END{exit !(n==6 && !bad)}'
-          # the map: everything on it has a picture, and going to one puts you where it says. Then autosave: START saves, being wanted doesn't, and it's all there next time
+          # the map: everything on it has a picture, and going to one puts you where it says. Then autosave: nothing on the street, once as you come in the door, and it's all there next time
           printf '0 time 13\n5 maplist\n6 quit\n' > pins.txt
           SF_SAVE=pins.sav SF_SCRIPT=pins.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | grep "^PIN" > pins.log
           awk '$5<0 && $0 !~ /NYX|NEXA/ {bad=1} END{exit !(NR>120 && !bad)}' pins.log
           grep -E "FOR SALE|TATTOO|CLOTHES|BARBER|BUSINESS|FARM|CASH MACHINE|FENCE|FERRO MOTORS" pins.log | awk 'BEGIN{print "0 time 13"; f=10} {print f" brawl 0"; print f+1" tp "$2" "$3; print f+24" promptstat"; f+=26} END{print f" quit"}' > spots.txt
           SF_SAVE=spots.sav SF_SCRIPT=spots.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | grep "^PROMPTAT" > spots.log
           awk '/TRIANGLE:/{n++} END{print n" of "NR; exit !(NR>35 && n>=NR-1)}' spots.log
-          printf '0 time 13\n3 tp 2700 1300\n4 money 4321\n5 give 2\n700 hold start\n702 release start\n760 hold start\n762 release start\n800 wanted 2\n804 give 3\n2300 quit\n' > auto.txt
+          printf '0 time 13\n3 tp 2700 1300\n4 money 4321\n5 give 2\n700 hold start\n702 release start\n760 hold start\n762 release start\n1600 gohome\n1700 quit\n' > auto.txt
           SF_LOG=1 SF_SAVE=auto.sav SF_SCRIPT=auto.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee auto.log
           grep -c "^AUTOSAVE" auto.log | grep -qx 1
           printf '10 padstat\n11 quit\n' > auto2.txt
           SF_SAVE=auto.sav SF_SCRIPT=auto2.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee auto2.log
           grep -q "PADSTAT .* gun 2 mag 30 ammo 200" auto2.log
           # the save menu: slot 1 is written when you say so, the autosave goes next door and leaves it alone, and slot 2 can be picked from the title screen
-          printf '0 time 13\n3 tp 2700 1300\n4 money 1111\n10 hold start\n12 release start\n20 hold select\n22 release select\n40 hold cross\n42 release cross\n130 hold cross\n132 release cross\n140 money 2222\n150 hold start\n152 release start\n160 hold select\n162 release select\n170 hold down\n172 release down\n190 hold cross\n192 release cross\n280 hold cross\n282 release cross\n290 money 3333\n1000 hold start\n1002 release start\n1040 quit\n' > slots.txt
+          printf '0 time 13\n3 tp 2700 1300\n4 money 1111\n10 gohome\n30 hold square\n32 release square\n70 hold cross\n72 release cross\n160 money 2222\n180 hold square\n182 release square\n215 hold down\n217 release down\n230 hold cross\n232 release cross\n330 money 3333\n340 gohome\n400 quit\n' > slots.txt
           SF_LOG=1 SF_SAVE=slots.sav SF_SCRIPT=slots.txt timeout 100 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee slots.log
           test -s slots.sav && test -s slots.sav.2 && test -s slots.sav.auto && grep -q "^AUTOSAVE" slots.log
           python3 -c "import struct; f=lambda n: struct.unpack('<i', open(n,'rb').read()[4:8])[0]; assert (f('slots.sav'), f('slots.sav.2'), f('slots.sav.auto')) == (1111, 2222, 3333)"
-          printf '60 hold triangle\n62 release triangle\n100 hold down\n102 release down\n112 hold down\n114 release down\n150 hold cross\n152 release cross\n230 hold start\n232 release start\n240 hold select\n242 release select\n260 hold cross\n262 release cross\n275 hold cross\n277 release cross\n360 quit\n' > slots2.txt
+          printf '60 hold triangle\n62 release triangle\n100 hold down\n102 release down\n112 hold down\n114 release down\n150 hold cross\n152 release cross\n260 gohome\n300 quit\n' > slots2.txt
           SF_TITLE=1 SF_SAVE=slots.sav SF_SCRIPT=slots2.txt timeout 100 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee slots2.log
-          python3 -c "import struct; f=lambda n: struct.unpack('<i', open(n,'rb').read()[4:8])[0]; assert f('slots.sav.2') == 2222 and f('slots.sav.auto') == 3333, 'slots'"
+          python3 -c "import struct; f=lambda n: struct.unpack('<i', open(n,'rb').read()[4:8])[0]; assert (f('slots.sav'), f('slots.sav.2'), f('slots.sav.auto')) == (1111, 2222, 2222)"
           grep -q "FILE assets/save.bin" CMakeLists.txt
           # HOW TO: the hostage lesson, start to finish; and the first hold-up brings its card up by itself
           printf '0 time 13\n2 rob 1\n4 give 1\n5 lesson 1\n30 robtp 2.8 -1.6\n60 aimclerk\n120 rstick 0 0\n125 guidego 1.1 0\n130 hold square\n132 release square\n150 guidestat\n200 robtp 0 4\n250 guidestat\n300 hold square\n302 release square\n380 guidestat\n381 quit\n' > howto.txt
