@@ -199,3 +199,4 @@ Everything in the city that scored 8 or lower got another go.
 152. **Comic words** when it lands: BIFF, WHAM, EVICTED, NAP TIME. People you floor drop a few dollars.
 153. **Steady aim:** hold your aim on one person and the ring closes in and turns gold. A pistol shot then is a BULLSEYE.
 154. **Speed:** a second core now bends everybody into their poses while the first draws the city, so the main one does about 40% less work, on a sunny street or a rainy night. Shadows and new blocks are built in smaller bites, rain and fog cost less, and the maths is quicker. The picture is the same, checked frame against frame.
+155. **The bubble** on the home screen is centred, and the circle no longer cuts the name off.
