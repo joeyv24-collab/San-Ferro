@@ -27,7 +27,7 @@ struct Member {
     bool driving = false; uint32_t boardId = 0; bool ordered = false;
     bool meetUp = false;      // driving over to meet you: park, get out, tag along
     bool chauffeur = false;   // YOU DRIVE: they drive, you ride (to your waypoint, or home)
-    float hurryT = 0, distractT = 0, meetT = 0; bool here = false;   // here: she's told you the car's outside
+    float hurryT = 0, distractT = 0, meetT = 0; bool here = false; float toldT = 0;   // here: she's told you the car's outside
     float detour = 0, detourT = 0;   // walking round an obstacle: which way (+/-) and for how long
     float calmT = 10, sideT = 0, side = 1;   // seconds since the last fight (callouts, healing up) / stepping out of your line of fire
     float atkT = 0, blindT = 0;               // ATTACK order running / how long since they had a clean shot
@@ -380,8 +380,8 @@ static void updatePartner(int i, float dt) {
         p.x = c->x; p.z = c->z; p.y = c->y; p.h = c->h;
         bool riding = P.car >= 0 && &cars[P.car] == c;
         c->goFast = m.hurryT > 0 || c->goFast;
-        if (riding || c->goMode == 0) m.here = false;
-        if (!riding && !m.meetUp && c->goMode == 1 && !m.here && dist(c->x, c->z, P.x, P.z) < 50) { m.here = true; m.meetT = 0; audio::lock(5, c->x, c->z); say(m, m.chauffeur ? "I'M OUTSIDE - HOP IN" : "PARKED UP, ENGINE'S RUNNING"); }
+        if (m.toldT > 0) m.toldT -= dt; if (riding) m.toldT = 0; if (riding || c->goMode == 0) m.here = false;
+        if (!riding && !m.meetUp && c->goMode == 1 && !m.here && dist(c->x, c->z, P.x, P.z) < 50) { m.here = true; m.meetT = 0; if (m.toldT <= 0) { audio::lock(5, c->x, c->z); say(m, m.chauffeur ? "I'M OUTSIDE - HOP IN" : "PARKED UP, ENGINE'S RUNNING"); } m.toldT = 60; }   // once: if you walk off she just follows along
         if (m.meetUp || (m.chauffeur && !riding && c->goMode == 0)) {   // taking the scenic route? cut it short: put them on the road nearby
             m.meetT += dt;
             float rx, rz;
@@ -615,7 +615,7 @@ static void doOption(int f, int op) {
     case O_MEET_UP: if (!mm.inWorld && !errands::out(f) && !groupChat) texts::say(econ::who, "HANG"); meetUp(mm, f); break;
     case O_SELL: errands::open(f); break;
     case O_YOU_DRIVE:
-        if (!mm.inWorld || dist(mm.p.x, mm.p.z, P.x, P.z) > 60) { bool gone = !mm.inWorld; if (errands::out(f)) { mm.after = true; say(mm, "BUSY"); break; } if (gone) pullUp(mm, f); else meetUp(mm, f); mm.meetUp = false; mm.chauffeur = true; say(mm, "COMING TO PICK YOU UP"); break; }
+        if (!mm.inWorld || dist(mm.p.x, mm.p.z, P.x, P.z) > 60) { bool gone = !mm.inWorld; if (errands::out(f)) { mm.after = true; say(mm, "BUSY"); break; } if (gone) pullUp(mm, f); else meetUp(mm, f); mm.meetUp = false; mm.chauffeur = true; mm.toldT = 0; say(mm, "COMING TO PICK YOU UP"); break; }
         for (int i = 0; i < econ::CREW; i++) if (partner(i) && i != f && M[i].mode == M_DRIVER) { stopDriving(M[i]); if (!(P.car >= 0 && cars[P.car].id == M[i].carId)) M[i].inCar = false; M[i].mode = M_FOLLOW; }
         if (!mm.driving) mm.inCar = false; mm.meetUp = false; mm.mode = M_DRIVER; mm.chauffeur = true; say(mm, "I'LL DRIVE - GET IN");
         break;
@@ -813,14 +813,14 @@ const char *prompt() {
 bool downedNear(float x, float z) { for (int i = 0; i < econ::CREW; i++) if (partner(i) && M[i].downT > 0 && dist(M[i].p.x, M[i].p.z, x, z) < 1.8f) return true; return false; }
 
 // ---------------------------------------------------------------- drawing
-void draw() {
+void draw(bool poseOnly) {
     for (int i = 0; i < econ::CREW; i++) {
         Member &m = M[i];
         if (!partner(i) || m.inCar) continue;
         if (dist(m.p.x, m.p.z, P.x, P.z) > 120) continue;
         m.p.cool = m.inv.cool;
         { static float hpWas[econ::CREW]; if (m.p.health < hpWas[i] - 0.5f && m.downT <= 0) m.p.hitN++; hpWas[i] = m.p.health; }   // flinch when hit
-        m.p.crouch = P.crouch && m.mode == M_FOLLOW && m.aimT <= 0 && m.downT <= 0 && m.p.speed < 4.2f && dist(m.p.x, m.p.z, P.x, P.z) < 18; drawCrewBody(m.p, rgb(255, 255, 255), m.aimT > 0 && m.downT <= 0, m.inv.cur == weapons::W_FISTS ? weapons::W_PISTOL : m.inv.cur, m.downT > 0, i);
+        m.p.crouch = P.crouch && m.mode == M_FOLLOW && m.aimT <= 0 && m.downT <= 0 && m.p.speed < 4.2f && dist(m.p.x, m.p.z, P.x, P.z) < 18; drawCrewBody(m.p, rgb(255, 255, 255), m.aimT > 0 && m.downT <= 0, m.inv.cur == weapons::W_FISTS ? weapons::W_PISTOL : m.inv.cur, m.downT > 0, i); if (poseOnly) continue;
         // a coloured ring at their feet so you can tell them apart (and from the crowd)
         float y = m.p.y + 0.2f, r = 1.0f; RGB c = m.col; uint8_t a = 150;
         Vtx q[6] = {{m.p.x-r,y,m.p.z-r,0,0,c.r,c.g,c.b,a},{m.p.x+r,y,m.p.z-r,1,0,c.r,c.g,c.b,a},{m.p.x+r,y,m.p.z+r,1,1,c.r,c.g,c.b,a},

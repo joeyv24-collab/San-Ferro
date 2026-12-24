@@ -122,6 +122,7 @@ static void rawDraw(const Vtx *v, int n) {
     }
 }
 
+void drawIndexedTex(const Vtx *v, const uint16_t *idx, int n) { if (n <= 0) return; sfSync(); perfDraws++; perfTris += n / 3; setPointers((const char *)v); glDrawElements(GL_TRIANGLES, n, GL_UNSIGNED_SHORT, idx); }
 void drawIndexed(const void *pc, int verts, const uint16_t *idx, int n) {
     if (n <= 0 || verts <= 0) return;
     sfSync(); perfDraws++; perfTris += n / 3;

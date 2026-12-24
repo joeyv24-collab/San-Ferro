@@ -27,6 +27,7 @@ static float t_ = 0, coast = 0, coastT = 0, wet = 0;
 static float fogK = 0, rainK = 0;         // derived each update
 static RGB fogCol = {232, 236, 252};
 static bool fogOn = false;
+static const int WT = 256; static uint8_t wetH[WT * WT], wetG[WT * WT]; static float wetWas = -1;   // how high each spot of road stands, and how it glints; the wetness the picture was last made for
 static GLuint sheenTex = 0, ringTex = 0, bankTex = 0;
 static float flashT = 0, nextBolt = 6;     // lightning
 static inline float h01(uint32_t h);
@@ -173,7 +174,11 @@ static void makeTextures() {
         float n = vn(x, y, 4, 11) * 0.62f + vn(x, y, 8, 12) * 0.28f + vn(x, y, 16, 13) * 0.1f; const int d = (x * 2 + y) & 63; const float k = d > 40 && d < 47 ? 1.f : d > 51 && d < 54 ? 0.94f : 0.80f;   // a couple of slanting glints
         uint8_t *p = px + (y * 64 + x) * 4; p[0] = p[1] = p[2] = (uint8_t)(255 * k); p[3] = (uint8_t)(clampf(n, 0, 1) * 255);
     }
-    sheenTex = makeTexture(64, 64, px, true, true);
+    // four times finer, smoothed, and kept: the street's low places and its glints. bakeWet() colours it in
+    for (int y = 0; y < WT; y++) for (int x = 0; x < WT; x++) {
+        const float fx = (x + 0.5f) / 4 - 0.5f + 64, fy = (y + 0.5f) / 4 - 0.5f + 64; const int ix = (int)fx, iy = (int)fy; const float tx = fx - ix, ty = fy - iy; auto P = [&](int a, int b, int c) { return (float)px[(((iy + b) & 63) * 64 + ((ix + a) & 63)) * 4 + c]; };
+        const float h = lerpf(lerpf(P(0, 0, 3), P(1, 0, 3), tx), lerpf(P(0, 1, 3), P(1, 1, 3), tx), ty), k = lerpf(lerpf(P(0, 0, 0), P(1, 0, 0), tx), lerpf(P(0, 1, 0), P(1, 1, 0), tx), ty) / 255; wetH[y * WT + x] = (uint8_t)(h + 0.5f); wetG[y * WT + x] = (uint8_t)clampf((k - 0.80f) * 15 + 0.5f, 0, 3);
+    }
     // a fog bank: thick in the middle, torn at the edges, gaps between
     for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) {
         float n = vn(x, y, 2, 21) * 0.50f + vn(x, y, 4, 22) * 0.28f + vn(x, y, 8, 23) * 0.14f + vn(x, y, 16, 24) * 0.08f; uint8_t *p = px + (y * 64 + x) * 4; p[0] = p[1] = p[2] = 255; p[3] = (uint8_t)(255 * smooth(clampf((n - 0.36f) * 3.6f, 0, 1)));
@@ -199,18 +204,27 @@ static void lookAt(const M4 &view, V3 &eye, float &ax, float &az) {
     float tt = f.y < -0.1f ? (eye.y - P.y) / -f.y : 30; ax = eye.x + f.x * tt; az = eye.z + f.z * tt;
 }
 // wet ground: tarmac and slabs go dark, then water stands in the low spots and holds a bit of sky
+static void bakeWet() {   // the dark film, the bright lip of each puddle and the water in it, in one picture: laid down in one go instead of three
+    static std::vector<uint32_t> px(WT * WT); wetWas = wet; const float level = lerpf(0.84f, 0.578f, smooth(wet)), dk = 92 * clampf(wet * 1.2f, 0, 1); uint32_t lut[4][256];
+    for (int g = 0; g < 4; g++) for (int i = 0; i < 256; i++) {   // each layer over the last, worked out as if they'd been laid down one at a time
+        const float k = 0.80f + g * 0.0667f, h = i / 255.f; float c[3] = {0, 0, 0}, T = 1; auto lay = [&](float r, float gr, float bl, float al) { const float q[3] = {r, gr, bl}; for (int j = 0; j < 3; j++) c[j] = c[j] * (1 - al) + q[j] * al; T *= 1 - al; };
+        lay(12, 18, 44, dk / 255); if (h > level) lay(226 * k, 240 * k, 252 * k, h); if (h > level + 0.022f) lay(112 * k, 148 * k, 188 * k, h); const float A = std::max(0.004f, 1 - T); lut[g][i] = (uint32_t)std::min(255.f, c[0] / A) | (uint32_t)std::min(255.f, c[1] / A) << 8 | (uint32_t)std::min(255.f, c[2] / A) << 16 | (uint32_t)(A * 255 + 0.5f) << 24;
+    }
+    for (int i = 0; i < WT * WT; i++) px[i] = lut[wetG[i]][wetH[i]];
+    if (!sheenTex) sheenTex = makeTexture(WT, WT, px.data(), true, true); else { glBindTexture(GL_TEXTURE_2D, sheenTex); glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, WT, WT, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data()); }
+}
 static void drawWet(VtxVec &v) {
+    if (!sheenTex || fabsf(wet - wetWas) > 0.035f || (wet >= 0.999f && wetWas < 0.999f)) bakeWet();
     static VtxVec pool; v.clear(); pool.clear(); float a0 = P.x - 48, b0 = P.z - 48, a1 = P.x + 48, b1 = P.z + 48, x, z, X, Z; if (cull::groundRect(P.y - 2, P.y + 2, x, z, X, Z)) { a0 = std::max(P.x - 88, x); b0 = std::max(P.z - 88, z); a1 = std::min(P.x + 88, X); b1 = std::min(P.z + 88, Z); }
     const float S = 1 / 18.f; const uint8_t dk = (uint8_t)(92 * clampf(wet * 1.2f, 0, 1));
     for (int cz = (int)floorf(b0 / 8); cz <= (int)floorf(b1 / 8); cz++) for (int cx = (int)floorf(a0 / 8); cx <= (int)floorf(a1 / 8); cx++) {
         const float x0 = cx * 8.f, z0 = cz * 8.f, x1 = x0 + 8, z1 = z0 + 8; const uint8_t t = world::cellAt(x0 + 4, z0 + 4); if (t != world::C_ROAD && t != world::C_DRIVE && t != world::C_WALK && t != world::C_PLAZA && t != world::C_BRIDGE && t != world::C_PIER) continue;
-        const float xs[4] = {x0, x1, x1, x0}, zs[4] = {z1, z1, z0, z0}; Vtx q[4]; float lo = 1e9f, hi = -1e9f; for (int k = 0; k < 4; k++) { float y = world::height(xs[k] + (k == 0 || k == 3 ? .01f : -.01f), zs[k] + (k < 2 ? -.01f : .01f)); lo = std::min(lo, y); hi = std::max(hi, y); q[k] = {xs[k], y + 0.11f, zs[k], xs[k] * S, zs[k] * S, 12, 18, 44, dk}; }
-        quad(v, q[0], q[1], q[2], q[3]); if (hi - lo > 0.7f) continue; for (int k = 0; k < 4; k++) { q[k].y += 0.02f; q[k].a = 255; } quad(pool, q[0], q[1], q[2], q[3]);   // it runs off the hills
+        if (cull::on && !cull::box(x0, P.y - 40, z0, x1, P.y + 40, z1)) continue;
+        const float xs[4] = {x0, x1, x1, x0}, zs[4] = {z1, z1, z0, z0}; Vtx q[4]; float lo = 1e9f, hi = -1e9f; for (int k = 0; k < 4; k++) { float y = world::height(xs[k] + (k == 0 || k == 3 ? .01f : -.01f), zs[k] + (k < 2 ? -.01f : .01f)); lo = std::min(lo, y); hi = std::max(hi, y); q[k] = {xs[k], y + 0.12f, zs[k], xs[k] * S, zs[k] * S, 255, 255, 255, 255}; }
+        if (hi - lo <= 0.7f) { quad(pool, q[0], q[1], q[2], q[3]); continue; }   // it runs off the hills: only the film there
+        for (auto &p : q) { p.r = 12; p.g = 18; p.b = 44; p.a = dk; } quad(v, q[0], q[1], q[2], q[3]);
     }
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDisable(GL_TEXTURE_2D); drawArrays(v.data(), (int)v.size());
-    const float level = lerpf(0.84f, 0.578f, smooth(wet)); glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, sheenTex); glEnable(GL_ALPHA_TEST);
-    for (int k = 0; k < 2; k++) { const RGB c = k ? rgb(112, 148, 188) : rgb(226, 240, 252); for (auto &p : pool) { p.r = c.r; p.g = c.g; p.b = c.b; } glAlphaFunc(GL_GREATER, level + k * 0.022f); drawArrays(pool.data(), (int)pool.size()); }   // a bright lip, then the water
-    glDisable(GL_ALPHA_TEST); v.clear();
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDisable(GL_TEXTURE_2D); drawArrays(v.data(), (int)v.size()); glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, sheenTex); drawArrays(pool.data(), (int)pool.size()); v.clear();
 }
 // tyres throw it back up
 static void drawSpray(VtxVec &v) {
@@ -237,20 +251,21 @@ static void drawScraps(VtxVec &v, float ax, float az) {
 static void drawBanks(VtxVec &v, float ax, float az) {
     const float k = clampf(w[FOG] * (0.85f + 0.3f * coast) + coast * 0.25f * w[OVERCAST] + w[RAIN] * 0.16f, 0, 1); if (k < 0.03f) return;
     const int N = 14; const float C = 13; static Vtx g[N + 1][N + 1]; glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, bankTex); const float ox = floorf(ax / C) * C, oz = floorf(az / C) * C;
-    for (int layer = 0; layer < 2; layer++) {
-        const float y = P.y + (layer ? 13.5f : 6.0f), sc = layer ? 1 / 74.f : 1 / 52.f, du = -t_ * (layer ? 0.030f : 0.021f), dv = t_ * (layer ? 0.006f : -0.009f), A = layer ? 205 : 235;
+    const bool thin = w[FOG] < 0.08f && coast * w[OVERCAST] < 0.3f;   // rain alone: a breath of it, and one layer does
+    for (int layer = thin ? 1 : 0; layer < 2; layer++) {
+        const float y = P.y + (layer ? 13.5f : 6.0f), sc = layer ? 1 / 74.f : 1 / 52.f, du = -t_ * (layer ? 0.030f : 0.021f), dv = t_ * (layer ? 0.006f : -0.009f), A = thin ? 330 : layer ? 205 : 235;
         for (int j = 0; j <= N; j++) for (int i = 0; i <= N; i++) {
             const float x = ox + (i - N / 2) * C, z = oz + (j - N / 2) * C, dx = x - P.x, dz = z - P.z, d = sqrtf(dx * dx + dz * dz), e = std::max(fabsf(x - ax), fabsf(z - az)) / (C * N / 2); const float a = A * k * (0.30f + 0.70f * smooth(clampf((d - 7) / 20, 0, 1))) * (1 - smooth(clampf((e - 0.7f) / 0.28f, 0, 1)));
             g[j][i] = {x, y, z, x * sc + du, z * sc + dv, 236, 241, 250, (uint8_t)a};
         }
-        for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) if (g[j][i].a | g[j][i + 1].a | g[j + 1][i + 1].a | g[j + 1][i].a) quad(v, g[j + 1][i], g[j + 1][i + 1], g[j][i + 1], g[j][i]);
+        for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) if (std::max(std::max(g[j][i].a, g[j][i + 1].a), std::max(g[j + 1][i + 1].a, g[j + 1][i].a)) > (thin ? 5 : 0)) quad(v, g[j + 1][i], g[j + 1][i + 1], g[j][i + 1], g[j][i]);
         drawArrays(v.data(), (int)v.size()); v.clear();
     }
     glDisable(GL_TEXTURE_2D);
 }
 
 void drawWorld(const M4 &view) {
-    if (!sheenTex) makeTextures();
+    if (!ringTex) makeTextures();
     static VtxVec v; v.clear(); V3 eye; float ax, az; lookAt(view, eye, ax, az);
     glEnable(GL_BLEND); glDepthMask(GL_FALSE);
     if (wet > 0.02f) { drawWet(v); glDisable(GL_TEXTURE_2D); drawSpray(v); }
@@ -276,19 +291,16 @@ void drawWorld(const M4 &view) {
         V3 r = {view.m[0], view.m[4], view.m[8]};
         const float gy = P.y, B = 52, g = gust(), WX = 0.12f + 0.34f * g, WZ = 0.05f + 0.12f * g;
         float H = clampf(eye.y - gy - 14, 6, 30);           // keep streaks well below the lens (no giant beams)
-        int n = (int)(680 * clampf(rainK, 0, 1)); static float own[680][2]; static bool made = false; if (!made) { made = true; for (int i = 0; i < 680; i++) { own[i][0] = h01(hash2(i, 1)) * 8; own[i][1] = h01(hash2(i, 2)); } } v.resize(n * 6); Vtx *o = v.data();
-        for (int i = 0; i < n; i++) {
-            const bool big = i % 4 == 0; const float spd = (big ? 27 : 21) + own[i][0], L = big ? 3.9f : 2.5f, s = t_ * spd / H + own[i][1];
-            int cyc = (int)floorf(s); float fr = s - cyc;
-            uint32_t h = hash2(i, cyc, 77);
-            float x = ax - B / 2 + pmod(h01(h) * B - ax + B / 2, B), z = az - B / 2 + pmod(h01(h >> 16) * B - az + B / 2, B);
-            float y = gy + H * (1 - fr); const V3 wv = r * (big ? 0.075f : 0.045f);
-            V3 b = {x - WX * y, y, z - WZ * y}, tp = {b.x + WX * L, y + L, b.z + WZ * L}; b.x += WX * (gy + H); tp.x += WX * (gy + H); b.z += WZ * (gy + H); tp.z += WZ * (gy + H);
-            uint8_t a = (uint8_t)((big ? 150 : 105) + (h >> 24) % 60);
-            o[0] = {b.x - wv.x, b.y - wv.y, b.z - wv.z, 0, 0, 225, 240, 255, a}; o[1] = {b.x + wv.x, b.y + wv.y, b.z + wv.z, 0, 0, 225, 240, 255, a}; o[2] = {tp.x + wv.x, tp.y + wv.y, tp.z + wv.z, 0, 0, 225, 240, 255, 0};
-            o[3] = o[0]; o[4] = o[2]; o[5] = {tp.x - wv.x, tp.y - wv.y, tp.z - wv.z, 0, 0, 225, 240, 255, 0}; o += 6;
+        const int MAX = 680, n = (int)(MAX * clampf(rainK, 0, 1)); struct Drop { float spd, off, x, z; int cyc; uint8_t a; }; static Drop D[MAX]; static LeanVtx o[MAX * 4]; static uint16_t ix[MAX * 6]; static bool made = false;
+        if (!made) { made = true; for (int i = 0; i < MAX; i++) { D[i].spd = h01(hash2(i, 1)) * 8; D[i].off = h01(hash2(i, 2)); D[i].cyc = -1; const int q[6] = {0, 1, 2, 0, 2, 3}; for (int k = 0; k < 6; k++) ix[i * 6 + k] = (uint16_t)(i * 4 + q[k]); } }
+        const float bx0 = ax - B / 2, bz0 = az - B / 2, top = gy + H; for (int i = 0; i < n; i++) {
+            const bool big = i % 4 == 0; Drop &d = D[i]; const float L = big ? 3.9f : 2.5f, s = t_ * ((big ? 27 : 21) + d.spd) / H + d.off; const int cyc = (int)s; const float fr = s - cyc;
+            if (cyc != d.cyc) { d.cyc = cyc; const uint32_t h = hash2(i, cyc, 77); d.x = h01(h) * B; d.z = h01(h >> 16) * B; d.a = (uint8_t)((big ? 150 : 105) + (h >> 24) % 60); }
+            float x = d.x - bx0, z = d.z - bz0; x -= floorf(x * (1 / B)) * B; z -= floorf(z * (1 / B)) * B; const float y = top - H * fr, k = big ? 0.075f : 0.045f, wx = r.x * k, wy = r.y * k, wz = r.z * k;
+            const float px = bx0 + x + WX * (top - y), pz = bz0 + z + WZ * (top - y), qx = px + WX * L, qy = y + L, qz = pz + WZ * L; LeanVtx *q = o + i * 4;
+            q[0] = {px - wx, y - wy, pz - wz, 225, 240, 255, d.a}; q[1] = {px + wx, y + wy, pz + wz, 225, 240, 255, d.a}; q[2] = {qx + wx, qy + wy, qz + wz, 225, 240, 255, 0}; q[3] = {qx - wx, qy - wy, qz - wz, 225, 240, 255, 0};
         }
-        drawArrays(v.data(), (int)v.size()); v.clear();
+        drawIndexed(o, n * 4, ix, n * 6);
     }
     drawBanks(v, ax, az);
     glDisable(GL_TEXTURE_2D);

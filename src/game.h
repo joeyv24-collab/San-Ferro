@@ -443,7 +443,7 @@ void comeInside(float x, float z);
 void joinFromHome(int i, float x, float z);
 void homeSwap(int t);
 const char *prompt();
-void draw();
+void draw(bool poseOnly = false);   // poseOnly: early in the frame, so the second core can bend them while the city's drawn
 void drawHUD();
 bool blip(int i, float &x, float &z, RGB &c); bool mapSpot(int i, float &x, float &z); const char *initial(int i);
 }

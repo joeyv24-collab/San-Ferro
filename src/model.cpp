@@ -1,3 +1,4 @@
+#include <unordered_map>
 #include "model.h"
 #include "par.h"
 #include "platform.h"
@@ -62,10 +63,12 @@ bool Model::load(const char *asset) {
         for (size_t i = 0; i < vp.size(); i++) if (vb[i * 4] == headBone && vw[i * 4] > 200 && vp[i].y < chin) { float k = clampf((chin - vp[i].y) / 0.62f, 0, 1.1f); hair.push_back({(uint16_t)i, k * sqrtf(k)}); }
         longHair = hair.size() > 200;
     }
-    scratch.resize(idx.size());
-    {   // UVs never change: fill them once
-        int off = 0;
-        for (auto &s : subs) { for (int i = 0; i < s.n; i++) { scratch[off + i].u = s.uv[i * 2]; scratch[off + i].v = s.uv[i * 2 + 1]; } off += s.n; }
+    sidx.resize(idx.size()); int off = 0;   // corners that share a point and a place in the picture are the same corner
+    for (auto &s : subs) {
+        std::unordered_map<uint64_t, uint16_t> seen; s.v0 = (int)scratch.size(); s.i0 = off;
+        for (int i = 0; i < s.n; i++) { const int u = (int)lroundf(s.uv[i * 2] * 8192), v = (int)lroundf(s.uv[i * 2 + 1] * 8192); const uint64_t k = (uint64_t)idx[off + i] | (uint64_t)(uint32_t)(u & 0xFFFFFF) << 16 | (uint64_t)(uint32_t)(v & 0xFFFFFF) << 40;
+            auto it = seen.find(k); if (it == seen.end()) { it = seen.emplace(k, (uint16_t)(scratch.size() - s.v0)).first; Vtx w; memset(&w, 0, sizeof w); w.u = s.uv[i * 2]; w.v = s.uv[i * 2 + 1]; scratch.push_back(w); from.push_back(idx[off + i]); } sidx[off + i] = it->second; }
+        off += s.n; std::vector<float>().swap(s.uv);
     }
     return true;
 }
@@ -130,14 +133,14 @@ void Model::skin() {
             for (int j = 1; j < 4 && W[j]; j++) { const float *c = M[B[j]]; w = W[j] * (1.f / 255); for (int k = 0; k < 12; k++) m[k] += c[k] * w; }
             a = m;
         }
-        skinned[i] = {a[0] * v.x + a[1] * v.y + a[2] * v.z + a[3], a[4] * v.x + a[5] * v.y + a[6] * v.z + a[7], a[8] * v.x + a[9] * v.y + a[10] * v.z + a[11]};
+        LeanVtx &q = skinned[i]; q.x = a[0] * v.x + a[1] * v.y + a[2] * v.z + a[3]; q.y = a[4] * v.x + a[5] * v.y + a[6] * v.z + a[7]; q.z = a[8] * v.x + a[9] * v.y + a[10] * v.z + a[11];
     }
     if (longHair) {
         float up = (sway.x * sway.x + sway.z * sway.z) * 0.8f;   // swinging out also lifts the tips
-        for (auto &h : hair) { V3 &v = skinned[h.first]; v.x += sway.x * h.second; v.z += sway.z * h.second; v.y += (sway.y + up) * h.second; }
+        for (auto &h : hair) { LeanVtx &v = skinned[h.first]; v.x += sway.x * h.second; v.z += sway.z * h.second; v.y += (sway.y + up) * h.second; }
     }
-    Vtx *o = scratch.data(); const uint16_t *ix = idx.data();
-    for (size_t i = 0, n = idx.size(); i < n; i++) { const V3 &v = skinned[ix[i]]; o[i].x = v.x; o[i].y = v.y; o[i].z = v.z; }
+    Vtx *o = scratch.data(); const uint16_t *ix = from.data();
+    for (size_t i = 0, n = from.size(); i < n; i++) { const LeanVtx &v = skinned[ix[i]]; o[i].x = v.x; o[i].y = v.y; o[i].z = v.z; }
 }
 M4 Model::boneMatrix(int b) const {
     const float *m = bm[b]; V3 h = bones[b].head, t = bp[b] - boneDir(b, h);
@@ -150,31 +153,35 @@ void Model::pose(int a, float t, int b, float tb, float wb) { for (int k = 0; k 
     if (b >= 0 && wb > 0.001f) { BonePose q; sample(q, b, tb); mix(p, q, wb); }
     set(p);
 }
+GLuint Model::subTex(int si, bool &hide) const {
+    GLuint over = 0; for (auto &f : faces) if (f.sub == si) {
+        if (f.role == 1 && (cell[0] == 2 || cell[0] == 3 || cell[0] == 7)) hide = true;   // eyes shut: no pupils
+        else if (f.role != 1 && cell[f.role] >= 0 && cell[f.role] < (int)f.cells.size()) over = f.cells[cell[f.role]];
+    }
+    return over ? over : subs[si].tex >= 0 ? tex[subs[si].tex] : 0;
+}
+void Model::bust(float below, std::vector<Vtx> &out, std::vector<Piece> &pieces) const {
+    for (int si = 0; si < (int)subs.size(); si++) { const Sub &s = subs[si]; Piece p = {si, (int)out.size(), 0};
+        for (int i = 0; i + 2 < s.n; i += 3) { const Vtx *v[3]; float top = -9; for (int k = 0; k < 3; k++) { v[k] = &scratch[s.v0 + sidx[s.i0 + i + k]]; top = std::max(top, v[k]->y); } if (top < below) continue; for (auto q : v) { out.push_back(*q); out.back().r = out.back().g = out.back().b = out.back().a = 255; } }
+        p.count = (int)out.size() - p.first; if (p.count) pieces.push_back(p); }
+}
 void Model::render(bool textured, RGB tint, uint8_t alpha) {
     if (anims.empty()) return;
     int total = (int)scratch.size();
     uint32_t col = tint.r | tint.g << 8 | tint.b << 16 | (uint32_t)alpha << 24;
+    if (!textured) {   // flat colour (ink outline, x-ray): one draw for the whole body
+        if (!oColOk || col != oCol) { for (auto &q : skinned) { q.r = tint.r; q.g = tint.g; q.b = tint.b; q.a = alpha; } oCol = col; oColOk = true; }
+        glDisable(GL_TEXTURE_2D); drawIndexed(skinned.data(), (int)skinned.size(), idx.data(), (int)idx.size()); return;
+    }
     if (!cColOk || col != cCol) {
         for (int i = 0; i < total; i++) { scratch[i].r = tint.r; scratch[i].g = tint.g; scratch[i].b = tint.b; scratch[i].a = alpha; }
         cCol = col; cColOk = true;
     }
-    if (!textured) {   // flat colour (ink outline, x-ray): one draw for the whole body
-        glDisable(GL_TEXTURE_2D);
-        drawArrays(scratch.data(), total);
-        return;
-    }
-    int off = 0, si = -1;
+    int si = -1;
     for (auto &s : subs) {
-        si++; GLuint over = 0; bool hide = false;
-        for (auto &f : faces) if (f.sub == si) {
-            if (f.role == 1 && (cell[0] == 2 || cell[0] == 3 || cell[0] == 7)) hide = true;   // eyes shut: no pupils
-            else if (f.role != 1 && cell[f.role] >= 0 && cell[f.role] < (int)f.cells.size()) over = f.cells[cell[f.role]];
-        }
-        if (hide) { off += s.n; continue; }
-        if (s.tex >= 0) { glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, over ? over : tex[s.tex]); }
-        else glDisable(GL_TEXTURE_2D);
-        drawArrays(&scratch[off], s.n);
-        off += s.n;
+        si++; bool hide = false; const GLuint tx = subTex(si, hide); if (hide) continue;
+        if (tx) { glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, tx); } else glDisable(GL_TEXTURE_2D);
+        drawIndexedTex(&scratch[s.v0], &sidx[s.i0], s.n);
     }
     glDisable(GL_TEXTURE_2D);
 }

@@ -1,3 +1,5 @@
+#include <time.h>
+extern int gpsRuns;
 // San Ferro: main loop, player, camera, HUD.
 #include "platform.h"
 #include "render.h"
@@ -1041,15 +1043,16 @@ static void drawGun(const Animator &A, int w) {
     glPushMatrix(); glMultMatrixf(m.m); drawArrays(gm.v.data(), (int)gm.v.size()); glPopMatrix();
 }
 // a crew member who isn't the one you're playing: same model, own tint, simpler animation
+static int crewPass = 0;   // 1: only work out the pose (the bending goes to the second core), 2: only draw it, 0: both, here and now
 void drawCrewBody(const Player &p, RGB tint, bool gun, int weapon, bool down, int who) {
     if (!cull::sphere(p.x, p.y + 0.9f, p.z, 2.5f)) return;   // off screen (always drawn when culling is off, e.g. safehouse)
     selectModel(who);
     struct OutfitSwap { GLuint saved; OutfitSwap(int w) { saved = neato.tex.size() > 3 && curModel == 0 ? neato.tex[3] : 0; if (w >= 0 && curModel == 0 && neato.tex.size() > 3) if (GLuint t = act::outfitTex(w)) neato.tex[3] = t; } ~OutfitSwap() { if (curModel == 0 && neato.tex.size() > 3) neato.tex[3] = saved; } } swap(who);
-    M4 m = m4trans(p.x, p.y, p.z) * m4roty(p.h) * m4scale(PLAYER_SCALE * 1.15f * crewDrawScale * MODEL_SCALE[curModel]);
-    glPushMatrix(); glMultMatrixf(m.m);
     AnimIn an; an.x = p.x; an.z = p.z; an.h = p.h; an.speed = p.speed; an.idleT = p.idleT; an.unit = PLAYER_SCALE * 1.15f * crewDrawScale * MODEL_SCALE[curModel];
     an.weapon = weapon; an.aiming = gun; an.crouch = p.crouch; an.cool = p.cool; an.down = down; an.downLeft = down ? 9.f : 0.f; an.hitN = p.hitN; an.hitDir = p.hitDir;
-    Animator &A = animr[curModel]; A.update(neato, an, animDt);
+    Animator &A = animr[curModel]; if (crewPass != 2) { neato.later = crewPass == 1; A.update(neato, an, animDt); neato.later = false; } if (crewPass == 1) return;
+    M4 m = m4trans(p.x, p.y, p.z) * m4roty(p.h) * m4scale(PLAYER_SCALE * 1.15f * crewDrawScale * MODEL_SCALE[curModel]);
+    glPushMatrix(); glMultMatrixf(m.m);
     {
         M4 o = m4trans(0, -0.01f, 0) * m4scale3(1.09f, 1.015f, 1.09f);
         glPushMatrix(); glMultMatrixf(o.m); glDepthMask(GL_FALSE);
@@ -1104,14 +1107,17 @@ void drawFace(int who, float cx, float cy, float r, RGB bg) {
     for (int i = 0; i < 24; i++) { float a = i * PI / 12, b = (i + 1) * PI / 12; P2(0, 0, -0.99f, mix(bg, rgb(255, 255, 255), 0.25f), 255); P2(a, 1, -0.99f, bg, 255); P2(b, 1, -0.99f, bg, 255); }
     drawArrays(v.data(), (int)v.size()); glDisable(GL_BLEND);
     selectModel(who); GLuint saved = neato.tex.size() > 3 && curModel == 0 ? neato.tex[3] : 0; if (saved) if (GLuint t = act::outfitTex(who)) neato.tex[3] = t;
-    static Animator face[NMODELS]; static float fc = 0; fc += 1 / 60.f; AnimIn an; an.unit = 1; an.idleT = fc; face[curModel].update(neato, an, 1 / 60.f);
-    V3 e = neato.eyes; if (neato.headBone >= 0) { M4 hm = neato.boneMatrix(neato.headBone); (void)hm; }
+    struct Bust { bool made = false; Mesh m, ink; std::vector<Model::Piece> p; M4 head; int cell[4]; }; static Bust bust_[NMODELS]; Bust &B = bust_[curModel];   // posed once and kept: a face the size of a coin isn't worth moving a whole body for, sixty times a second
+    if (!B.made) { B.made = true; Animator A; AnimIn an; an.unit = 1; an.idleT = 0.4f; for (int i = 0; i < 20; i++) A.update(neato, an, 1 / 30.f); std::vector<Vtx> v; neato.bust(neato.eyes.y - 0.75f, v, B.p); B.m.upload(v.data(), (int)v.size());
+        std::vector<LeanVtx> k(v.size()); for (size_t i = 0; i < v.size(); i++) k[i] = {v[i].x, v[i].y, v[i].z, 14, 8, 24, 255}; B.ink.uploadLean(k.data(), (int)k.size()); B.head = neato.headBone >= 0 ? neato.boneMatrix(neato.headBone) : m4trans(0, 0, 0); for (int i = 0; i < 4; i++) B.cell[i] = neato.restCell[i]; }
+    int cellWas[4]; for (int i = 0; i < 4; i++) { cellWas[i] = neato.cell[i]; neato.cell[i] = B.cell[i]; }
+    V3 e = neato.eyes;
     glMatrixMode(GL_PROJECTION); M4 pr = m4persp(20.f * PI / 180.f, 1, 0.3f, 12.f); glLoadMatrixf(pr.m); glMatrixMode(GL_MODELVIEW);
     M4 vw = m4lookat({e.x + 0.35f, e.y + 0.02f, e.z + 1.75f}, {e.x, e.y - 0.05f, 0}, {0, 1, 0}); glLoadMatrixf(vw.m);
-    { M4 q = m4trans(0, -0.004f, 0) * m4scale3(1.05f, 1.006f, 1.05f); glPushMatrix(); glMultMatrixf(q.m); glDepthMask(GL_FALSE); neato.render(false, rgb(14, 8, 24), 255); glDepthMask(GL_TRUE); glPopMatrix(); }
-    glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.5f); neato.render(true, rgb(255, 255, 255)); glDisable(GL_ALPHA_TEST);
-    if (neato.headBone >= 0) { M4 hm = neato.boneMatrix(neato.headBone); glPushMatrix(); glMultMatrixf(hm.m); biz::drawAccessories(who, headLo, headLo, headHi); glPopMatrix(); }
-    if (saved) neato.tex[3] = saved; selectModel(econ::who); glDisable(GL_TEXTURE_2D); glViewport(0, 0, SCREEN_W, SCREEN_H);
+    { M4 q = m4trans(0, -0.004f, 0) * m4scale3(1.05f, 1.006f, 1.05f); glPushMatrix(); glMultMatrixf(q.m); glDepthMask(GL_FALSE); glDisable(GL_TEXTURE_2D); B.ink.draw(); glDepthMask(GL_TRUE); glPopMatrix(); }
+    glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.5f); B.m.bind(); for (auto &p : B.p) { bool hide = false; const GLuint tx = neato.subTex(p.sub, hide); if (hide) continue; if (tx) { glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, tx); } else glDisable(GL_TEXTURE_2D); B.m.drawRange(p.first, p.count); } Mesh::unbind(); glDisable(GL_TEXTURE_2D); glDisable(GL_ALPHA_TEST);
+    if (neato.headBone >= 0) { glPushMatrix(); glMultMatrixf(B.head.m); biz::drawAccessories(who, headLo, headLo, headHi); glPopMatrix(); }
+    for (int i = 0; i < 4; i++) neato.cell[i] = cellWas[i]; if (saved) neato.tex[3] = saved; selectModel(econ::who); glDisable(GL_TEXTURE_2D); glViewport(0, 0, SCREEN_W, SCREEN_H);
 }
 static V3 s_xrayEye = {0, 0, 0};
 static float boardScale = 1; static V3 boardOff = {0, 0, 0};
@@ -1816,7 +1822,7 @@ int main() {
         setup3D(view);
         weather::fogBegin(eye, P.x, P.y, P.z);
         world::setView(camX, camZ, cine::on() ? 190.f : camH * 1.9f + 40);
-        if (P.car < 0) { selectModel(econ::who); models[curModel].later = true; animatePlayer(); models[curModel].later = false; } peds::build();
+        if (P.car < 0) { selectModel(econ::who); models[curModel].later = true; animatePlayer(); models[curModel].later = false; } crewPass = 1; crew::draw(true); crewPass = 2; selectModel(econ::who); peds::build();
         world::draw(eye, night);
         GP(0);
         glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(GL_FALSE);
@@ -1864,7 +1870,7 @@ int main() {
         drawBoardDoor();
         s_xrayEye = eye; drawPlayer(true);   // see-through silhouette first: tested against the city only, never against her own body
         drawPlayer(false);
-        crew::draw();
+        crew::draw(); crewPass = 0;
         GP(3);
         world::shadowMark(0); weather::drawWorld(view);
         GP(4);
@@ -1902,6 +1908,9 @@ int main() {
         }
         if (gprof && gpn == 149) { const char *hn[10] = {"edges","weapon+bags","radar","vitals","wanted","clock+money+popups","jobs/act/rob","rest","crewhud","ui"}; printf("HPROF"); for (int i = 0; i < 10; i++) { printf(" %s %.2f", hn[i], hph[i] / 150 * 1000); hph[i] = 0; } printf("\n"); }
         if (gprof && ++gpn == 150) { const char *nm[9] = {"world","shadows","peds+props","cars+player","weather","grade+night","fx","haze","hud"}; printf("GPROF"); for (int i = 0; i < 9; i++) { printf(" %s %.2f", nm[i], gph[i] / gpn * 1000); gph[i] = 0; } printf("\n"); gpn = 0; }
+#ifndef __vita__
+        { static const bool fl = getenv("SF_FRAMELOG") != 0; if (fl) { static double was = 0; static int n = 0; timespec q; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &q); const double now_ = q.tv_sec + q.tv_nsec * 1e-9; if (++n % 30 == 0) { if (was > 0) printf("FRAME %d %.3f pos %.0f %.0f cars %d stars %d gps %d\n", n, (now_ - was) / 30 * 1000, P.x, P.z, (int)cars.size(), police::stars(), gpsRuns); was = now_; } } }
+#endif
         {   // test harness: how even the frames are
             static const bool spike = getenv("SF_SPIKE") != 0; static std::vector<float> ft; static double slow[4]; static int fn = 0;
             if (spike) { double a = plat_time(); ft.push_back((float)(a - tFrame0) * 1000); if (++fn == 560) world::spikeReset(); if (fn > 560 && fn < 1440) { static float worst = 0; if (ft.back() > worst) { worst = ft.back(); slow[0] = fn; slow[1] = lgStream; slow[2] = lgSpawn; } }

@@ -218,3 +218,11 @@ Everything in the city that scored 8 or lower got another go.
 168. **Nothing stands in the road.** Newspaper boxes, mailboxes and phone booths no longer turn up in the middle of the slanting streets. Every solid thing in the city was checked.
 169. **North on the radar** is white, so it doesn't look like Neato.
 170. **No more comic words** on punches. The hits speak for themselves.
+
+## Between play tests
+
+171. **The dips to 46 fps:** the little face in a text bubble was a whole 3D girl being posed and drawn from scratch every frame. It's posed once now. The girls' own bodies are bent on the second core and drawn with a third of the work, so having one or both beside you hardly costs anything.
+172. **Directions** are only worked out again when they really change, instead of every few steps while somebody's driving to you.
+173. **The Embarcadon't goes round the Ferry Building** instead of through its corner. Every building was checked against every road.
+174. **Rain costs half as much** to draw and looks the same: the wet street, the puddles and their bright edges go down in one pass instead of three.
+175. **"I'm outside - hop in"** is said once. If you walk on she follows quietly.

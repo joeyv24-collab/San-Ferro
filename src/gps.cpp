@@ -6,6 +6,7 @@
 #include <vector>
 #include <math.h>
 #include <algorithm>
+int gpsRuns = 0;   // test harness: how often the whole city's been searched
 namespace gps {
 static const int N = 48; static const float S = 96, O = 8;
 struct Link { int to; float w; };
@@ -44,6 +45,17 @@ static int ends(float x, float z, std::pair<int, float> *o) {
     int k; float s; if (city::driveDist(x, z, &k, &s, 14, false) < 14) { int f = N * N; for (int i = 0; i < k; i++) f += (int)city::drives[i].p.size(); float bd = 1e9f; int b = -1; for (size_t i = 0; i < city::drives[k].p.size(); i++) { const V2 &p = city::drives[k].p[i]; const float d = (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z); if (d < bd) { bd = d; b = f + (int)i; } } if (b >= 0 && !links[b].empty()) o[n++] = {b, sqrtf(bd)}; }
     if (!n) { const int i = nearest(x, z); if (i >= 0) o[n++] = {i, sqrtf((pt[i].x - x) * (pt[i].x - x) + (pt[i].z - z) * (pt[i].z - z))}; } return n;
 }
+// how far everywhere is from one corner, and which way to go. Kept for the last few corners asked about: a pin (or a girl walking about) keeps
+// using the same two ends of its block, so the city only gets searched when that changes
+struct Field { int node = -1; unsigned used = 0; std::vector<float> far; std::vector<int> prev; };
+static const Field &fieldFrom(int node) {
+    static Field F[10]; static unsigned clock_ = 0; Field *o = &F[0]; for (auto &q : F) { if (q.node == node) { q.used = ++clock_; return q; } if (q.used < o->used) o = &q; }
+    o->node = node; o->used = ++clock_; auto &far = o->far; auto &prev = o->prev; far.assign(pt.size(), 1e9f); prev.assign(pt.size(), -1); static std::vector<std::pair<float, int>> h; h.clear(); auto cmp = [](const std::pair<float, int> &p, const std::pair<float, int> &q) { return p.first > q.first; }; far[node] = 0; h.push_back({0.f, node});
+    while (!h.empty()) { std::pop_heap(h.begin(), h.end(), cmp); auto t = h.back(); h.pop_back(); if (t.first > far[t.second]) continue;
+        for (auto &l : links[t.second]) { float w = t.first + l.w; if (prev[t.second] >= 0) { V2 u = pt[prev[t.second]], v = pt[t.second], q = pt[l.to]; float c = (v.x - u.x) * (q.x - v.x) + (v.z - u.z) * (q.z - v.z), m = sqrtf(((v.x - u.x) * (v.x - u.x) + (v.z - u.z) * (v.z - u.z)) * ((q.x - v.x) * (q.x - v.x) + (q.z - v.z) * (q.z - v.z))); if (c < m * 0.8f) w += 6; }   // corners cost a little
+            if (w < far[l.to]) { far[l.to] = w; prev[l.to] = t.second; h.push_back({w, l.to}); std::push_heap(h.begin(), h.end(), cmp); } } }
+    gpsRuns++; return *o;
+}
 // world points from you to the pin. h: which way you're pointing, if turning round would be a nuisance
 void line(float px, float pz, float gx, float gz, std::vector<V3> &out, float h) {
     if (pt.empty()) build();
@@ -54,19 +66,13 @@ void line(float px, float pz, float gx, float gz, std::vector<V3> &out, float h)
         int k0, k1; if (!direct && city::driveDist(px, pz, &k0, 0, 10, false) < 10 && city::driveDist(gx, gz, &k1, 0, 10, false) < 10 && k0 == k1) direct = true;
     }
     if (!direct) {
-        static float ax = 1e9f, az, bx, bz; static int b = -1; std::pair<int, float> e4[4];
-        if (true) {
-            static std::vector<float> far; static std::vector<int> prev;
-            if (fabsf(gx - ax) + fabsf(gz - az) > 4) { ax = gx; az = gz;   // searched outward from the pin once; walking the answer back from wherever you are is then free
-                far.assign(pt.size(), 1e9f); prev.assign(pt.size(), -1); std::vector<std::pair<float, int>> h; auto cmp = [](const std::pair<float, int> &p, const std::pair<float, int> &q) { return p.first > q.first; };
-                { const int n = ends(gx, gz, e4); for (int i = 0; i < n; i++) if (e4[i].second < far[e4[i].first]) { far[e4[i].first] = e4[i].second; h.push_back({e4[i].second, e4[i].first}); std::push_heap(h.begin(), h.end(), cmp); } }
-                while (!h.empty()) { std::pop_heap(h.begin(), h.end(), cmp); auto t = h.back(); h.pop_back(); if (t.first > far[t.second]) continue;
-                    for (auto &l : links[t.second]) { float w = t.first + l.w; if (prev[t.second] >= 0) { V2 u = pt[prev[t.second]], v = pt[t.second], q = pt[l.to]; float c = (v.x - u.x) * (q.x - v.x) + (v.z - u.z) * (q.z - v.z), m = sqrtf(((v.x - u.x) * (v.x - u.x) + (v.z - u.z) * (v.z - u.z)) * ((q.x - v.x) * (q.x - v.x) + (q.z - v.z) * (q.z - v.z))); if (c < m * 0.8f) w += 6; }   // corners cost a little
-                        if (w < far[l.to]) { far[l.to] = w; prev[l.to] = t.second; h.push_back({w, l.to}); std::push_heap(h.begin(), h.end(), cmp); } } }
-                from = b = -1;
-            }
-            if (b < 0 || h > -90 || fabsf(px - bx) + fabsf(pz - bz) > 6) { bx = px; bz = pz; b = -1; float best = 1e8f; const int n = ends(px, pz, e4); for (int i = 0; i < n; i++) { float w = far[e4[i].first] + e4[i].second; if (h > -90) { const V2 &q = pt[e4[i].first]; if ((q.x - px) * sinf(h) + (q.z - pz) * cosf(h) < -8) w += 130; } if (w < best) { best = w; b = e4[i].first; } } }
-            if (b != from) { from = b; path.clear(); if (b >= 0 && far[b] < 1e8f) for (int i = b, n = 0; i >= 0 && n < 4000; i = prev[i], n++) path.push_back(i); }
+        static float ax = 1e9f, az, bx, bz; static int b = -1, via = -1; std::pair<int, float> e4[4]; static std::pair<int, float> goal[4]; static int ng = 0; const Field *f[4];
+        {
+            if (fabsf(gx - ax) + fabsf(gz - az) > 1) { ax = gx; az = gz; ng = ends(gx, gz, goal); from = b = -1; }
+            for (int i = 0; i < ng; i++) f[i] = &fieldFrom(goal[i].first);
+            auto cost = [&](int n, int *w) { float best = 1e9f; for (int i = 0; i < ng; i++) if (f[i]->far[n] + goal[i].second < best) { best = f[i]->far[n] + goal[i].second; *w = i; } return best; };
+            if (b < 0 || h > -90 || fabsf(px - bx) + fabsf(pz - bz) > 6) { bx = px; bz = pz; b = -1; float best = 1e8f; const int n = ends(px, pz, e4); int v = 0; for (int i = 0; i < n; i++) { float w = cost(e4[i].first, &v) + e4[i].second; if (h > -90) { const V2 &q = pt[e4[i].first]; if ((q.x - px) * sinf(h) + (q.z - pz) * cosf(h) < -8) w += 130; } if (w < best) { best = w; b = e4[i].first; if (via != v) { via = v; from = -1; } } } }
+            if (b != from) { from = b; path.clear(); if (b >= 0 && f[via]->far[b] < 1e8f) for (int i = b, n = 0; i >= 0 && n < 4000; i = f[via]->prev[i], n++) path.push_back(i); }
             auto P = [&](size_t i) { return pt[path[i]]; }; size_t k = 0, e = path.size();
             auto on = [&](float x, float z, V2 u, V2 v) { float dx = v.x - u.x, dz = v.z - u.z, s = ((x - u.x) * dx + (z - u.z) * dz) / (dx * dx + dz * dz + 1e-3f), ox = u.x + dx * s - x, oz = u.z + dz * s - z; return s > 0 && s < 1 && ox * ox + oz * oz < 12 * 12; };   // really on that stretch, not just level with it
             if (e >= 2 && on(px, pz, P(0), P(1))) k++;                     // already past the first corner

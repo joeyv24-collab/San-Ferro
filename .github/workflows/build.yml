@@ -105,8 +105,9 @@ jobs:
           SF_LOG=1 SF_SAVE=lift.sav SF_SCRIPT=lift.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee lift.log
           grep -q "HOP IN" lift.log && grep -q "HEADING TO YOUR WAYPOINT" lift.log && grep -q "ARRIVED" lift.log
           printf '3 roadaudit\n6 quit\n' > inroad.txt
-          SF_SCRIPT=inroad.txt timeout 300 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | grep INROAD > inroad.log
-          test $(grep -v "drive 7.4\|total" inroad.log | wc -l) -le 7
+          SF_SCRIPT=inroad.txt timeout 300 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | grep "INROAD\|OVERLAP" > inroad.log
+          test $(grep "^INROAD" inroad.log | grep -v "drive 7.4\|total" | wc -l) -le 7
+          test $(grep "^OVERLAP" inroad.log | grep -v "VISTA POINT" | wc -l) -eq 0
           # phase 6: open-world activities
           printf '0 time 13\n3 goto tattoo\n5 tatshift\n6 tatauto\n100 tatauto\n200 tatauto\n300 tatauto\n400 tatauto\n500 quit\n' > tat.txt
           SF_LOG=1 SF_SCRIPT=tat.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee tat.log

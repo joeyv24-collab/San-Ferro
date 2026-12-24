@@ -2446,6 +2446,9 @@ void roadAudit() {
     int n = 0; for (int j = 0; j < NCH; j++) for (int i = 0; i < NCH; i++) { genChunk(i, j); Chunk &c = chunks[j * NCH + i];
         for (auto &b : c.boxes) { const float x = (b.x0 + b.x1) / 2, z = (b.z0 + b.z1) / 2, w = b.x1 - b.x0, d = b.z1 - b.z0, y = height(x, z); if (b.top < y + 0.3f) continue; const uint8_t t = cellAt(x, z); float s = 0; int k = -1; const float dd = city::driveDist(x, z, &k, &s, 14, false);
             if (t == C_ROAD || (dd < 14 && dd < city::drives[k].half - 0.2f && t != C_WATER)) { n++; printf("INROAD %.1f %.1f size %.1f %.1f h %.1f cell %d drive %.1f\n", x, z, w, d, b.top - y, t, dd < 100 ? dd : -1.f); } }
+        for (auto &b : c.boxes) { if (std::max(b.x1 - b.x0, b.z1 - b.z0) < 2.5f) continue; float worst = 0; int wk = -1, hits = 0; float wx = 0, wz = 0;   // big things: does any of the footprint stick out into a road?
+            for (float x = b.x0 + 0.2f; x <= b.x1; x += 1.5f) for (float z = b.z0 + 0.2f; z <= b.z1; z += 1.5f) { if (b.top < height(x, z) + 0.6f) continue; const uint8_t t = cellAt(x, z); float s = 0; int k = -1; const float dd = city::driveDist(x, z, &k, &s, 14, false); float in = dd < 14 ? city::drives[k].half - dd : 0; if (t == C_ROAD) in = 3; if (t == C_WATER) in = 0; if (in > 0.6f) hits++; if (in > worst) { worst = in; wk = k; wx = x; wz = z; } }
+            if (worst > 0.6f) { n++; printf("OVERLAP box %.1f %.1f - %.1f %.1f h %.1f sticks in %.1f at %.1f %.1f (%s) hits %d\n", b.x0, b.z0, b.x1, b.z1, b.top - height(wx, wz), worst, wx, wz, wk >= 0 ? city::drives[wk].name : "street", hits); } }
         freeChunk(c); }
     printf("INROAD total %d\n", n);
 }
