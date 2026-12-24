@@ -1,6 +1,6 @@
 // Life on the rooftops. The camera hangs above the city, so roofs are most of what a player sees: this is where the jokes go.
 // Included by world.cpp. Everything reads along the street the building stands on, so it's the right way up as you drive past.
-static bool lifeAt(float x0, float z0, float x1, float z1) { return x1 - x0 > 6.4f && z1 - z0 > 7.4f && !paintedRoof(x0, z0, x1, z1) && hash2((int)(x0 * 4), (int)(z0 * 4), 6143) % 100 < 46; }
+static bool lifeAt(float x0, float z0, float x1, float z1) { return x1 - x0 > 6.4f && z1 - z0 > 7.4f && !paintedRoof(x0, z0, x1, z1) && hash2((int)(x0 * 4), (int)(z0 * 4), 6143) % 100 < (x1 - x0 > 16 && z1 - z0 > 16 ? 100u : 84u); }
 // which way traffic runs past a building
 static V2 streetWay(const Box &b, uint32_t h) {
     int n = 0; V2 c[4]; for (int k = 0; k < 4; k++) { Face f = boxFace(b, k); if (onStreet(f, f.len / 2)) c[n++] = f.u; }
@@ -29,15 +29,18 @@ struct Roof {
     void towel(float a, float b, RGB c0, RGB c1) { flat(a - 0.85f, b - 1.55f, a + 0.85f, b + 1.55f, 0.09f, c0); for (int i = 0; i < 3; i++) flat(a - 0.85f, b - 1.15f + i * 0.95f, a + 0.85f, b - 0.8f + i * 0.95f, 0.11f, c1); }
     void lights(float a0, float b0, float a1, float b1, float h) { for (int k = 0; k < 2; k++) box((k ? a1 : a0) - 0.06f, (k ? b1 : b0) - 0.06f, 0, (k ? a1 : a0) + 0.06f, (k ? b1 : b0) + 0.06f, h, rgb(60, 56, 66)); for (int i = 1; i < 7; i++) { float t = i / 7.f, s = h - sinf(t * PI) * 0.7f, a = lerpf(a0, a1, t), b = lerpf(b0, b1, t); RGB c = NEON[i % 6]; box(a - 0.11f, b - 0.11f, s - 0.2f, a + 0.11f, b + 0.11f, s, c); box(a - 0.16f, b - 0.16f, s - 0.25f, a + 0.16f, b + 0.16f, s + 0.05f, c, true); } }
 };
+static const char *pickOf(uint32_t h, const char *a, const char *b, const char *c, const char *d) { const char *q[4] = {a, b, c, d}; return q[(h >> 23) & 3]; }
 static const char *const SHOUTS[][3] = {   // up to three lines, painted by a tenant with a roller and a grudge
     {"HI,", "SATELLITE", 0}, {"SEND", "NOODLES", 0}, {"NICE ROOF,", "NOSY", 0}, {"THIS ROOF", "$3,100/MO", 0}, {"MARRY ME", "STACY", 0}, {"STACY", "SAID NO", 0}, {"YOU'RE", "ADOPTED", "KEVIN"}, {"WIFI:", "MOIST69", 0},
     {"DO NOT LAND", "HERE AGAIN", 0}, {"PIGEONS", "PAY RENT", "TOO"}, {"LANDLORD", "SMELLS", 0}, {"UR MOM", "WAS HERE", 0}, {"STILL", "CHEAPER", "THAN PARKING"}, {"EAT THE RICH", "GLUTEN FREE", 0}, {"DRONES", "WILL BE", "SPANKED"}, {"HONK IF", "YOU'RE A", "HELICOPTER"},
     {"HELP", "IT'S BOOK CLUB", 0}, {"EYES", "ON THE ROAD", 0}, {"GOD SAW", "THAT", 0}, {"SKY LOUNGE", "NO POORS", 0}, {"CTRL Z", "2020", 0}, {"BIG", "ROOF", "ENERGY"}, {"TOP", "SHELF", 0}, {"CALL ME", "MAYBE NOT", 0}, {"IF LOST", "RETURN TO", "BRUNCH"}, {"NAMASTE", "IN BED", 0}};
+#include "roofs2.inc"
 static void roofScene(Gen &g, float x0, float z0, float x1, float z1, float top, V2 u, uint32_t h, int k) {
     float hx = (x1 - x0) / 2, hz = (z1 - z0) / 2;
-    Roof R = {g, (x0 + x1) / 2, (z0 + z1) / 2, top, u, {-u.z, u.x}, 0, 0, Rng(h | 1)}; bool side = fabsf(u.x) > 0.5f; R.W = side ? hz : hx; R.L = side ? hx : hz; const float W = R.W, L = R.L; Rng &r = R.rn;
+    Roof R = {g, (x0 + x1) / 2, (z0 + z1) / 2, top, u, {-u.z, u.x}, 0, 0, Rng(h | 1)}; bool side = fabsf(u.x) > 0.5f; R.W = side ? hz : hx; R.L = side ? hx : hz; if (k == 31) { tarPatches(R, 4); for (int i = 0; i < 3; i++) pigeon(R, R.rn.r(-R.W * 0.7f, R.W * 0.7f), R.rn.r(-R.L * 0.7f, R.L * 0.7f), 0, h >> i); if (R.W > 2.6f && R.L > 2.6f) { duct(R, -R.W * 0.6f, R.L * 0.4f, R.W * 0.5f, R.L * 0.4f, 0.3f); R.cyl(R.W * 0.5f, R.L * 0.4f, 1.0f, 0.36f, 0.36f, 0.7f, 7, rgb(188, 196, 206), false); R.cyl(R.W * 0.5f, R.L * 0.4f, 1.7f, 0.62f, 0.1f, 0.36f, 7, rgb(224, 116, 60)); } return; } if (k > 3) { R.W = std::min(R.W, 5.6f); R.L = std::min(R.L, 6.4f); } const float W = R.W, L = R.L; Rng &r = R.rn;
     const RGB wood = rgb(176, 122, 74), wh = rgb(246, 244, 236), red = rgb(222, 62, 54), blue = rgb(58, 128, 200), pink = rgb(244, 120, 170), yel = rgb(250, 204, 70), dark = rgb(52, 48, 60); const float sq = std::min(W, L);
     if (sq < 2.6f && k > 3 && k != 6 && k != 8 && k != 16) k = (h & 1) ? 6 : 8;
+    if (k >= 20) { if (sq < 2.4f) k = 8; else { roofScene2(R, k, h); return; } }
     switch (k) {
     case 0: case 1: case 2: case 3: {   // a message for whoever's up there
         const char *const *s = SHOUTS[(h >> 14) % (sizeof SHOUTS / sizeof SHOUTS[0])]; int n = s[2] ? 3 : 2; static const RGB INKS[] = {rgb(250, 246, 234), rgb(255, 214, 74), rgb(250, 246, 234), rgb(255, 128, 176), rgb(150, 236, 226)}; RGB c = INKS[(h >> 20) % 5]; float line = std::min(2 * L * 0.84f / n, 4.6f);
@@ -49,11 +52,11 @@ static void roofScene(Gen &g, float x0, float z0, float x1, float z1, float top,
         for (int i = 0; i < 3; i++) { float a = i * 2.1f + 0.4f, x = cosf(a) * t * 0.55f, z = sinf(a) * t * 0.55f; RGB sk = R.skin(), hr = R.hair(); R.box(x - 0.4f, z - 0.24f, 0.8f, x + 0.4f, z + 0.24f, 1.25f, sk); R.box(x - 0.24f, z - 0.24f, 1.25f, x + 0.24f, z + 0.24f, 1.68f, sk); R.box(x - 0.27f, z - 0.27f, 1.6f, x + 0.27f, z + 0.27f, 1.8f, hr); }
         R.box(-0.22f, -0.16f, 0.94f, 0.22f, 0.24f, 1.2f, yel); R.box(-0.12f, 0.1f, 1.2f, 0.12f, 0.36f, 1.45f, yel);   // the duck has seen things
         for (int i = 0; i < 4; i++) { float a = -W * 0.8f + i * 0.75f, q = -L + 0.7f; R.flat(a, q, a + 0.5f, q + 0.55f, 0.13f, i & 1 ? pink : i ? blue : red); }   // swimwear, not in use
-        if (L - t > 1.6f) R.text("CLOTHING IS A CHOICE", L - 0.75f, 0.8f, wh); R.lights(-W + 0.2f, L - 0.2f, W - 0.2f, L - 0.2f, 2.6f);
+        if (L - t > 1.6f) R.text(pickOf(h, "CLOTHING IS A CHOICE", "NO SPLASHING KEVIN", "PEOPLE SOUP", "ADULT SWIM"), L - 0.75f, 0.8f, wh); R.lights(-W + 0.2f, L - 0.2f, W - 0.2f, L - 0.2f, 2.6f);
     } break;
     case 6: case 7: {   // sunbathers, tastefully censored
         int n = std::min(3, std::max(1, (int)(W * 2 / 2.5f))); for (int i = 0; i < n; i++) { float a = (i - (n - 1) / 2.f) * 2.35f, q = r.r(-0.3f, 0.5f); RGB sk = i == 1 ? rgb(240, 110, 92) : R.skin(); R.towel(a, q, i & 1 ? yel : blue, i & 1 ? pink : wh); R.lying(a, q, 0.12f, sk, sk, sk); R.mosaic(a, q - 0.2f, 0.5f, 0.34f, 0.62f, sk); if (i == 0) R.mosaic(a, q + 0.42f, 0.5f, 0.24f, 0.62f, sk); }
-        R.umbrella(std::min(W - 0.9f, n * 1.2f + 0.6f), std::min(L - 1.f, 2.2f), pink, wh, 1.5f); if (L > 3.4f) R.text("NUDE TUESDAY", -L + 0.9f, 1.1f, wh); R.box(-W + 0.2f, -1.2f, 0, -W + 1.0f, -0.4f, 0.55f, red); R.box(-W + 0.16f, -1.24f, 0.55f, -W + 1.04f, -0.36f, 0.68f, wh);   // cool box
+        R.umbrella(std::min(W - 0.9f, n * 1.2f + 0.6f), std::min(L - 1.f, 2.2f), pink, wh, 1.5f); if (L > 3.4f) R.text(pickOf(h, "NUDE TUESDAY", "TAN LINES ARE THEFT", "HOA HATES THIS", "SUNS OUT"), -L + 0.9f, 1.1f, wh); R.box(-W + 0.2f, -1.2f, 0, -W + 1.0f, -0.4f, 0.55f, red); R.box(-W + 0.16f, -1.24f, 0.55f, -W + 1.04f, -0.36f, 0.68f, wh);   // cool box
     } break;
     case 8: {   // washing day
         int n = L > 4 ? 3 : 2; static const RGB C[] = {rgb(246, 244, 236), rgb(222, 62, 54), rgb(58, 128, 200), rgb(250, 204, 70), rgb(140, 200, 120), rgb(244, 120, 170)};
@@ -77,7 +80,7 @@ static void roofScene(Gen &g, float x0, float z0, float x1, float z1, float top,
     case 12: case 13: {   // "tomatoes"
         float a = W * 0.86f, q = L * 0.72f; RGB gl = rgb(196, 226, 214); R.shade_(0, 0, a, q, 1.8f); int n = std::max(2, (int)(q * 2 / 1.6f)); for (int i = 0; i < n; i++) for (int j = -1; j <= 1; j++) { float x = j * a * 0.58f, z = -q + (i + 0.5f) * 2 * q / n; R.cyl(x, z, 0.1f, 0.62f, 0.05f, 1.25f, 5, (i + j) & 1 ? rgb(70, 170, 70) : rgb(50, 142, 60), false); }
         for (int e = -1; e <= 1; e += 2) { R.box(e * a - 0.08f, -q, 0, e * a + 0.08f, q, 1.7f, gl); R.box(-a, e * q - 0.08f, 0, a, e * q + 0.08f, 1.7f, gl); } for (int i = 0; i <= 3; i++) { float z = -q + i * 2 * q / 3; R.box(-a, z - 0.06f, 1.7f, a, z + 0.06f, 1.8f, wh); } for (int j = -1; j <= 1; j++) R.box(j * a * 0.58f - 0.12f, -q + 0.2f, 1.72f, j * a * 0.58f + 0.12f, q - 0.2f, 1.86f, rgb(214, 130, 250));
-        R.flat(-a, -q, a, q, 1.75f, rgb(120, 40, 170), true); g.glows.push_back({R.p(0, 0, 0.3f), rgb(190, 80, 255), 7}); if (L - q > 0.9f) R.text("TOMATOES", -L + (L - q) / 2, 1.0f, wh);
+        R.flat(-a, -q, a, q, 1.75f, rgb(120, 40, 170), true); g.glows.push_back({R.p(0, 0, 0.3f), rgb(190, 80, 255), 7}); if (L - q > 0.9f) R.text(pickOf(h, "TOMATOES", "OREGANO", "SALAD STUFF", "MEDICINAL BASIL"), -L + (L - q) / 2, 1.0f, wh);
     } break;
     case 14: {   // half a court
         RGB court = rgb(196, 98, 62); R.flat(-W, -L, W, L, 0.09f, court); auto ln = [&](float a0, float b0, float a1, float b1) { R.flat(a0, b0, a1, b1, 0.11f, wh); }; float t = 0.12f; ln(-W, -L, W, -L + t); ln(-W, L - t, W, L); ln(-W, -L, -W + t, L); ln(W - t, -L, W, L); float kw = W * 0.36f; R.flat(-kw, L - std::min(4.6f, L), kw, L - t, 0.105f, rgb(66, 104, 160)); R.ring(0, L - std::min(4.6f, L), kw - 0.12f, kw, 0.115f, wh); R.ring(0, -L * 0.1f, W * 0.8f, W * 0.8f + 0.12f, 0.112f, wh, 14);
@@ -90,7 +93,7 @@ static void roofScene(Gen &g, float x0, float z0, float x1, float z1, float top,
     case 16: {   // pigeon head office
         R.shade_(0, L * 0.45f, 1.7f, 0.9f, 1.6f); R.box(-1.7f, L * 0.45f - 0.8f, 0.3f, 1.7f, L * 0.45f + 0.8f, 1.7f, rgb(110, 150, 170)); R.box(-1.9f, L * 0.45f - 1.0f, 1.7f, 1.9f, L * 0.45f + 1.0f, 1.86f, rgb(200, 84, 60)); for (int i = 0; i < 4; i++) R.box(-1.45f + i * 0.8f, L * 0.45f - 0.86f, 0.7f, -0.95f + i * 0.8f, L * 0.45f - 0.8f, 1.2f, dark);
         for (int i = 0; i < 11; i++) { float a = r.r(-W + 0.6f, W - 0.6f), q = r.r(-L + 0.6f, L * 0.2f); R.cyl(a, q, 0.08f, 0.3f, 0.08f, 0.34f, 4, i % 4 ? rgb(142, 146, 164) : wh, false); R.cyl(a + 0.2f, q, 0.3f, 0.13f, 0.1f, 0.2f, 4, rgb(80, 96, 110)); if (i < 7) R.disc(r.r(-W + 0.5f, W - 0.5f), r.r(-L + 0.5f, L - 0.5f), r.r(0.14f, 0.34f), 0.09f, wh, 5); }
-        if (W > 3.4f) R.text("COO WORKING", -L + 1.1f, 1.2f, dark);
+        if (W > 3.4f) R.text(pickOf(h, "COO WORKING", "BIRDS OF A FEATHER", "PIGEON CO-OP", "RENT CONTROLLED"), -L + 1.1f, 1.2f, dark);
     } break;
     case 17: {   // downward dog, upward rent
         static const RGB M[] = {rgb(150, 110, 210), rgb(80, 190, 170), rgb(240, 140, 90), rgb(90, 150, 220)}; int na = std::max(1, std::min(3, (int)(W / 1.15f))), nb = std::max(1, std::min(3, (int)(L / 1.6f))); for (int i = 0; i < na; i++) for (int j = 0; j < nb; j++) { float a = (i - (na - 1) / 2.f) * 2.2f, q = (j - (nb - 1) / 2.f) * 3.1f; R.flat(a - 0.6f, q - 1.3f, a + 0.6f, q + 1.3f, 0.1f, M[(i + j * 2) & 3]); if ((i * 2 + j) % 3 == 2) continue;
@@ -109,11 +112,20 @@ static void roofScene(Gen &g, float x0, float z0, float x1, float z1, float top,
     } }
 }
 // a roof gets one scene; a big one is shared out between the neighbours, who don't get on
-static bool roofLife(Gen &g, const Box &b) {
-    if (!lifeAt(b.x0, b.z0, b.x1, b.z1)) return false; uint32_t h = hash2((int)(b.x0 * 4), (int)(b.z0 * 4), 9973); V2 u = streetWay(b, h); float x0 = b.x0 + 1.1f, z0 = b.z0 + 1.1f, w = b.x1 - 1.1f - x0, d = b.z1 - 1.1f - z0;
-    int k = (h >> 9) % 20, nx = std::max(1, std::min(3, (int)(w / 11.5f + 0.35f))), nz = std::max(1, std::min(3, (int)(d / 11.5f + 0.35f))); if (k < 4 && nx * nz <= 4) nx = nz = 1;   // a message likes the whole roof
+static void roofFill(Gen &g, float x0, float z0, float x1, float z1, float top, V2 u, uint32_t h) {
+    float w = x1 - x0, d = z1 - z0; const float CS = w * d > 700 ? 12.5f : 11.f; int k = (h >> 9) % 31, nx = std::max(1, std::min(5, (int)(w / CS + 0.35f))), nz = std::max(1, std::min(5, (int)(d / CS + 0.35f))); if (k < 4 && nx * nz <= 4) nx = nz = 1;   // a message likes the whole roof
     for (int j = 0; j < nz; j++) for (int i = 0; i < nx; i++) {
-        int q = j * nx + i; uint32_t hh = q ? h * 2654435761u + q * 40503u : h; float a0 = x0 + w * i / nx, c0 = z0 + d * j / nz, a1 = x0 + w * (i + 1) / nx, c1 = z0 + d * (j + 1) / nz, m = 0.35f; roofScene(g, a0 + (i ? m : 0), c0 + (j ? m : 0), a1 - (i + 1 < nx ? m : 0), c1 - (j + 1 < nz ? m : 0), b.top, u, hh, (k + q * (7 + (int)((h >> 25) & 3) * 2)) % 20);
-        if (i) g.op.box(a0 - 0.09f, b.top, c0, a0 + 0.09f, b.top + 0.5f, c1, rgb(120, 104, 96)); if (j) g.op.box(a0, b.top, c0 - 0.09f, a1, b.top + 0.5f, c0 + 0.09f, rgb(120, 104, 96)); }
-    return true;
+        int q = j * nx + i; uint32_t hh = q ? h * 2654435761u + q * 40503u : h; float a0 = x0 + w * i / nx, c0 = z0 + d * j / nz, a1 = x0 + w * (i + 1) / nx, c1 = z0 + d * (j + 1) / nz, m = 0.35f; int kk = (k + q * (7 + (int)((h >> 25) & 3) * 2)) % 31; if (nx * nz > 6 && (hh >> 13) % 5 < 2) kk = 31;   // the odd plot nobody's claimed
+        roofScene(g, a0 + (i ? m : 0), c0 + (j ? m : 0), a1 - (i + 1 < nx ? m : 0), c1 - (j + 1 < nz ? m : 0), top, u, hh, kk);
+        if (i) g.op.box(a0 - 0.09f, top, c0, a0 + 0.09f, top + 0.5f, c1, rgb(120, 104, 96)); if (j) g.op.box(a0, top, c0 - 0.09f, a1, top + 0.5f, c0 + 0.09f, rgb(120, 104, 96)); }
+}
+static bool roofLife(Gen &g, const Box &b) {
+    if (!lifeAt(b.x0, b.z0, b.x1, b.z1)) return false; uint32_t h = hash2((int)(b.x0 * 4), (int)(b.z0 * 4), 9973);
+    roofFill(g, b.x0 + 1.1f, b.z0 + 1.1f, b.x1 - 1.1f, b.z1 - 1.1f, b.top, streetWay(b, h), h); return true;
+}
+// a billboard takes the middle of the roof; the ends are still for rent
+static void roofEnds(Gen &g, const Box &b, const Box &sign) {
+    uint32_t h = hash2((int)(b.x0 * 4), (int)(b.z0 * 4), 9974); V2 u = streetWay(b, h); float x0 = b.x0 + 1.1f, z0 = b.z0 + 1.1f, x1 = b.x1 - 1.1f, z1 = b.z1 - 1.1f, ex = std::min(sign.x0 - x0, x1 - sign.x1), ez = std::min(sign.z0 - z0, z1 - sign.z1);
+    if (ex >= ez) { if (sign.x0 - x0 > 5.5f) roofFill(g, x0, z0, sign.x0 - 0.4f, z1, b.top, u, h); if (x1 - sign.x1 > 5.5f) roofFill(g, sign.x1 + 0.4f, z0, x1, z1, b.top, u, h * 31 + 7); if (ez > 7) { roofFill(g, sign.x0, z0, sign.x1, sign.z0 - 0.4f, b.top, u, h * 17 + 3); roofFill(g, sign.x0, sign.z1 + 0.4f, sign.x1, z1, b.top, u, h * 13 + 5); } }
+    else { if (sign.z0 - z0 > 5.5f) roofFill(g, x0, z0, x1, sign.z0 - 0.4f, b.top, u, h); if (z1 - sign.z1 > 5.5f) roofFill(g, x0, sign.z1 + 0.4f, x1, z1, b.top, u, h * 31 + 7); if (ex > 7) { roofFill(g, x0, sign.z0, sign.x0 - 0.4f, sign.z1, b.top, u, h * 17 + 3); roofFill(g, sign.x1 + 0.4f, sign.z0, x1, sign.z1, b.top, u, h * 13 + 5); } }
 }

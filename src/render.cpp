@@ -60,20 +60,34 @@ void MeshBuilder::cylinder(V3 b, float r0, float r1, float h, int sides, RGB col
         if (cap && r1 > 0.001f) { V3 t = {b.x, b.y + h, b.z}; V3 n = {0, 1, 0}; tri(t, q1, q0, shade(col, faceLight(n))); }
     }
 }
+long vboBytes = 0;   // everything uploaded right now (SF_PERF)
 void Mesh::upload(const MeshBuilder &b) { upload(b.v.data(), (int)b.v.size()); }
+struct VtxC { float x, y, z; uint32_t c; };
+static bool leanBound = false;
+void Mesh::uploadLean(const MeshBuilder &b) {
+    static std::vector<VtxC> t; size_t m = b.v.size(); t.resize(m); for (size_t i = 0; i < m; i++) { const Vtx &q = b.v[i]; t[i].x = q.x; t[i].y = q.y; t[i].z = q.z; memcpy(&t[i].c, &q.r, 4); }
+    vboBytes -= n * (lean ? (long)sizeof(VtxC) : (long)sizeof(Vtx)); n = (int)m; lean = true; vboBytes += n * (long)sizeof(VtxC); if (!n) return;
+    if (!vbo) glGenBuffers(1, &vbo);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo); glBufferData(GL_ARRAY_BUFFER, n * sizeof(VtxC), t.data(), GL_STATIC_DRAW); glBindBuffer(GL_ARRAY_BUFFER, 0);
+    if (t.capacity() > 400000) { std::vector<VtxC>().swap(t); }
+}
 void Mesh::upload(const Vtx *v, int count) {
-    n = count;
+    vboBytes -= n * (lean ? (long)sizeof(VtxC) : (long)sizeof(Vtx)); lean = false; n = count; vboBytes += n * (long)sizeof(Vtx);
     if (!n) return;
     if (!vbo) glGenBuffers(1, &vbo);
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
     glBufferData(GL_ARRAY_BUFFER, n * sizeof(Vtx), v, GL_STATIC_DRAW);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 }
-void Mesh::free() { if (vbo) glDeleteBuffers(1, &vbo); vbo = 0; n = 0; }
+void Mesh::free() { if (vbo) glDeleteBuffers(1, &vbo); vboBytes -= n * (lean ? (long)sizeof(VtxC) : (long)sizeof(Vtx)); vbo = 0; n = 0; lean = false; }
 static void setPointers(const char *base) {
     glVertexPointer(3, GL_FLOAT, sizeof(Vtx), base);
     glTexCoordPointer(2, GL_FLOAT, sizeof(Vtx), base + 12);
     glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(Vtx), base + 20);
+}
+static void leanPointers(bool on) {
+    if (on) { glVertexPointer(3, GL_FLOAT, sizeof(VtxC), (const char *)0); glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(VtxC), (const char *)0 + 12); }
+    if (on != leanBound) { if (on) glDisableClientState(GL_TEXTURE_COORD_ARRAY); else glEnableClientState(GL_TEXTURE_COORD_ARRAY); leanBound = on; }
 }
 int perfDraws = 0, perfTris = 0;   // per-frame counters (SF_PERF)
 void Mesh::draw() const {
@@ -81,21 +95,21 @@ void Mesh::draw() const {
     sfSync();
     perfDraws++; perfTris += n / 3;
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
-    setPointers((const char *)0);
+    if (lean) leanPointers(true); else setPointers((const char *)0);
     glDrawArrays(GL_TRIANGLES, 0, n);
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    unbind();
 }
 void Mesh::bind() const {
     sfSync();
     glBindBuffer(GL_ARRAY_BUFFER, vbo);
-    setPointers((const char *)0);
+    if (lean) leanPointers(true); else { leanPointers(false); setPointers((const char *)0); }
 }
 void Mesh::drawRange(int first, int count) const {
     if (count <= 0) return;
     perfDraws++; perfTris += count / 3;
     glDrawArrays(GL_TRIANGLES, first, count);
 }
-void Mesh::unbind() { glBindBuffer(GL_ARRAY_BUFFER, 0); }
+void Mesh::unbind() { glBindBuffer(GL_ARRAY_BUFFER, 0); leanPointers(false); }
 static void rawDraw(const Vtx *v, int n) {
     perfDraws++; perfTris += n / 3;
     for (int at = 0; at < n; at += 30000) {   // vitaGL: keep each draw well inside 16-bit indices (30000 is a multiple of 3)

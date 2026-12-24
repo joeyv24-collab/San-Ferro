@@ -410,6 +410,8 @@ struct Gen {
     Rng r{1};
     std::vector<Spawn> spawns, pickups;   // held back until the chunk is finished
     MeshBuilder *slot(int k) { return k == 0 ? &op : k < 4 ? &fac[k - 1] : k < 7 ? &lit[k - 4] : k == 7 ? &sh : k == 8 ? &neon : k < SGN ? &gr[k - 9] : k < SGN + 2 ? &sign[k - SGN] : k == SGN + 2 ? &ink : k < SGN + 5 ? &fac[k - SGN] : &lit[k - SGN - 2]; }
+    std::vector<std::pair<size_t, Box>> signOn;   // which roofs carry a billboard, and the patch it stands on
+    size_t blkFirst = 0, blkLast = 0;   // the boxes of the block being built
     std::vector<size_t> noRoof;   // boxes with a pitched / pagoda roof: no roof clutter on them
 };
 static void hullShadow(Gen &g, const std::vector<V2> &pts0, float y) {
@@ -474,22 +476,20 @@ static RGB roofPaint(float x0, float z0) {
 }
 // air-con units, skylights, stair huts: chunky, two-tone, each with its own hard shadow
 // Outline whatever gets built while one of these is alive: the same triangles again, puffed out along their corners, into the ink mesh.
-struct Inked {
-    Gen &g; size_t v0; float e; Inked(Gen &g_, float e_ = 0.08f) : g(g_), v0(g_.op.v.size()), e(e_) {}
-    ~Inked() {
-        size_t n = g.op.v.size() - v0; if (n < 3 || n > 60000) return; const Vtx *s = &g.op.v[v0]; static std::vector<std::pair<uint64_t, int>> key; key.clear(); static std::vector<V3> nrm, off; static std::vector<int> id; nrm.assign(n, {0, 0, 0}); off.assign(n, {0, 0, 0}); id.resize(n);
+void inkShell(const MeshBuilder &op, size_t v0, MeshBuilder &ink, float e) {
+        size_t n = op.v.size() - v0; if (n < 3 || n > 60000 || e <= 0) return; const Vtx *s = &op.v[v0]; static std::vector<std::pair<uint64_t, int>> key; key.clear(); static std::vector<V3> nrm, off; static std::vector<int> id; nrm.assign(n, {0, 0, 0}); off.assign(n, {0, 0, 0}); id.resize(n);
         for (size_t i = 0; i < n; i++) { uint64_t a = (uint64_t)(int64_t)lroundf(s[i].x * 50) & 0x1FFFFF, b = (uint64_t)(int64_t)lroundf(s[i].y * 50) & 0x1FFFFF, c = (uint64_t)(int64_t)lroundf(s[i].z * 50) & 0x1FFFFF; key.push_back({a << 42 | b << 21 | c, (int)i}); }
         for (size_t t = 0; t + 2 < n; t += 3) { V3 a = {s[t].x, s[t].y, s[t].z}, b = {s[t + 1].x, s[t + 1].y, s[t + 1].z}, c = {s[t + 2].x, s[t + 2].y, s[t + 2].z}, k = cross(b - a, c - a); float l = len(k); if (l > 1e-6f) k = k * (1 / l); nrm[t] = nrm[t + 1] = nrm[t + 2] = k; }
         std::sort(key.begin(), key.end());
         for (size_t i = 0; i < n;) { size_t j = i; while (j < n && key[j].first == key[i].first) j++; V3 u[8]; int nu = 0; for (size_t q = i; q < j; q++) { V3 k = nrm[key[q].second]; bool have = false; for (int w = 0; w < nu; w++) if (dot(u[w], k) > 0.95f) { have = true; break; } if (!have && nu < 8) u[nu++] = k; }
             V3 o = {0, 0, 0}; for (int w = 0; w < nu; w++) o = o + u[w]; float l = len(o); o = l > 0.2f ? o * (e * std::min(1.7f, (float)nu / l) / l) : V3{0, 0, 0}; for (size_t q = i; q < j; q++) { off[key[q].second] = o; id[key[q].second] = (int)i; } i = j; }
-        for (size_t t = 0; t + 2 < n; t += 3) { V3 p[3]; for (int k = 0; k < 3; k++) p[k] = {s[t + k].x + off[t + k].x, s[t + k].y + off[t + k].y, s[t + k].z + off[t + k].z}; V3 k = nrm[t]; if (k.y > 0.6f) continue; g.ink.tri(p[0], p[1], p[2], INK); }   // tops never show: they face you
+        for (size_t t = 0; t + 2 < n; t += 3) { V3 p[3]; for (int k = 0; k < 3; k++) p[k] = {s[t + k].x + off[t + k].x, s[t + k].y + off[t + k].y, s[t + k].z + off[t + k].z}; V3 k = nrm[t]; if (k.y > 0.6f) continue; ink.tri(p[0], p[1], p[2], INK); }   // tops never show: they face you
         // rims: an open edge (an umbrella, a cone, a panel) gets a lip instead, since there's no far side to see
         key.clear(); for (size_t t = 0; t + 2 < n; t += 3) for (int k = 0; k < 3; k++) { uint32_t a = id[t + k], b = id[t + (k + 1) % 3]; if (a != b) key.push_back({(uint64_t)std::min(a, b) << 32 | std::max(a, b), (int)(t + k)}); }
         std::sort(key.begin(), key.end());
-        for (size_t i = 0; i < key.size();) { size_t j = i; while (j < key.size() && key[j].first == key[i].first) j++; if (j == i + 1) { int q = key[i].second, t = q / 3 * 3, r = t + (q - t + 1) % 3, o = t + (q - t + 2) % 3; V3 a = {s[q].x, s[q].y, s[q].z}, b = {s[r].x, s[r].y, s[r].z}, c = {s[o].x, s[o].y, s[o].z}, d = b - a; float l = len(d); if (l > 0.12f && nrm[t].y > 0.25f) { d = d * (1 / l); V3 w = a - c; w = w - d * dot(w, d); float m = len(w); if (m > 1e-4f) { w = w * (e * 1.2f / m); V3 x = d * (e * 0.6f), dn = nrm[t] * 0.015f; a = a - dn; b = b - dn; g.ink.tri(a, b, b + w + x, INK); g.ink.tri(a, b + w + x, a + w - x, INK); } } } i = j; }
-    }
-};
+        for (size_t i = 0; i < key.size();) { size_t j = i; while (j < key.size() && key[j].first == key[i].first) j++; if (j == i + 1) { int q = key[i].second, t = q / 3 * 3, r = t + (q - t + 1) % 3, o = t + (q - t + 2) % 3; V3 a = {s[q].x, s[q].y, s[q].z}, b = {s[r].x, s[r].y, s[r].z}, c = {s[o].x, s[o].y, s[o].z}, d = b - a; float l = len(d); if (l > 0.12f && nrm[t].y > 0.25f) { d = d * (1 / l); V3 w = a - c; w = w - d * dot(w, d); float m = len(w); if (m > 1e-4f) { w = w * (e * 1.2f / m); V3 x = d * (e * 0.6f), dn = nrm[t] * 0.015f; a = a - dn; b = b - dn; ink.tri(a, b, b + w + x, INK); ink.tri(a, b + w + x, a + w - x, INK); } } } i = j; }
+}
+struct Inked { Gen &g; size_t v0; float e; Inked(Gen &g_, float e_ = 0.08f) : g(g_), v0(g_.op.v.size()), e(e_) {} ~Inked() { inkShell(g.op, v0, g.ink, e); } };
 static void ibox(Gen &g, float x0, float y0, float z0, float x1, float y1, float z1, RGB c, float e = 0.07f);
 static void roofItem(Gen &g, float x, float z, float y, int kind) { Inked ink_(g);
     auto sh = [&](float w, float d, float h) { float ox = -h * 0.62f, oz = -h * 0.52f; g.op.quad({x - w + ox, y + 0.055f, z + d}, {x + w, y + 0.055f, z + d}, {x + w, y + 0.055f, z - d + oz}, {x - w + ox, y + 0.055f, z - d + oz}, rgb(46, 38, 66)); };
@@ -571,7 +571,7 @@ static void building(Gen &g, float x0, float z0, float x1, float z1, float h, RG
         }
     }
     if (details && (x1 - x0) * (z1 - z0) > 90) {
-        bool ad = paintedRoof(x0, z0, x1, z1) || lifeAt(x0, z0, x1, z1);
+        bool ad = true;
         int n = g.r.i(0, 3);
         for (int i = 0; i < n; i++) {
             float w = g.r.r(1.5f, 3.5f), d = g.r.r(1.5f, 3.f);
@@ -723,6 +723,14 @@ static void beachProp(Gen &g, float x, float z, uint32_t h) { Inked ink_(g);
         towel(tx + 0.6f, tz, c); const RGB BC[3] = {c, cream, c2}; for (int r = 0; r < 3; r++) for (int i = 0; i < 9; i++) { static const float PH[4] = {-0.5f, 0.2f, 0.85f, 1.5708f}; float a0 = i * 2 * PI / 9, a1 = a0 + 2 * PI / 9; auto P = [&](float a, float p) { return V3{x - 0.8f + cosf(a) * cosf(p) * 0.6f, y + 0.5f + sinf(p) * 0.6f, z + sinf(a) * cosf(p) * 0.6f}; }; g.op.quad(P(a1, PH[r]), P(a0, PH[r]), P(a0, PH[r + 1]), P(a1, PH[r + 1]), shade(BC[i / 1 % 3], r == 0 ? 0.8f : 1)); } leafShadow(g, x - 0.8f, z, 0.6f, 0.6f);
     }
 }
+// a stack of shipping containers: ribs you can count, and what's inside written on the lid
+static void shipStack(Gen &g, float x, float y, float z, float L, int n, const RGB *c) {
+    { Inked ink_(g, 0.1f); for (int s = 0; s < n; s++) { float o = s ? ((hash2((int)x, s, 3) & 7) - 3.5f) * 0.05f : 0; for (int i = 0; i < 2; i++) g.op.box(x + o + i * L / 2, y + s * 2.6f, z - 1.2f, x + o + (i + 1) * L / 2, y + (s + 1) * 2.6f - 0.06f, z + 1.2f, c[s], s == n - 1); } }
+    int nr = (int)(L / 0.62f); for (int s = 0; s < n; s++) for (int i = 0; i < nr; i++) { float a = x + 0.25f + i * 0.62f; g.op.box(a, y + s * 2.6f + 0.16f, z + 1.2f, a + 0.24f, y + s * 2.6f + 2.4f, z + 1.26f, shade(c[s], 0.8f)); }
+    float t = y + n * 2.6f - 0.06f; for (int i = 0; i < nr; i++) { float a = x + 0.25f + i * 0.62f; g.op.box(a, t, z - 1.1f, a + 0.24f, t + 0.05f, z + 1.1f, shade(c[n - 1], 0.87f)); }
+    static const char *const T[8] = {"EVERSTUCK", "LIVE BEES", "NOT DRUGS", "OOPS LINE", "ALL LEFT SHOES", "GREG", "HAPLESS", "HAUNTED"}; uint32_t h = hash2((int)(x * 3.1f + z * 7.7f), (int)(z * 2.3f), 8181); h ^= h >> 13; if (h % 5 == 4) return;
+    RGB k = c[n - 1]; bool pale = k.r + k.g + k.b > 560; const char *w = T[(h >> 4) & 7]; float sz = std::min(1.35f, (L - 0.8f) / ::town::Art::textW(w, 1)); ::town::Art A(&g.op, 0, m4trans(x + L / 2, t + 0.08f, z + sz * 0.5f)); A.text(w, {0, 0, 0}, {1, 0, 0}, {0, 0, -1}, sz, pale ? rgb(200, 60, 48) : rgb(250, 246, 234), 1.2f);
+}
 // container gantry crane at the water's edge, boom reaching out along (dx,dz)
 static void dockCrane(Gen &g, float x, float z, float dx, float dz) { Inked ink_(g);
     float y = height(x, z), H = 24, sx = -dz, sz = dx;   // legs 10 m apart across, 8 m along
@@ -755,6 +763,7 @@ static void semiTruck(Gen &g, float x, float z, Rng &r) { Inked ink_(g);
     g.op.box(x, y + 0.3f, z - 0.5f, x + 11, y + 1.1f, z + 0.5f, rgb(40, 40, 45), false);
     g.op.box(x, y + 1.1f, z - 1.3f, x + 11, y + 4.0f, z + 1.3f, t);
     g.op.quad({x + 0.5f, y + 4.01f, z + 1.f}, {x + 10.5f, y + 4.01f, z + 1.f}, {x + 10.5f, y + 4.01f, z - 1.f}, {x + 0.5f, y + 4.01f, z - 1.f}, shade(t, 0.9f));
+    { static const char *const W[5] = {"WIDE LOAD OF LIES", "FRESH-ISH FISH", "MOVING ON (LINDA)", "CLOWN FREIGHT", "HONK IF GREG"}; const char *w = W[hash2((int)(x * 2.7f + z * 5.3f), 7, 61) % 5]; float sz = std::min(1.3f, 9.6f / ::town::Art::textW(w, 1)); ::town::Art A(&g.op, 0, m4trans(x + 5.5f, y + 4.04f, z + sz * 0.5f)); A.text(w, {0, 0, 0}, {1, 0, 0}, {0, 0, -1}, sz, t.r + t.g + t.b > 600 ? rgb(214, 70, 50) : rgb(250, 246, 234), 1.2f); }
     RGB cab = TC[r.i(0, 3)];
     g.op.box(x + 11.4f, y + 0.4f, z - 1.25f, x + 14.2f, y + 3.4f, z + 1.25f, cab);
     g.op.quad({x + 14.22f, y + 2.0f, z - 1.f}, {x + 14.22f, y + 2.0f, z + 1.f}, {x + 14.22f, y + 3.1f, z + 1.f}, {x + 14.22f, y + 3.1f, z - 1.f}, rgb(40, 55, 80));
@@ -764,11 +773,10 @@ static void semiTruck(Gen &g, float x, float z, Rng &r) { Inked ink_(g);
 // plaza fountain: basin, water, a column with a bowl; benches round it
 static void fountain(Gen &g, float x, float z) { Inked ink_(g);
     float y = height(x, z);
-    g.op.cylinder({x, y - 0.5f, z}, 4.6f, 4.6f, 1.2f, 8, rgb(200, 195, 185));
-    g.op.cylinder({x, y + 0.5f, z}, 4.0f, 4.0f, 0.12f, 8, rgb(70, 150, 210));
-    g.op.cylinder({x, y + 0.5f, z}, 0.6f, 0.5f, 2.2f, 6, rgb(210, 205, 195), false);
-    g.op.cylinder({x, y + 2.7f, z}, 0.6f, 1.8f, 0.6f, 6, rgb(210, 205, 195));
-    g.op.cylinder({x, y + 3.25f, z}, 1.5f, 0.2f, 0.9f, 6, rgb(150, 210, 245), false);
+    const RGB st = rgb(226, 216, 196), wa = rgb(96, 196, 226), li = rgb(206, 242, 250);
+    g.op.cylinder({x, y - 0.5f, z}, 4.7f, 4.7f, 1.3f, 14, st, false); for (int i = 0; i < 14; i++) { float a0 = i * PI / 7, a1 = a0 + PI / 7; auto P = [&](float a, float r, float h) { return V3{x + cosf(a) * r, y + h, z + sinf(a) * r}; }; g.op.quad(P(a1, 4.0f, 0.82f), P(a0, 4.0f, 0.82f), P(a0, 4.85f, 0.82f), P(a1, 4.85f, 0.82f), i & 1 ? st : shade(st, 0.9f)); g.op.tri({x, y + 0.5f, z}, P(a1, 4.05f, 0.5f), P(a0, 4.05f, 0.5f), wa); g.op.quad(P(a1, 2.3f, 0.53f), P(a0, 2.3f, 0.53f), P(a0, 2.75f, 0.53f), P(a1, 2.75f, 0.53f), li); }
+    g.op.cylinder({x, y + 0.5f, z}, 0.7f, 0.5f, 1.3f, 8, st, false); g.op.cylinder({x, y + 1.8f, z}, 0.6f, 2.0f, 0.5f, 12, st, false); g.op.cylinder({x, y + 2.2f, z}, 1.85f, 1.85f, 0.05f, 12, wa); g.op.cylinder({x, y + 2.2f, z}, 0.4f, 0.32f, 1.1f, 7, st, false); g.op.cylinder({x, y + 3.3f, z}, 0.35f, 1.1f, 0.35f, 9, st, false); g.op.cylinder({x, y + 3.6f, z}, 1.0f, 0.1f, 0.9f, 8, li, false);
+    for (int i = 0; i < 8; i++) { float a = i * PI / 4 + 0.2f, c = cosf(a), s = sinf(a); g.op.quad({x + c * 1.8f - s * 0.13f, y + 2.3f, z + s * 1.8f + c * 0.13f}, {x + c * 1.8f + s * 0.13f, y + 2.3f, z + s * 1.8f - c * 0.13f}, {x + c * 2.6f + s * 0.2f, y + 0.55f, z + s * 2.6f - c * 0.2f}, {x + c * 2.6f - s * 0.2f, y + 0.55f, z + s * 2.6f + c * 0.2f}, i & 1 ? li : wa); }
     g.boxes.push_back({x - 4.2f, z - 4.2f, x + 4.2f, z + 4.2f, y + 0.7f});
     boxShadow(g, x - 1.5f, z - 1.5f, x + 1.5f, z + 1.5f, 3.5f, 0);
     for (int k = 0; k < 4; k++) {
@@ -1046,6 +1054,23 @@ static void gableRoof(Gen &g, const Box &b, bool ridgeZ, RGB roofc, RGB wall, RG
         g.op.tri({b.x0, y, b.z0}, {b.x0, y, b.z1}, {b.x0, y + rh, zc}, frontK == 3 ? trim : shade(wall, 0.9f));
     }
 }
+// what lands on a pitched roof over a hundred years
+static void roofBits(Gen &g, const Box &b, bool ridgeZ, RGB rc) {
+    uint32_t h = hash2((int)(b.x0 * 4), (int)(b.z0 * 4), 8855); Rng r(h | 1); const float ov = 0.35f, y = b.top, half = (ridgeZ ? b.x1 - b.x0 : b.z1 - b.z0) / 2 + ov, len = ridgeZ ? b.z1 - b.z0 : b.x1 - b.x0, rh = (ridgeZ ? b.x1 - b.x0 : b.z1 - b.z0) * 0.42f, mid = ridgeZ ? (b.x0 + b.x1) / 2 : (b.z0 + b.z1) / 2;
+    auto P = [&](int s, float along, float up, float lift) { float d = (s ? 1 : -1) * half * (1 - up), yy = lerpf(y - 0.15f, y + rh, up) + lift, l = (ridgeZ ? b.z0 : b.x0) + along; return ridgeZ ? V3{mid + d, yy, l} : V3{l, yy, mid + d}; };
+    auto tile = [&](int s, float a0, float a1, float u0, float u1, RGB c, float o = 0.05f) { g.op.quad(P(s, a0, u0, o), P(s, a1, u0, o), P(s, a1, u1, o), P(s, a0, u1, o), c); };
+    for (int s = 0; s < 2; s++) { float k = s ? 1.1f : 0.82f; for (int i = 0; i < (int)(len / 1.7f); i++) { int row = r.i(0, 4); float a = r.r(0.2f, len - 1.6f), w = r.r(0.5f, 1.3f); tile(s, a, a + w, row * 0.2f + 0.025f, row * 0.2f + 0.175f, shade(rc, k * (r.f() < 0.5f ? 1.16f : 0.84f))); } if (r.f() < 0.25f) { float a = r.r(0.5f, len - 2.2f); tile(s, a, a + 1.5f, 0.05f, 0.35f, mix(shade(rc, k), rgb(110, 150, 70), 0.6f), 0.06f); } }
+    { float e = 0.11f; for (int s = 0; s < 2; s++) { g.op.quad(P(s, -ov, 0, 0.03f), P(s, len + ov, 0, 0.03f), P(s, len + ov, e / half * 1.6f, 0.05f), P(s, -ov, e / half * 1.6f, 0.05f), INK); for (int q = 0; q < 2; q++) { float a = q ? len + ov - 0.16f : -ov; tile(s, a, a + 0.16f, 0, 1, INK, 0.055f); } } }   // inked all round
+    if (r.f() < 0.62f && len > 5) {   // chimney
+        int s = r.i(0, 1); float a = r.r(1.4f, len - 1.4f); V3 c = P(s, a, 0.62f, 0); float w = 0.55f, d = 0.42f; if (ridgeZ) std::swap(w, d); ibox(g, c.x - w, c.y - 1.2f, c.z - d, c.x + w, c.y + 1.7f, c.z + d, rgb(184, 96, 74), 0.08f); ibox(g, c.x - w - 0.12f, c.y + 1.7f, c.z - d - 0.12f, c.x + w + 0.12f, c.y + 1.92f, c.z + d + 0.12f, rgb(226, 210, 184), 0.08f); g.op.cylinder({c.x, c.y + 1.92f, c.z}, 0.2f, 0.16f, 0.42f, 6, rgb(206, 120, 80)); g.op.box(c.x - 0.12f, c.y + 2.33f, c.z - 0.12f, c.x + 0.12f, c.y + 2.35f, c.z + 0.12f, INK);
+        if (h % 41 == 0) { for (int e = -1; e <= 1; e += 2) { g.op.box(c.x + e * 0.17f - 0.11f, c.y + 1.92f, c.z - 0.11f, c.x + e * 0.17f + 0.11f, c.y + 2.9f, c.z + 0.11f, rgb(214, 40, 40)); g.op.box(c.x + e * 0.17f - 0.14f, c.y + 2.9f, c.z - 0.16f, c.x + e * 0.17f + 0.14f, c.y + 3.2f, c.z + 0.26f, rgb(36, 32, 40)); } }   // he got the dates mixed up
+    }
+    if (r.f() < 0.5f && len > 6) { int s = r.i(0, 1); float a = r.r(0.8f, len - 2.4f); tile(s, a - 0.12f, a + 1.42f, 0.36f, 0.74f, rgb(246, 242, 230), 0.09f); tile(s, a, a + 1.3f, 0.39f, 0.71f, rgb(120, 186, 216), 0.11f); tile(s, a + 0.1f, a + 0.5f, 0.42f, 0.68f, rgb(196, 232, 242), 0.12f); }   // skylight
+    float q = r.f(); int s = r.i(0, 1); V3 c = P(s, r.r(1, std::max(1.1f, len - 1)), 0.8f, 0.05f);
+    if (q < 0.16f) { RGB k = r.f() < 0.5f ? rgb(44, 38, 48) : rgb(230, 140, 60); g.op.box(c.x - 0.36f, c.y, c.z - 0.17f, c.x + 0.36f, c.y + 0.4f, c.z + 0.17f, k); g.op.box(c.x + 0.24f, c.y + 0.3f, c.z - 0.18f, c.x + 0.6f, c.y + 0.66f, c.z + 0.18f, k); g.op.box(c.x + 0.28f, c.y + 0.66f, c.z - 0.16f, c.x + 0.36f, c.y + 0.8f, c.z - 0.06f, k); g.op.box(c.x + 0.28f, c.y + 0.66f, c.z + 0.06f, c.x + 0.36f, c.y + 0.8f, c.z + 0.16f, k); g.op.box(c.x - 0.8f, c.y + 0.1f, c.z - 0.06f, c.x - 0.36f, c.y + 0.22f, c.z + 0.06f, k); }   // the owner
+    else if (q < 0.24f) { g.op.cylinder({c.x, c.y, c.z}, 0.75f, 0.75f, 0.06f, 9, rgb(250, 250, 246)); g.op.cylinder({c.x, c.y + 0.06f, c.z}, 0.5f, 0.5f, 0.02f, 8, rgb(230, 60, 60)); }   // frisbee
+    else if (q < 0.32f) { g.op.box(c.x - 0.22f, c.y, c.z - 0.5f, c.x + 0.22f, c.y + 0.18f, c.z + 0.1f, rgb(236, 90, 60)); g.op.box(c.x - 0.22f, c.y, c.z + 0.1f, c.x + 0.22f, c.y + 0.36f, c.z + 0.5f, rgb(236, 90, 60)); }   // one shoe
+}
 // angled bay window on a facade, textured with the row-house window facade
 static void bayWindow(Gen &g, const Face &f, float a0, float a1, float y0, float y1, RGB wall, RGB trim, float litK) {
     float d = 1.1f, in = 0.8f;
@@ -1086,7 +1111,7 @@ static bool streetFace(const Box &b, int k, int bx, int bz) {
 // shops, fire escapes and roof clutter for the non-row buildings of a block (boxes k0..k1 from lotBuildings)
 static void dressBlock(Gen &g, int bx, int bz, size_t k0, size_t k1) {
     int di = districtAt(bx * BLOCK + 56, bz * BLOCK + 56); if (di < 0) return;
-    Style st = DISTRICTS[di].style;
+    Style st = DISTRICTS[di].style; for (auto &q : g.signOn) if (q.first >= k0 && q.first < k1) { const Box b = g.boxes[q.first]; roofEnds(g, b, q.second); }
     if (st == S_ROW) for (size_t k = k0; k < k1; k++) {   // the flat roofs among the row houses
         Box b = g.boxes[k]; bool covered = std::find(g.noRoof.begin(), g.noRoof.end(), k) != g.noRoof.end() || b.top - groundMax(b.x0, b.z0, b.x1, b.z1) < 5; for (size_t j = k0; j < k1 && !covered; j++) if (j != k) { const Box &o = g.boxes[j]; covered = o.x0 < b.x1 - 0.8f && o.x1 > b.x0 + 0.8f && o.z0 < b.z1 - 0.8f && o.z1 > b.z0 + 0.8f && o.top > b.top; }
         if (!covered) roofLife(g, b);
@@ -1120,7 +1145,9 @@ static void dressBlock(Gen &g, int bx, int bz, size_t k0, size_t k1) {
             }
         }
         if (covered || std::find(g.noRoof.begin(), g.noRoof.end(), k) != g.noRoof.end()) continue;
+        if (st == S_TOWER && w >= 18 && d >= 18 && hash2((int)b.x0, (int)b.z0, 31) % 5 == 0) { helipad(g, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, b.top, std::min(14.f, std::min(w, d) - 5)); continue; }
         if (roofLife(g, b)) continue;
+        if (w > 9 && d > 9 && paintedRoof(b.x0, b.z0, b.x1, b.z1)) { uint32_t h = hash2((int)(b.x0 * 4), (int)(b.z0 * 4), 9975); roofFill(g, b.x0 + 1.1f, b.z0 + 1.1f, b.x1 - 1.1f, b.z1 - 1.1f, b.top, streetWay(b, h), h); continue; }   // meant for an advert nobody bought
         // roof: split into quadrants so items don't pile up
         float y = b.top, cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
         bool used[4] = {false, false, false, false};
@@ -1299,21 +1326,17 @@ static void lotLitter(Gen &g, int bx, int bz, size_t firstBox) {
         if (bad || !lotOK(x - 1.5f, z - 1.5f, x + 1.5f, z + 1.5f) || act::clearZone(x, z)) continue;
         float y = height(x, z);
         if (fabsf(height(x + 1.5f, z) - y) > 0.4f || fabsf(height(x, z + 1.5f) - y) > 0.4f) continue;   // slopes: leave alone
+        Inked ink_(g, kind >= 2 && kind <= 5 ? 0.06f : 0.0f); if (kind >= 2 && kind <= 5) boxShadow(g, x - 0.4f, z - 0.4f, x + 0.4f, z + 0.4f, 0.9f, 0);
         switch (kind) {
-        case 0: case 1: {   // dirt / grass patch with weed tufts
-            bool grass = kind == 1;
-            RGB c = grass ? rgb(72, 100, 60) : rgb(92, 84, 70);
-            float w = 1.6f + r.f() * 1.8f, d = 1.4f + r.f() * 1.8f;
-            g.op.box(x - w, y + 0.01f, z - d, x + w, y + 0.05f, z + d, c, true);
-            for (int t = 0; t < 4; t++) { float tx = x + (r.f() - 0.5f) * w * 1.6f, tz = z + (r.f() - 0.5f) * d * 1.6f, th = 0.3f + r.f() * 0.4f;
-                RGB gc = mix(rgb(70, 120, 55), rgb(120, 150, 60), r.f());
-                g.op.box(tx - 0.05f, y + 0.05f, tz - 0.05f, tx + 0.05f, y + 0.05f + th, tz + 0.05f, gc, true);
-                g.op.box(tx - 0.2f, y + 0.05f, tz - 0.03f, tx - 0.1f, y + 0.05f + th * 0.8f, tz + 0.03f, shade(gc, 0.9f), true);
-                g.op.box(tx + 0.1f, y + 0.05f, tz - 0.03f, tx + 0.2f, y + 0.05f + th * 0.8f, tz + 0.03f, shade(gc, 1.1f), true); }
+        case 0: case 1: {   // weeds, and the odd dandelion
+            bool grass = kind == 1; float w = 1.6f + r.f() * 1.8f, d = 1.4f + r.f() * 1.8f;
+            for (int t = 0; t < 4; t++) { float tx = x + (r.f() - 0.5f) * w * 1.2f, tz = z + (r.f() - 0.5f) * d * 1.2f, th = 0.45f + r.f() * 0.5f; RGB gc = mix(rgb(84, 156, 76), rgb(150, 196, 84), r.f());
+                for (int k = 0; k < 4; k++) { float a = k * 1.7f + t, c = cosf(a), q = sinf(a), l = 0.22f + (k & 1) * 0.12f; g.op.tri({tx - q * 0.09f, y, tz + c * 0.09f}, {tx + q * 0.09f, y, tz - c * 0.09f}, {tx + c * l, y + th * (k & 1 ? 0.8f : 1.1f), tz + q * l}, shade(gc, k & 1 ? 1.15f : 0.9f)); g.op.tri({tx + q * 0.09f, y, tz - c * 0.09f}, {tx - q * 0.09f, y, tz + c * 0.09f}, {tx + c * l, y + th * (k & 1 ? 0.8f : 1.1f), tz + q * l}, gc); }
+                if (grass && t < 3) g.op.box(tx - 0.09f, y + th * 0.9f, tz - 0.09f, tx + 0.09f, y + th * 0.9f + 0.12f, tz + 0.09f, t == 1 ? rgb(250, 246, 236) : rgb(252, 208, 70)); }
             break; }
         case 2: g.op.cylinder({x, y, z}, 0.25f, 0.08f, 0.7f, 6, rgb(240, 120, 30)); g.op.cylinder({x, y + 0.25f, z}, 0.2f, 0.17f, 0.1f, 6, rgb(245, 245, 240)); break;   // traffic cone
-        case 3: { float s2 = 0.5f + r.f() * 0.4f; g.op.box(x - s2, y, z - s2, x + s2, y + s2 * 1.6f, z + s2, rgb(150, 115, 72), true);       // crates
-                  g.op.box(x - s2 * 0.2f, y + s2 * 1.6f, z - s2 * 0.4f, x + s2 * 0.9f, y + s2 * 2.4f, z + s2 * 0.4f, rgb(130, 100, 62), true); break; }
+        case 3: { float s2 = 0.5f + r.f() * 0.4f; g.op.box(x - s2, y, z - s2, x + s2, y + s2 * 1.6f, z + s2, rgb(198, 146, 90), true);       // crates
+                  g.op.box(x - s2 * 0.2f, y + s2 * 1.6f, z - s2 * 0.4f, x + s2 * 0.9f, y + s2 * 2.4f, z + s2 * 0.4f, rgb(222, 172, 110), true); break; }
         case 4: g.op.cylinder({x, y, z}, 0.45f, 0.45f, 0.28f, 8, rgb(30, 30, 33)); g.op.cylinder({x, y + 0.28f, z}, 0.45f, 0.45f, 0.28f, 8, rgb(36, 36, 40)); break;   // tyre stack
         case 5: g.op.cylinder({x, y, z}, 0.38f, 0.34f, 0.95f, 8, rgb(60, 110, 70)); g.op.cylinder({x, y + 0.95f, z}, 0.4f, 0.4f, 0.06f, 8, rgb(46, 86, 54)); break;   // bin
         default: for (int t = 0; t < 5; t++) { float tx = x + (r.f() - 0.5f) * 3, tz = z + (r.f() - 0.5f) * 3;   // scattered litter
@@ -1428,8 +1451,8 @@ static void lotBuildings(Gen &g, int bx, int bz) {
                 if (gable) {
                     static const RGB RF[] = {rgb(70, 95, 150), rgb(195, 80, 50), rgb(44, 146, 104), rgb(168, 66, 98), rgb(222, 146, 66)};
                     roofCol = RF[lr.i(0, 4)];
-                    gableRoof(g, bb, alongX, roofCol, wc, lr.f() < 0.6f ? rgb(250, 248, 238) : shade(wc, 1.15f), frontK);
-                } else if (lr.f() < 0.2f) solarPanels(g, bb.x0 + 1, bb.z0 + 3, bb.x1 - 1, bb.z0 + 9, bb.top);
+                    gableRoof(g, bb, alongX, roofCol, wc, lr.f() < 0.6f ? rgb(250, 248, 238) : shade(wc, 1.15f), frontK); roofBits(g, bb, alongX, roofCol);
+                } else if (lr.f() < 0.2f && !lifeAt(x0, z0, x1, z1)) solarPanels(g, bb.x0 + 1, bb.z0 + 3, bb.x1 - 1, bb.z0 + 9, bb.top);
                 rowFront(g, bb, frontK, wc, di, lr, gable);
                 // victorian corner turret on the end houses of a row (Hashbury, Fog Row, Harbor Lights)
                 if ((di == 4 || di == 1 || di == 14) && (isFirst || isLast) && lr.f() < 0.55f && bb.x1 - bb.x0 > 5.5f && bb.z1 - bb.z0 > 5.5f) {
@@ -1461,13 +1484,13 @@ static void lotBuildings(Gen &g, int bx, int bz) {
         if (wk >= 0) {
             float cx = X0 + 32 + WX[wk] * 24, cz = Z0 + 32 + WZ[wk] * 24;
             if (lotOK(cx - 6, cz - 6, cx + 6, cz + 6)) dockCrane(g, cx, cz, WX[wk], WZ[wk]);
-            static const RGB cc[] = {rgb(200, 70, 50), rgb(50, 110, 170), rgb(220, 170, 40), rgb(60, 140, 90), rgb(240, 240, 235)};
+            static const RGB cc[] = {rgb(226, 82, 56), rgb(58, 132, 196), rgb(248, 194, 62), rgb(74, 164, 108), rgb(240, 240, 235)};
             for (int i = 0; i < 4; i++) for (int j = 0; j < 3; j++) {   // container rows away from the crane
                 float x = X0 + 4 + i * 15, z = Z0 + 6 + j * 20;
                 if (fabsf(x + 3 - cx) < 10 && fabsf(z - cz) < 10) continue;
                 if (!lotOK(x, z - 1.4f, x + 6.5f, z + 1.4f) || g.r.f() < 0.25f) continue;
                 float y = height(x, z); int stack = g.r.i(1, 3);
-                for (int s2 = 0; s2 < stack; s2++) g.op.box(x, y + s2 * 2.6f, z - 1.2f, x + 6.2f, y + (s2 + 1) * 2.6f, z + 1.2f, cc[g.r.i(0, 4)], s2 == stack - 1);
+                RGB sc[3]; for (int s2 = 0; s2 < stack; s2++) sc[s2] = cc[g.r.i(0, 4)]; shipStack(g, x, y, z, 6.2f, stack, sc);
                 g.boxes.push_back({x, z - 1.2f, x + 6.2f, z + 1.2f, y + stack * 2.6f});
                 boxShadow(g, x, z - 1.2f, x + 6.2f, z + 1.2f, stack * 2.6f, 0);
             }
@@ -1477,19 +1500,17 @@ static void lotBuildings(Gen &g, int bx, int bz) {
             fitLot(X0 + 2 + i * W / 2, Z0 + 2, n == 1 ? X1 - 2 : X0 + (i + 1) * W / 2 - 2, Z1 - g.r.r(2, 20), 11, [&](float x0, float z0, float x1, float z1) {
             building(g, x0, z0, x1, z1, g.r.r(7, 13), pick(g, D), rgb(150, 152, 150), 2);
             float top = g.boxes.back().top;
-            if (!lifeAt(x0, z0, x1, z1)) for (float x = x0 + 2; x < x1 - 2; x += 3) // corrugated roof ribs + skylights
-                g.op.box(x, top, z0 + 1.5f, x + 1.2f, top + 0.25f, z1 - 1.5f, ((int)(x - x0) / 3) % 4 == 1 ? rgb(150, 208, 228) : shade(roofPaint(x0, z0), 0.82f));
             Rng tr(hash2((int)x0, (int)z1, 2525));   // a rig backed up to the loading yard
             if (Z1 - z1 > 6.5f && x1 - x0 > 16 && tr.f() < 0.55f && lotOK(x0 + 1, z1 + 1, x0 + 16, z1 + 4.4f)) semiTruck(g, x0 + 1.2f, z1 + 2.7f, tr);
             });
         }
         if (di == 7) { // shipping containers
-            static const RGB cc[] = {rgb(200, 70, 50), rgb(50, 110, 170), rgb(220, 170, 40), rgb(60, 140, 90)};
+            static const RGB cc[] = {rgb(226, 82, 56), rgb(58, 132, 196), rgb(248, 194, 62), rgb(74, 164, 108)};
             for (int i = 0; i < 6; i++) {
                 float x = g.r.r(X0 + 4, X1 - 10), z = Z1 - g.r.r(3, 14);
                 if (!lotOK(x, z - 2, x + 6, z + 2)) continue;
                 float y = height(x, z); int stack = g.r.i(1, 3);
-                for (int s = 0; s < stack; s++) g.op.box(x, y + s * 2.6f, z - 1.2f, x + 6, y + (s + 1) * 2.6f, z + 1.2f, cc[g.r.i(0, 3)]);
+                RGB sc[3]; for (int s = 0; s < stack; s++) sc[s] = cc[g.r.i(0, 3)]; shipStack(g, x, y, z, 6, stack, sc);
                 g.boxes.push_back({x, z - 1.2f, x + 6, z + 1.2f, y + stack * 2.6f});
                 boxShadow(g, x, z - 1.2f, x + 6, z + 1.2f, stack * 2.6f, 0);
             }
@@ -1547,7 +1568,7 @@ static RGB cellColor(uint8_t t, int cx, int cz, int di) {
 static float cornerH(uint8_t t, float x, float z) {
     if (t == C_PIER) return 2.5f;
     if (t == C_BRIDGE) return deckH(x, z);
-    return gridH(x, z);
+    int vx = (int)lroundf(x / CELL), vz = (int)lroundf(z / CELL); return H[std::min(std::max(vz, 0), NC) * (NC + 1) + std::min(std::max(vx, 0), NC)];   // the shared corner itself, so neighbours meet exactly
 }
 static void fquad_south(Gen &g, float x0, float x1, float z, float y0, float y1, RGB c) {
     g.op.quad({x0, y0, z}, {x1, y0, z}, {x1, y1, z}, {x0, y1, z}, c);
@@ -1620,6 +1641,7 @@ static void storeAlley(Gen &g, const rob::Layout &L) {   // wet tarmac, bins, a 
     put(L.bx + L.side * 2.3f, -d - A + 0.5f, 0.5f, 0.42f, 0.55f, rgb(176, 128, 78), true); put(L.bx + L.side * 2.4f, -d - A + 0.55f, 0.36f, 0.32f, 1.0f, rgb(196, 148, 92), false);   // boxes nobody flattened
     { V3 p = at(L.bx, -d - 1.7f); V2 u = {sinf(L.h), cosf(L.h)}; groundText(g, "STAFF ONLY", p.x, p.z, u, 0.62f, rgb(226, 200, 90), 0.09f); }
 }
+#include "inside.inc"
 static void storeInterior(Gen &g, const rob::Layout &L) {
     using namespace rob;
     float w = L.w, d = L.d, hw = w / 2, wallH = L.type == BANK ? 4.6f : 3.6f, y0 = L.floorY;
@@ -1675,6 +1697,7 @@ static void storeInterior(Gen &g, const rob::Layout &L) {
     lbox(-hw - 0.05f, 0.33f, hw + 0.05f, 0.42f, wallH - 0.95f, wallH + 0.25f, INK, false); }
     lbox(-1.6f, 0.3f, 1.6f, 1.6f, wallH - 1.3f, wallH - 1.1f, shade(band, 0.8f), false);        // awning over the door
     // fittings
+    stockRoom(g, L); Inked ink_(g, L.type >= PAWN ? 0.05f : 0.035f);
     RGB counter = rgb(150, 110, 75), counterTop = rgb(230, 225, 210), shelf = rgb(150, 150, 160);
     static const RGB GOODS[] = {rgb(230, 60, 50), rgb(60, 150, 230), rgb(250, 200, 40), rgb(80, 190, 90), rgb(240, 120, 200), rgb(250, 140, 40)};
     auto goodsShelf = [&](float lx0, float lz0, float lx1, float lz1) {
@@ -1729,7 +1752,6 @@ static void storeInterior(Gen &g, const rob::Layout &L) {
     } else if (L.type == PAWN) {
         lbox(-hw + 0.4f, -6.2f, hw - 2.0f, -5.6f, 0, 1.05f, counter);
         for (int i = -1; i <= 1; i++) lbox(i * 3.2f - 1.0f, -3.9f, i * 3.2f + 1.0f, -3.1f, 0, 1.0f, rgb(90, 70, 50));   // display cabinets
-        lbox(-hw + 0.4f, -1.6f, -hw + 1.0f, -1.0f, 0, 2.2f, rgb(200, 180, 60), false);                  // guitar wall-ish
         goodsShelf(hw - 1.2f, -5.2f, hw - 0.4f, -1.2f);
         office(-hw, -0.6f, -3.6f, -2.2f);
     } else if (L.type == JEWEL) {
@@ -1809,7 +1831,7 @@ template <class F> static bool forBoxes(const Chunk &c, float qx0, float qz0, fl
 // Chunk generation runs in small resumable parts so streaming never stalls a frame for a whole chunk:
 // parts 0..GBANDS-1 = ground rows, GBANDS = shop/hideout interiors, then one part per city block, then landmarks.
 // Running every part in order on the same Gen gives exactly the same chunk as one monolithic pass.
-const int GROWS = 4, GBANDS = CHUNK / CELL / GROWS, P_ROOMS = GBANDS, P_BLOCK0 = GBANDS + 1, P_LANDMARKS = P_BLOCK0 + 4, P_TOWN = P_LANDMARKS + 1, TOWN_STEPS = 3, NPARTS = P_TOWN + TOWN_STEPS;
+const int GROWS = 4, GBANDS = CHUNK / CELL / GROWS, P_ROOMS = GBANDS, P_BLOCK0 = GBANDS + 1, P_LANDMARKS = P_BLOCK0 + 12, P_TOWN = P_LANDMARKS + 1, TOWN_STEPS = 3, NPARTS = P_TOWN + TOWN_STEPS;
 static float waterT, viewX, viewZ, viewR = 200;
 #include "sea.inc"
 static void shoreCorner(Gen &g, int cx, int cz) {   // the filled triangle of a bevelled shore cell, its sea wall and foam
@@ -1825,6 +1847,7 @@ static void shoreCorner(Gen &g, int cx, int cz) {   // the filled triangle of a 
     float s = 0.7071f; V2 n = {ux, uz}, l = {(ux + uz) * s, (uz - ux) * s}, r = {(ux - uz) * s, (uz + ux) * s}; if ((e0.x - e1.x) * l.x + (e0.z - e1.z) * l.z < 0) std::swap(l, r);   // the two ways it can turn, l at the e0 end
     surf(g, {e0.x, e0.z}, {e1.x, e1.z}, n, t == C_BEACH, city::lake(cx * CELL + 4.f, cz * CELL + 4.f), true, true, l, r, e0.y, e1.y);
 }
+#include "lots.inc"
 #include "shore.inc"
 // town.cpp's landmarks, poured into this chunk with the city's own materials
 static void townInto(Gen &g, int ci, int cj, int step) {
@@ -2035,11 +2058,11 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
     }
     // blocks whose centre is in this chunk
     for (int bz = cj * 2; bz < cj * 2 + 2; bz++) for (int bx = ci * 2; bx < ci * 2 + 2; bx++) {
-        if (part != P_BLOCK0 + (bz - cj * 2) * 2 + (bx - ci * 2)) continue;
-        size_t firstBox = g.boxes.size();
-        lotBuildings(g, bx, bz); fillSlivers(g, bx, bz, firstBox);
+        const int slice = part - P_BLOCK0 - ((bz - cj * 2) * 2 + (bx - ci * 2)) * 3; if (slice < 0 || slice > 2) continue;   // each block in three goes: buildings, what's on them, what's in the street
+        if (slice == 0) { g.blkFirst = g.boxes.size();
+        const size_t firstBox = g.blkFirst; lotBuildings(g, bx, bz); fillSlivers(g, bx, bz, firstBox);
         lotLitter(g, bx, bz, firstBox);
-        size_t lastBuilt = g.boxes.size();
+        g.blkLast = g.boxes.size();
         {
             int dd = districtAt(bx * BLOCK + 56, bz * BLOCK + 56);
             Rng dr(hash2(bx, bz, 7171)); Rng keep = g.r; g.r = dr;
@@ -2053,10 +2076,12 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
             }
             g.r = keep;
         }
-        { int sd = districtAt(bx * BLOCK + 56, bz * BLOCK + 56); roofSigns(g, firstBox, lastBuilt, sd); dressBlock(g, bx, bz, firstBox, lastBuilt); wallSigns(g, firstBox, lastBuilt, sd); roadsideBoard(g, bx * BLOCK, bz * BLOCK, BLOCK, hash2(bx, bz, 8118)); }
+        continue; }
+        const size_t firstBox = g.blkFirst, lastBuilt = g.blkLast;
+        if (slice == 1) { int sd = districtAt(bx * BLOCK + 56, bz * BLOCK + 56); roofSigns(g, firstBox, lastBuilt, sd); dressBlock(g, bx, bz, firstBox, lastBuilt); wallSigns(g, firstBox, lastBuilt, sd); roadsideBoard(g, bx * BLOCK, bz * BLOCK, BLOCK, hash2(bx, bz, 8118)); continue; }
         float lxp = bx * BLOCK + 20, lzp = bz * BLOCK + 20;
         if (cellAt(lxp, lzp) == C_WALK) lamp(g, lxp, lzp);
-        streetProps(g, bx, bz);
+        streetProps(g, bx, bz); backyards(g, bx, bz, firstBox);
         streetPaint(g, bx, bz);
         if (signalized(bx, bz)) { junctionNames(g, bx, bz);
             float cx = bx * BLOCK + 8.f, cz = bz * BLOCK + 8.f;
@@ -2162,9 +2187,10 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
 // sort one mesh's triangles into the chunk's tiles (by centroid), growing the tile boxes; off[t]..off[t+1] = tile t
 static VtxVec sortBuf;
 // with fine: each tile's crumbs (nothing over 60 cm across, and not lettering, which is marked with alpha 254) go last, so a distant tile can be drawn without them
-static void tileSort(MeshBuilder &m, int ci, int cj, int *off, float (*tb)[6], int *fine = 0) {
-    int ntri = (int)m.v.size() / 3, cnt[NT * 2 + 1] = {0};
-    static std::vector<uint8_t> key; key.resize(ntri);
+static std::vector<uint8_t> sortKey; static int sortCnt[NT * 2 + 1];
+static void tileKeys(MeshBuilder &m, int ci, int cj, int *off, float (*tb)[6], int *fine = 0) {   // first half: who goes where
+    auto &key = sortKey; int ntri = (int)m.v.size() / 3, *cnt = sortCnt; memset(sortCnt, 0, sizeof sortCnt);
+    key.resize(ntri);
     float bx = ci * CHUNK, bz = cj * CHUNK, ts = CHUNK / (float)TG;
     for (int i = 0; i < ntri; i++) {
         const Vtx *v = &m.v[i * 3];
@@ -2181,8 +2207,10 @@ static void tileSort(MeshBuilder &m, int ci, int cj, int *off, float (*tb)[6], i
     }
     for (int t = 0; t < NT * 2; t++) cnt[t + 1] += cnt[t];
     for (int t = 0; t <= NT; t++) { off[t] = cnt[t * 2] * 3; if (fine && t < NT) fine[t] = cnt[t * 2 + 1] * 3; }
-    sortBuf.resize(m.v.size());
-    for (int i = 0; i < ntri; i++) { int d = cnt[key[i]]++ * 3; sortBuf[d] = m.v[i * 3]; sortBuf[d + 1] = m.v[i * 3 + 1]; sortBuf[d + 2] = m.v[i * 3 + 2]; }
+}
+static void tileMove(MeshBuilder &m) {   // second half: go there
+    const int ntri = (int)m.v.size() / 3; sortBuf.resize(m.v.size());
+    for (int i = 0; i < ntri; i++) { int d = sortCnt[sortKey[i]]++ * 3; sortBuf[d] = m.v[i * 3]; sortBuf[d + 1] = m.v[i * 3 + 1]; sortBuf[d + 2] = m.v[i * 3 + 2]; }
     m.v.swap(sortBuf);
 }
 // ---- streaming job: one chunk at a time, advanced a few parts per frame under a time budget
@@ -2199,7 +2227,7 @@ static void jobBegin(int i, int j) {
     dropJob();
     Gen &g = genG;
     for (int k = 0; k < NMESH; k++) g.slot(k)->clear();
-    g.boxes.clear(); g.glows.clear(); g.spawns.clear(); g.pickups.clear(); g.noRoof.clear();
+    g.boxes.clear(); g.glows.clear(); g.spawns.clear(); g.pickups.clear(); g.noRoof.clear(); g.signOn.clear();
     g.r = Rng(hash2(i, j, 4242));
     Chunk &ch = chunks[j * NCH + i];
     for (int t = 0; t < NT; t++) { float *b = ch.tbox[t]; b[0] = b[1] = b[2] = 1e30f; b[3] = b[4] = b[5] = -1e30f; }
@@ -2230,9 +2258,13 @@ static bool jobStepOnce() {
     } else if (jobStep < STEP_DONE) {
         int k = jobStep - STEP_UPLOAD;
         MeshBuilder *mb = g.slot(k);
+        if (jobSub == 0 && k == SGN + 2) {   // outlines are hulls turned inside out: the lids face the camera, so they never draw. Leave them out
+            auto &v = mb->v; size_t w = 0; for (size_t i = 0; i + 2 < v.size(); i += 3) { V3 a = {v[i + 1].x - v[i].x, v[i + 1].y - v[i].y, v[i + 1].z - v[i].z}, b = {v[i + 2].x - v[i].x, v[i + 2].y - v[i].y, v[i + 2].z - v[i].z}, n = cross(a, b); if (n.y > 0 && n.y * n.y > 0.72f * dot(n, n)) continue; if (w != i) { v[w] = v[i]; v[w + 1] = v[i + 1]; v[w + 2] = v[i + 2]; } w += 3; } v.resize(w);
+        }
         if (jobSub == 0) { const bool front = (k > 0 && k < 4) || k == SGN + 3 || k == SGN + 4; if (k == 0 || front || (k > 8 && k < SGN)) { weather_(*mb, k > 8 && k < SGN, jobPos, jobPos + 9000, front ? 0.55f : 1.f); jobPos += 9000; if (jobPos < mb->v.size()) return false; } jobSub = 1; jobPos = 0; if (mb->v.size() > 6000) return false; }
-        if (jobSub == 1) { tileSort(*mb, jobI, jobJ, ch.toff[k], ch.tbox, k == 0 ? ch.fine : k == SGN + 2 ? ch.fineInk : 0); jobSub = 2; if (mb->v.size() > 6000) return false; }
-        ch.slot(k)->upload(*mb); jobSub = 0;
+        if (jobSub == 1) { tileKeys(*mb, jobI, jobJ, ch.toff[k], ch.tbox, k == 0 ? ch.fine : k == SGN + 2 ? ch.fineInk : 0); jobSub = 2; if (mb->v.size() > 6000) return false; }
+        if (jobSub == 2) { tileMove(*mb); jobSub = 3; if (mb->v.size() > 6000) return false; }
+        if (k == 0 || k == 8 || k == SGN + 2) ch.slot(k)->uploadLean(*mb); else ch.slot(k)->upload(*mb); jobSub = 0;   // the untextured ones carry no texture coordinates
     }
     if (++jobStep < STEP_DONE) return false;
     float *cb = ch.cbox; cb[0] = cb[1] = cb[2] = 1e30f; cb[3] = cb[4] = cb[5] = -1e30f;
@@ -2282,10 +2314,11 @@ float tallestNear(float x, float z, float r) {
 int loadedChunks() { int n = 0; for (auto &c : chunks) n += c.loaded; return n; }
 
 static float lastSX = -1, lastSZ = -1, velX = 0, velZ = 0;
+static float reach(int i, int j, float x, float z) { float dx = std::max(0.f, std::max(i * CHUNK - x, x - (i + 1) * CHUNK)), dz = std::max(0.f, std::max(j * CHUNK - z, z - (j + 1) * CHUNK)); return sqrtf(dx * dx + dz * dz); }   // how far a chunk's nearest edge is
 bool ready(float x, float z) { int i = (int)(x / CHUNK), j = (int)(z / CHUNK); return i < 0 || j < 0 || i >= NCH || j >= NCH || chunks[j * NCH + i].loaded; }
 void stream(float x, float z, bool all) {
     frameNo++;
-    int ci = (int)(x / CHUNK), cj = (int)(z / CHUNK), R = 2;
+    int ci = (int)(x / CHUNK), cj = (int)(z / CHUNK), R = 3;
     // movement direction (smoothed) so the chunk ahead is built first
     if (lastSX >= 0 && !all) {
         float dx = x - lastSX, dz = z - lastSZ;
@@ -2293,9 +2326,12 @@ void stream(float x, float z, bool all) {
     }
     lastSX = x; lastSZ = z;
     float px = x + velX * 90, pz = z + velZ * 90;   // where we'll be in ~3 s
+    { float ax = px - x, az = pz - z, l = sqrtf(ax * ax + az * az); if (l > 220) { px = x + ax * 220 / l; pz = z + az * 220 / l; } if (all) { px = x; pz = z; } }
+    const float NEED = 240, KEEP = 330;   // the camera never sees past ~200 m: load what's close to where we are or where we're headed, keep a margin so turning round is free
+    auto near = [&](int i, int j, float r) { return reach(i, j, x, z) < r || reach(i, j, px, pz) < r; };
     int bestD = 1 << 30, bi = -1, bj = -1, urgentD = 1 << 30;
     for (int j = cj - R; j <= cj + R; j++) for (int i = ci - R; i <= ci + R; i++) {
-        if (i < 0 || j < 0 || i >= NCH || j >= NCH) continue;
+        if (i < 0 || j < 0 || i >= NCH || j >= NCH || !near(i, j, NEED)) continue;
         Chunk &c = chunks[j * NCH + i]; c.used = frameNo;
         if (c.loaded) continue;
         if (all) { genChunk(i, j); continue; }
@@ -2310,10 +2346,10 @@ void stream(float x, float z, bool all) {
         double budget = urgentD == 0 ? 0.026 : urgentD == 1 ? 0.009 : 0.004;   // never a visible stall: see the switch transition in main.cpp
         double t0 = plat_time();
         do { if (jobStepOnce()) break; } while (plat_time() - t0 < budget);
-    } else if (jobI >= 0 && (abs(jobI - ci) > R || abs(jobJ - cj) > R)) dropJob();   // out of range
+    } else if (jobI >= 0 && !near(jobI, jobJ, KEEP)) dropJob();   // out of range
     for (int j = 0; j < NCH; j++) for (int i = 0; i < NCH; i++) {
         Chunk &c = chunks[j * NCH + i];
-        if (c.loaded && (abs(i - ci) > R + 1 || abs(j - cj) > R + 1)) freeChunk(c);
+        if (c.loaded && !near(i, j, KEEP)) freeChunk(c);
     }
 }
 static bool pushBox(float x0, float z0, float x1, float z1, float x, float z, float r, float &px, float &pz) {

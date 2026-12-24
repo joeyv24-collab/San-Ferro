@@ -169,6 +169,7 @@ static void roofSigns(Gen &g, size_t k0, size_t k1, int di) {
             V2 u = streetWay(b, h); bool ax = fabsf(u.x) > 0.5f; float along = ax ? w : d, across = ax ? d : w, bw = std::min(std::min(across - 1.6f, hgt > 26 ? 16.f : 12.5f), (along - 2.9f) / 0.53f); if (bw < 5.6f) continue;
             float hl = 1.05f + bw * 0.265f; Box t = b; if (ax) { float m = (b.x0 + b.x1) / 2; t.x0 = m - hl; t.x1 = m + hl; } else { float m = (b.z0 + b.z1) / 2; t.z0 = m - hl; t.z1 = m + hl; }
             rooftopBoard(g, t, ax ? 2 : 0, fresh(boardFor(di, h)), bw); rooftopBoard(g, t, ax ? 3 : 1, fresh(boardFor(di, h >> 7)), bw); }
+        { float m = 0; Box q = b; float cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2; V2 u = streetWay(b, h); bool ax = fabsf(u.x) > 0.5f; if (flat) { float aw = ax ? std::min(std::min(d - 2.5f, (w - 3.f) * 2), 20.f) : std::min(std::min(w - 3.f, (d - 2.5f) * 2), 20.f); float hx = (ax ? aw / 2 : aw) / 2 + 0.4f, hz = (ax ? aw : aw / 2) / 2 + 0.4f; q = {cx - hx, cz - hz, cx + hx, cz + hz, b.top}; } else { float bw = std::min(std::min((ax ? d : w) - 1.6f, hgt > 26 ? 16.f : 12.5f), ((ax ? w : d) - 2.9f) / 0.53f), hl = 1.3f + bw * 0.265f, ha = bw / 2 + 0.6f; q = {cx - (ax ? hl : ha), cz - (ax ? ha : hl), cx + (ax ? hl : ha), cz + (ax ? ha : hl), b.top}; } (void)m; g.signOn.push_back({k, q}); }
         g.noRoof.push_back(k); left--;
     }
 }

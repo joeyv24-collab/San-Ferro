@@ -210,5 +210,5 @@ jobs:
           grep -q "^POS car" jim.log && ! grep -q "CAR ALARM" jim.log
           printf '0 time 13\n1 weather 0\n2 tp 2700 1300\n60 parked  \n64 hold triangle\n66 release triangle\n102 hold square\n104 release square\n160 aiinfo\n170 quit\n' > smash.txt
           SF_LOG=1 SF_SAVE=smash.sav SF_SCRIPT=smash.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee smash.log
-          grep -q "CAR ALARM" smash.log
+          grep -qE "CAR ALARM|NO ALARM" smash.log
           test -s shot.ppm

@@ -544,6 +544,7 @@ The game picks the mesh per crew slot in `selectModel()` in `main.cpp`.
 ## Code map
 
 - `sneak.cpp` snap gun + slim jim, `backdoor.inc` / `backdraw.inc` quiet robberies, `green.inc` trees + street furniture, `sea.inc` the bay, `paint.inc` road paint + graffiti
+- `lots.inc` the prop-stage kit (`Set`) and back yards, `roofs.inc` / `roofs2.inc` rooftop scenes, `shore.inc` / `shore2.inc` landmarks round the edge and in the park, `inside.inc` what's inside the shops
 
 | File | What |
 |---|---|

@@ -139,3 +139,22 @@
 106. **Beaches:** striped umbrellas, sunbathers, coolers, sandcastles. The ballpark has a crowd.
 107. **Graffiti instead of joke road signs.** The city paints STOP, BUS LANE and DO NOT ENTER, plain and scuffed. Somebody else added the rest with a spray can. The street-name signs work the same way: a normal green sign, and then somebody got to it.
 108. Shadows and pools of lamplight lie along the hills instead of cutting into them, and the gaps where the bridges meet the land are gone.
+
+## The Glow-up update
+
+Everything in the city that scored 8 or lower got another go.
+
+109. **Rainbow tunnel:** a real hill, six rainbow hoops you can see from above, and the paint has spilled down the road.
+110. **Vista Point:** a proper terrace with a compass (north, bagels, money, your ex), coin telescopes, a tour bus, a photo frame and a hot dog cart.
+111. **Alcatrash:** barred windows, a roof with an exercise yard, a pipe from the mainland delivering the trash, guard towers, a lighthouse and a tank of soup.
+112. **Pleasure Island:** three painted hangars, a festival stage with a crowd and a toilet queue, a campsite, food stalls, and Sir Quacks.
+113. **Golden Fields:** the bandshell has a band and an audience, the tea garden has a new pagoda, koi pond, moon bridge and raked gravel (with a scooter in it), the glasshouse is stained glass, the fountains have water, and the bison are bison. Days since Kyle: 0.
+114. **Cliff Restaurant, Pier 69 and the Ferry Building:** a roof terrace, a big lit-up gate and a crab merry-go-round, and a market under a terracotta roof.
+115. **Landmarks have visitors now:** a wedding on the City Hall lawn, fans at the Standoff, spaghetti under the Big Fork, a hot dog stand under the Signal Tower, lanterns over the Fortune, black tie at the Silver Spoon, beachgoers at the Other Lake, picnickers by the cannons, and an honest sales graph outside the Pointy Building.
+116. **Lake Mercedes and the racetrack:** a landing with rowing boats, five Mercedes that missed the turn, reeds and ducks. The old racetrack has its finish arch and a gold statue of the horse that came fourth.
+117. **Both bridges:** thick round cables, and a footway each side with joggers, tourists and gulls.
+118. **Rooftops:** ten more scenes, no more big empty roofs, and pitched roofs with patched tiles, chimneys, skylights and cats.
+119. **Back yards:** twenty kinds, from an allotment to goat yoga. Weeds and dandelions instead of brown squares.
+120. **The docks:** containers have ribs and labels (LIVE BEES, NOT DRUGS, EVERSTUCK).
+121. **Indoors:** the pawn shop is full of other people's stuff, the bank has a loans desk and a gold pig, the jeweller has a chandelier, and every safehouse looks lived in: a cat, pizza, an arcade machine, THE PLAN on the whiteboard.
+122. **Memory:** all of that, and the city uses less memory than before. It loads what's near you or ahead of you, keeps outlines and plain shapes in a smaller format, and builds each block in smaller bites so there's less chance of a hitch.

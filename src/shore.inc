@@ -139,9 +139,10 @@ static void ferrisWheel(Gen &g, float px, float wz) { Inked ink_(g, 0.12f);
     boxShadow(g, px - R, wz - 2, px + R, wz + 2, cy + R, 0);
     g.glows.push_back({{px, 2.5f, wz + 6}, rgb(255, 120, 200), 14});
 }
+#include "shore2.inc"
 static void ferryBuilding(Gen &g) { Inked ink_(g, 0.12f);   // a long arcade with a clock tower in the middle, facing up Markup Street
-    float x0 = 3352, x1 = 3374, z0 = 1178, z1 = 1298, y = groundMax(x0, z0, x1, z1), base = y - 2; RGB wall = rgb(232, 220, 194), trim = rgb(250, 246, 234), roof = rgb(150, 78, 62);
-    solid(g, x0, base, z0, x1, y + 9, z1, wall); hipRoof(g, x0 - 0.8f, z0 - 0.8f, x1 + 0.8f, z1 + 0.8f, y + 9, 3.6f, roof);
+    float x0 = 3352, x1 = 3374, z0 = 1178, z1 = 1298, y = groundMax(x0, z0, x1, z1), base = y - 2; RGB wall = rgb(232, 220, 194), trim = rgb(250, 246, 234), roof = rgb(240, 126, 78);
+    solid(g, x0, base, z0, x1, y + 9, z1, wall); tiledHip(g, x0 - 0.8f, z0 - 0.8f, x1 + 0.8f, z1 + 0.8f, y + 9, 3.6f, roof);
     g.op.box(x0 - 0.5f, y + 8.4f, z0 - 0.5f, x1 + 0.5f, y + 9.05f, z1 + 0.5f, trim);
     for (int s = 0; s < 2; s++) for (float z = z0 + 4; z < z1 - 5; z += 7.3f) {   // the arcade, both long sides
         float x = s ? x1 + 0.05f : x0 - 0.05f; auto Q = [&](float a, float b, float h0, float h1, RGB c) { V3 p = {x, y + h0, a}, q = {x, y + h0, b}, r = {x, y + h1, b}, t = {x, y + h1, a}; if (s) g.op.quad(q, p, t, r, c); else g.op.quad(p, q, r, t, c); };
@@ -194,7 +195,7 @@ static void suspension(Gen &g, bool alongZ, float line0, float line1, float s0, 
     for (float s = lo; s < lo + CHUNK; s += 6) {
         if (s < s0 - 20 || s > s1 + 20) continue; float y0 = cab(s), y1 = cab(s + 6), dy = deck(s) + 1.3f;
         for (int e = 0; e < 2; e++) { float a = e ? line1 + 1.6f : line0 - 1.6f; V3 p = alongZ ? V3{a, y0, s} : V3{s, y0, a}, q = alongZ ? V3{a, y1, s + 6} : V3{s + 6, y1, a};
-            for (int f = 0; f < 2; f++) { V3 w = f ? V3{0, 0.55f, 0} : alongZ ? V3{0.55f, 0, 0} : V3{0, 0, 0.55f}; g.op.quad(p - w, q - w, q + w, p + w, cable); g.op.quad(q - w, p - w, p + w, q + w, cable); }
+            { ::town::Art A(&g.op, &g.ink, m4id()); A.iw = 0.12f; A.pipe(p, q, 0.42f, ((int)(s / 6)) & 1 ? cable : shade(cable, 1.12f), 6, true); }
             if (y0 > dy + 1 && ((int)(s / 6)) % 2 == 0) { if (alongZ) g.op.box(a - 0.09f, dy, s - 0.09f, a + 0.09f, y0, s + 0.09f, cable, false); else g.op.box(s - 0.09f, dy, a - 0.09f, s + 0.09f, y0, a + 0.09f, cable, false); } }
     }
 }
@@ -211,8 +212,8 @@ static void bridges(Gen &g, int ci, int cj, const InChunk &inChunk) {
           MeshBuilder &g2 = g.gr[G_ASPHALT]; size_t v0 = g2.v.size(); g2.quad(a, b, c, d, shade(rgb(132, 128, 124), (0.62f + 0.25f * faceLight(cross(b - a, c - a))) * 1.1f)); for (size_t v = v0; v < g2.v.size(); v++) { g2.v[v].u = g2.v[v].x * S; g2.v[v].v = g2.v[v].z * S; }
           for (int e = -1; e <= 1; e += 2) { float w0 = q.c + e * 0.24f - 0.11f, w1 = w0 + 0.22f; if (q.z) g.op.quad({w0, y1 + 0.03f, t1}, {w1, y1 + 0.03f, t1}, {w1, y0 + 0.03f, t0}, {w0, y0 + 0.03f, t0}, rgb(226, 176, 62)); else g.op.quad({t0, y0 + 0.03f, w1}, {t1, y1 + 0.03f, w1}, {t1, y1 + 0.03f, w0}, {t0, y0 + 0.03f, w0}, rgb(226, 176, 62)); } } } }
     float gx0 = city::GATE_X0, gx1 = city::GATE_X1, bz0 = city::BAY_Z0, bz1 = city::BAY_Z1;
-    if (cj <= 5 && ci >= 4 && ci <= 7) suspension(g, true, gx0, gx1, gateZ0, gateZ1, gateZ0 + 130, gateZ1 - 130, 100, rgb(200, 62, 44), rgb(190, 58, 42), inChunk, ci, cj);
-    if (cj >= 6 && cj <= 8) { RGB st = rgb(146, 156, 166); suspension(g, false, bz0, bz1, bayX0, bayX1, bayX0 + 130, bayX1 - 130, 84, st, rgb(166, 174, 182), inChunk, ci, cj);
+    if (cj <= 5 && ci >= 4 && ci <= 7) suspension(g, true, gx0, gx1, gateZ0, gateZ1, gateZ0 + 130, gateZ1 - 130, 100, rgb(236, 84, 52), rgb(232, 80, 50), inChunk, ci, cj), bridgeWalk(g, true, gx0, gx1, gateZ0, gateZ1, rgb(236, 84, 52), ci, cj);
+    if (cj >= 6 && cj <= 8) { RGB st = rgb(146, 156, 166); suspension(g, false, bz0, bz1, bayX0, bayX1, bayX0 + 130, bayX1 - 130, 84, st, rgb(196, 206, 216), inChunk, ci, cj); bridgeWalk(g, false, bz0, bz1, bayX0, bayX1, rgb(150, 176, 196), ci, cj);
         if (inChunk(bayX2 + 110, bz0 + 8)) {   // the other half: one white tower, some cables, no road past it
             float x = bayX2 + 110, y = deckH(x, bz0 + 8); RGB w = rgb(236, 238, 236); g.op.box(x - 2, -4, bz0 - 6, x + 2, 92, bz0 - 2, w); g.op.box(x - 2, -4, bz1 + 2, x + 2, 92, bz1 + 6, w); g.op.box(x - 2, 84, bz0 - 6, x + 2, 92, bz1 + 6, w); g.boxes.push_back({x - 2, bz0 - 6, x + 2, bz0 - 2, 92}); g.boxes.push_back({x - 2, bz1 + 2, x + 2, bz1 + 6, 92});
             for (int k = 1; k < 9; k++) for (int s = 0; s < 2; s++) for (int e = -1; e <= 1; e += 2) { float a = s ? bz1 + 1 : bz0 - 1, bx = x + e * k * 10.f; V3 p = {x, 88.f - k * 3, s ? bz1 + 4 : bz0 - 4}, q = {bx, deckH(bx, bz0 + 8) + 1, a}; g.op.quad({p.x, p.y - 0.2f, p.z}, {q.x, q.y - 0.2f, q.z}, {q.x, q.y + 0.2f, q.z}, {p.x, p.y + 0.2f, p.z}, w); g.op.quad({q.x, q.y - 0.2f, q.z}, {p.x, p.y - 0.2f, p.z}, {p.x, p.y + 0.2f, p.z}, {q.x, q.y + 0.2f, q.z}, w); }
@@ -223,13 +224,8 @@ static void bridges(Gen &g, int ci, int cj, const InChunk &inChunk) {
     for (float x = bayX0 + 24; x < bayX1 - 10; x += 48) for (int s = 0; s < 2; s++) { float z = s ? bz1 - 0.6f : bz0 + 0.6f; if (inChunk(x, z) && cellAt(x, z) == C_BRIDGE) lampDir(g, x, z, 0, s ? -1.f : 1.f); }
     if (inChunk(bayX2 + 64, bz0 + 8)) barrier(g, bayX2 + 60, bz0, bayX2 + 62, bz1, deckH(bayX2 + 60, bz0 + 8));   // road closed, budget spent
     // the tunnel out of town on the north side: a rainbow round a wall
-    float tx = 1420, tz = 26; if (inChunk(tx, tz)) {
-        float y = height(tx - 8, tz + 2); g.op.box(tx, y - 3, tz - 14, tx + 14, y + 12, tz + 14, rgb(150, 138, 112)); g.boxes.push_back({tx, tz - 14, tx + 14, tz + 14, y + 12});
-        static const RGB RB[] = {rgb(228, 60, 52), rgb(246, 150, 40), rgb(250, 214, 60), rgb(76, 176, 86), rgb(52, 120, 206), rgb(140, 74, 180)}; const int N = 10;
-        auto P = [&](float r, float a) { return V3{tx - 0.05f, y + sinf(a) * r, tz + cosf(a) * r}; };
-        for (int i = 0; i < N; i++) { float a = PI * i / N, b = PI * (i + 1) / N; g.op.tri({tx - 0.04f, y, tz}, P(7, a), P(7, b), rgb(26, 24, 34)); g.op.tri({tx - 0.04f, y, tz}, P(7, b), P(7, a), rgb(26, 24, 34)); for (int c = 0; c < 6; c++) { float r0 = 7 + (5 - c) * 0.5f, r1 = r0 + 0.5f; g.op.quad(P(r0, a), P(r1, a), P(r1, b), P(r0, b), RB[c]); g.op.quad(P(r1, a), P(r0, a), P(r0, b), P(r1, b), RB[c]); } }
-        barrier(g, tx - 6, tz - 7, tx - 4.8f, tz + 7, y);
-    }
+    if (inChunk(1420, 26)) rainbowTunnel(g);
+    if (inChunk(1206, 108)) vistaPoint(g);
     // toll gate on the city side
     float tz2 = gateZ1 + 42; if (inChunk(1160, tz2)) {
         float y = height(1160, tz2); RGB gc = rgb(60, 62, 70);
@@ -253,29 +249,18 @@ static void parkThings(Gen &g, const InChunk &inChunk) {
     }
     if (inChunk(1564, 2136)) {   // the glasshouse
         Inked ink_(g, 0.12f); float x = 1564, z = 2136, y = G(x, z) - 0.5f; RGB wh = rgb(245, 245, 240), gl = rgb(170, 215, 235);
-        g.op.box(x - 26, y, z - 5, x + 26, y + 5, z + 5, gl); g.op.box(x - 26.3f, y + 5, z - 5.3f, x + 26.3f, y + 5.5f, z + 5.3f, wh); barrel(g, true, x - 26, z - 5, x + 26, z + 5, y + 5.5f, 2.6f, shade(gl, 1.08f), wh);
-        g.op.cylinder({x, y, z}, 8.f, 8.f, 8, 10, gl, false); g.op.cylinder({x, y + 8, z}, 8.4f, 8.4f, 0.6f, 10, wh, false); g.op.cylinder({x, y + 8.6f, z}, 8.f, 5.4f, 3.4f, 10, gl, false); g.op.cylinder({x, y + 12, z}, 5.4f, 1.2f, 2.6f, 10, shade(gl, 1.1f), false); g.op.cylinder({x, y + 14.6f, z}, 1.4f, 0.f, 2.4f, 8, wh);
+        g.op.box(x - 26, y, z - 5, x + 26, y + 5, z + 5, gl); g.op.box(x - 26.3f, y + 5, z - 5.3f, x + 26.3f, y + 5.5f, z + 5.3f, wh); { Set V(g, x, z, 0, 5, y); for (int e = -1; e <= 1; e += 2) vault(V, e < 0 ? -26.f : 7.4f, -5, e < 0 ? -7.4f : 26.f, 5, 5.5f, 3.0f, rgb(150, 220, 226), rgb(134, 206, 170), rgb(252, 250, 242), 9, wh); }
+        glassDome(g, x, z, y);
         for (int k = -4; k <= 4; k++) if (abs(k) > 1) for (int s = -1; s <= 1; s += 2) g.op.box(x + k * 6 - 0.2f, y, z + s * 5.05f - 0.05f, x + k * 6 + 0.2f, y + 5, z + s * 5.05f + 0.05f, wh);
         static const RGB FL[] = {rgb(240, 60, 110), rgb(250, 200, 40), rgb(170, 80, 220), rgb(250, 120, 40)};
         for (int k = 0; k < 9; k++) flowerBed(g, x - 30 + k * 7, z + 11, x - 25 + k * 7, z + 16, FL[k % 4]);
         g.boxes.push_back({x - 26, z - 6, x + 26, z + 6, y + 8}); g.boxes.push_back({x - 8, z - 8, x + 8, z + 8, y + 14}); boxShadow(g, x - 26, z - 5, x + 26, z + 5, 6, 0); g.glows.push_back({{x, y + 0.5f, z + 7}, rgb(200, 240, 255), 11});
     }
-    if (inChunk(1360, 2160)) {   // the music concourse: a bandshell facing rows of clipped trees and empty benches
-        float x = 1360, z = 2136, y = G(x, z); RGB st = rgb(226, 214, 190);
-        solid(g, x - 14, y - 1, z - 5, x + 14, y + 1.2f, z + 4, st); solid(g, x - 14, y + 1.2f, z - 5, x - 7, y + 9, z - 1, st); solid(g, x + 7, y + 1.2f, z - 5, x + 14, y + 9, z - 1, st); solid(g, x - 7, y + 1.2f, z - 6, x + 7, y + 11, z - 4.4f, shade(st, 0.94f)); g.op.box(x - 15, y + 9, z - 5.6f, x + 15, y + 9.8f, z - 0.4f, rgb(206, 178, 116));
-        const int N = 8; for (int i = 0; i < N; i++) { float a = PI * i / N, b = PI * (i + 1) / N; g.op.quadShaded({x + cosf(a) * 7, y + 3 + sinf(a) * 7, z - 0.8f}, {x + cosf(b) * 7, y + 3 + sinf(b) * 7, z - 0.8f}, {x + cosf(b) * 5, y + 3 + sinf(b) * 5, z - 4.4f}, {x + cosf(a) * 5, y + 3 + sinf(a) * 5, z - 4.4f}, rgb(244, 222, 170)); }
-        for (int r = 0; r < 4; r++) for (int k = -3; k <= 3; k++) { float a = x + k * 8, b = z + 14 + r * 7, h = G(a, b); g.op.box(a - 2.6f, h + 0.4f, b, a + 2.6f, h + 0.6f, b + 0.6f, rgb(150, 98, 58)); g.op.box(a - 2.6f, h + 0.6f, b + 0.5f, a + 2.6f, h + 1.1f, b + 0.66f, rgb(150, 98, 58)); }
-        for (int k = -2; k <= 2; k++) for (int r = 0; r < 2; r++) { float a = x + k * 13 + 6, b = z + 45 + r * 8; tree(g, a, b, 0.8f); } fountain(g, x - 34, z + 26); fountain(g, x + 34, z + 26);
-    }
-    if (inChunk(1290, 2148)) {   // the tea garden: a red pagoda, a moon bridge nobody can walk over
-        Inked ink_(g, 0.12f); float x = 1290, z = 2142, y = G(x, z); for (int t = 0; t < 4; t++) { float r = 4.6f - t * 0.8f, b = y + t * 4.2f; g.op.box(x - r, b, z - r, x + r, b + 3.2f, z + r, rgb(196, 58, 44)); hipRoof(g, x - r - 1.6f, z - r - 1.6f, x + r + 1.6f, z + r + 1.6f, b + 3.2f, 1.4f, rgb(56, 116, 96)); } g.op.cylinder({x, y + 17, z}, 0.3f, 0.05f, 5, 5, rgb(240, 196, 70)); g.boxes.push_back({x - 4.6f, z - 4.6f, x + 4.6f, z + 4.6f, y + 17}); boxShadow(g, x - 4, z - 4, x + 4, z + 4, 17, 0);
-        for (int i = 0; i < 10; i++) { float a = PI * i / 10, b = PI * (i + 1) / 10; g.op.quadShaded({x + 12 - cosf(a) * 5, y + sinf(a) * 3, z + 13}, {x + 12 - cosf(b) * 5, y + sinf(b) * 3, z + 13}, {x + 12 - cosf(b) * 5, y + sinf(b) * 3, z + 10}, {x + 12 - cosf(a) * 5, y + sinf(a) * 3, z + 10}, rgb(214, 70, 50)); } g.boxes.push_back({x + 7, z + 10, x + 17, z + 13, y + 3});
-        for (int k = 0; k < 5; k++) { float a = k * 1.3f; g.op.cylinder({x + cosf(a) * 13, y, z + 4 + sinf(a) * 11}, 1.5f, 0.6f, 1.6f, 7, rgb(226, 120, 150)); }
-    }
-    for (int k = 0; k < 6; k++) {   // the bison paddock
-        float x = 734 + (k * 37 % 58), z = 2142 + (k * 23 % 38); if (!inChunk(x, z) || cellAt(x, z) != C_PARK) continue; float y = G(x, z), s = k & 1 ? 1.f : -1.f; RGB br = rgb(92, 62, 44); Inked ink_(g);
-        g.op.box(x - 1.5f, y + 0.8f, z - 0.6f, x + 1.4f, y + 2.0f, z + 0.6f, br); g.op.box(x + s * 0.9f - 0.8f, y + 1.0f, z - 0.75f, x + s * 0.9f + 0.8f, y + 2.7f, z + 0.75f, shade(br, 0.72f)); g.op.box(x + s * 1.9f - 0.5f, y + 0.8f, z - 0.45f, x + s * 1.9f + 0.5f, y + 1.8f, z + 0.45f, shade(br, 0.6f)); for (int e = 0; e < 4; e++) g.op.box(x + (e & 1 ? 1.f : -1.2f) - 0.15f, y, z + (e & 2 ? 0.35f : -0.5f), x + (e & 1 ? 1.f : -1.2f) + 0.15f, y + 0.9f, z + (e & 2 ? 0.5f : -0.35f), shade(br, 0.6f), false);
-        for (int e = -1; e <= 1; e += 2) g.op.box(x + s * 1.8f - 0.1f, y + 1.8f, z + e * 0.5f - 0.1f, x + s * 1.8f + 0.1f, y + 2.2f, z + e * 0.5f + 0.1f, rgb(236, 228, 206)); g.boxes.push_back({x - 1.6f, z - 0.8f, x + 1.6f, z + 0.8f, y + 2.2f}); boxShadow(g, x - 1.6f, z - 0.7f, x + 1.6f, z + 0.7f, 2, 0);
+    if (inChunk(1360, 2160)) bandshell(g);
+    if (inChunk(1290, 2148)) teaGarden(g);
+    if (inChunk(760, 2160)) bisonPaddock(g);
+    for (int k = 0; k < 6; k++) {   // the bison
+        float x = 734 + (k * 37 % 58), z = 2142 + (k * 23 % 38); if (inChunk(x, z) && cellAt(x, z) == C_PARK) bison(g, x, z, k * 1.9f + 0.4f, k);
     }
     for (int k = 0; k < 4; k++) for (int e = 0; e < 11; e++) {   // its fence
         float t = e / 11.f, a = k < 2 ? 712 + t * 96 : (k == 2 ? 712.f : 808.f), b = k < 2 ? (k ? 2198.f : 2122.f) : 2122 + t * 76; if (!inChunk(a, b) || cellAt(a, b) != C_PARK) continue; float y = G(a, b), L = (k < 2 ? 96 : 76) / 11.f; g.op.box(a - 0.12f, y, b - 0.12f, a + 0.12f, y + 1.5f, b + 0.12f, rgb(128, 92, 60)); for (float h : {0.6f, 1.2f}) g.op.box(a, y + h, b - 0.05f, a + (k < 2 ? L : 0.1f), y + h + 0.16f, b + (k < 2 ? 0.05f : L), rgb(150, 110, 72));
@@ -285,27 +270,17 @@ static void parkThings(Gen &g, const InChunk &inChunk) {
 }
 // ---------------------------------------------------------------- the edges of the map
 static void islands(Gen &g, const InChunk &inChunk) {
-    if (inChunk(2590, 210)) {   // Alcatrash: the cell block, the water tower, the light, and a great deal of garbage
-        float x = 2590, z = 212, y = groundMin(x - 34, z - 8, x + 34, z + 8); RGB c = rgb(212, 200, 174);
-        solid(g, x - 34, y - 2, z - 9, x + 34, y + 15, z + 9, c); g.op.box(x - 34.6f, y + 15, z - 9.6f, x + 34.6f, y + 16, z + 9.6f, rgb(150, 140, 124));
-        for (int s = 0; s < 2; s++) for (int r = 0; r < 3; r++) for (int k = 0; k < 15; k++) { float a = x - 32 + k * 4.4f, b = s ? z + 9.05f : z - 9.05f, h = y + 3 + r * 4; V3 p = {a, h, b}, q = {a + 1.8f, h, b}, u = {a + 1.8f, h + 2.4f, b}, w = {a, h + 2.4f, b}; if (s) g.op.quad(p, q, u, w, rgb(58, 60, 72)); else g.op.quad(q, p, w, u, rgb(58, 60, 72)); }
-        g.op.cylinder({x + 46, y, z - 4}, 3, 2.4f, 24, 8, rgb(240, 238, 230), false); g.op.cylinder({x + 46, y + 24, z - 4}, 3.2f, 3.2f, 3, 8, rgb(60, 60, 70), false); g.neon.cylinder({x + 46, y + 24.4f, z - 4}, 2.8f, 2.8f, 2.2f, 8, rgb(255, 240, 170), false); g.op.cylinder({x + 46, y + 27, z - 4}, 3.4f, 0.4f, 2.6f, 8, rgb(196, 60, 48)); g.boxes.push_back({x + 43, z - 7, x + 49, z - 1, y + 27});
-        for (int k = 0; k < 4; k++) g.op.box(x - 48 + (k & 1) * 6, y - 2, z - 8 + (k >> 1) * 6, x - 47.4f + (k & 1) * 6, y + 12, z - 7.4f + (k >> 1) * 6, rgb(130, 120, 110), false); g.op.cylinder({x - 44.7f, y + 12, z - 4.7f}, 5, 5, 6, 10, rgb(206, 196, 176)); g.op.cylinder({x - 44.7f, y + 18, z - 4.7f}, 5.2f, 0.3f, 2.4f, 10, rgb(150, 90, 70)); g.boxes.push_back({x - 50, z - 10, x - 40, z + 1, y + 18});
-    }
+    if (inChunk(2590, 210)) alcatrash(g);
     for (int k = 0; k < 60; k++) {   // the trash
-        Rng r(hash2(k, 777)); float x = 2590 + r.r(-100, 100), z = 214 + r.r(-52, 52); if (!inChunk(x, z)) continue; uint8_t c = cellAt(x, z), c2 = cellAt(x + 5, z), c3 = cellAt(x - 5, z); if (c != C_PARK || c2 != C_PARK || c3 != C_PARK || (fabsf(x - 2590) < 40 && fabsf(z - 212) < 15)) continue; float y = height(x, z), s = r.r(0.7f, 1.6f);
+        Rng r(hash2(k, 777)); float x = 2590 + r.r(-100, 100), z = 214 + r.r(-52, 52); if (!inChunk(x, z)) continue; uint8_t c = cellAt(x, z), c2 = cellAt(x + 5, z), c3 = cellAt(x - 5, z); if (c != C_PARK || c2 != C_PARK || c3 != C_PARK || (fabsf(x - 2590) < 40 && fabsf(z - 212) < 15)) continue; float y = height(x, z), s = r.r(0.7f, 1.6f); Inked ink_(g);
         static const RGB BG[] = {rgb(44, 44, 52), rgb(60, 60, 70), rgb(236, 236, 230), rgb(60, 116, 78), rgb(150, 116, 78)};
         g.op.cylinder({x, y - 0.2f, z}, 2.6f * s, 0.8f * s, 2.2f * s, 7, BG[r.i(0, 4)]); for (int j = 0; j < 5; j++) { float a = x + r.r(-2.6f, 2.6f) * s, b = z + r.r(-2.6f, 2.6f) * s; g.op.cylinder({a, y, b}, 0.8f, 0.2f, r.r(0.7f, 1.2f), 5, BG[r.i(0, 4)]); } if (k % 5 == 0) g.op.box(x - 0.8f, y + 1.8f * s, z - 0.5f, x + 0.9f, y + 1.8f * s + 0.9f, z + 0.5f, rgb(206, 90, 70)); g.boxes.push_back({x - 2 * s, z - 2 * s, x + 2 * s, z + 2 * s, y + 1.6f * s});
     }
-    if (inChunk(4160, 1210)) {   // Pleasure Island: what's left of the naval base after a festival
-        float x = 4160, z = 1240, y = groundMax(x - 26, z - 40, x + 26, z + 40);
-        for (int k = 0; k < 3; k++) { float a = z - 62 + k * 40; float b0 = height(x, a + 9); solid(g, x - 16, b0 - 2, a, x + 16, b0 + 6, a + 18, k & 1 ? rgb(220, 210, 180) : rgb(190, 200, 196)); barrel(g, true, x - 16.5f, a - 0.5f, x + 16.5f, a + 18.5f, b0 + 6, 5, k & 1 ? rgb(120, 140, 128) : rgb(168, 100, 76), rgb(206, 200, 184)); g.op.box(x - 16.2f, b0, a + 4, x - 16.04f, b0 + 5, a + 14, rgb(60, 64, 76), false); }
-        (void)y;
-    }
-    if (inChunk(210, 1716)) {   // the restaurant on the cliff, prices to match the drop
-        float x = 206, z = 1716, y = groundMax(x - 16, z - 10, x + 16, z + 10); if (cellAt(x, z) != C_WATER) { solid(g, x - 18, y - 4, z - 9, x + 18, y + 7, z + 9, rgb(246, 244, 236)); g.op.box(x - 18.6f, y + 7, z - 9.6f, x + 18.6f, y + 7.8f, z + 9.6f, rgb(70, 110, 130)); solid(g, x - 8, y + 7, z - 6, x + 10, y + 12, z + 6, rgb(246, 244, 236), false); g.op.box(x - 8.5f, y + 12, z - 6.5f, x + 10.5f, y + 12.7f, z + 6.5f, rgb(70, 110, 130));
-            for (int k = 0; k < 8; k++) for (int s = 0; s < 2; s++) { float a = x - 16.6f + k * 4.2f, b = s ? z + 9.05f : z - 9.05f; V3 p = {a, y + 2, b}, q = {a + 3.2f, y + 2, b}, u = {a + 3.2f, y + 5.6f, b}, w = {a, y + 5.6f, b}; if (s) { g.op.quad(p, q, u, w, rgb(86, 128, 150)); g.neon.quad(p + V3{0, 0, 0.03f}, q + V3{0, 0, 0.03f}, u + V3{0, 0, 0.03f}, w + V3{0, 0, 0.03f}, rgb(190, 140, 70)); } else g.op.quad(q, p, w, u, rgb(86, 128, 150)); } g.glows.push_back({{x, y, z + 13}, rgb(255, 214, 150), 12}); }
-    }
+    if (inChunk(4160, 1210)) pleasureIsland(g), islandCamp(g);
+    if (inChunk(210, 1716)) cliffRestaurant(g);
+    if (inChunk(2952, 762)) pierGate(g);
+    if (inChunk(1312, 3472)) racetrack(g);
+    lakeMercedes(g, inChunk); siteExtras(g, inChunk);
 }
 static void mercTowers(Gen &g, const InChunk &inChunk) {   // thirteen floors, a plan like a plus sign, all identical so nobody finds their own door
     for (auto &t : MERC) { float x = t[0], z = t[1]; if (!inChunk(x, z)) continue; float y = groundMin(x - 15, z - 15, x + 15, z + 15); RGB w = rgb(226, 212, 186), w2 = rgb(206, 188, 158); const float H0 = 40;
@@ -353,7 +328,7 @@ static void shoreLandmarks(Gen &g, int ci, int cj, const InChunk &inChunk) {
         Rng br(hash2(p.num, j * 2 + side, 999)); float t = 18 + j * 44.f, x = p.vert ? (side ? p.x1 + 3 : p.x0 - 3) : p.x1 - t, z = p.vert ? p.z0 + t : (side ? p.z1 + 6.5f : p.z0 - 6.5f);
         if (br.f() > 0.45f || !inChunk(x, z)) continue; if (!isWater(x - 3, z - 7) || !isWater(x + 3, z + 7) || !isWater(x + 3, z - 7) || !isWater(x - 3, z + 7)) continue; boat(g, x, z, br);
     }
-    if (inChunk(3363, 1238)) ferryBuilding(g);
+    if (inChunk(3363, 1238)) { ferryBuilding(g); ferryExtras(g); }
     if (inChunk(3413, 1684)) ballpark(g);
     mercTowers(g, inChunk); bridges(g, ci, cj, inChunk); parkThings(g, inChunk); islands(g, inChunk); notices(g, inChunk);
 }

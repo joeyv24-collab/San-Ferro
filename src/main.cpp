@@ -1,6 +1,7 @@
 // San Ferro: main loop, player, camera, HUD.
 #include "platform.h"
 #include "render.h"
+extern long vboBytes;
 #include "world.h"
 #include "model.h"
 #include "vehicle.h"
@@ -1845,7 +1846,7 @@ int main() {
             glFinish(); double tEnd = plat_time();
             perfU += tRender0 - tFrame0; perfR += tEnd - tRender0; perfMax = std::max(perfMax, tEnd - tFrame0); perfD += perfDraws; perfT += perfTris;
             if (++perfN == 150) {
-                printf("PERF update %.2fms render %.2fms worst %.1fms draws %ld tris %ld peds %d cars %d\n", perfU / perfN * 1000, perfR / perfN * 1000, perfMax * 1000, perfD / perfN, perfT / perfN, (int)peds::list.size(), (int)cars.size());
+                printf("PERF update %.2fms render %.2fms worst %.1fms draws %ld tris %ld peds %d cars %d vbo %.1fMB\n", perfU / perfN * 1000, perfR / perfN * 1000, perfMax * 1000, perfD / perfN, perfT / perfN, (int)peds::list.size(), (int)cars.size(), vboBytes / 1048576.f);
                 perfU = perfR = perfMax = 0; perfD = perfT = 0; perfN = 0;
             }
         }
