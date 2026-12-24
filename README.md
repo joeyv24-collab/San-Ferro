@@ -12,8 +12,10 @@ A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
 
 ## Visual pass: people, streets, HUD
 
-- **New NPC bodies** - every civilian, cop, NOOSE, FIB agent, soldier and gang member: a tapered chest over a narrower waist, pelvis and belt, neck, bigger CTW-style heads, and faces (eyes with catchlights, brows, nose, mouth). Fringes, ears, beards, sunglasses, tie, hoodie pocket and strings, tee prints. Uniforms get badges, radios and holsters (LCPD), mag pouches and a back band (NOOSE), shades (FIB) and a pack (army); gang members can wear a bandana. Lighting snaps to three or four flat bands like the DS toon shading. Faces and small details only build within about 42 m, so distant crowds stay cheap.
-- **Animation** - breathing and weight shifting at rest, shoulders twisting against the hips when walking, a two-handed aim, chin up when sprinting, brows up and mouth open when scared. People turn their heads to watch you go by, and turns ease round instead of snapping.
+- **The people** (`src/cast.cpp`, built by `tools/cast.py`) - 39 kinds of San Ferran, each a proper rounded body with a 15-bone skeleton, put together from about 180 pieces (bottoms, tops, heads, things to carry) and hundreds of colours, so no two look the same. Cops, the SWOT team, FYI agents, soldiers, gangs, shop clerks and bank staff have their own clothes. Two clean tones like a comic panel and an ink outline that stays about a pixel wide.
+- **How they move** - 42 clips from `tools/cast_clips.py`, blended by how fast they're really going: several walks, a jog, a run, a panic. They chat with their hands, laugh, text, phone, dance, cower, put their hands up, get knocked down either way and get up again. Umbrellas come out in the rain. Four breeds of dog.
+- **What they cost** - no more than the old ones: vertices that move together share one matrix, colours come from a small table per person, faces only up close, and the lot goes to the screen in two draws. People built into the scenery (sunbathers, audiences, the wedding) are a lighter version in `src/people.inc`.
+- **In Blender** - `blender -b --factory-startup --python tools/cast_blend.py -- assets/cast.bin "San Ferro People.blend" sheet.png` builds a file with everybody dressed, rigged and named, and every move as an action.
 - **Streets** - kerbstones with an ink edge wherever road meets pavement, plus patched asphalt, cracks, manholes, oil drips and storm drains on the roads. All baked into the city mesh.
 - **HUD** - crew chips restyled in the HUD's ink style, each with a colour avatar and an hp track that turns amber when low. Big comic titles (district names, WASTED/BUSTED) take 6 text passes instead of 18.
 - **Model sheet** (debug): `lineup 1|2|3 [heading]` stands rows of civilians / cops and gangs / poses beside you, and `camh N` pulls the camera in.
@@ -38,8 +40,8 @@ A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
 **Cops follow Chinatown Wars' ladder.**
 - **1 star:** cruisers tail you at a distance (no ramming). Officers on foot use the nightstick and try to cuff you.
 - **2 stars:** they shoot, ram and try to run you off the road.
-- **3 stars:** the chopper joins, roadblocks go up, and NOOSE Enforcers arrive. They're black vans that take more to stop, with SMG teams.
-- **4 stars:** FIB agents in black Velas (fast, a bit easier to stop), wearing suits and carrying SMGs. Spike strips appear.
+- **3 stars:** the chopper joins, roadblocks go up, and SWOT Enforcers arrive. They're black vans that take more to stop, with SMG teams.
+- **4 stars:** FYI agents in black Velas (fast, a bit easier to stop), wearing suits and carrying SMGs. Spike strips appear.
 - **5 stars:** more units, sent faster, and the chopper's marksman.
 - **6 stars:** the army arrives in olive trucks that are very hard to stop, with soldiers carrying SMGs and shotguns.
 
@@ -101,9 +103,9 @@ your look, your car, your partner, your face. Lit means you still match; struck 
 - Lose them and the area stays hot for a couple of minutes (red patch on the radar, "AREA STILL HOT"). Extra
   patrols work it, and a cop who spots you there looking the same gets a long look ("?"). Stay in sight and
   you're wanted again.
-- The plate stays on file a while longer: a respray at Pay 'n' Spray clears the car.
+- The plate stays on file a while longer: a respray at Spray & Pray clears the car.
 
-**Van jobs (Chinatown Wars).** Ammu-Nation trucks (blue star on the roof) and gang product vans (their colour
+**Van jobs (Chinatown Wars).** Pew & Sons trucks (blue star on the roof) and gang product vans (their colour
 striped on the roof) drive around. Jack one, lose any cops, and drive it into a purple lockup ring (five round the
 city, "L" on the radar). TRIANGLE to crack it: torch the doors by holding R and keeping the right stick on the
 spark, or crowbar the van by pumping the left stick, then pick a panel. Loot goes to the stash: gun crates and
@@ -163,7 +165,7 @@ A 5-agent pass over performance, graphics, gameplay and the world. Measured with
 **Cops can only see what's in front of them:** buildings block their line of sight, so crimes behind a wall go unwitnessed.
 **Losing the cops (GTA-style search):** when no cop can see you, the stars blink and they search outward from where they last saw you, guessing you kept going the same way. The chopper's searchlight sweeps that area, and it only locks on again if the light finds you. Stay unseen and you lose a star at a time, faster once you're well clear of that spot. **SPOTTED!** resets the clock. Right after a crime, dispatch talks them onto you for a few seconds.
 **PIT manoeuvres (3+ stars):** cruisers line up on your back wheel and cut in to spin you out.
-**Spike strips (4+ stars):** roadblocks lay spikes 20 m short of the cars. Shredded tyres mean a lower top speed, less grip and a wandering car until a Pay 'n' Spray.
+**Spike strips (4+ stars):** roadblocks lay spikes 20 m short of the cars. Shredded tyres mean a lower top speed, less grip and a wandering car until a Spray & Pray.
 **Partners:** they walk round walls and parked cars instead of into them, sprint to keep up, hold their spot when you stop, and stay behind the way you're heading (aiming doesn't send them running round you). Lost partners reappear just off screen.
 
 ## Safehouse rooms
@@ -217,7 +219,7 @@ Like GTA 6 and Chinatown Wars, the city is the point. All of this is on the rada
 - **Taxi**, overhauled: fares now come in types. *Rush jobs* tip big for speed; *nervous tourists* stop tipping at the first bump; *thrill seekers* pay for air; *groups* have two stops. The meter runs and passengers react to your driving.
 - **Police car missions** (vigilante), overhauled: each call is a different crime. *Stolen cars*: beat one up until it gives up, then stop next to it to **arrest** for double pay. *Armed robbers* shoot back. *Street racers* come in pairs. *Gang hit squads* come for you.
 - **Noodle run** (new; Lucky Bowl's Pico in Lantern, "N" on the radar): drive past customers slowly to hand over orders before they go cold, then go back to the shop to reload. Gold perk: stamina lasts twice as long.
-- **Ammu-Nation run** (new; the Bison at Ammu-Nation, "A"): stop at each drop to unload crates while rival crews ambush the truck. Gold perk: 100 free rounds a day.
+- **Pew & Sons run** (new; the Bison at Pew & Sons, "A"): stop at each drop to unload crates while rival crews ambush the truck. Gold perk: 100 free rounds a day.
 - **Tattoo parlors** (new, "I"): work a 5-customer shift as the artist. Trace the stencil with your finger on the touchscreen. Pay depends on coverage, neatness and speed; two botched jobs end the shift. 25 tattoos earns a 20% trade discount at Threadz and Clipperz.
 
 **Cable cars** ("C"): maroon-and-cream cars run three loops through the hills and stop at each stop. Press △ to hop on, even mid-chase if one is slow enough. On board you get your breath back, heal, and can shoot from the running board; stay out of cop sight for a while and the heat drops. △ hops off.
@@ -359,7 +361,7 @@ Get in the right vehicle and press **SELECT** to start (SELECT again quits). Hop
 ### Also new
 - **Hotwiring** (CTW): parked Vela GTs are locked. Spin the right stick (or rub the front touch screen) to start one. Take longer than ~3.5 s and the alarm goes off.
 - **△ behind a car now only opens the trunk when there's something to move.** Otherwise it steals the car like you'd expect.
-- New vehicle: **Ambulance** (shows up in traffic and at the hospital, registers at a Pay 'n' Spray).
+- New vehicle: **Ambulance** (shows up in traffic and at the hospital, registers at a Spray & Pray).
 
 ## Bags + trunks
 
@@ -373,7 +375,7 @@ Goods now travel in **bags**, not in your pockets.
 - Bags, trunks and garaged cars are saved (save format SFS2; old saves still load).
 - Ready for later: bags belong to a per-character slot (3 crew), so handoff between protagonists will plug straight into phase 5.
 
-## Phase 3: property, the stash, Pay 'n' Spray
+## Phase 3: property, the stash, Spray & Pray
 
 - **Safehouses**: 17 across San Ferro. You start with the Lantern Walk-up; the
   rest cost $6,000–$15,000 (green marker = yours, yellow = for sale). Inside:
@@ -388,7 +390,7 @@ Goods now travel in **bags**, not in your pockets.
   **Tip-off emails** about cheap stock or big buyers expire after 2 days.
 - **100 CCTV cameras** on the traffic-light poles: shoot them out to cut prices
   (up to −40%) and reduce raids.
-- **Pay 'n' Spray** (5 drive-through arches): respray + repair for $100, which also
+- **Spray & Pray** (5 drive-through arches): respray + repair for $100, which also
   clears your stars if no cop saw you drive in (the clock jumps 3 hours, then
   probation); **register** a stolen car into a garage; **sell** up to 3 cars a day.
 - **Garages and personal cars**: each garage holds 2 cars. Drive a registered car
@@ -397,7 +399,7 @@ Goods now travel in **bags**, not in your pockets.
 - **Ferro Motors** (Market South): buy a Feroce, Cabbie, Mule or Vela GT in any
   colour, delivered and registered.
 - **PDA (START)**: map with waypoint, mail, goods and turf, property, stats.
-  Radar blips for safehouses, Pay 'n' Sprays, dealers, the dealership and the
+  Radar blips for safehouses, Spray & Prays, dealers, the dealership and the
   waypoint.
 - **Save/load**: `ux0:data/SanFerro/save.dat`, loaded automatically on boot.
 - **Wanted fixes from the research**: takedowns needed = your star count;
@@ -480,7 +482,7 @@ Goods now travel in **bags**, not in your pockets.
 | ○ | crouch / stand; twice = dodge roll (nothing hits you mid-roll) | nitro (hold); style fills the bottle |
 | R | fire / punch | gas |
 | L | lock on / next target; shout in a robbery | brake / reverse |
-| △ | steal car, use, enter, pick up | get out / Pay 'n' Spray / garage |
+| △ | steal car, use, enter, pick up | get out / Spray & Pray / garage |
 | □ | weapons page (time stops): weapons, mask, outfit. In a robbery next to someone cowering: hostage | weapons page |
 | D-pad → | crew wheel (time stops): switch, follow, drive, loot, attack, bags | same |
 | D-pad ↑/↓ | next / previous weapon; hold: outfit / drop bag | next / previous weapon |
@@ -536,7 +538,7 @@ The game picks the mesh per crew slot in `selectModel()` in `main.cpp`.
 
 1. ✅ Engine, streaming, full district layout, Neato, cars and driving
 2. ✅ Traffic and pedestrians, police and the wanted system
-3. ✅ Safehouses with the stash, buying property, garages, Pay 'n' Spray registration
+3. ✅ Safehouses with the stash, buying property, garages, Spray & Pray registration
 4. ✅ Taxi, vigilante, firefighter, paramedic jobs with gold perks; robberies with dirty cash
 5. ✅ Three-person crew: GTA 6-style partner menu (meet up, you drive, split up, distract law, pull over, speed up), L to talk, getaway driver, bag handoff, partner AI that reacts to the situation (Nyx's models still to come)
 6. Missions, after a full feature breakdown of Chinatown Wars and GTA 6
@@ -544,7 +546,7 @@ The game picks the mesh per crew slot in `selectModel()` in `main.cpp`.
 ## Code map
 
 - `sneak.cpp` snap gun + slim jim, `backdoor.inc` / `backdraw.inc` quiet robberies, `green.inc` trees + street furniture, `sea.inc` the bay, `paint.inc` road paint + graffiti
-- `lots.inc` the prop-stage kit (`Set`) and back yards, `roofs.inc` / `roofs2.inc` rooftop scenes, `shore.inc` / `shore2.inc` landmarks round the edge and in the park, `inside.inc` what's inside the shops
+- `lots.inc` the prop-stage kit (`Set`) and back yards, `roofs.inc` / `roofs2.inc` rooftop scenes, `shore.inc` / `shore2.inc` landmarks round the edge and in the park, `inside.inc` what's inside the shops, `people.inc` people who are part of the scenery
 
 | File | What |
 |---|---|
@@ -552,12 +554,13 @@ The game picks the mesh per crew slot in `selectModel()` in `main.cpp`.
 | `src/vehicle.cpp` | car models and arcade physics |
 | `src/main.cpp` | player, camera, HUD, day/night, busted/wasted, main loop |
 | `src/traffic.cpp` | lane driving AI and police grid navigation |
-| `src/peds.cpp` | pedestrians and cops on foot |
+| `src/peds.cpp` | pedestrians and cops on foot: what they decide to do |
+| `src/cast.cpp` | the same people as bodies: outfits, poses, skinning, dogs |
 | `src/police.cpp` | wanted level, witnesses, takedowns, evasion |
 | `src/fx.cpp` | smoke, fire, explosions, siren lights, skid marks |
 | `src/weapons.cpp` | guns, hitscan, tracers, lock-on, pickups |
 | `src/econ.cpp` | goods, dealers, gangs, tip-offs, CCTV |
-| `src/prop.cpp` | safehouses, garages, Pay 'n' Spray, dealership, save/load |
+| `src/prop.cpp` | safehouses, garages, Spray & Pray, dealership, save/load |
 | `src/ui.cpp` | menus and the PDA |
 | `src/jobs.cpp` | side jobs: taxi, vigilante, firefighter (water cannon), paramedic, depots, gold perks |
 | `src/audio.cpp` | synthesized sound: mixer, Vita audio thread, WAV capture on Linux (`SF_AUDIO_WAV`) |

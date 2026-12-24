@@ -160,7 +160,7 @@ int markers(float *xz, RGB *col, int max) { if (max < 1 || !target(xz[0], xz[1])
 void drawWorld(float clock) {
     if (ev == E_NONE) return; float tx, tz; float pulse = 0.85f + 0.15f * sinf(clock * 5);
     if (target(tx, tz)) { act::ring(tx, tz, (ev == E_PURSE ? 2.6f : 5.5f) * pulse, colour()); act::column(tx, tz, 1.6f, 20, colour(), 130); }
-    if ((ev == E_PURSE || (ev == E_RIDE && phase == 0)) && act::visible(bx, bz, 90)) peds::drawFixture(bx, bz, atan2f(P.x - bx, P.z - bz), look, 0, fmodf(clock, 0.8f) < 0.5f);   // waving both arms
+    if ((ev == E_PURSE || (ev == E_RIDE && phase == 0)) && act::visible(bx, bz, 90)) peds::drawFixture(bx, bz, atan2f(P.x - bx, P.z - bz), look, 0, false, cast::CIV, cast::C_WAVE);   // waving both arms
     if (ev == E_PURSE && phase == 1) { MeshBuilder &m = act::mesh(); float y = world::height(x, z) + 0.45f + 0.12f * sinf(clock * 4); m.box(x - .45f, y, z - .2f, x + .45f, y + .6f, z + .2f, rgb(230, 60, 130)); m.box(x - .2f, y + .6f, z - .05f, x + .2f, y + .8f, z + .05f, rgb(120, 20, 60)); }
 }
 void hud() {

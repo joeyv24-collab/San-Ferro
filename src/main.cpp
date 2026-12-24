@@ -824,7 +824,7 @@ static void updatePlayer(const Input &in0, float dt) {
             showPopup("CAR STORED");
         }
         else if ((in.pressed & B_TRIANGLE) && fabsf(carSpeed(c)) < 8) {
-            if (garage >= 0 && slow) showPopup("REGISTER IT AT A PAY 'N' SPRAY FIRST");
+            if (garage >= 0 && slow) showPopup("REGISTER IT AT A SPRAY & PRAY FIRST");
             exitCar();
         }
     }
@@ -1460,8 +1460,8 @@ static const char *prompt() {
     static char b[64];
     if (P.car >= 0) {
         Car &c = cars[P.car];
-        if (prop::atSpray(c.x, c.z) >= 0) return "TRIANGLE: PAY 'N' SPRAY";
-        if (prop::atGarage(c.x, c.z) >= 0) return c.personal >= 0 ? "TRIANGLE: STORE CAR" : "NOT REGISTERED - USE A PAY 'N' SPRAY";
+        if (prop::atSpray(c.x, c.z) >= 0) return "TRIANGLE: SPRAY & PRAY";
+        if (prop::atGarage(c.x, c.z) >= 0) return c.personal >= 0 ? "TRIANGLE: STORE CAR" : "NOT REGISTERED - USE A SPRAY & PRAY";
         if (const char *j = jobs::prompt()) return j;
         if (const char *a = act::prompt()) return a;
         if (P.hide) return 0; if (police::stars() > 0 && !P.passenger && fabsf(carSpeed(c)) < 1.8f && !isBoat(c.type)) return "HOLD CIRCLE: ENGINE OFF, GET DOWN";
@@ -1603,7 +1603,7 @@ int main() {
     plat_log("boot: world");
     world::init();
     double tb1 = plat_time(); plat_log("boot: neato.mdl");
-    models[0].load("neato.mdl");
+    cast::load(); if (getenv("SF_LOG")) printf("CAST %d kinds\n", cast::ready() ? cast::recipes() : 0); models[0].load("neato.mdl");
     plat_log("boot: nyx.mdl"); models[1].load("nyx.mdl");
     plat_log("boot: nexa.mdl"); models[2].load("nexa.mdl"); plat_log("boot: models done");
     double tb2 = plat_time();
@@ -1775,7 +1775,7 @@ int main() {
         beginBatch();   // every blob shadow, skid and scorch in as few draws as the state allows
         updateWheels(animDt, camX, camZ);
         for (auto &c : cars) { float dx = c.x - camX, dz = c.z - camZ; if (dx * dx + dz * dz < 260 * 260 && cull::sphere(c.x - 1.5f, c.y, c.z - 1.3f, 6.5f)) drawCarShadow(c); }
-        if (P.car < 0) blob(P.x - 1.1f, P.z - 0.95f, 1.1f, 110);
+        if (P.car < 0) { VtxVec sv; peds::personShadow(sv, P.x, P.z, P.h, P.crouch ? 2.3f : 3.5f, false, 118); drawArrays(sv.data(), (int)sv.size()); }
         peds::drawShadows();
         gas::draw(); fx::drawSkids(); fx::drawScorches();
         endBatch();

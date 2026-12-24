@@ -158,3 +158,15 @@ Everything in the city that scored 8 or lower got another go.
 120. **The docks:** containers have ribs and labels (LIVE BEES, NOT DRUGS, EVERSTUCK).
 121. **Indoors:** the pawn shop is full of other people's stuff, the bank has a loans desk and a gold pig, the jeweller has a chandelier, and every safehouse looks lived in: a cat, pizza, an arcade machine, THE PLAN on the whiteboard.
 122. **Memory:** all of that, and the city uses less memory than before. It loads what's near you or ahead of you, keeps outlines and plain shapes in a smaller format, and builds each block in smaller bites so there's less chance of a hitch.
+
+## The people update
+
+123. **Everybody is new.** 39 kinds of people instead of blocky ones: tech bros, tourists, builders, goths, joggers, cyclists, drag queens, old ladies, leather daddies, a burner, a man in a bathrobe, and one or two who forgot to get dressed (censored). Real shapes, rounded heads, hair, hats, bags and clothes, mixed from about 180 pieces.
+124. **They move like people.** 42 new animations: different walks for different people, jogging, running, panicking, chatting with their hands, laughing, texting, calling, dancing, cowering, hands up, punching, falling both ways and getting back up. One thing flows into the next.
+125. **Uniforms:** cops, the SWOT team, FYI agents, the army, gangs in their colours, shop clerks in aprons, bankers in suits.
+126. **Rain:** about half of them have an umbrella. The other half hunch.
+127. **Shadows** are shaped like people now, for you as well as them.
+128. **Dogs:** hounds, sausages, fluffs and frenchies, with collars, trotting legs and wagging tails.
+129. **The scenery's people** match: sunbathers, the hot tub, roof yoga, the wedding, the crowds at the stages.
+130. **More of them:** a few more people on every street, for the same work as before.
+131. **Our own names:** the last borrowed ones are gone. The gun shop is Pew & Sons, the respray is Spray & Pray, and the heavy police are the SWOT team and the FYI.

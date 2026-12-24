@@ -10,7 +10,7 @@
 #include <algorithm>
 
 namespace jobs {
-static const char *NAMES[NJOBS] = {"TAXI", "VIGILANTE", "FIREFIGHTER", "PARAMEDIC", "NOODLE RUN", "AMMU-NATION RUN"};
+static const char *NAMES[NJOBS] = {"TAXI", "VIGILANTE", "FIREFIGHTER", "PARAMEDIC", "NOODLE RUN", "PEW & SONS RUN"};
 static const int VEH[NJOBS] = {CAR_CABBIE, CAR_CRUISER, CAR_ENGINE, CAR_AMBULANCE, CAR_PICO, CAR_BISON};
 static const int GOLD[NJOBS] = {25, 12, 12, 12, 8, 8};
 static const char *PERKS[NJOBS] = {"FARES PAY DOUBLE", "MAX HEALTH 150", "FIREPROOF", "HEALTH REGENERATES", "STAMINA LASTS TWICE AS LONG", "100 FREE ROUNDS EVERY DAY"};
@@ -467,7 +467,7 @@ bool update(const Input &in, float dt, float camYaw) {
         }
     }
     // perks
-    { static int lastDay = -1; if (gold(J_AMMU) && day != lastDay) { if (lastDay >= 0) { weapons::inv.ammo[weapons::W_PISTOL] += 60; weapons::inv.ammo[weapons::W_SMG] += 40; showPopup("AMMU-NATION: 100 ROUNDS ON THE HOUSE"); } lastDay = day; } }
+    { static int lastDay = -1; if (gold(J_AMMU) && day != lastDay) { if (lastDay >= 0) { weapons::inv.ammo[weapons::W_PISTOL] += 60; weapons::inv.ammo[weapons::W_SMG] += 40; showPopup("PEW & SONS: 100 ROUNDS ON THE HOUSE"); } lastDay = day; } }
     if (gold(J_MED) && P.health > 0 && P.health < maxHealth()) P.health = std::min(maxHealth(), P.health + 1.5f * dt);
     if (kind < 0) return used;
     Car *v = carById(vehId);
@@ -610,7 +610,7 @@ void drawHUD() {
     if (nextT > 0) tm = -1;
     if (kind == J_TAXI) { if (phase == 2 && fare != F_PLAIN) snprintf(b, sizeof b, "TAXI  %s  $%d", FTYPE[fare], 15 + (int)(tripDist * 0.06f) + (int)meter); else snprintf(b, sizeof b, "TAXI  FARES %d", count); }
     else if (kind == J_NOODLE) snprintf(b, sizeof b, "NOODLE RUN  ROUND %d", level);
-    else if (kind == J_AMMU) snprintf(b, sizeof b, "AMMU-NATION  ROUND %d", level);
+    else if (kind == J_AMMU) snprintf(b, sizeof b, "PEW & SONS  ROUND %d", level);
     else if (kind == J_MED) snprintf(b, sizeof b, "PARAMEDIC  SAVED %d", count);
     else snprintf(b, sizeof b, "%s  LEVEL %d", NAMES[kind], level);
     float w = std::max(textWidth(b, 2.4f), textWidth(objective, 2.f)) + 120;

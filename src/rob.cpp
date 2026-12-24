@@ -947,11 +947,9 @@ void drawWorld(float tm) {
         float lie = n.state == N_DEAD || n.state == N_KO ? 1.f : 0.f;
         bool up = n.state == N_HANDSUP || n.state == N_HOSTAGE || (n.state == N_DOWN && n.role != R_CUSTOMER);
         uint32_t look = n.role == R_GUARD ? 0xC0FFEEu : n.role == R_TELLER ? (n.look | 1u) : n.look;
-        if (n.state == N_DOWN && n.role == R_CUSTOMER) {   // crouched on the floor, hands on head
-            glPushMatrix();
-            M4 sq = m4trans(n.x, world::height(n.x, n.z), n.z) * m4scale3(1, 0.55f, 1) * m4trans(-n.x, -world::height(n.x, n.z), -n.z);
-            glMultMatrixf(sq.m); peds::drawFixture(n.x, n.z, n.h, look, 0, true); glPopMatrix();
-        } else peds::drawFixture(n.x, n.z, n.h, look, lie, up);
+        const int kind = n.role == R_GUARD ? cast::COP : n.role == R_TELLER ? cast::BANKER : n.role == R_CLERK ? (stores[act].L.type == JEWEL ? cast::BANKER : cast::CLERK) : cast::CIV;
+        const int doing = n.state == N_DOWN && n.role == R_CUSTOMER ? cast::C_COWER : n.state == N_CALL ? cast::C_PHONE : n.state == N_FIGHT ? cast::C_GUARD : -1;
+        peds::drawFixture(n.x, n.z, n.h, look, lie, up && doing != cast::C_COWER, kind, doing);
         if (n.state == N_CALL) {   // phone to the ear
             VtxVec ph; quadFlat(ph, n.x, world::height(n.x, n.z) + 4.2f, n.z, 0.45f, rgb(255, 255, 255), 255);
             MeshBuilder pm; pm.box(n.x - 0.2f, world::height(n.x, n.z) + 4.0f, n.z - 0.12f, n.x + 0.2f, world::height(n.x, n.z) + 4.6f, n.z + 0.12f, rgb(40, 32, 28));

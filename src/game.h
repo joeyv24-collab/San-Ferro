@@ -1,6 +1,7 @@
 #pragma once
 // Shared game state for the systems that live in separate files.
 #include "render.h"
+#include "cast.h"
 #include "vehicle.h"
 #include "platform.h"
 #include <vector>
@@ -66,17 +67,15 @@ struct Ped {
     uint8_t unit = 0;   // cops: 0 LCPD, 1 NOOSE, 2 FIB, 3 army (CTW's ladder)
     uint8_t ev = 0;     // 1: the purse snatcher (events.cpp): never stops running from you
     float hs = 1e9f;    // drawn heading: eases toward h so snap turns read as a turn
+    float downT = 0, punchT = 9, air = 0, headTurn = 0; uint8_t fall = 0, punchN = 0;   // how long they've been down, which way they went (0 back, 1 front, 2 shot), last swing
+    cast::Memo memo;
 };
 namespace peds {
-struct Actor {   // a named character on a set: what they wear and how they're standing
-    RGB skin{224, 176, 140}, hair{60, 40, 30}, top{200, 60, 40}, pants{40, 40, 50}; int style = 2, hat = 0, cut = 0; float wide = 1, tall = 1; bool tache = false, loud = false, shadow = false; int talk = 0, prop = 0;
-    float arL = 0, elL = 0.2f, sprL = -0.06f, arR = 0, elR = 0.2f, sprR = 0.06f, lean = 0, headTurn = 0, headTilt = 0, twist = 0, lit[3] = {1, 1, 1};
-};
-void drawActor(const Actor &a, float x, float y, float z, float h, float scale = 1);
 extern std::vector<Ped> list;
 void update(float dt);
 void draw();
 void drawShadows();
+void personShadow(VtxVec &v, float x, float z, float h, float tall, bool lying, uint8_t a);
 void ejectDriver(const Car &c, bool cop);    // carjacking: driver hops out
 void flung(float x, float z, float vx, float vz);
 void spawnCops(Car &c, int n);
@@ -90,7 +89,7 @@ bool unarmedFighterAt(float x, float z);
 bool subdue(float x, float z);             // a partner floors a civilian brawler (no crime)   // a civilian swinging at you (for the crew)
 int punch(float x, float z, float h);        // returns index hit or -1
 void clearCops();
-void drawFixture(float x, float z, float h, uint32_t look, float lie = 0, bool handsUp = false);
+void drawFixture(float x, float z, float h, uint32_t look, float lie = 0, bool handsUp = false, int kind = 0, int act = -1);
 void hose(float x, float z, float h, float range);   // fire-engine water knocks people over
 bool nearestCop(float x, float z, float r, float &cx, float &cz);
 Ped &spawnThief(float x, float z);

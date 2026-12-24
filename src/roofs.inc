@@ -18,11 +18,10 @@ struct Roof {
     void text(const char *s, float b, float size, RGB c, float most = 0.92f, float h = 0.1f) { ::town::Art A(&g.op, 0, m4id()); size = std::min(size, 2 * W * most / std::max(1.f, ::town::Art::textW(s, 1))); A.text(s, p(0, b - size / 2, h), {r.x, 0, r.z}, {u.x, 0, u.z}, size, c, 1.15f); }
     RGB skin() { static const RGB S[] = {rgb(240, 200, 168), rgb(212, 158, 118), rgb(150, 100, 70), rgb(108, 70, 50), rgb(250, 176, 150)}; return S[rn.i(0, 4)]; }
     RGB hair() { static const RGB S[] = {rgb(40, 30, 34), rgb(110, 66, 40), rgb(232, 196, 110), rgb(196, 70, 50), rgb(236, 120, 180), rgb(210, 208, 214)}; return S[rn.i(0, 5)]; }
-    void lying(float a, float b, float h, RGB sk, RGB top, RGB bot) {
-        box(a - 0.34f, b - 1.35f, h, a - 0.05f, b - 0.35f, h + 0.24f, sk); box(a + 0.05f, b - 1.35f, h, a + 0.34f, b - 0.35f, h + 0.24f, sk); box(a - 0.38f, b - 0.4f, h, a + 0.38f, b, h + 0.3f, bot); box(a - 0.4f, b, h, a + 0.4f, b + 0.72f, h + 0.32f, top);
-        box(a - 0.68f, b - 0.1f, h, a - 0.44f, b + 0.7f, h + 0.2f, sk); box(a + 0.44f, b - 0.1f, h, a + 0.68f, b + 0.7f, h + 0.2f, sk); box(a - 0.24f, b + 0.8f, h, a + 0.24f, b + 1.25f, h + 0.42f, sk); box(a - 0.27f, b + 1.12f, h, a + 0.27f, b + 1.36f, h + 0.46f, hair());
-    }
-    void standing(float a, float b, float h, RGB top, RGB bot) { shade_(a, b, 0.3f, 0.25f, 1.9f); RGB sk = skin(), hr = hair(); box(a - 0.26f, b - 0.17f, h, a + 0.26f, b + 0.17f, h + 0.85f, bot); box(a - 0.42f, b - 0.22f, h + 0.85f, a + 0.42f, b + 0.22f, h + 1.55f, top); box(a - 0.23f, b - 0.23f, h + 1.6f, a + 0.23f, b + 0.23f, h + 2.02f, sk); box(a - 0.26f, b - 0.26f, h + 1.95f, a + 0.26f, b + 0.26f, h + 2.14f, hr); }
+    M4 spot(float a, float b, float h, float yaw = 0) const { V3 o = p(a, b, h); M4 m = m4id(); m.m[0] = r.x; m.m[2] = r.z; m.m[8] = -u.x; m.m[10] = -u.z; m.m[12] = o.x; m.m[13] = o.y; m.m[14] = o.z; return m * m4roty(yaw); }   // looking down the page, at the camera
+    void body(float a, float b, float h, int pose, RGB sk, RGB top, RGB bot, float yaw = 0, float k = 1.12f) { ::town::Art A(&g.op, &g.ink, m4id()); A.iw = 0.05f; mannequin(A, spot(a, b, h, yaw), pose, sk, hair(), top, bot, k); }
+    void lying(float a, float b, float h, RGB sk, RGB top, RGB bot) { body(a, b, h, MQ_LIE, sk, top, bot); }
+    void standing(float a, float b, float h, RGB top, RGB bot, int pose = MQ_STAND) { shade_(a, b, 0.3f, 0.25f, 1.9f); body(a, b, h, pose, skin(), top, bot, rn.r(-0.7f, 0.7f)); }
     // the censor: a patch of big soft squares, hovering just above the evidence
     void mosaic(float a, float b, float hw, float hl, float h, RGB sk) { for (int i = 0; i < 4; i++) for (int j = 0; j < 2; j++) { float a0 = a - hw + i * hw / 2, b0 = b - hl + j * hl; flat(a0, b0, a0 + hw / 2, b0 + hl, h, shade(sk, 0.72f + 0.09f * ((i * 5 + j * 3) % 5))); } }
     void umbrella(float a, float b, RGB c0, RGB c1, float rad = 1.7f) { shade_(a, b, rad * 0.8f, rad * 0.8f, 2.2f); cyl(a, b, 0, 0.07f, 0.07f, 2.3f, 4, rgb(230, 226, 216), false); V3 o = p(a, b, 2.9f); for (int i = 0; i < 8; i++) { float t0 = i * PI / 4, t1 = t0 + PI / 4; g.op.tri(o, o + V3{cosf(t1) * rad, -0.8f, sinf(t1) * rad}, o + V3{cosf(t0) * rad, -0.8f, sinf(t0) * rad}, i & 1 ? c0 : c1); } }
@@ -49,7 +48,7 @@ static void roofScene(Gen &g, float x0, float z0, float x1, float z1, float top,
     } break;
     case 4: case 5: {   // the hot tub: a deck, steam, three people and no trunks in sight
         R.flat(-W, -L, W, L, 0.09f, wood); for (float q = -L + 0.7f; q < L; q += 0.9f) R.flat(-W, q, W, q + 0.07f, 0.1f, shade(wood, 0.72f)); float t = std::min(2.5f, sq * 0.62f); R.shade_(0, 0, t, t, 1.1f); R.cyl(0, 0, 0, t, t, 1.05f, 10, shade(wood, 0.8f), false); R.ring(0, 0, t * 0.84f, t * 1.04f, 1.08f, shade(wood, 1.25f), 10); R.disc(0, 0, t * 0.86f, 0.92f, rgb(92, 206, 226)); R.disc(0, 0, t * 0.8f, 0.96f, rgb(40, 120, 150), 10, true);
-        for (int i = 0; i < 3; i++) { float a = i * 2.1f + 0.4f, x = cosf(a) * t * 0.55f, z = sinf(a) * t * 0.55f; RGB sk = R.skin(), hr = R.hair(); R.box(x - 0.4f, z - 0.24f, 0.8f, x + 0.4f, z + 0.24f, 1.25f, sk); R.box(x - 0.24f, z - 0.24f, 1.25f, x + 0.24f, z + 0.24f, 1.68f, sk); R.box(x - 0.27f, z - 0.27f, 1.6f, x + 0.27f, z + 0.27f, 1.8f, hr); }
+        for (int i = 0; i < 3; i++) { float a = i * 2.1f + 0.4f, x = cosf(a) * t * 0.55f, z = sinf(a) * t * 0.55f; RGB sk = R.skin(); R.body(x, z, 0.80f, MQ_SOAK, sk, sk, sk, -a - PI / 2); }
         R.box(-0.22f, -0.16f, 0.94f, 0.22f, 0.24f, 1.2f, yel); R.box(-0.12f, 0.1f, 1.2f, 0.12f, 0.36f, 1.45f, yel);   // the duck has seen things
         for (int i = 0; i < 4; i++) { float a = -W * 0.8f + i * 0.75f, q = -L + 0.7f; R.flat(a, q, a + 0.5f, q + 0.55f, 0.13f, i & 1 ? pink : i ? blue : red); }   // swimwear, not in use
         if (L - t > 1.6f) R.text(pickOf(h, "CLOTHING IS A CHOICE", "NO SPLASHING KEVIN", "PEOPLE SOUP", "ADULT SWIM"), L - 0.75f, 0.8f, wh); R.lights(-W + 0.2f, L - 0.2f, W - 0.2f, L - 0.2f, 2.6f);
@@ -69,7 +68,7 @@ static void roofScene(Gen &g, float x0, float z0, float x1, float z1, float top,
     case 9: case 10: {   // a rave at any hour: a lit floor, a booth, two people who won't go home
         float s = std::min(sq * 0.62f, 3.f); static const RGB F[] = {rgb(238, 74, 160), rgb(70, 210, 232), rgb(250, 206, 70), rgb(130, 96, 232)}; R.box(-s - 0.15f, -s - 0.15f, 0, s + 0.15f, s + 0.15f, 0.16f, dark);
         for (int i = 0; i < 4; i++) for (int j = 0; j < 4; j++) { float a = -s + i * s / 2, q = -s + j * s / 2; RGB c = F[(i * 3 + j * 2 + (h >> 25)) & 3]; R.flat(a + 0.06f, q + 0.06f, a + s / 2 - 0.06f, q + s / 2 - 0.06f, 0.18f, c); R.flat(a + 0.06f, q + 0.06f, a + s / 2 - 0.06f, q + s / 2 - 0.06f, 0.2f, shade(c, 0.8f), true); }
-        R.standing(-s * 0.4f, 0.2f, 0.18f, pink, dark); R.standing(s * 0.45f, -s * 0.3f, 0.18f, wh, blue); if (L - s > 1.3f) { float q = s + 0.75f; R.shade_(0, q, 1.3f, 0.4f, 1.1f); R.box(-1.3f, q - 0.35f, 0, 1.3f, q + 0.35f, 1.1f, dark); R.disc(-0.7f, q, 0.3f, 1.13f, rgb(26, 24, 30), 8); R.disc(0.7f, q, 0.3f, 1.13f, rgb(26, 24, 30), 8); for (int e = -1; e <= 1; e += 2) R.box(e * 1.9f - 0.35f, q - 0.35f, 0, e * 1.9f + 0.35f, q + 0.35f, 1.7f, rgb(34, 32, 40)); }
+        R.standing(-s * 0.4f, 0.2f, 0.18f, pink, dark, MQ_CHEER); R.standing(s * 0.45f, -s * 0.3f, 0.18f, wh, blue, MQ_CHEER); if (L - s > 1.3f) { float q = s + 0.75f; R.shade_(0, q, 1.3f, 0.4f, 1.1f); R.box(-1.3f, q - 0.35f, 0, 1.3f, q + 0.35f, 1.1f, dark); R.disc(-0.7f, q, 0.3f, 1.13f, rgb(26, 24, 30), 8); R.disc(0.7f, q, 0.3f, 1.13f, rgb(26, 24, 30), 8); for (int e = -1; e <= 1; e += 2) R.box(e * 1.9f - 0.35f, q - 0.35f, 0, e * 1.9f + 0.35f, q + 0.35f, 1.7f, rgb(34, 32, 40)); }
         R.lights(-W + 0.2f, -L + 0.2f, W - 0.2f, -L + 0.2f, 2.8f);
     } break;
     case 11: {   // the pool, and the flamingo that owns it
@@ -97,7 +96,7 @@ static void roofScene(Gen &g, float x0, float z0, float x1, float z1, float top,
     } break;
     case 17: {   // downward dog, upward rent
         static const RGB M[] = {rgb(150, 110, 210), rgb(80, 190, 170), rgb(240, 140, 90), rgb(90, 150, 220)}; int na = std::max(1, std::min(3, (int)(W / 1.15f))), nb = std::max(1, std::min(3, (int)(L / 1.6f))); for (int i = 0; i < na; i++) for (int j = 0; j < nb; j++) { float a = (i - (na - 1) / 2.f) * 2.2f, q = (j - (nb - 1) / 2.f) * 3.1f; R.flat(a - 0.6f, q - 1.3f, a + 0.6f, q + 1.3f, 0.1f, M[(i + j * 2) & 3]); if ((i * 2 + j) % 3 == 2) continue;
-            RGB sk = R.skin(), t = M[(i * 3 + j + 1) & 3]; auto limb = [&](float q0, float h0, float q1, float h1, float w, RGB c) { V3 A = R.p(a - w, q0, h0), B = R.p(a + w, q0, h0), C = R.p(a + w, q1, h1), D = R.p(a - w, q1, h1); g.op.quad(A, B, C, D, c); g.op.quad(B, A, D, C, shade(c, 0.7f)); }; limb(-0.95f, 0.12f, -0.1f, 1.35f, 0.3f, dark); limb(-0.1f, 1.35f, 0.75f, 0.4f, 0.34f, t); limb(0.75f, 0.45f, 1.1f, 0.12f, 0.36f, sk); R.box(a - 0.34f, q - 0.28f, 1.05f, a + 0.34f, q + 0.12f, 1.45f, dark); R.box(a - 0.2f, q + 0.55f, 0.16f, a + 0.2f, q + 0.9f, 0.5f, R.hair()); }
+            R.body(a, q, 0.1f, MQ_DOG, R.skin(), M[(i * 3 + j + 1) & 3], dark); }
         (void)0;
     } break;
     case 18: {   // date night: rose petals, candles, an answer

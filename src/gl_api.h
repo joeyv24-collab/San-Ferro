@@ -32,6 +32,7 @@ typedef unsigned char GLubyte; typedef ptrdiff_t GLsizeiptr; typedef void GLvoid
 #define GL_CCW 0x0901
 #define GL_UNSIGNED_BYTE 0x1401
 #define GL_FLOAT 0x1406
+#define GL_UNSIGNED_SHORT 0x1403
 #define GL_MODELVIEW 0x1700
 #define GL_PROJECTION 0x1701
 #define GL_RGBA 0x1908
@@ -60,7 +61,7 @@ void glLoadIdentity(void); void glMultMatrixf(const GLfloat*); void glPushMatrix
 void glColor4f(GLfloat,GLfloat,GLfloat,GLfloat); void glColor4ub(GLubyte,GLubyte,GLubyte,GLubyte);
 void glEnableClientState(GLenum); void glDisableClientState(GLenum);
 void glVertexPointer(GLint,GLenum,GLsizei,const void*); void glTexCoordPointer(GLint,GLenum,GLsizei,const void*);
-void glColorPointer(GLint,GLenum,GLsizei,const void*); void glDrawArrays(GLenum,GLint,GLsizei);
+void glColorPointer(GLint,GLenum,GLsizei,const void*); void glDrawArrays(GLenum,GLint,GLsizei); void glDrawElements(GLenum,GLsizei,GLenum,const void*);
 void glGenTextures(GLsizei,GLuint*); void glBindTexture(GLenum,GLuint); void glDeleteTextures(GLsizei,const GLuint*);
 void glTexImage2D(GLenum,GLint,GLint,GLsizei,GLsizei,GLint,GLenum,GLenum,const void*);
 void glTexParameteri(GLenum,GLenum,GLint); void glGenBuffers(GLsizei,GLuint*); void glBindBuffer(GLenum,GLuint);

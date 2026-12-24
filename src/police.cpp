@@ -222,7 +222,7 @@ void update(float dt) {
             addCar(c);
             spawnT = s >= 5 ? 1.2f : s >= 4 ? 1.5f : 3.f;
             static int lastAnnounce = 0;
-            if (c.unit && c.unit > lastAnnounce) { lastAnnounce = c.unit; showPopup(c.unit == 3 ? "THE ARMY'S ROLLING IN!" : c.unit == 2 ? "FIB AGENTS INBOUND" : "NOOSE TEAMS DEPLOYED"); }
+            if (c.unit && c.unit > lastAnnounce) { lastAnnounce = c.unit; showPopup(c.unit == 3 ? "THE ARMY'S ROLLING IN!" : c.unit == 2 ? "FYI AGENTS INBOUND" : "SWOT TEAM DEPLOYED"); }
             if (s <= 2) lastAnnounce = 0;
         }
     }
@@ -373,7 +373,7 @@ static void updateBlocks(float dt) {
             float dx = pc.x - bk.sx, dz = pc.z - bk.sz, along = dx * sinf(bk.sh) + dz * cosf(bk.sh), across = dx * cosf(bk.sh) - dz * sinf(bk.sh);
             if (!pc.flat && !pc.air && fabsf(along) < 4.2f && fabsf(across) < 1.6f) {
                 pc.flat = true; pc.bump = std::max(pc.bump, 0.5f); pc.gripK = 0.3f;
-                showPopup("SPIKE STRIP! TYRES SHREDDED - PAY 'N' SPRAY FIXES THEM");
+                showPopup("SPIKE STRIP! TYRES SHREDDED - SPRAY & PRAY FIXES THEM");
             }
         }
         if (far || blocks[i].t > 90) {

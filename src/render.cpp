@@ -118,6 +118,12 @@ static void rawDraw(const Vtx *v, int n) {
     }
 }
 
+void drawIndexed(const void *pc, int verts, const uint16_t *idx, int n) {
+    if (n <= 0 || verts <= 0) return;
+    sfSync(); perfDraws++; perfTris += n / 3;
+    leanPointers(false); glDisableClientState(GL_TEXTURE_COORD_ARRAY); glVertexPointer(3, GL_FLOAT, sizeof(VtxC), pc); glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(VtxC), (const char *)pc + 12);
+    glDrawElements(GL_TRIANGLES, n, GL_UNSIGNED_SHORT, idx); glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+}
 void SpatialMesh::build(const MeshBuilder &mb, float cell) {
     free();
     std::vector<std::pair<long long, int>> key;   // (cell key, triangle)

@@ -30,7 +30,7 @@ static Lockup locks[] = {{"PIER ROW LOCKUP", 2950, 700, 0, 0, false}, {"MARKET S
 static const int NL = sizeof locks / sizeof locks[0];
 static int cracked = 0, tails = 0;
 static float gangT = 25, ammuT = 12, moneyT = 0;
-static const char *KIND_NAME[3] = {"AMMU-NATION TRUCK", "PRODUCT VAN", "SECURITY TRUCK"};
+static const char *KIND_NAME[3] = {"PEW & SONS TRUCK", "PRODUCT VAN", "SECURITY TRUCK"};
 
 static int paletteFor(RGB c) {   // nearest body paint (vehicle.cpp's palette) to a gang's colour
     static const RGB PAL[] = {rgb(200,40,40), rgb(40,80,170), rgb(235,235,230), rgb(30,30,35), rgb(70,140,80),
@@ -268,7 +268,7 @@ void onCarjack(Car &c) {
     } else if (r->kind == K_GANG) {
         gangs::provoke(r->gang);
         char b[72]; snprintf(b, sizeof b, "%s - GET IT TO A LOCKUP", runName(*r)); showPopup(b);
-    } else showPopup("AMMU-NATION TRUCK - GET IT TO A LOCKUP");
+    } else showPopup("PEW & SONS TRUCK - GET IT TO A LOCKUP");
     r->state = S_JACKED; c.ai = AI_NONE; c.armor = std::min(c.armor, 2.f);
     int l = nearestLock(c.x, c.z);
     if (l >= 0) { ui::waypoint = true; ui::wpX = locks[l].x; ui::wpZ = locks[l].z; }

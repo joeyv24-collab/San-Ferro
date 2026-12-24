@@ -170,7 +170,11 @@ jobs:
           grep -q "FRESH LOAD" tail.log
           printf '0 time 13\n3 goto spray\n8 vanspawn 0\n10 vanjack\n20 goto lockup\n26 hold triangle\n27 release triangle\n32 crackauto\n40 quit\n' > jack.txt
           SF_LOG=1 SF_SAVE=jack.sav SF_SCRIPT=jack.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee jack.log
-          grep -q "AMMU-NATION TRUCK - GET IT TO A LOCKUP" jack.log && grep -q "GUN CRATES\|EMPTY" jack.log
+          grep -q "PEW & SONS TRUCK - GET IT TO A LOCKUP" jack.log && grep -q "GUN CRATES\|EMPTY" jack.log
+          # the people: everyone loads, and everyone can be drawn doing everything
+          printf '0 time 13\n1 weather 3\n3 goto spray\n5 lineup 1\n12 lineup 2\n20 lineup 3\n40 lineup 0\n60 quit\n' > cast.txt
+          SF_LOG=1 SF_SAVE=cast.sav SF_SCRIPT=cast.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee cast.log
+          grep -q "CAST 39 kinds" cast.log
           # cash cap: $50,000 per person; the overflow drops as a pile another crew member can grab
           printf '0 time 13\n3 goto spray\n4 money 49000\n5 earn 3000\n10 swapto 1\n30 gopile\n40 walletinfo\n42 quit\n' > cap.txt
           SF_LOG=1 SF_SAVE=cap.sav SF_SCRIPT=cap.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee cap.log

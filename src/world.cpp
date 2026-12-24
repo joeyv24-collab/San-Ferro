@@ -820,6 +820,7 @@ static void roundTower(Gen &g, float cx, float cz, float r, float h, RGB wall) {
 }
 static const RGB NEON[] = {rgb(255, 60, 160), rgb(60, 230, 255), rgb(255, 230, 60), rgb(80, 255, 120), rgb(255, 90, 50), rgb(190, 90, 255)};
 #include "signs.inc"
+#include "people.inc"
 #include "roofs.inc"
 // Sidewalk furniture: chunky, bold and sparse. Curb-line items sit 0.5-1.6 m in from the curb, building-line
 // items 6-7.6 m in, so the middle of the sidewalk stays clear for peds and doors. Never in the corner squares.

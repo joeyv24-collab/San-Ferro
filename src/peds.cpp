@@ -29,7 +29,7 @@ static const RGB BAGC[] = {rgb(200, 140, 70), rgb(240, 240, 235), rgb(220, 60, 9
 static const RGB HATC[] = {rgb(245, 215, 120), rgb(250, 250, 245), rgb(250, 120, 170), rgb(230, 50, 50), rgb(60, 200, 200), rgb(60, 100, 220)};
 static const RGB DOGC[] = {rgb(230, 200, 140), rgb(60, 45, 35), rgb(240, 240, 235), rgb(160, 100, 50), rgb(40, 40, 42)};
 enum { ACT_NONE, ACT_CHAT, ACT_PHONE };
-static float s_clock = 0;
+static float s_clock = 0, s_dt = 1 / 60.f;
 Ped &spawnGang(float x, float z, int gang, int weapon) {
     Ped p; p.x = x; p.z = z; p.y = world::height(x, z); p.h = rnd() * 2 * PI; p.state = PED_GANG;
     p.look = rand(); p.gang = gang; p.postX = x; p.postZ = z; p.hp = 60; p.lastHp = 60; p.weapon = (uint8_t)weapon; p.shootT = 0.5f + rnd();
@@ -70,9 +70,9 @@ static void spawnRing() {
     static float lastX = -1e9f, lastZ = -1e9f;
     bool jumped = fabsf(P.x - lastX) + fabsf(P.z - lastZ) > 60;   // game start / teleport: fill in close too
     lastX = P.x; lastZ = P.z;
-    int want = 26 - 5 * g_quality;
+    int want = 30 - 6 * g_quality;
     int d = world::districtAt(P.x, P.z);
-    if (d == 9 || d == 10 || d == 6 || d == 12) want = 36 - 6 * g_quality; // busy: Financial, Lantern, Mission, Pier Row
+    if (d == 9 || d == 10 || d == 6 || d == 12) want = 42 - 8 * g_quality; // busy: Financial, Lantern, Mission, Pier Row
 #ifndef __vita__
     if (jumped && getenv("SF_PEDDEMO")) {   // test harness: a chat group, a phone checker and a dog walker right by the player
         int made = 0;
@@ -132,6 +132,7 @@ void scare(float x, float z, float r) {
 }
 static void knock(Ped &p, float vx, float vz, float up, bool dead) {
     if (dead && p.state != PED_DEAD) { act::onKill(p.x, p.z); if (p.gang >= 0) gangs::onKill(p); }
+    { bool was = p.state == PED_DOWN || p.state == PED_DEAD; float sp2 = vx * vx + vz * vz; if (!was) { p.downT = 0; p.fall = dead && sp2 < 9 && up < 2 ? 2 : sinf(p.h) * vx + cosf(p.h) * vz > 0 ? 1 : 0; } }
     p.state = dead ? PED_DEAD : PED_DOWN; p.vx = vx; p.vz = vz; p.vy = up; p.stateT = dead ? 25 : 3.5f;
     p.y += 0.1f;
 }
@@ -289,7 +290,7 @@ static bool findCover(const Ped &p, float px, float pz, float &cx, float &cz) { 
 }
 // moves them for this frame; true = they may shoot. dp = distance to you, clear = nothing between you
 static bool gunfight(Ped &p, float px, float pz, float dp, bool clear, float run, float dt) {
-    float dx = (px - p.x) / dp, dz = (pz - p.z) / dp, side = (hash32(p.look * 13 + 1) & 1) ? 1.f : -1.f;
+    float dx = (px - p.x) / dp, dz = (pz - p.z) / dp, side = (hash32((uint32_t)p.look * 13u + 1u) & 1) ? 1.f : -1.f;
     p.tacT -= dt;
     bool inCover = p.tac == T_COVER || p.tac == T_DUCK || p.tac == T_PEEK;
     if (inCover) {   // still behind it? if you've come round the side, or right up close, it's no use any more
@@ -322,6 +323,7 @@ static bool gunfight(Ped &p, float px, float pz, float dp, bool clear, float run
     }
 }
 void update(float dt) {
+    s_dt = dt;
     spawnRing();
     float px = P.x, pz = P.z;
     bool playerInCar = P.car >= 0;
@@ -424,6 +426,7 @@ void update(float dt) {
             break;
         }
         case PED_DOWN: case PED_DEAD: {
+            p.downT += dt; if (p.vy != 0 || p.y > world::height(p.x, p.z) + 0.4f) p.air += dt; else p.air = 0;
             if (p.vy != 0 || p.vx != 0 || p.vz != 0) {
                 p.vy -= 22 * dt; p.x += p.vx * dt; p.z += p.vz * dt; p.y += p.vy * dt;
                 float g = world::height(p.x, p.z);
@@ -432,7 +435,7 @@ void update(float dt) {
             }
             p.lie = std::min(1.f, p.lie + dt * 5);
             if (p.state == PED_DOWN && p.stateT <= 0) {
-                p.lie = 0; p.state = p.cop ? PED_COP_CHASE : PED_FLEE; p.stateT = 6; p.fleeX = px; p.fleeZ = pz;
+                p.lie = 0; p.downT = p.air = 0; p.state = p.cop ? PED_COP_CHASE : PED_FLEE; p.stateT = 6; p.fleeX = px; p.fleeZ = pz;
                 if (!p.cop && p.gang < 0 && p.tough && dp < 20) { p.state = PED_FIGHT; p.stateT = 9; p.shootT = 0.6f; }   // gets up swinging
             }
             break;
@@ -446,7 +449,7 @@ void update(float dt) {
             p.shootT -= dt;
             bool armed = st >= 2 && dp < 26 && weapons::clearShot(p.x, p.z, px, pz, p.y + 2.f);
             // surround, don't conga-line: each officer takes their own side of you
-            float slot = ((hash32(p.look * 13 + 1) & 1023) / 1023.f) * 2 * PI;
+            float slot = ((hash32((uint32_t)p.look * 13u + 1u) & 1023) / 1023.f) * 2 * PI;
             float tx = px, tz = pz;
             if (dp > 4) { float rr = std::min(dp * 0.35f, 7.f); tx += sinf(slot) * rr; tz += cosf(slot) * rr; }
             float dxt = tx - p.x, dzt = tz - p.z, dt2 = sqrtf(dxt * dxt + dzt * dzt) + 1e-4f;
@@ -502,7 +505,7 @@ void update(float dt) {
                     float moving = playerInCar ? pcarSp * 0.005f : P.speed * 0.012f;
                     weapons::fire(p.weapon, p.x, p.z, p.y + 2.1f, want, weapons::BY_COP, 0, 0.07f + moving);
                     p.shootT = p.weapon == weapons::W_SMG ? 0.25f + (rnd() < 0.2f ? 1.f : 0) : p.weapon == weapons::W_SHOTGUN ? 1.3f : 0.8f + rnd() * 0.6f;
-                } else if (p.shootT <= 0 && p.weapon == weapons::W_FISTS && dp < 1.6f && !playerInCar) { hurtPlayer(8, p.x, p.z, 2); p.shootT = 0.9f; }
+                } else if (p.shootT <= 0 && p.weapon == weapons::W_FISTS && dp < 1.6f && !playerInCar) { hurtPlayer(8, p.x, p.z, 2); p.shootT = 0.9f; p.punchT = 0; p.punchN++; }
             } else {
                 // hanging out: drift back to the post, look around
                 float dx = p.postX - p.x, dz = p.postZ - p.z, l = sqrtf(dx * dx + dz * dz);
@@ -535,7 +538,7 @@ void update(float dt) {
                 if (clear && fire && dp < 22 && p.shootT <= 0) { weapons::fire(weapons::W_PISTOL, p.x, p.z, p.y + 2.1f, want, weapons::BY_COP, 0, 0.12f); p.shootT = 0.9f + rnd() * 0.7f; }
             } else {
                 if (dp > 1.3f) { p.speed = 5.4f * stagger; move(p, dxp / dp * p.speed, dzp / dp * p.speed, dt, true, 9); } else p.speed = 0;
-                if (dp < 1.6f && p.shootT <= 0 && !playerInCar) { hurtPlayer(6, p.x, p.z, 1.5f); p.shootT = 0.85f + rnd() * 0.3f; p.hitT = 0.15f; }
+                if (dp < 1.6f && p.shootT <= 0 && !playerInCar) { hurtPlayer(6, p.x, p.z, 1.5f); p.shootT = 0.85f + rnd() * 0.3f; p.punchT = 0; p.punchN++; }
             }
             break;
         }
@@ -551,7 +554,7 @@ void update(float dt) {
             break;
         }
         }
-        p.animT += dt * (p.speed > 0.05f ? 5.4f + 1.36f * p.speed : 1.f);   // stride phase (radians)
+        p.punchT += dt; p.animT += dt * (p.speed > 0.05f ? 5.4f + 1.36f * p.speed : 1.f);   // stride phase (radians)
         if (p.dog) dogUpdate(p, dt);
         // getting hit by cars
         if (p.state != PED_DEAD && p.state != PED_DOWN) {
@@ -594,6 +597,7 @@ void update(float dt) {
 static MeshBuilder mb;
 static VtxVec s_ink;   // CTW ink outline: slightly fattened near-black copy of every part, drawn first
 static bool s_inkOn = false;
+static float inkWidth(float x, float y, float z);
 // one box of a person: corners from the matrix axes (3 scaled columns + adds instead of 8 full
 // transforms), and the 5 face shades from 3 normals (a box's opposite faces share one) instead
 // of a cross product + two normalisations per face. The ink copy goes straight into s_ink.
@@ -638,51 +642,7 @@ static void part(const M4 &m, float x0, float y0, float z0, float x1, float y1, 
     putQuadW(o, p[2], p[1], p[5], p[6], K.of(nx)); putQuadW(o, p[0], p[3], p[7], p[4], K.of(nx * -1.f));
     putQuadW(o, p[7], p[6], p[5], p[4], K.of(ny));
 }
-// ---- shaped parts: a stack of soft-cornered cross-sections, bottom to top, capped. Limbs taper, heads round off, coats flare
-struct Ring { float y, hx, hz, cz; };
-static void ringPts(const M4 &m, const Ring &r, float e, float dy, VtxW *o, int n) {
-    float a = r.hx + e, b = r.hz + e, y = r.y + dy; V3 c = m4xform(m, v3(0, y, r.cz)); const float *M = m.m;
-    auto P = [&](int i, float dx, float dyy, float dz) { o[i].x = c.x + dx; o[i].y = c.y + dyy; o[i].z = c.z + dz; };
-    if (n == 4) { a *= 0.94f; b *= 0.94f; float xx = M[0] * a, xy = M[1] * a, xz = M[2] * a, zx = M[8] * b, zy = M[9] * b, zz = M[10] * b; P(0, zx - xx, zy - xy, zz - xz); P(1, xx + zx, xy + zy, xz + zz); P(2, xx - zx, xy - zy, xz - zz); P(3, -xx - zx, -xy - zy, -xz - zz); return; }
-    float xx = M[0] * a, xy = M[1] * a, xz = M[2] * a, zx = M[8] * b, zy = M[9] * b, zz = M[10] * b, ux = xx * 0.56f, uy = xy * 0.56f, uz = xz * 0.56f, wx = zx * 0.56f, wy = zy * 0.56f, wz = zz * 0.56f;   // counter-clockwise from above, starting front left
-    P(0, zx - ux, zy - uy, zz - uz); P(1, zx + ux, zy + uy, zz + uz); P(2, xx + wx, xy + wy, xz + wz); P(3, xx - wx, xy - wy, xz - wz); P(4, ux - zx, uy - zy, uz - zz); P(5, -ux - zx, -uy - zy, -uz - zz); P(6, -xx - wx, -xy - wy, -xz - wz); P(7, wx - xx, wy - xy, wz - xz);
-}
-static bool s_detail = true;   // faces, belts, badges, soft corners: only close enough to read (Vita vertex budget)
-static void rings(const M4 &m, const Ring *r, int k, RGB c, bool ink = true) {
-    int n = s_detail ? 8 : 4; static VtxW buf[2][9]; const Bands K(c); static const uint32_t INKW = pack(rgb(14, 8, 24));   // (texture coordinates in buf stay 0)
-    for (int pass = s_inkOn && ink ? 0 : 1; pass < 2; pass++) {
-        float e = pass ? 0.f : 0.028f; int step = pass || !s_detail ? n : 4;   // the ink copy is always the simple shape
-        VtxVec &out = pass ? mb.v : s_ink; size_t at = out.size(); out.resize(at + (k - 1) * step * 6 + (step - 2) * 3); Vtx *o = &out[at]; uint32_t q = INKW;
-        VtxW *a = buf[0], *b = buf[1]; ringPts(m, r[0], e, pass ? 0 : -0.012f, a, step); a[step] = a[0];
-        for (int i = 1; i < k; i++) {
-            ringPts(m, r[i], e, pass ? 0 : i == k - 1 ? 0.014f : 0, b, step); b[step] = b[0];
-            for (int j = 0; j < step; j++) {
-                const VtxW &p0 = a[j], &p1 = a[j + 1], &q1 = b[j + 1], &q0 = b[j];
-                if (pass) { float ex = p1.x - p0.x, ey = p1.y - p0.y, ez = p1.z - p0.z, fx = q0.x - p0.x, fy = q0.y - p0.y, fz = q0.z - p0.z; q = K.of({ey * fz - ez * fy, ez * fx - ex * fz, ex * fy - ey * fx}); }
-                putC(o, p0, q); putC(o + 1, p1, q); putC(o + 2, q1, q); putC(o + 3, p0, q); putC(o + 4, q1, q); putC(o + 5, q0, q); o += 6;
-            }
-            std::swap(a, b);
-        }
-        if (pass) { V3 u = {a[1].x - a[0].x, a[1].y - a[0].y, a[1].z - a[0].z}, w = {a[2].x - a[1].x, a[2].y - a[1].y, a[2].z - a[1].z}; q = K.of(cross(u, w)); }
-        for (int j = 1; j + 1 < step; j++) { putC(o, a[0], q); putC(o + 1, a[j], q); putC(o + 2, a[j + 1], q); o += 3; }
-    }
-}
-// a flat patch on the front (+z) plane of a part's space at depth z: faces, badges, prints. One quad, never inked.
-static void patch(const M4 &m, float x0, float y0, float x1, float y1, float z, RGB c) {
-    V3 a = m4xform(m, v3(x0, y0, z)), b = m4xform(m, v3(x1, y0, z)), cc = m4xform(m, v3(x1, y1, z)), d = m4xform(m, v3(x0, y1, z));
-    size_t n = mb.v.size(); mb.v.resize(n + 6); Vtx *o = &mb.v[n]; putQuad(o, a, b, cc, d, c);
-}
-// same, on the back (-z) plane, facing out the back
-static void patchBack(const M4 &m, float x0, float y0, float x1, float y1, float z, RGB c) {
-    V3 a = m4xform(m, v3(x1, y0, z)), b = m4xform(m, v3(x0, y0, z)), cc = m4xform(m, v3(x0, y1, z)), d = m4xform(m, v3(x1, y1, z));
-    size_t n = mb.v.size(); mb.v.resize(n + 6); Vtx *o = &mb.v[n]; putQuad(o, a, b, cc, d, c);
-}
-// a part with no ink copy (small details that would blot into the outline)
-static void partNI(const M4 &m, float x0, float y0, float z0, float x1, float y1, float z1, RGB c) {
-    bool k = s_inkOn; s_inkOn = false; part(m, x0, y0, z0, x1, y1, z1, c); s_inkOn = k;
-}
 static M4 m4scale3(float x, float y, float z) { M4 r = m4id(); r.m[0] = x; r.m[5] = y; r.m[10] = z; return r; }
-static bool s_hands = false;
 // a chunky rod between two world points (dog leash)
 static void rod(V3 a, V3 b, float w, RGB c) {
     V3 d = b - a, sd = norm(cross(d, v3(0, 1, 0))) * w, up = norm(cross(sd, d)) * w;
@@ -691,301 +651,55 @@ static void rod(V3 a, V3 b, float w, RGB c) {
     mb.quadShaded(a - sd - up, a - sd + up, b - sd + up, b - sd - up, c);
 }
 static void drawDog(const Ped &p, V3 hand) {
-    uint32_t L = hash32(p.look * 7u + 3u);
-    RGB fur = DOGC[L % 5], dark = shade(fur, 0.55f);
-    float sz = 0.9f + ((L >> 4) % 3) * 0.18f;
-    float gy = world::height(p.dogX, p.dogZ);
-    M4 m = m4trans(p.dogX, gy, p.dogZ) * m4roty(p.dogH) * m4scale(PLAYER_SCALE * sz);
-    float sw = sinf(p.dogPh) * clampf(p.dogSp / 2.5f, 0, 1) * 0.7f;
-    part(m, -0.09f, 0.17f, -0.23f, 0.09f, 0.34f, 0.2f, fur);                                // body
-    if (L & 64) part(m, -0.092f, 0.25f, -0.13f, 0.092f, 0.345f, 0.08f, dark);              // saddle patch
-    part(m, -0.08f, 0.27f, 0.16f, 0.08f, 0.45f, 0.32f, fur);                                // head
-    part(m, -0.045f, 0.28f, 0.3f, 0.045f, 0.36f, 0.41f, dark);                              // snout
-    part(m, -0.085f, 0.42f, 0.19f, -0.025f, 0.51f, 0.26f, dark); part(m, 0.025f, 0.42f, 0.19f, 0.085f, 0.51f, 0.26f, dark);  // ears
-    float lx[4] = {-0.05f, 0.05f, -0.05f, 0.05f}, lz[4] = {0.13f, 0.13f, -0.16f, -0.16f}, ls[4] = {sw, -sw, -sw, sw};
-    for (int i = 0; i < 4; i++) part(m * m4trans(lx[i], 0.2f, lz[i]) * m4rotx(ls[i]), -0.035f, -0.2f, -0.035f, 0.035f, 0, 0.035f, fur);
-    part(m * m4trans(0, 0.3f, -0.22f) * m4rotx(-2.3f) * m4rotz(sinf(s_clock * 14 + p.dogX) * 0.5f), -0.025f, -0.2f, -0.025f, 0.025f, 0, 0.025f, fur); // wagging tail
-    // leash, sagging a little in the middle
-    V3 col = m4xform(m, v3(0, 0.36f, 0.19f)), mid = (hand + col) * 0.5f; mid.y -= 0.35f;
-    rod(hand, mid, 0.06f, rgb(230, 40, 50)); rod(mid, col, 0.06f, rgb(230, 40, 50));
+    uint32_t L = hash32(p.look * 7u + 3u); int breed = (L >> 9) % 4; float gy = world::height(p.dogX, p.dogZ);
+    V3 nk = cast::dog(breed, DOGC[L % 5], (L & 64) != 0, p.dogX, gy, p.dogZ, p.dogH, p.dogPh, clampf(p.dogSp / 2.5f, 0, 1), s_clock + p.dogX, inkWidth(p.dogX, gy, p.dogZ) * (s_inkOn ? 1 : 0));
+    V3 mid = (hand + nk) * 0.5f; mid.y -= 0.30f; rod(hand, mid, 0.026f, rgb(230, 40, 50)); rod(mid, nk, 0.026f, rgb(230, 40, 50));   // the lead sags a bit
 }
-static const Actor *s_act = 0;   // somebody with a part to play (comic.cpp): their clothes and pose come from the script
-static void person(const Ped &p, bool far) {
-    uint32_t L = hash32(p.look), K = hash32(p.look ^ 0x9e3779b9u);
-    RGB skin = SKIN[L % 4], shirt = SHIRT[(L >> 3) % 10], pants = PANTS[(L >> 7) % 5], hair = HAIR2[(K >> 20) % 8];
-    if ((K >> 20) % 8 >= 5 && (K >> 23) % 3) hair = HAIR[(L >> 11) % 5];   // dyed hair stays rare
-    float wide = (L >> 15) % 3 == 0 ? 0.86f : (L >> 15) % 3 == 1 ? 1.f : 1.22f;
-    float tall = 0.9f + ((L >> 17) % 5) * 0.04f;
-    int style = (K) % 8;                  // 0 short, 1 long, 2 bald, 3 bun, 4 ponytail, 5 afro, 6 mohawk, 7 bob
-    int hat = (K >> 3) % 11;              // 0-5 none, 6 cap, 7 beanie, 8 sun hat, 9 fedora, 10 cap backwards
-    int top = (K >> 7) % 7;               // 0-1 tee, 2 long sleeves, 3 coat, 4 hoodie, 5 suit, 6 tank top
-    int acc = (K >> 10) % 13;             // 0-5 none, 6-7 backpack, 8 shoulder bag, 9 shopping bags, 10-11 phone, 12 briefcase
-    bool skirt = (L >> 22) % 4 == 0, old = (L >> 24) % 9 == 0, shorts = !skirt && (K >> 14) % 6 == 0;
-    if (old) { hair = rgb(200, 200, 205); if (style >= 4) style = (K >> 16) % 2 ? 2 : 0; if (hat == 6 || hat == 10) hat = 9; if (acc >= 6 && acc <= 7) acc = 0; }
-    if (style == 6 && hat >= 6) hat = 0;
-    if (style == 5 && hat != 7) hat = 0;
-    RGB topCol = shirt, coat = COAT[(K >> 24) % 6];
-    if (top == 3) topCol = coat; else if (top == 5) topCol = SUIT[(K >> 24) % 4];
-    if (p.dog && acc >= 9) acc = 0;
-    if (p.gang >= 0) {   // gang colours: top in the colour, bandana hat, no shopping bags
-        topCol = shirt = gangs::color(p.gang); if (top == 3 || top == 5) top = 4; acc = 0;
-        hat = (L >> 5) % 2 ? 6 : 10; skirt = false; old = false; if (style == 1) style = 0;
+// how wide an outline has to be to come out a bit over a pixel, from wherever the camera is
+static float inkWidth(float x, float y, float z) { float dy = cameraHeight() - y, dx = x - P.x, dz = z - P.z; return clampf(sqrtf(dy * dy + dx * dx + dz * dz) * 0.00102f, 0.018f, 0.062f); }
+// ---- people. What they're doing is worked out here; what they look like and how it moves is cast.cpp's job
+static int kindOf(const Ped &p) { return p.cop ? (p.unit == 2 ? cast::FIB : p.unit == 3 ? cast::ARMY : p.swat ? cast::SWAT : cast::COP) : p.gang >= 0 ? cast::GANG : cast::CIV; }
+static void person(Ped &p, bool detail, float ink) {
+    using namespace cast;
+    const Who &w = who((uint32_t)p.look, kindOf(p), p.gang); Act a; uint32_t L = hash32(p.look), K = hash32(p.look ^ 0x9e3779b9u);
+    a.x = p.x; a.y = p.y; a.z = p.z; a.h = p.hs < 1e8f ? p.hs : p.h; a.scale = PLAYER_SCALE; a.dt = s_dt; a.t = s_clock + (L & 1023) * 0.013f; a.seed = (uint32_t)p.look;
+    bool down = p.state == PED_DOWN || p.state == PED_DEAD, idle = p.state == PED_IDLE, cower = p.state == PED_FLEE && p.cowerT > 0 && !down, up = p.state == PED_HANDSUP && !down;
+    if (!down) a.speed = p.speed;
+    if (down) {
+        int f = p.fall == 2 ? C_DEATH : p.fall ? C_FALLF : C_FALLB; a.full = f; a.fullT = p.downT * 1.15f; float g = len(p.fall ? C_GETUPF : C_GETUPB) / 1.5f;
+        if (p.state == PED_DOWN && p.stateT < g) { a.full = p.fall ? C_GETUPF : C_GETUPB; a.fullT = (g - p.stateT) * 1.5f; }
+        if (p.air > 0) a.tumble = (p.fall ? 1 : -1) * p.air * 7;
+        a.hit = -1;
+    } else if (cower) { a.full = C_COWER; a.fullT = a.t; }
+    else if (up) { a.full = C_HANDSUP; a.fullT = a.t; }
+    else {
+        bool armed = (p.cop && p.state == PED_COP_CHASE && police::stars() >= 2) || (p.gang >= 0 && p.alert && p.state == PED_GANG && p.weapon != weapons::W_FISTS) || (p.state == PED_FIGHT && p.armed);
+        bool fists = (p.state == PED_FIGHT && !p.armed) || (p.gang >= 0 && p.alert && p.state == PED_GANG && p.weapon == weapons::W_FISTS);
+        if (armed) {
+            a.gun = p.cop ? (p.unit == 3 || p.swat || p.unit == 2 ? 2 : 1) : p.weapon == weapons::W_SMG || p.weapon == weapons::W_SHOTGUN ? 2 : 1;
+            if (p.duck > 0.35f) { a.full = C_DUCK; a.fullT = a.t; } else if (p.speed < 0.3f) { a.full = C_PISTOL; a.fullT = a.t; } else { a.up = C_PISTOL; a.upT = a.t; a.upW = p.speed > 4.5f ? 0.55f : 1; }
+        } else if (fists) {
+            if (p.punchT < 0.36f) { a.full = p.punchN & 1 ? C_PUNCHR : C_PUNCHL; a.fullT = p.punchT; } else if (p.speed < 0.4f) { a.full = C_GUARD; a.fullT = a.t; }
+        } else if (p.state == PED_CALL || (idle && p.act == ACT_PHONE)) { a.phone = true; a.up = C_PHONE; a.upT = a.t; }
+        else if (idle && p.act == ACT_CHAT) {   // somebody holds the floor, the rest nod along
+            int turn = (int)(s_clock / 3.4f + (p.gx + p.gz) * 0.37f); bool mine = ((uint32_t)turn + (L & 3)) % 3 == 0; uint32_t r = hash32((uint32_t)turn * 31u + L); a.up = mine ? (r & 1 ? C_TALKA : C_TALKB) : r % 5 == 0 ? C_LAUGH : r % 3 ? C_LISTEN : -1; a.upT = a.t;
+        } else if (!p.cop && p.gang < 0 && p.state != PED_FLEE && !w.handR && (K >> 9) % 6 == 0 && p.speed < 2.6f) { a.phone = true; a.up = (K >> 13) & 1 ? C_TEXT : C_PHONE; a.upT = a.t; if (p.dog) a.mask = M_ARMR; }   // one in six is on it
+        a.panic = p.state == PED_FLEE && p.ev != 1 && !p.cop && p.gang < 0 && (K >> 15) % 5 < 2;
+        float rainy = weather::rain();   // about two in three had the sense to bring an umbrella; the rest hunch and hurry
+        if (rainy > 0.25f && !p.cop && p.gang < 0 && p.state != PED_FLEE && p.state != PED_FIGHT && p.speed < 3.5f && a.up < 0 && !w.bagR) { if (((L >> 7) % 100) < 66) { a.brolly = true; a.up = C_BROLLY; a.mask = M_ARMR; a.upT = a.t; } else a.hunch = 0.30f; }
+        if (p.dog && a.up < 0 && !w.handL) { a.up = C_HOLD; a.mask = M_ARMR; a.upT = a.t; }
+        if (p.hitT > 0) { a.hit = p.fall == 1 ? C_HITB : C_HITF; a.hitT = 0.5f - p.hitT; a.hitW = clampf(p.hitT / 0.15f, 0, 1); }
+        // the crowd notices you
+        float dx = P.x - p.x, dz = P.z - p.z, d2 = dx * dx + dz * dz; if (d2 < 100 && d2 > 0.5f && p.act != ACT_CHAT && p.state != PED_FLEE && !a.phone) { float rel = wrapAngle(atan2f(dx, dz) - p.h); if (fabsf(rel) < 1.9f) a.look = clampf(rel, -1.05f, 1.05f) * clampf((10 - sqrtf(d2)) / 4, 0, 1); }
+        if (idle && p.speed < 0.3f && (w.flags & 2)) { a.full = C_JOG; a.fullT = a.t * 0.8f; }   // joggers don't stop at lights
     }
-    if (p.cop) {
-        shirt = topCol = p.swat ? rgb(30, 32, 36) : rgb(40, 60, 120); pants = p.swat ? rgb(30, 32, 36) : rgb(30, 36, 60);
-        hair = rgb(30, 24, 20); style = 0; hat = p.swat ? 12 : 11; top = 2; skirt = shorts = false; acc = 0; wide = 1.08f; tall = 1;
-        if (p.unit == 2) { shirt = rgb(235, 235, 240); topCol = SUIT[0]; pants = rgb(26, 26, 32); hat = 0; top = 5; }   // FIB: dark suits
-        if (p.unit == 3) { shirt = topCol = rgb(86, 98, 58); pants = rgb(70, 78, 48); hat = 12; }                         // army fatigues
-    }
-    if (s_act) { const Actor &A = *s_act; skin = A.skin; hair = A.hair; shirt = topCol = A.top; pants = A.pants; style = A.style; hat = A.hat; top = A.cut; acc = 0; wide = A.wide; tall = A.tall; skirt = shorts = old = false; }
-    bool down = p.state == PED_DOWN || p.state == PED_DEAD;
-    bool idle = p.state == PED_IDLE, cower = p.state == PED_FLEE && p.cowerT > 0 && !down;
-    bool phone = !down && !cower && !p.cop && ((idle && p.act == ACT_PHONE) || p.state == PED_CALL || (acc >= 10 && acc <= 11 && p.state == PED_WALK));
-    s_hands = p.state == PED_HANDSUP && !down;
-    bool chat = idle && p.act == ACT_CHAT;
-    float sp = down ? 0 : p.speed, ph = p.animT, run = clampf((sp - 3.f) / 2.f, 0, 1);
-    float amt = clampf(sp / 1.9f, 0, 1), hit = p.hitT / 0.5f;
-    bool aiming = p.duck > 0.35f ? false : (p.cop && p.speed == 0 && p.state == PED_COP_CHASE && police::stars() >= 2) || (p.gang >= 0 && p.alert && p.state == PED_GANG && p.weapon != weapons::W_FISTS) || (p.state == PED_FIGHT && p.armed);
-
-    // ------------------------------------------------------------ pose
-    float A = lerpf(0.5f * amt, 0.95f, run);                       // leg swing
-    float s1 = sinf(ph), c1 = cosf(ph);
-    float thL = s1 * A, thR = -s1 * A;
-    float knL = std::max(0.f, -c1) * lerpf(0.5f * amt, 1.5f, run) + 0.05f, knR = std::max(0.f, c1) * lerpf(0.5f * amt, 1.5f, run) + 0.05f;
-    float arL = -s1 * A * lerpf(0.8f, 1.f, run) - 0.15f * run, arR = s1 * A * lerpf(0.8f, 1.f, run) - 0.15f * run;
-    float elL = lerpf(0.2f, 1.6f, run), elR = elL, sprL = 0, sprR = 0;
-    float lean = 0.3f * run - 0.5f * hit, bob = fabsf(s1) * (0.02f * amt + 0.07f * run), drop = 0;
-    float headTilt = 0, headTurn = 0, roll = sinf(p.hitT * 30) * 0.18f * hit;
-    if (down) { thL = thR = knL = knR = 0; arL = arR = 0; elL = elR = 0.1f; sprL = -0.5f; sprR = 0.5f; lean = 0; bob = 0; }
-    if (cower) {
-        thL = thR = -0.55f; knL = knR = 1.1f; drop = 0.11f; lean = 0.35f; bob = 0;
-        arL = arR = -2.5f; elL = elR = 1.5f; sprL = -0.35f; sprR = 0.35f; headTilt = 0.35f;
-    }
-    if (p.duck > 0.02f && !down && !cower) {   // down behind a car, gun up by the shoulder
-        float k = p.duck; thL = lerpf(thL, -1.55f, k); thR = lerpf(thR, -0.35f, k); knL = lerpf(knL, 1.75f, k); knR = lerpf(knR, 1.75f, k); drop = 0.40f * k; lean = lerpf(lean, 0.34f, k); bob *= 1 - k;
-        arR = lerpf(arR, -0.9f, k); elR = lerpf(elR, 1.7f, k); arL = lerpf(arL, -0.7f, k); elL = lerpf(elL, 1.5f, k);
-    }
-    if (hit > 0 && !down && !cower) { sprL -= 0.9f * hit; sprR += 0.9f * hit; elL += 0.6f * hit; elR += 0.6f * hit; }
-    float tt = s_clock + (L & 1023) * 0.01f;
-    if (chat) {   // takes turns talking with big hand gestures; listeners nod
-        bool talk = sinf(tt * 0.7f) > 0;
-        if (talk) { arR = -0.6f - 0.4f * sinf(tt * 3.1f); elR = 1.1f + 0.3f * sinf(tt * 4.3f); sprR = 0.2f;
-                    if (sinf(tt * 1.3f) > 0.3f) { arL = -0.5f; elL = 1.0f; sprL = -0.2f; } headTurn = 0.15f * sinf(tt * 1.7f); }
-        else { headTilt = 0.12f * std::max(0.f, sinf(tt * 5)); if ((L >> 5) & 1) { arL = -0.2f; arR = -0.2f; sprL = -0.55f; sprR = 0.55f; elL = elR = 1.9f; } }  // hands on hips
-        lean = 0.03f * sinf(tt * 0.9f);
-    }
-    if (phone) { arR = -0.45f; elR = 1.55f; sprR = -0.15f; headTilt = 0.4f; if (!idle) arL *= 0.6f; }
-    if (idle && !chat && !phone) headTurn = 0.4f * sinf(tt * 0.5f);
-    if (p.dog && !down && !cower) { arL = -0.45f; elL = 0.35f; sprL = 0; }
-    if (acc == 12 && !down && !cower) { arR *= 0.4f; elR = 0.1f; }        // briefcase swings less
-    if (acc == 9 && !down && !cower && !phone) { arL *= 0.5f; arR *= 0.5f; elL = elR = 0.1f; sprL = -0.12f; sprR = 0.12f; }
-    // rain: about two in three had the sense to bring an umbrella; the rest hunch and hurry
-    bool brolly = false; float rainy = weather::rain();
-    if (rainy > 0.25f && !down && !cower && !aiming && !s_hands && !phone && !p.cop && p.gang < 0 && p.state != PED_FLEE && p.speed < 3.5f && p.lie <= 0 && acc != 9 && acc != 12) {
-        if (((L >> 7) % 100) < 66) { brolly = true; arR = -0.62f; elR = 1.35f; sprR = -0.10f; if (!chat) headTilt = 0; }
-        else { lean += 0.14f; headTilt += 0.22f; }
-    }
-    if (aiming) { arR = -PI / 2; elR = 0; sprR = 0; }
-    if (s_hands) { arL = arR = PI * 0.92f; elL = elR = 0; sprL = -0.15f; sprR = 0.15f; }
-    // ------------------------------------------------------------ life: breathing, sway, twist, looking at you
-    float twist = 0, sway = 0, breath = 0;
-    if (!down && !cower && p.lie <= 0) {
-        float st = s_clock * (1.6f + (L & 7) * 0.05f) + (L & 255) * 0.1f;
-        breath = (idle || sp < 0.3f) ? sinf(st) * 0.012f : 0;                       // chest rises and falls
-        if (idle && !chat) sway = sinf(s_clock * 0.45f + (K & 255) * 0.05f) * 0.035f;   // weight from foot to foot
-        if (sp > 0.3f) { twist = s1 * (0.1f * amt + 0.06f * run); sway = s1 * 0.025f * amt; }   // shoulders counter the hips
-        if (aiming) { arL = -PI / 2 + 0.05f; elL = 0.25f; sprL = 0.55f; twist = -0.12f; }    // two hands on the gun
-        // head tracks the player as they pass (or the gun on them) - CTW's crowd notices you
-        float dx = P.x - p.x, dz = P.z - p.z, d2 = dx * dx + dz * dz;
-        if (d2 < 10 * 10 && d2 > 0.5f && !chat && p.state != PED_FLEE) {
-            float rel = wrapAngle(atan2f(dx, dz) - p.h);
-            if (fabsf(rel) < 1.9f) { float k = clampf((10 - sqrtf(d2)) / 4, 0, 1); headTurn = lerpf(headTurn, clampf(rel, -1.1f, 1.1f), k); }
-        }
-        if (run > 0.5f) headTilt -= 0.1f;   // chin up when sprinting
-    }
-
-    if (s_act) { const Actor &A = *s_act; arL = A.arL; elL = A.elL; sprL = A.sprL; arR = A.arR; elR = A.elR; sprR = A.sprR; lean = A.lean; headTurn = A.headTurn; headTilt = A.headTilt; twist = A.twist; sway = 0; breath = 0; thL = -0.04f; thR = 0.06f; knL = knR = 0.04f; bob = 0; }
-    // ------------------------------------------------------------ body
-    M4 base = m4trans(p.x, p.y, p.z) * m4roty(p.hs < 1e8f ? p.hs : p.h) * m4scale(PLAYER_SCALE);
-    if (p.lie > 0) base = base * m4trans(0, 0.15f * p.lie, 0) * m4rotx(-PI / 2 * p.lie);
-    base = base * m4trans(0, bob - drop, 0) * m4rotz(roll) * m4scale3(wide, tall, 1.f);
-    base = base * m4trans(0, 0.85f, 0) * m4rotz(sway) * m4trans(0, -0.85f, 0);
-    // cops are built sturdier: longer legs, broad shoulders, a thicker frame, a head one size down (proportions blocked out in Blender)
-    const float lift = p.cop ? 0.07f : 0.f, du = p.cop ? 0.02f : 0.f, lw = p.cop ? 1.1f : 1.f;
-    M4 base0 = base;
-    base = base * m4trans(0, lift, 0);
-    M4 ub = base * m4trans(0, 0.85f, 0) * m4rotx(lean) * m4roty(twist) * m4scale3(1 + breath * 0.6f, 1 + breath, 1 + breath * 1.4f) * m4trans(0, -0.85f, 0);
-    RGB legTop = skirt ? skin : pants, legLow = skirt || shorts ? skin : pants, shoe = rgb(35, 30, 30);
-    if (!p.cop && (K >> 27) % 4 == 0) shoe = (K >> 29) & 1 ? rgb(250, 250, 245) : rgb(220, 40, 40);   // sneakers
-    if (p.cop && p.unit != 2) shoe = rgb(22, 20, 22);
-    bool fem = skirt || style == 1 || style == 3 || style == 4 || style == 7;   // slimmer shoulders, narrower waist
-    float sh = fem ? 0.198f : 0.236f, wa = fem ? 0.146f : 0.180f;
-    if (p.cop) { sh = 0.268f; wa = 0.205f; }                 // chest / waist half-widths
-    RGB sole = shoe.r > 200 ? rgb(60, 55, 55) : rgb(235, 230, 220);
-    for (int s = 0; s < 2; s++) {
-        float sx = (s ? 0.11f : -0.11f) * lw;
-        M4 hip = base0 * m4trans(sx, 0.85f + lift, 0) * m4rotx(s ? thR : thL);
-        float k2 = lift * 0.5f, hipW = (fem ? 0.112f : 0.104f) * lw, kneeW = (fem ? 0.064f : 0.072f) * lw; bool bare = skirt || shorts;
-        { Ring r[] = {{-0.43f - k2, kneeW, kneeW * 1.06f, 0.004f}, {-0.20f, hipW * 0.90f, hipW * 0.96f, 0.006f}, {0.03f, hipW, hipW * 1.06f, -0.004f}}; rings(hip, r, 3, legTop); }          // thigh
-        M4 kn = hip * m4trans(0, -0.42f - lift * 0.5f, 0) * m4rotx(s ? knR : knL);
-        if (bare) { Ring r[] = {{-0.41f - k2, 0.042f, 0.046f, -0.004f}, {-0.15f, 0.064f * lw, 0.072f * lw, -0.012f}, {0.02f, kneeW * 0.95f, kneeW, 0}}; rings(kn, r, 3, legLow); }              // calf
-        else { float cuff = (L >> 27) % 3 == 0 ? 0.098f : 0.072f; Ring r[] = {{-0.40f - k2, cuff * lw, cuff * 1.12f * lw, 0.004f}, {-0.16f, 0.066f * lw, 0.074f * lw, -0.006f}, {0.02f, kneeW * 0.97f, kneeW * 1.03f, 0}}; rings(kn, r, 3, legLow); }   // straight or flared trousers
-        if (shorts && s_detail) { Ring r[] = {{-0.10f, 0.098f, 0.104f, 0}, {0.03f, 0.088f, 0.094f, 0}}; rings(kn, r, 2, pants, false); }   // shorts hem
-        { Ring r[] = {{-0.44f, 0.078f, 0.135f, 0.045f}, {-0.39f, 0.076f, 0.128f, 0.042f}, {-0.335f, 0.056f, 0.070f, 0}}; rings(kn, r, 3, shoe); }                   // shoe, toe forward
-        if (s_detail) { Ring r[] = {{-0.447f, 0.083f, 0.142f, 0.046f}, {-0.420f, 0.083f, 0.142f, 0.046f}}; rings(kn, r, 2, sole, false); }   // sole
-    }
-    // pelvis ties the legs into the body; belt on top of it
-    { float hp = fem ? 0.205f : 0.196f * lw; Ring r[] = {{0.76f, hp * 0.80f, 0.105f, 0}, {0.84f, hp, 0.128f, -0.006f}, {0.94f, wa + 0.012f, 0.112f, 0}}; rings(base, r, 3, skirt ? pants : legTop); }
-    if (skirt) { float len = (L >> 29) & 1 ? 0.40f : 0.56f; Ring r[] = {{len, 0.262f, 0.226f, 0}, {0.80f, 0.212f, 0.150f, 0}, {0.94f, wa + 0.016f, 0.118f, 0}}; rings(base, r, 3, pants); }
-    else if (s_detail && top != 3 && top != 4) {
-        RGB belt = p.cop ? rgb(20, 18, 20) : rgb(70, 45, 30);
-        { Ring r[] = {{0.905f, wa + 0.024f, 0.126f, 0}, {0.952f, wa + 0.020f, 0.122f, 0}}; rings(base, r, 2, belt, false); }
-        patch(base, -0.030f, 0.908f, 0.030f, 0.950f, 0.128f, rgb(220, 190, 90));     // buckle
-    }
-    if (top == 3) { Ring r[] = {{0.46f, 0.262f, 0.205f, -0.01f}, {0.74f, 0.222f, 0.156f, 0}, {0.98f, wa + 0.03f, 0.126f, 0}}; rings(ub, r, 3, coat); }            // long coat tails
-    // torso: a waist block under a broader chest - a V instead of a brick
-    bool big = wide > 1.1f && !p.cop; float puff = top == 3 || top == 4 || top == 5 ? 0.014f : 0.f;   // heavier clothes
-    { Ring r[] = {{0.90f, wa + 0.012f + puff, (big ? 0.150f : 0.116f) + puff, big ? 0.025f : 0}, {1.03f, wa + puff, (big ? 0.158f : 0.110f) + puff, big ? 0.032f : 0},
-                  {1.22f, sh * 0.93f + puff, (fem ? 0.138f : 0.132f) + puff, fem ? 0.020f : 0.008f}, {1.345f, sh + puff * 0.7f, 0.118f + puff, 0}, {1.435f, sh * 0.56f, 0.078f, -0.004f}}; rings(ub, r, 5, topCol); }
-    if (!far && (top == 3 || top == 5)) { RGB in = top == 5 ? rgb(250, 250, 245) : shirt; V3 q[4] = {m4xform(ub, v3(-0.034f, 0.98f, 0.142f)), m4xform(ub, v3(0.034f, 0.98f, 0.142f)), m4xform(ub, v3(0.092f, 1.385f, 0.166f)), m4xform(ub, v3(-0.092f, 1.385f, 0.166f))}; size_t n = mb.v.size(); mb.v.resize(n + 6); Vtx *o = &mb.v[n]; putQuad(o, q[0], q[1], q[2], q[3], in); } // open front, a V of shirt
-    if (top == 5 && s_detail) patch(ub, -0.022f, 1.06f, 0.022f, 1.385f, 0.169f, p.unit == 2 ? rgb(20, 20, 24) : HATC[(K >> 12) % 6]);   // tie
-    if (top == 4) {
-        { Ring r[] = {{1.22f, 0.10f, 0.05f, -0.15f}, {1.38f, 0.150f, 0.085f, -0.135f}, {1.49f, 0.125f, 0.060f, -0.110f}}; rings(ub, r, 3, shade(topCol, 0.8f)); }   // hood
-        if (s_detail) { patch(ub, -0.13f, 0.95f, 0.13f, 1.08f, 0.156f, shade(topCol, 0.78f));   // front pocket
-                        patch(ub, -0.05f, 1.2f, -0.035f, 1.38f, 0.158f, rgb(240, 240, 235)); patch(ub, 0.035f, 1.2f, 0.05f, 1.38f, 0.158f, rgb(240, 240, 235)); }   // drawstrings
-    }
-    if ((top <= 1 || top == 6) && s_detail && !p.cop && p.gang < 0 && (K >> 5) % 3 == 0)   // a bold chest print on some tees
-        patch(ub, -0.075f, 1.17f, 0.075f, 1.30f, 0.160f, SHIRT[(K >> 21) % 10].r == topCol.r ? rgb(250, 250, 245) : SHIRT[(K >> 21) % 10]);
-    if (p.cop && !p.swat && p.unit < 2 && s_detail) {   // badge, shirt pockets, radio on the shoulder
-        patch(ub, -0.17f, 1.27f, -0.11f, 1.34f, 0.146f, rgb(235, 200, 80));
-        patch(ub, 0.06f, 1.2f, 0.17f, 1.3f, 0.156f, shade(topCol, 0.8f));
-        partNI(ub, 0.14f, 1.36f, 0.05f, 0.22f, 1.46f, 0.13f, rgb(25, 25, 28));
-        partNI(base, 0.19f, 0.72f, -0.05f, 0.27f, 0.92f, 0.07f, rgb(25, 22, 24));   // holster
-    }
-    if (p.swat) {
-        { Ring r[] = {{0.95f, wa + 0.045f, 0.160f, 0}, {1.20f, sh + 0.018f, 0.176f, 0}, {1.39f, sh * 0.80f, 0.140f, 0}}; rings(ub, r, 3, rgb(62, 66, 74)); }   // vest
-        if (s_detail) { for (int i = 0; i < 3; i++) partNI(ub, -0.2f + i * 0.14f, 1.0f, 0.165f, -0.1f + i * 0.14f, 1.12f, 0.22f, rgb(45, 48, 52));   // mag pouches
-                        patchBack(ub, -0.2f, 1.2f, 0.2f, 1.3f, -0.172f, rgb(235, 235, 230)); }   // white band across the back
-    }
-    if (p.cop && p.unit == 3 && s_detail) partNI(ub, -0.18f, 0.95f, -0.3f, 0.18f, 1.36f, -0.14f, rgb(70, 78, 48));   // army pack
-    if (s_detail) { Ring r[] = {{1.40f, 0.058f, 0.060f, -0.004f}, {1.49f, 0.050f, 0.052f, 0.006f}}; rings(ub, r, 2, shade(skin, 0.9f), false); }   // neck
-    if (p.gang >= 0 && s_detail && (L >> 4) % 2) { Ring r[] = {{1.34f, 0.128f, 0.128f, 0.012f}, {1.46f, 0.088f, 0.088f, 0.006f}}; rings(ub, r, 2, gangs::color(p.gang)); }   // bandana round the neck
-    if (s_act && s_act->loud) {   // a shirt with a holiday on it, open at the neck, and a chain
-        static const float FX[9][2] = {{-0.15f, 1.02f}, {0.02f, 0.98f}, {0.16f, 1.06f}, {-0.07f, 1.13f}, {0.11f, 1.18f}, {-0.17f, 1.22f}, {0.18f, 1.29f}, {-0.09f, 1.30f}, {0.05f, 1.07f}}; const RGB C1[3] = {rgb(250, 226, 150), rgb(60, 140, 120), rgb(240, 240, 226)};
-        for (int i = 0; i < 9; i++) { float x = FX[i][0], y = FX[i][1], z = 0.192f - fabsf(x) * 0.22f - std::max(0.f, y - 1.12f) * 0.14f; patch(ub, x - 0.03f, y - 0.010f, x + 0.03f, y + 0.010f, z, C1[i % 3]); patch(ub, x - 0.010f, y - 0.03f, x + 0.010f, y + 0.03f, z + 0.002f, C1[i % 3]); }
-        V3 q[3] = {m4xform(ub, v3(-0.075f, 1.415f, 0.135f)), m4xform(ub, v3(0.075f, 1.415f, 0.135f)), m4xform(ub, v3(0, 1.20f, 0.186f))}; for (V3 v : {q[0], q[2], q[1]}) mb.v.push_back({v.x, v.y, v.z, 0, 0, skin.r, skin.g, skin.b, 255});
-        for (int i = 0; i < 7; i++) { float a = -1.f + i / 3.f, y = 1.33f + a * a * 0.075f; patch(ub, a * 0.07f - 0.009f, y - 0.009f, a * 0.07f + 0.009f, y + 0.009f, 0.176f, rgb(250, 204, 70)); } }
-    // arms: upper arm + forearm (elbow) + hand
-    RGB slvTop = top == 6 ? skin : topCol, slvLow = top <= 1 || top == 6 ? skin : topCol;
-    M4 fore[2];
-    for (int s = 0; s < 2; s++) {
-        float sx = s ? sh + 0.028f : -sh - 0.028f, sl = puff;
-        M4 a = ub * m4trans(sx, 1.38f, 0) * m4rotx(s ? arR : arL) * m4rotz(s ? sprR : sprL);
-        { Ring r[] = {{-0.31f - du, (0.048f + sl) * lw, (0.052f + sl) * lw, 0}, {-0.10f, (0.060f + sl) * lw, (0.066f + sl) * lw, 0}, {0.012f, 0.050f * lw, 0.056f * lw, 0}}; rings(a, r, 3, top <= 1 ? skin : slvTop);
-          if (top <= 1) { Ring t2[] = {{-0.17f, 0.076f, 0.082f, 0}, {-0.04f, 0.070f, 0.076f, 0}, {0.026f, 0.050f, 0.056f, 0}}; rings(a, t2, 3, slvTop); } }   // short sleeve over a bare arm
-        fore[s] = a * m4trans(0, -0.29f - du, 0) * m4rotx(-(s ? elR : elL));
-        { Ring r[] = {{-0.285f - du, (0.036f + sl * 1.4f) * lw, (0.040f + sl * 1.4f) * lw, 0}, {-0.08f, (0.050f + sl) * lw, (0.054f + sl) * lw, 0}, {0.02f, (0.046f + sl) * lw, (0.050f + sl) * lw, 0}}; rings(fore[s], r, 3, slvLow); }
-        { Ring r[] = {{-0.395f - du, 0.030f, 0.036f, 0.004f}, {-0.34f - du, 0.040f, 0.050f, 0.004f}, {-0.27f - du, 0.032f, 0.036f, 0}}; rings(fore[s], r, 3, skin); }
-    }
-    M4 &rf = fore[1], &lf = fore[0];
-    if (brolly) {   // open canopy over the head: eight panels in two tones, from the hand up
-        static const RGB UC[] = {rgb(228, 52, 66), rgb(250, 190, 40), rgb(44, 150, 220), rgb(36, 34, 52), rgb(240, 110, 170), rgb(60, 180, 130), rgb(36, 34, 52), rgb(245, 240, 230)};
-        RGB u = UC[(L >> 12) & 7], u2 = (L >> 15) & 1 ? shade(u, 0.84f) : mix(u, rgb(255, 250, 240), 0.55f);
-        V3 hand = m4xform(rf, v3(0, -0.34f - du, 0)); float k = PLAYER_SCALE, top2 = p.y + 2.22f * k * tall + 0.02f * sinf(s_clock * 3 + (L & 63)), R1 = 0.66f * k, R0 = 0.36f * k;
-        V3 tip = {lerpf(hand.x, p.x, 0.75f), top2, lerpf(hand.z, p.z, 0.75f)}; float cs[9], sn[9];
-        for (int i = 0; i <= 8; i++) { cs[i] = cosf(i * PI / 4 + p.h); sn[i] = sinf(i * PI / 4 + p.h); }
-        auto tri = [&](VtxVec &o, V3 a, V3 b, V3 c, RGB q) { for (V3 v : {a, b, c}) o.push_back({v.x, v.y, v.z, 0, 0, q.r, q.g, q.b, 255}); };
-        for (int i = 0; i < 8; i++) {
-            auto at = [&](int j, float r, float y) { return v3(tip.x + cs[j] * r, tip.y - y * k, tip.z + sn[j] * r); };
-            V3 a = at(i, R0, 0.07f), b = at(i + 1, R0, 0.07f), c = at(i, R1, 0.25f), d = at(i + 1, R1, 0.25f);
-            RGB q = i & 1 ? u2 : u, q0 = shade(q, lightK(sunDot(cross(b - tip, a - tip)))), q1 = shade(q, lightK(sunDot(cross(b - a, c - a))));
-            tri(mb.v, tip, b, a, q0); tri(mb.v, a, b, d, q1); tri(mb.v, a, d, c, q1);
-            if (s_inkOn) { V3 e = at(i, R1 + 0.05f * k, 0.30f), f = at(i + 1, R1 + 0.05f * k, 0.30f); tri(s_ink, at(i, 0, 0.16f), f, e, rgb(14, 8, 24)); }
-        }
-        if (s_detail) { V3 e = {0.02f, 0, 0}; Vtx t[6], *tp = t; RGB q = rgb(60, 56, 66); putQuad(tp, hand - e, hand + e, tip + e, tip - e, q); mb.v.insert(mb.v.end(), t, t + 6); }
-    }
-    if (s_act && s_act->prop == 1) { RGB o = s_act->talk == 2 ? rgb(0, 0, 0) : rgb(232, 120, 30); part(rf, -0.05f, -0.52f, -0.05f, 0.05f, -0.30f, 0.06f, rgb(30, 28, 32)); part(rf, -0.055f, -0.54f, -0.02f, 0.055f, -0.42f, 0.26f, o); partNI(rf, -0.012f, -0.492f, 0.26f, 0.012f, -0.468f, 0.46f, rgb(200, 200, 206)); part(rf, -0.06f, -0.30f, -0.06f, 0.06f, -0.22f, 0.10f, rgb(30, 28, 32)); }   // the drill
-    if (aiming) part(rf, -0.05f, -0.51f, -0.12f, 0.05f, -0.33f, 0.02f, rgb(25, 25, 28));  // gun
-    if (phone) part(rf, -0.065f, -0.46f, -0.04f, 0.065f, -0.26f, 0.07f, rgb(20, 20, 24));
-    if (!down && !cower && !s_hands) {
-        RGB bc = BAGC[(K >> 16) % 6];
-        if (acc == 6 || acc == 7) { Ring r[] = {{0.90f, 0.150f, 0.075f, -0.21f}, {0.98f, 0.168f, 0.095f, -0.22f}, {1.26f, 0.160f, 0.085f, -0.21f}, {1.38f, 0.115f, 0.050f, -0.18f}}; rings(ub, r, 4, bc); if (s_detail) patchBack(ub, -0.10f, 0.96f, 0.10f, 1.12f, -0.322f, shade(bc, 0.75f)); }       // backpack
-        if (acc == 8) { M4 st = ub * m4trans(0, 1.12f, 0) * m4rotz(0.75f);                          // shoulder bag + strap
-                        partNI(st, -0.026f, -0.30f, -0.150f, 0.026f, 0.30f, 0.164f, shade(bc, 0.6f));
-                        { Ring r[] = {{0.70f, 0.050f, 0.115f, 0}, {0.94f, 0.058f, 0.122f, 0}, {0.99f, 0.040f, 0.090f, 0}}; rings(ub * m4trans(0.30f, 0, 0), r, 3, bc); } }
-        if (acc == 9) { part(rf, -0.08f, -0.72f, -0.16f, 0.08f, -0.36f, 0.16f, bc);                   // shopping bags
-                        if ((K >> 30) & 1) part(lf, -0.08f, -0.68f, -0.14f, 0.08f, -0.36f, 0.14f, BAGC[(K >> 19) % 6]); }
-        if (acc == 12) part(rf, -0.06f, -0.66f, -0.21f, 0.06f, -0.36f, 0.19f, (K >> 18) & 1 ? rgb(120, 70, 30) : rgb(30, 30, 34));
-    }
-    // head + hair + hat
-    M4 hd = ub * m4trans(0, 1.44f, 0) * m4rotx(headTilt) * m4roty(headTurn) * m4scale(p.cop ? 1.03f : 1.12f) * m4trans(0, -1.44f, 0);   // CTW heads read a size up (cops a bit less)
-    { float jw = fem ? 0.078f : 0.098f; Ring r[] = {{1.452f, jw * 0.72f, 0.070f, 0.042f}, {1.500f, jw * 1.22f, 0.112f, 0.024f}, {1.585f, 0.134f, 0.132f, 0.006f}, {1.690f, 0.134f, 0.132f, 0.002f}, {1.765f, 0.092f, 0.090f, -0.006f}}; rings(hd, r, 5, skin); }
-    bool hatOn = hat >= 6;
-    if (s_detail) {   // a face: you look down on these people, so eyes, brows and a nose carry the character
-        RGB eye = rgb(24, 18, 30), brow = style == 2 && !old ? shade(skin, 0.6f) : shade(hair, 0.85f), lip = fem && !old ? mix(shade(skin, 0.8f), rgb(214, 60, 90), 0.6f) : shade(skin, 0.72f);
-        float ey = old ? 1.575f : 1.58f;
-        patch(hd, -0.094f, ey - 0.006f, -0.030f, ey + 0.050f, 0.1415f, rgb(252, 250, 246)); patch(hd, 0.030f, ey - 0.006f, 0.094f, ey + 0.050f, 0.1415f, rgb(252, 250, 246));   // whites
-        patch(hd, -0.078f, ey - 0.004f, -0.036f, ey + 0.046f, 0.1425f, eye); patch(hd, 0.036f, ey - 0.004f, 0.078f, ey + 0.046f, 0.1425f, eye);
-        patch(hd, -0.098f, ey + 0.044f, -0.026f, ey + 0.056f, 0.143f, eye); patch(hd, 0.026f, ey + 0.044f, 0.098f, ey + 0.056f, 0.143f, eye);   // lids
-        if (!down) { patch(hd, -0.072f, ey + 0.022f, -0.056f, ey + 0.040f, 0.1435f, rgb(255, 255, 255)); patch(hd, 0.042f, ey + 0.022f, 0.058f, ey + 0.040f, 0.1435f, rgb(255, 255, 255)); }   // catchlights
-        float bt = cower || hit > 0.3f ? 0.02f : 0;   // brows shoot up when scared
-        patch(hd, -0.1f, ey + 0.06f + bt, -0.03f, ey + 0.08f + bt, 0.142f, brow); patch(hd, 0.03f, ey + 0.06f + bt, 0.1f, ey + 0.08f + bt, 0.142f, brow);
-        partNI(hd, -0.014f, 1.535f, 0.13f, 0.014f, 1.572f, 0.156f, shade(skin, 0.93f));   // nose
-        if (s_act && s_act->tache) { partNI(hd, -0.062f, 1.512f, 0.128f, 0.062f, 1.532f, 0.152f, hair); partNI(hd, -0.066f, 1.490f, 0.126f, -0.046f, 1.520f, 0.148f, hair); partNI(hd, 0.046f, 1.490f, 0.126f, 0.066f, 1.520f, 0.148f, hair); }
-        float mo = s_act ? (s_act->talk ? 0.026f : 0.010f) : cower || s_hands ? 0.03f : 0.012f;   // open mouth when frightened
-        patch(hd, -0.04f, 1.495f, 0.04f, 1.495f + mo, 0.142f, cower || s_hands ? rgb(60, 20, 30) : lip);
-        if (p.unit == 2 || (p.cop && !p.swat && (L >> 21) % 3 == 0) || (!p.cop && p.gang < 0 && (K >> 3) % 9 == 0))   // shades: FIB always, some cops and civilians
-            partNI(hd, -0.115f, ey - 0.01f, 0.142f, 0.115f, ey + 0.055f, 0.158f, rgb(18, 16, 22));
-        if (style == 0 || style == 2 || style == 5 || style == 6 || hatOn) {   // ears show with short hair
-            partNI(hd, -0.150f, 1.56f, -0.02f, -0.128f, 1.625f, 0.03f, skin); partNI(hd, 0.128f, 1.56f, -0.02f, 0.150f, 1.625f, 0.03f, skin);
-        }
-        if (!old && (L >> 26) % 5 == 0 && !fem && style != 5) { Ring r[] = {{1.440f, 0.066f, 0.060f, 0.060f}, {1.490f, 0.122f, 0.108f, 0.036f}, {1.545f, 0.139f, 0.098f, 0.010f}}; rings(hd, r, 3, hair, false); }   // beard
-    }
-    // hair: rounded volumes that wrap the skull, with a fringe that leaves the face clear
-    auto H = [&](std::initializer_list<Ring> q) { rings(hd, q.begin(), (int)q.size(), hair); };
-    RGB hl = shade(hair, 1.25f);
-    if (!hatOn && style != 2 && style != 5 && style != 6) {
-        H({{1.600f, 0.146f, 0.098f, -0.052f}, {1.690f, 0.155f, 0.128f, -0.028f}, {1.772f, 0.132f, 0.128f, -0.010f}, {1.822f, 0.074f, 0.074f, -0.016f}});
-        bool part2 = (K >> 11) & 1; Ring f[] = {{style == 7 ? 1.648f : 1.672f, 0.128f, 0.024f, 0.128f}, {1.735f, 0.138f, 0.034f, 0.116f}, {1.790f, 0.104f, 0.030f, 0.080f}}; rings(hd, f, 3, hair, false);   // fringe
-        if (s_detail) { V3 q[4] = {m4xform(hd, v3(part2 ? -0.06f : 0.01f, 1.800f, 0.086f)), m4xform(hd, v3(part2 ? -0.01f : 0.06f, 1.800f, 0.086f)), m4xform(hd, v3(part2 ? 0.0f : 0.05f, 1.832f, -0.03f)), m4xform(hd, v3(part2 ? -0.05f : 0.0f, 1.832f, -0.03f))}; size_t n = mb.v.size(); mb.v.resize(n + 6); Vtx *o = &mb.v[n]; putQuad(o, q[0], q[1], q[2], q[3], hl); }   // shine
-    }
-    switch (style) {
-    case 1: H({{1.170f, 0.105f, 0.030f, -0.150f}, {1.320f, 0.150f, 0.050f, -0.132f}, {1.540f, 0.158f, 0.082f, -0.080f}, {1.680f, 0.152f, 0.090f, -0.060f}}); break;     // long
-    case 3: if (!hatOn) H({{1.735f, 0.050f, 0.050f, -0.120f}, {1.800f, 0.082f, 0.080f, -0.120f}, {1.868f, 0.074f, 0.072f, -0.112f}, {1.905f, 0.036f, 0.036f, -0.108f}}); break;   // bun
-    case 4: H({{1.240f, 0.020f, 0.022f, -0.225f}, {1.400f, 0.056f, 0.052f, -0.225f}, {1.580f, 0.052f, 0.050f, -0.200f}, {1.680f, 0.030f, 0.034f, -0.150f}}); break;     // ponytail
-    case 5: H({{1.630f, 0.158f, 0.112f, -0.060f}, {1.715f, 0.190f, 0.166f, -0.026f}, {1.800f, 0.192f, 0.172f, -0.026f}, {1.880f, 0.140f, 0.126f, -0.028f}, {1.915f, 0.070f, 0.064f, -0.030f}}); break;   // afro
-    case 6: H({{1.560f, 0.034f, 0.040f, -0.135f}, {1.720f, 0.036f, 0.140f, -0.020f}, {1.860f, 0.030f, 0.150f, -0.010f}, {1.905f, 0.014f, 0.110f, -0.020f}}); break;      // mohawk
-    case 7: H({{1.440f, 0.146f, 0.085f, -0.055f}, {1.520f, 0.170f, 0.105f, -0.045f}, {1.690f, 0.160f, 0.108f, -0.040f}}); break;                                          // bob
-    default: break;
-    }
-    auto HT = [&](RGB c, std::initializer_list<Ring> q) { rings(hd, q.begin(), (int)q.size(), c); };
-    RGB hc = HATC[(K >> 26) % 6];
-    switch (hat) {
-    case 6: case 10: { RGB cap = SHIRT[(L >> 9) % 10]; float f = hat == 10 ? -1.f : 1.f;
-        HT(cap, {{1.655f, 0.154f, 0.152f, -0.004f}, {1.740f, 0.152f, 0.150f, -0.006f}, {1.806f, 0.116f, 0.114f, -0.010f}, {1.832f, 0.052f, 0.052f, -0.012f}});
-        part(hd, -0.14f, 1.66f, f > 0 ? 0.1f : -0.27f, 0.14f, 1.69f, f > 0 ? 0.27f : -0.1f, shade(cap, 0.8f)); break; }
-    case 7: { RGB bn = BAGC[(K >> 13) % 6]; HT(bn, {{1.690f, 0.150f, 0.148f, -0.006f}, {1.790f, 0.140f, 0.138f, -0.010f}, {1.868f, 0.084f, 0.082f, -0.014f}}); HT(shade(bn, 0.78f), {{1.640f, 0.160f, 0.158f, -0.006f}, {1.710f, 0.158f, 0.156f, -0.006f}}); } break;   // beanie
-    case 8: HT(hc, {{1.665f, 0.262f, 0.262f, 0}, {1.705f, 0.216f, 0.216f, 0}}); HT(hc, {{1.700f, 0.150f, 0.150f, 0}, {1.800f, 0.138f, 0.138f, 0}, {1.852f, 0.086f, 0.086f, 0}}); break; // sun hat
-    case 9: { RGB f = (K >> 26) & 1 ? rgb(45, 40, 40) : rgb(150, 110, 60);                          // fedora
-        HT(f, {{1.680f, 0.224f, 0.230f, 0}, {1.712f, 0.214f, 0.222f, 0}}); HT(shade(f, 0.55f), {{1.710f, 0.150f, 0.148f, 0}, {1.750f, 0.148f, 0.146f, 0}}); HT(f, {{1.750f, 0.146f, 0.144f, 0}, {1.830f, 0.132f, 0.136f, 0}, {1.880f, 0.092f, 0.112f, 0}}); break; }
-    case 11: HT(rgb(20, 24, 54), {{1.655f, 0.150f, 0.150f, 0}, {1.725f, 0.152f, 0.152f, 0}}); HT(rgb(36, 46, 104), {{1.725f, 0.158f, 0.158f, 0}, {1.790f, 0.190f, 0.186f, 0}, {1.830f, 0.150f, 0.140f, -0.01f}}); if (s_detail) patch(hd, -0.03f, 1.70f, 0.03f, 1.76f, 0.168f, rgb(240, 206, 90));                 // police cap
-        part(hd, -0.14f, 1.66f, 0.1f, 0.14f, 1.69f, 0.28f, rgb(15, 15, 18)); break;
-    case 12: { RGB hm = p.unit == 3 ? rgb(78, 88, 54) : rgb(40, 42, 50); HT(hm, {{1.600f, 0.176f, 0.150f, -0.026f}, {1.690f, 0.178f, 0.174f, 0}, {1.790f, 0.152f, 0.150f, -0.004f}, {1.852f, 0.080f, 0.080f, -0.008f}}); if (s_detail && p.unit != 3) partNI(hd, -0.12f, 1.700f, 0.150f, 0.12f, 1.760f, 0.186f, rgb(20, 22, 30)); } break;          // SWAT helmet
-    default: break;
-    }
+    p.headTurn += (a.look - p.headTurn) * clampf(s_dt * 7, 0, 1); a.look = p.headTurn;
+    add(w, a, &p.memo, detail, ink);
 }
-void drawFixture(float x, float z, float h, uint32_t look, float lie, bool handsUp) {
-    Ped p; p.x = x; p.z = z; p.y = world::height(x, z); p.h = h; p.look = (int)look; p.state = lie > 0 ? PED_DOWN : PED_WALK; p.speed = 0; p.lie = lie;
-    s_hands = handsUp;
-    mb.clear(); s_ink.clear(); s_inkOn = true; person(p, false); s_inkOn = false;
-    glDepthMask(GL_FALSE); drawArrays(s_ink.data(), (int)s_ink.size()); glDepthMask(GL_TRUE);
-    drawArrays(mb.v.data(), (int)mb.v.size());
-    s_hands = false;
-}
-void drawActor(const Actor &A, float x, float y, float z, float h, float scale) {   // on a set, not in the street
-    Ped p; p.x = p.z = 0; p.y = 0; p.h = h; p.look = 77; p.state = PED_WALK; p.speed = 0; s_act = &A; bool det = s_detail; s_detail = true; mb.clear(); s_ink.clear(); s_inkOn = true; person(p, false); s_inkOn = false; s_act = 0; s_detail = det;
-    glPushMatrix(); M4 m = m4trans(x, y, z) * m4scale(scale / PLAYER_SCALE); glMultMatrixf(m.m); if (A.shadow) for (auto &v : mb.v) { v.r = A.top.r; v.g = A.top.g; v.b = A.top.b; } else for (auto &v : mb.v) { v.r = (uint8_t)std::min(255.f, v.r * A.lit[0]); v.g = (uint8_t)std::min(255.f, v.g * A.lit[1]); v.b = (uint8_t)std::min(255.f, v.b * A.lit[2]); }
-    glDepthMask(GL_FALSE); drawArrays(s_ink.data(), (int)s_ink.size()); glDepthMask(GL_TRUE); drawArrays(mb.v.data(), (int)mb.v.size()); glPopMatrix();
+void drawFixture(float x, float z, float h, uint32_t look, float lie, bool handsUp, int kind, int act) {   // somebody who belongs to a place, not to the crowd
+    using namespace cast; const Who &w = who(look, kind); Act a; a.x = x; a.z = z; a.y = world::height(x, z); a.h = h; a.scale = PLAYER_SCALE; a.t = s_clock + (hash32(look) & 1023) * 0.013f; a.seed = look;
+    if (lie > 0) { a.full = hash32(look) & 1 ? C_FALLB : C_DEATH; a.fullT = 9; } else if (handsUp) { a.full = C_HANDSUP; a.fullT = a.t; } else if (act >= 0) { a.full = act; a.fullT = a.t; if (act == C_PHONE || act == C_TALKA || act == C_TALKB || act == C_LISTEN || act == C_TEXT) { a.full = -1; a.up = act; a.upT = a.t; a.phone = act == C_PHONE || act == C_TEXT; } }
+    begin(); add(w, a, 0, true, inkWidth(x, a.y, z)); flush();
 }
 bool nearestCop(float x, float z, float r, float &cx, float &cz) {
     float best = r * r; bool found = false;
@@ -1006,70 +720,66 @@ void hose(float x, float z, float h, float range) {
         if (!p.cop) { p.fleeX = x; p.fleeZ = z; }
     }
 }
-int debugLineup = 0; float debugLineupH = 0;   // test harness: a row of posed models beside the player (SF model sheet)
-static void lineup() {
-    static float t = 0; t += 1 / 60.f;
-    for (int i = 0; i < 12; i++) {
-        Ped q; q.look = i * 7919 + debugLineup * 104729; q.state = PED_WALK;
-        int row = i / 6, col = i % 6;
-        q.x = P.x - 10.f + col * 4.f; q.z = P.z + 2.5f - row * 6.f; q.h = debugLineupH; q.y = world::height(q.x, q.z);
-        q.speed = col % 3 == 0 ? 0 : col % 3 == 1 ? 1.6f : 5.f; q.animT = t * (q.speed > 3 ? 11 : 6); if (q.speed == 0) q.state = PED_IDLE;
-        if (debugLineup == 2) { q.cop = i < 4; q.swat = i == 2 || i == 3; q.unit = i >= 4 && i < 6 ? 2 : i >= 6 && i < 8 ? 3 : 0; if (i >= 4 && i < 8) q.cop = true; if (i >= 8) q.gang = i - 8; }
-        if (debugLineup == 3) { q.state = i % 4 == 0 ? PED_HANDSUP : i % 4 == 1 ? PED_DOWN : i % 4 == 2 ? PED_FLEE : PED_IDLE; q.cowerT = 1; q.act = i % 4 == 3 ? (i & 4 ? ACT_PHONE : ACT_CHAT) : 0; q.speed = 0; }
-        s_inkOn = true; person(q, false); s_inkOn = false;
+int debugLineup = 0; float debugLineupH = 0;   // test harness: 1 everybody, 2 the uniforms, 3 what they get up to, 4+ one kind in all their clothes
+static void lineup(float ink) {
+    static Ped q[48]; static int was = -1; bool fresh = was != debugLineup; was = debugLineup; int n = debugLineup == 1 ? std::min(48, cast::recipes()) : debugLineup == 3 ? 24 : 24, cols = debugLineup == 1 ? 10 : 8;
+    for (int i = 0; i < n; i++) {
+        float x = P.x + (i % cols - (cols - 1) / 2.f) * 2.7f, z = P.z - 3.4f - (i / cols) * 4.0f;
+        if (debugLineup == 3 || debugLineup == 2) {
+            Ped &p = q[i]; if (fresh) { p = Ped(); p.look = i * 7919 + 5; } p.x = x; p.z = z; p.y = world::height(x, z); p.h = debugLineupH; p.hs = p.h; p.stateT = 9;
+            if (debugLineup == 2) { p.cop = i < 16; p.swat = i >= 4 && i < 8; p.unit = i >= 8 && i < 12 ? 2 : i >= 12 && i < 16 ? 3 : p.swat ? 1 : 0; if (i >= 16) p.gang = (i - 16) % 6; p.state = i % 4 == 1 ? PED_COP_CHASE : PED_IDLE; p.speed = i % 4 == 2 ? 1.6f : i % 4 == 3 ? 5.5f : 0; if (p.speed > 0) p.state = p.cop ? PED_COP_RETURN : PED_GANG; }
+            else { static const int ST[24] = {PED_WALK, PED_WALK, PED_WALK, PED_WALK, PED_WALK, PED_WALK, PED_WALK, PED_WALK, PED_FLEE, PED_FLEE, PED_FLEE, PED_FLEE, PED_HANDSUP, PED_DOWN, PED_DEAD, PED_CALL, PED_IDLE, PED_IDLE, PED_IDLE, PED_IDLE, PED_FIGHT, PED_FIGHT, PED_IDLE, PED_IDLE}; p.state = ST[i]; p.speed = i < 8 ? 1.7f : i < 11 ? 5.6f : 0; p.cowerT = i == 11 ? 1 : 0; p.act = i >= 16 && i < 20 ? ACT_CHAT : i == 22 ? ACT_PHONE : 0; p.downT = 4; p.fall = i == 14 ? 2 : 0; p.armed = i == 20; p.punchT = fmodf(s_clock, 0.8f); }
+            person(p, true, ink); if (debugLineup == 3 && i < 8) { p.dog = true; p.dogX = x; p.dogZ = P.z + 0.6f; p.dogH = i < 4 ? 0.9f : -0.5f; p.look = i * 7919 + 5; p.dogPh = s_clock * 9; p.dogSp = i < 4 ? 2.5f : 0; p.look = (p.look & ~0u); s_inkOn = true; drawDog(p, cast::hand(true)); s_inkOn = false; } continue;
+        }
+        cast::Act a; const cast::Who &w = cast::sample(debugLineup == 1 ? i : debugLineup - 4, (uint32_t)(debugLineup == 1 ? i * 13 + 1 : i * 7919 + 3)); a.x = x; a.z = z; a.y = world::height(x, z); a.h = debugLineupH; a.dt = s_dt; a.t = s_clock + i * 0.37f; a.speed = (i + i / cols) % 2 ? 1.7f : 0; cast::add(w, a, &q[i].memo, true, ink);
     }
 }
 void draw() {
     PROF_SCOPE(P_PEDDRAW);
-    mb.clear(); s_ink.clear();
-    if (debugLineup) lineup();
+    mb.clear(); s_ink.clear(); cast::begin();
+    if (debugLineup) lineup(inkWidth(P.x, P.y, P.z - 6));
     { PROF_SCOPE(P_PEDBUILD);
+    const float bd = 130.f - 22.f * g_quality, zoom = clampf(1 - (cameraHeight() - P.y - 60) / 14, 0.22f, 1), inkD = 66.f - 16.f * g_quality, detD = (46.f - 11.f * g_quality) * zoom;   // pulled right out (landmarks), nobody has a face
     for (auto &p : list) {
-        float dx = p.x - P.x, dz = p.z - P.z;
-        float d2 = dx * dx + dz * dz;
-        { float bd = 130.f - 22.f * g_quality; if (d2 > bd * bd) continue; }
-        if (!cull::sphere(p.x, p.y + 0.9f, p.z, 2.6f)) continue;   // off screen: skip the whole body build
+        float dx = p.x - P.x, dz = p.z - P.z, d2 = dx * dx + dz * dz; if (d2 > bd * bd) continue;
+        if (!cull::sphere(p.x, p.y + 0.9f, p.z, 2.6f)) { p.memo.has = false; continue; }   // off screen: skip the whole body build
         if (p.hs > 1e8f || p.state == PED_DOWN || p.state == PED_DEAD) p.hs = p.h; else { float dh = wrapAngle(p.h - p.hs); p.hs = wrapAngle(p.hs + clampf(dh, -0.2f, 0.2f)); }
-        const float zoom = clampf(1 - (cameraHeight() - P.y - 60) / 14, 0.22f, 1), inkD = 60.f - 16.f * g_quality, detD = (42.f - 11.f * g_quality) * zoom;   // pulled right out (landmarks), nobody has a face
-        bool outline = d2 < inkD * inkD;   // ink only where it reads (keeps Vita vertex cost down)
-        s_inkOn = outline;
-        s_detail = d2 < detD * detD;
-        person(p, d2 > 70 * 70);
+        person(p, d2 < detD * detD, d2 < inkD * inkD ? inkWidth(p.x, p.y, p.z) : 0); V3 hd = cast::hand(true);
         if (p.state == PED_CALL) {   // a witness on the phone: a red phone bobbing over their head - get to them first
-            float bob = 3.0f + 0.15f * sinf(s_clock * 8), k = 0.9f + 0.25f * (1 - clampf(p.callT / 4.5f, 0, 1));
+            float bob = 3.9f + 0.15f * sinf(s_clock * 8), k = 0.9f + 0.25f * (1 - clampf(p.callT / 4.5f, 0, 1));
             mb.obox({p.x, p.y + bob, p.z}, 0.22f * k, 0.36f * k, 0.08f, s_clock * 2, rgb(230, 40, 50));
             mb.obox({p.x, p.y + bob + 0.12f * k, p.z}, 0.15f * k, 0.12f * k, 0.1f, s_clock * 2, rgb(255, 235, 235));
         }
-        if (p.dog && d2 < 110 * 110) {   // hand holding the leash: end of the left forearm
-            M4 b = m4trans(p.x, p.y, p.z) * m4roty(p.h) * m4scale(PLAYER_SCALE);
-            V3 hand = p.state == PED_DOWN || p.state == PED_DEAD ? v3(p.x, p.y + 0.3f, p.z) : m4xform(b, v3(-0.36f, 0.95f, 0.45f));
-            drawDog(p, hand);
-        }
-        s_inkOn = false; s_detail = true;
+        if (p.dog && d2 < 110 * 110) { s_inkOn = d2 < inkD * inkD; drawDog(p, p.state == PED_DOWN || p.state == PED_DEAD ? v3(p.x, p.y + 0.3f, p.z) : hd); s_inkOn = false; }
     }
     }
 #ifndef __vita__
     if (getenv("SF_PEDSTAT")) { static int fr = 0; if (++fr % 100 == 0) { int ch = 0, dg = 0, ph = 0; for (auto &p : list) { float dx = p.x - P.x, dz = p.z - P.z; if (dx * dx + dz * dz < 45 * 45) { ch += p.act == ACT_CHAT; dg += p.dog; ph += p.act == ACT_PHONE; } }
-        printf("PEDSTAT peds %d verts %d ink %d near: chat %d dog %d phone %d\n", (int)list.size(), (int)mb.v.size(), (int)s_ink.size(), ch, dg, ph); } }
+        printf("PEDSTAT peds %d verts %d idx %d ink verts %d idx %d dogs %d near: chat %d dog %d phone %d\n", (int)list.size(), cast::statV, cast::statI, cast::statInkV, cast::statInkI, (int)mb.v.size(), ch, dg, ph); } }
 #endif
-    glDepthMask(GL_FALSE);
-    drawArrays(s_ink.data(), (int)s_ink.size());
-    glDepthMask(GL_TRUE);
-    drawArrays(mb.v.data(), (int)mb.v.size());
+    if (!s_ink.empty()) { glDepthMask(GL_FALSE); drawArrays(s_ink.data(), (int)s_ink.size()); glDepthMask(GL_TRUE); }
+    cast::flush();
+    if (!mb.v.empty()) drawArrays(mb.v.data(), (int)mb.v.size());
+}
+// a shadow shaped like whoever's casting it: feet, shoulders, a neck, a head, lying on the ground the way the buildings' do
+void personShadow(VtxVec &v, float x, float z, float h, float tall, bool lying, uint8_t a) {
+    static const float T[9] = {-0.03f, 0.12f, 0.40f, 0.70f, 0.785f, 0.83f, 0.87f, 0.95f, 1.03f}, W_[9] = {0.20f, 0.30f, 0.33f, 0.46f, 0.36f, 0.17f, 0.31f, 0.33f, 0.14f};
+    float dx = -0.62f, dz = -0.52f, L = tall; if (lying) { dx = sinf(h) * 0.98f; dz = cosf(h) * 0.98f; x -= dx * tall * 0.5f + 0.25f; z -= dz * tall * 0.5f + 0.2f; L = tall; } else L *= 0.94f;
+    float q = 1.f / sqrtf(dx * dx + dz * dz), nx = dz * q, nz = -dx * q; Vtx p[9][2];
+    for (int i = 0; i < 9; i++) { float cx = x + dx * L * T[i], cz = z + dz * L * T[i], w = W_[i] * tall * (lying ? 0.36f : 0.30f); for (int k = 0; k < 2; k++) { float e = k ? w : -w, X = cx + nx * e, Z = cz + nz * e; p[i][k] = {X, world::height(X, Z) + 0.17f, Z, 0, 0, 10, 8, 30, a}; } }
+    for (int i = 0; i < 8; i++) { const Vtx k[6] = {p[i][0], p[i][1], p[i + 1][1], p[i][0], p[i + 1][1], p[i + 1][0]}; v.insert(v.end(), k, k + 6); }
 }
 void drawShadows() {
     static VtxVec v; v.clear();
     for (auto &p : list) {
-        float dx = p.x - P.x, dz = p.z - P.z;
-        if (dx * dx + dz * dz > 130 * 130) continue;
-        if (!cull::sphere(p.x - 0.9f, p.y, p.z - 0.75f, 1.4f)) continue;
-        float cx = p.x - 0.9f, cz = p.z - 0.75f, y = world::height(cx, cz) + 0.17f, r = 0.9f, gx = clampf(world::height(cx + r, cz) + 0.17f - y, -0.6f, 0.6f), gz = clampf(world::height(cx, cz + r) + 0.17f - y, -0.6f, 0.6f);   // it lies on the hill
-        static float cs[9], sn[9]; static bool init = false;   // the octagon's corners, once
-        if (!init) { for (int i = 0; i <= 8; i++) { cs[i] = cosf(i * PI / 4); sn[i] = sinf(i * PI / 4); } init = true; }
-        for (int i = 0; i < 8; i++) {
-            v.push_back({cx, y, cz, 0, 0, 10, 8, 30, 100});
-            v.push_back({cx + cs[i] * r, y + cs[i] * gx + sn[i] * gz, cz + sn[i] * r, 0, 0, 10, 8, 30, 100});
-            v.push_back({cx + cs[i + 1] * r, y + cs[i + 1] * gx + sn[i + 1] * gz, cz + sn[i + 1] * r, 0, 0, 10, 8, 30, 100});
+        float dx = p.x - P.x, dz = p.z - P.z; if (dx * dx + dz * dz > 110 * 110) continue;
+        if (!cull::sphere(p.x - 0.9f, p.y, p.z - 0.75f, 2.0f)) continue;
+        bool lying = (p.state == PED_DOWN || p.state == PED_DEAD) && p.downT > 0.3f, low = p.duck > 0.4f || (p.state == PED_FLEE && p.cowerT > 0);
+        personShadow(v, p.x, p.z, p.h + (p.fall ? 0 : PI), low ? 2.0f : 3.2f, lying, 112);
+        if (p.dog && dx * dx + dz * dz < 70 * 70) {   // and a dog-sized one
+            const float fx = sinf(p.dogH), fz = cosf(p.dogH), ox = p.dogX - 0.28f, oz = p.dogZ - 0.24f; static const float E[6][2] = {{0.95f, 0.16f}, {0.95f, -0.16f}, {0.1f, -0.30f}, {-0.75f, -0.2f}, {-0.75f, 0.2f}, {0.1f, 0.30f}}; Vtx q[6];
+            for (int i = 0; i < 6; i++) { float X = ox + fx * E[i][0] + fz * E[i][1], Z = oz + fz * E[i][0] - fx * E[i][1]; q[i] = {X, world::height(X, Z) + 0.17f, Z, 0, 0, 10, 8, 30, 112}; }
+            for (int i = 1; i < 5; i++) { const Vtx k[3] = {q[0], q[i], q[i + 1]}; v.insert(v.end(), k, k + 3); }
         }
     }
     drawArrays(v.data(), (int)v.size());

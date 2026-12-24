@@ -463,7 +463,7 @@ void draw() {
             hint(X + 20, Y + 250, "X TAKE OUT     O LEAVE");
         } else if (mode == SPRAY && P.car >= 0) {
             Car &c = cars[P.car];
-            panel(X, Y, W, 290, "PAY 'N' SPRAY");
+            panel(X, Y, W, 290, "SPRAY & PRAY");
             row(X + 10, Y + 60, W - 20, cur == 0, police::stars() ? "RESPRAY - LOSE THE HEAT" : "RESPRAY & REPAIR", "$100");
             if (c.personal >= 0) snprintf(b, sizeof b, "YOURS"); else if (c.cop) snprintf(b, sizeof b, "NO"); else snprintf(b, sizeof b, "$%d", prop::registerCost(c.type));
             row(X + 10, Y + 100, W - 20, cur == 1, "REGISTER TO GARAGE", b);

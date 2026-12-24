@@ -1,0 +1,37 @@
+#pragma once
+// The people of San Ferro (tools/cast.py): wardrobe pieces on one small skeleton, mixed into outfits, posed by clips and skinned here.
+#include "render.h"
+#include "model.h"
+namespace cast {
+const int NB = 15;   // hips chest head, arm L (upper fore hand), arm R, leg L (thigh shin foot), leg R
+enum { HIPS, CHEST, HEAD, UAL, FAL, HAL, UAR, FAR_, HAR, THL, SHL, FTL, THR, SHR, FTR };
+struct Pose { Quat q[NB]; V3 o[NB]; };
+enum Clip { C_WALKM, C_WALKF, C_WALKS, C_WALKH, C_WALKO, C_WALKD, C_JOG, C_RUN, C_PANIC, C_IDLEM, C_IDLEF, C_IDLEO, C_IDLEHIP, C_IDLEPHOTO, C_PHONE, C_TEXT, C_TALKA, C_TALKB, C_LISTEN, C_LAUGH, C_BROLLY, C_CARRY, C_HOLD, C_TUCK,
+            C_COWER, C_HANDSUP, C_DUCK, C_DANCE, C_WAVE, C_SIT, C_PISTOL, C_GUARD, C_PUNCHL, C_PUNCHR, C_HITF, C_HITB, C_FALLB, C_FALLF, C_GETUPB, C_GETUPF, C_DEATH, C_CROUCH, NCLIP };
+enum Kind { CIV, COP, SWAT, FIB, ARMY, GANG, CLERK, BANKER };
+enum Mask { M_ALL, M_UPPER, M_ARMR, M_ARML, M_ARMS };
+struct Memo { Pose from, last; float fade = 1, ph = 0, upW = 0, t = 0; int clip = -1, up = -1; bool has = false; };   // what somebody was just doing, so the next thing flows out of it
+struct Who {
+    uint32_t ramp[12][16];   // every colour they are wearing, from shadow to sun   // one person, worked out from their look: what they're wearing and how they carry themselves
+    uint32_t key = 0; int recipe = 0, body = 0, n = 0, piece[9]; float tall = 1, wide = 1; int walk = C_WALKM, idle = C_IDLEM, flags = 0; bool handR = false, handL = false, cup = false, stick = false, fem = false, bagR = false; RGB col[12];
+};
+struct Act {   // what they're doing this frame
+    float x = 0, y = 0, z = 0, h = 0, speed = 0, dt = 0, t = 0, scale = 1.9f;   // speed in the world, t = this person's own clock
+    int full = -1; float fullT = 0; bool freeze = false;                          // a clip for the whole body instead of walking about; freeze = fullT is the exact moment
+    int up = -1; Mask mask = M_UPPER; float upT = 0, upW = 1;                     // something the arms are doing meanwhile
+    int hit = -1; float hitT = 0, hitW = 0;
+    float look = 0, nod = 0, hunch = 0, tumble = 0;                               // head turn, chin down, shoulders up round the ears, end over end
+    bool panic = false; int gun = 0; bool phone = false, brolly = false; uint32_t seed = 0;
+};
+bool load();
+bool ready();
+float len(int clip);
+const Who &who(uint32_t look, int kind = CIV, int gang = -1);
+void begin();
+void add(const Who &w, const Act &a, Memo *m, bool detail, float ink);   // ink: outline width in model units, 0 = none
+void flush();
+V3 dog(int breed, RGB fur, bool patch, float x, float y, float z, float h, float ph, float go, float t, float ink);   // returns the collar
+V3 hand(bool right);   // of whoever was added last, in the world
+int recipes(); const char *recipeName(int i); const Who &sample(int recipe, uint32_t look);
+extern int statV, statI, statInkV, statInkI;
+}
