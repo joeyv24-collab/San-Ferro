@@ -15,7 +15,12 @@ namespace r2d { extern bool pending; void flush(); }   // render.cpp: draw any p
 int _newlib_heap_size_user = 128 * 1024 * 1024;
 static uint32_t prev;
 
+#ifndef SF_PAD
+#define SF_PAD 0
+#endif
+extern const volatile unsigned char sf_pad[SF_PAD + 4]; const volatile unsigned char sf_pad[SF_PAD + 4] = {1};   // room for vita-elf-create, only when it asks (build.yml)
 bool plat_init() {
+    (void)sf_pad[0];
     scePowerSetArmClockFrequency(444);
     scePowerSetBusClockFrequency(222);
     scePowerSetGpuClockFrequency(222);

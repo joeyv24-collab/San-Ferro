@@ -34,8 +34,14 @@ jobs:
       - name: Build
         run: |
           export PATH="$VITASDK/bin:$PATH"
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-          cmake --build build -j"$(nproc)"
+          set -o pipefail
+          # vita-elf-create needs a little room after the code. Now and then the code ends right at the edge of a block and there isn't any: push it over and go again
+          for pad in 0 12288 28672; do
+            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSF_PAD=$pad
+            if cmake --build build -j"$(nproc)" 2>&1 | tee vita-build.log; then break; fi
+            grep -q "Cannot allocate .* bytes for SCE data" vita-build.log || exit 1
+          done
+          ls build/*.vpk
 
       - name: Upload VPK
         uses: actions/upload-artifact@v4

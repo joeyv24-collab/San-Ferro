@@ -17,6 +17,7 @@ set(VITA_VERSION  "01.00")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O2 -ffast-math -Wall -Wno-misleading-indentation")
+set(SF_PAD 0 CACHE STRING "bytes of nothing after the code: see the build step in .github/workflows/build.yml")
 
 # the number-crunching files: worth the extra code size to have the loops run four lanes wide
 set_source_files_properties(src/cast.cpp src/model.cpp src/render.cpp src/weather.cpp src/fx.cpp PROPERTIES COMPILE_OPTIONS "-O3")
@@ -27,6 +28,7 @@ add_executable(${PROJECT_NAME}
   src/peds.cpp src/police.cpp src/fx.cpp src/weapons.cpp src/econ.cpp src/prop.cpp src/ui.cpp src/jobs.cpp src/rob.cpp src/crew.cpp src/wheels.cpp src/tutorial.cpp src/act.cpp src/controls.cpp src/flow.cpp src/events.cpp src/story.cpp src/gps.cpp src/farm.cpp src/sets.cpp src/texts.cpp src/errands.cpp src/ledger.cpp src/phone.cpp src/cine.cpp
   src/look.cpp src/sneak.cpp src/moves.cpp src/comic.cpp src/tattoo.cpp src/extras.cpp src/biz.cpp src/cable.cpp src/boats.cpp src/gangs.cpp src/bags.cpp src/home.cpp src/wallet.cpp src/heists.cpp src/gas.cpp src/mart.cpp src/audio.cpp src/radio.cpp src/weather.cpp src/town.cpp src/townart.cpp src/platform_vita.cpp)
 
+set_source_files_properties(src/platform_vita.cpp PROPERTIES COMPILE_DEFINITIONS SF_PAD=${SF_PAD})
 target_link_libraries(${PROJECT_NAME}
   vitaGL vitashark SceShaccCgExt mathneon taihen_stub SceShaccCg_stub
   SceKernelDmacMgr_stub SceGxm_stub SceDisplay_stub SceCtrl_stub SceTouch_stub
