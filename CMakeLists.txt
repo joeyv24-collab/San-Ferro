@@ -21,7 +21,7 @@ set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O2 -ffast-math -Wall -Wno-misleading-in
 add_executable(${PROJECT_NAME}
   src/main.cpp src/render.cpp src/citymap.cpp src/world.cpp src/model.cpp src/vehicle.cpp
   src/traffic.cpp src/peds.cpp src/police.cpp src/fx.cpp src/weapons.cpp src/econ.cpp src/prop.cpp src/ui.cpp src/jobs.cpp src/rob.cpp src/crew.cpp src/wheels.cpp src/tutorial.cpp src/act.cpp src/controls.cpp src/flow.cpp src/events.cpp src/story.cpp src/gps.cpp src/farm.cpp src/sets.cpp src/texts.cpp src/errands.cpp src/ledger.cpp src/phone.cpp src/cine.cpp
-  src/look.cpp src/comic.cpp src/tattoo.cpp src/extras.cpp src/biz.cpp src/cable.cpp src/boats.cpp src/gangs.cpp src/bags.cpp src/home.cpp src/wallet.cpp src/heists.cpp src/gas.cpp src/mart.cpp src/audio.cpp src/weather.cpp src/town.cpp src/townart.cpp src/platform_vita.cpp)
+  src/look.cpp src/sneak.cpp src/comic.cpp src/tattoo.cpp src/extras.cpp src/biz.cpp src/cable.cpp src/boats.cpp src/gangs.cpp src/bags.cpp src/home.cpp src/wallet.cpp src/heists.cpp src/gas.cpp src/mart.cpp src/audio.cpp src/weather.cpp src/town.cpp src/townart.cpp src/platform_vita.cpp)
 
 target_link_libraries(${PROJECT_NAME}
   vitaGL vitashark SceShaccCgExt mathneon taihen_stub SceShaccCg_stub

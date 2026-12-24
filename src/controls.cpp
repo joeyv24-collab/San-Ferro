@@ -8,7 +8,7 @@ namespace controls {
 static const uint32_t BIT[6] = {B_CROSS, B_CIRCLE, B_SQUARE, B_TRIANGLE, B_L, B_R};
 static const int GLYPH[6] = {hud::BG_CROSS, hud::BG_CIRC, hud::BG_SQ, hud::BG_TRI, hud::BG_L, hud::BG_R};
 static const char *BNAME[6] = {"X", "CIRCLE", "SQUARE", "TRIANGLE", "L", "R"};
-static const char *JOB[2][6] = {{"SPRINT", "DODGE ROLL", "WEAPONS", "USE / STEAL A CAR", "LOCK ON", "SHOOT / PUNCH"}, {"HANDBRAKE", "NITRO", "WEAPONS", "GET OUT", "BRAKE / REVERSE", "GAS"}};
+static const char *JOB[2][6] = {{"SPRINT", "CROUCH / TWICE: ROLL", "WEAPONS", "USE / STEAL A CAR", "LOCK ON", "SHOOT / PUNCH"}, {"HANDBRAKE", "NITRO", "WEAPONS", "GET OUT", "BRAKE / REVERSE", "GAS"}};
 static uint8_t map_[2][6] = {{0, 1, 2, 3, 4, 5}, {0, 1, 2, 3, 4, 5}};   // job -> real button
 static bool toggleSprint = false, running = false; static float idle = 0;
 static int col = 0, row = 0; static bool waiting = false; static float blink = 0;

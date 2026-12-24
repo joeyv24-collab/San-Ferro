@@ -808,7 +808,7 @@ void draw() {
         if (dist(m.p.x, m.p.z, P.x, P.z) > 120) continue;
         m.p.cool = m.inv.cool;
         { static float hpWas[econ::CREW]; if (m.p.health < hpWas[i] - 0.5f && m.downT <= 0) m.p.hitN++; hpWas[i] = m.p.health; }   // flinch when hit
-        drawCrewBody(m.p, rgb(255, 255, 255), m.aimT > 0 && m.downT <= 0, m.inv.cur == weapons::W_FISTS ? weapons::W_PISTOL : m.inv.cur, m.downT > 0, i);
+        m.p.crouch = P.crouch && m.mode == M_FOLLOW && m.aimT <= 0 && m.downT <= 0 && m.p.speed < 4.2f && dist(m.p.x, m.p.z, P.x, P.z) < 18; drawCrewBody(m.p, rgb(255, 255, 255), m.aimT > 0 && m.downT <= 0, m.inv.cur == weapons::W_FISTS ? weapons::W_PISTOL : m.inv.cur, m.downT > 0, i);
         // a coloured ring at their feet so you can tell them apart (and from the crowd)
         float y = m.p.y + 0.2f, r = 1.0f; RGB c = m.col; uint8_t a = 150;
         Vtx q[6] = {{m.p.x-r,y,m.p.z-r,0,0,c.r,c.g,c.b,a},{m.p.x+r,y,m.p.z-r,1,0,c.r,c.g,c.b,a},{m.p.x+r,y,m.p.z+r,1,1,c.r,c.g,c.b,a},

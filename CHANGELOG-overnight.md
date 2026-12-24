@@ -124,3 +124,18 @@
 94. Neato's eyes are level in the cutscene drawings.
 95. Fixed: cops stuck behind their own car, partners stuck in shop doorways, a partner shuffling along the kerb when told to drive, overlapping words on the crew chips.
 96. **Runs lighter:** about half the work per frame on the busiest streets. People, wheels, signals and lighting all cost less, the city loads in smaller bites, and details too small to see from far away are skipped.
+
+## The Sneaky update
+
+97. **Crouch and roll.** Tap CIRCLE to crouch, tap twice to roll. Crouched you're slower, quieter and harder to spot. Sprinting stands you back up.
+98. **Back doors.** Every 25/8, pawn shop and jeweller has a staff door round the back, in its own alley. Inside: an alarm box to kill, tapes to wipe, a clerk who looks round, daydreams and goes to check on noises. L whistles. TRIANGLE behind somebody while crouched puts them to sleep. Get out unseen for a clean-job bonus.
+99. **Closing time.** Pawn shops and jewellers lock up from 21:00 to 7:00. The back door still opens, but you've got 24 seconds to find the alarm.
+100. **Snap gun.** R snaps the pins up, L turns while they're above the line. SQUARE kicks the door in instead, and everybody hears it.
+101. **Slim jim or a brick.** About half the parked cars are locked. Feel along the door with the stick and pull up when it catches, or press SQUARE and smash the window. Smashing sets off the alarm, and the window stays broken.
+102. **Trees, redrawn:** street trees in iron grates, big round park trees, pines, wind-bent cypresses, blossom with fallen petals, bushes, flower beds. They all get the same black comic outline as the buildings.
+103. **Water, redrawn:** turquoise in the shallows, deep blue further out, a net of light on the surface, wave crests that drift, and foam that climbs the shore and slides back. Wet sand on the beaches.
+104. **Buildings, repainted:** five kinds of front, sixteen different windows each (curtains, blinds, plants, a cat judging you), whole windows only, and lights at night that match the window they're in. Bigger buildings get a cornice in a trim colour.
+105. **Street furniture, rebuilt:** lamps, hydrants, bins you can see into, newspaper boxes, mailboxes, benches, planters, parking meters, solar panels, water tanks.
+106. **Beaches:** striped umbrellas, sunbathers, coolers, sandcastles. The ballpark has a crowd.
+107. **Graffiti instead of joke road signs.** The city paints STOP, BUS LANE and DO NOT ENTER, plain and scuffed. Somebody else added the rest with a spray can. The street-name signs work the same way: a normal green sign, and then somebody got to it.
+108. Shadows and pools of lamplight lie along the hills instead of cutting into them, and the gaps where the bridges meet the land are gone.

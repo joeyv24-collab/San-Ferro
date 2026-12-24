@@ -201,4 +201,14 @@ jobs:
           printf '0 time 13\n3 rob 1\n20 robtp 2.8 -1.6\n22 robaim 3.8 -4.4\n160 aim 0 0\n165 robtp 2.8 -2.0\n170 hold triangle\n171 release triangle\n180 quit\n' > till.txt
           SF_LOG=1 SF_SAVE=till.sav SF_SCRIPT=till.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee till.log
           grep -o "REGISTER +.[0-9]*" till.log | tr -dc '0-9\n' | awk '{exit !($1 >= 40 && $1 <= 180)}'
+          # stealth: pick the staff door, kill the alarm, wipe the tapes, put the clerk to sleep, empty the till, leave. Then a slim jim, and a brick
+          printf '0 time 13\n1 weather 0\n2 stores  \n3 back 0\n30 robcalm  \n34 hold circle\n36 release circle\n40 hold triangle\n42 release triangle\n60 lockwin\n80 robtp 3.9 -9.9\n84 hold triangle\n140 release triangle\n150 robtp 4.1 -9.3\n152 hold triangle\n200 release triangle\n210 robtp 3.6 -5.6\n214 yaw 3.14\n224 hold triangle\n226 release triangle\n280 robtp 2.9 -4.0\n292 hold triangle\n345 release triangle\n350 robtp 5.0 -9.9\n352 code  \n354 hold triangle\n402 release triangle\n420 robtp 2.0 -16\n430 robtp 20 -30\n470 aiinfo\n471 quit\n' > sneak.txt
+          SF_LOG=1 SF_SAVE=sneak.sav SF_SCRIPT=sneak.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee sneak.log
+          grep -q "BACKDOORS mart 16" sneak.log && grep -q "IT'S OPEN. STAY LOW" sneak.log && grep -q "ALARM'S DEAD" sneak.log && grep -q "TAPES WIPED" sneak.log && grep -q "SWEET DREAMS" sneak.log && grep -q "CLEAN JOB" sneak.log && grep -q "AI stars 0 .* calls 0" sneak.log
+          printf '0 time 13\n1 weather 0\n2 tp 2700 1300\n60 parked  \n64 hold triangle\n66 release triangle\n80 lockwin\n140 pos  \n150 quit\n' > jim.txt
+          SF_LOG=1 SF_SAVE=jim.sav SF_SCRIPT=jim.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee jim.log
+          grep -q "^POS car" jim.log && ! grep -q "CAR ALARM" jim.log
+          printf '0 time 13\n1 weather 0\n2 tp 2700 1300\n60 parked  \n64 hold triangle\n66 release triangle\n102 hold square\n104 release square\n160 aiinfo\n170 quit\n' > smash.txt
+          SF_LOG=1 SF_SAVE=smash.sav SF_SCRIPT=smash.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee smash.log
+          grep -q "CAR ALARM" smash.log
           test -s shot.ppm

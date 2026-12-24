@@ -10,7 +10,7 @@ namespace tutorial {
 struct Step { const char *title, *key, *l1, *l2; };
 static const Step S[] = {
     {"STRETCH YOUR LEGS", "X", "USE IT WHILE YOU RUN", "TO SPRINT"},
-    {"STAY LOW", "O", "PRESS IT TO ROLL.", "BULLETS GO PAST YOU"},
+    {"STAY LOW", "O", "TAP TO CROUCH AND SNEAK.", "TAP TWICE TO ROLL"},
     {"TOOL UP", "SQUARE", "OPEN YOUR WEAPONS,", "CHOOSE, THEN PRESS X"},
     {"BORROW A CAR", "TRIANGLE", "STAND BY ANY CAR AND", "PRESS IT"},
     {"GET SIDEWAYS", "X", "GAS, STEER, THEN TAP", "THIS TO DRIFT"},
@@ -33,7 +33,7 @@ void update(const Input &in, float dt) {
     if (!playing()) return;
     if (in.held & B_SELECT) { skipT += dt; if (skipT > 1.f) { mask = 0xff; doneT = 0; shown = -1; showPopup("TUTORIAL SKIPPED - CONTROLS ARE IN THE PDA"); return; } } else skipT = 0;
     if (P.car < 0 && P.speed > 6.6f) did(0);
-    if (P.rollT > 0) did(1);
+    if (P.rollT > 0 || P.crouch) did(1);
     if (wheels::used & 1) did(2);
     if (P.car >= 0 && !P.passenger) did(3);
     if (P.car >= 0 && !P.passenger) { Car &c = cars[P.car]; if ((in.held & B_CROSS) && c.skid > 0.55f && c.vx * c.vx + c.vz * c.vz > 60) driftT += dt; if (driftT > 0.35f) did(4); }

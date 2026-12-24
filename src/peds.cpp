@@ -1063,13 +1063,13 @@ void drawShadows() {
         float dx = p.x - P.x, dz = p.z - P.z;
         if (dx * dx + dz * dz > 130 * 130) continue;
         if (!cull::sphere(p.x - 0.9f, p.y, p.z - 0.75f, 1.4f)) continue;
-        float cx = p.x - 0.9f, cz = p.z - 0.75f, y = world::height(cx, cz) + 0.17f, r = 0.9f;
+        float cx = p.x - 0.9f, cz = p.z - 0.75f, y = world::height(cx, cz) + 0.17f, r = 0.9f, gx = clampf(world::height(cx + r, cz) + 0.17f - y, -0.6f, 0.6f), gz = clampf(world::height(cx, cz + r) + 0.17f - y, -0.6f, 0.6f);   // it lies on the hill
         static float cs[9], sn[9]; static bool init = false;   // the octagon's corners, once
         if (!init) { for (int i = 0; i <= 8; i++) { cs[i] = cosf(i * PI / 4); sn[i] = sinf(i * PI / 4); } init = true; }
         for (int i = 0; i < 8; i++) {
             v.push_back({cx, y, cz, 0, 0, 10, 8, 30, 100});
-            v.push_back({cx + cs[i] * r, y, cz + sn[i] * r, 0, 0, 10, 8, 30, 100});
-            v.push_back({cx + cs[i + 1] * r, y, cz + sn[i + 1] * r, 0, 0, 10, 8, 30, 100});
+            v.push_back({cx + cs[i] * r, y + cs[i] * gx + sn[i] * gz, cz + sn[i] * r, 0, 0, 10, 8, 30, 100});
+            v.push_back({cx + cs[i + 1] * r, y + cs[i + 1] * gx + sn[i + 1] * gz, cz + sn[i + 1] * r, 0, 0, 10, 8, 30, 100});
         }
     }
     drawArrays(v.data(), (int)v.size());

@@ -36,6 +36,7 @@ extern const Piers piers;
 extern const float GATE_X0, GATE_X1, BAY_Z0, BAY_Z1;   // the two bridges: columns of the north one, rows of the east one
 struct Sight { const char *name; float x, z; };
 extern const Sight sights[]; extern const int NSIGHTS;   // the places worth a detour, for the map
+const char *signText(const char *name);      // the same name as it hangs over the street: [blacked out] {sprayed on}
 const char *roadName(float x, float z);         // what's this road called? "" off the named ones
 int driveAt(int bx, int bz, bool &end);        // the through drive that starts (or, end = true, finishes) at this junction; -1 none
 // old map (rounded square) -> where the same spot of the same district is now

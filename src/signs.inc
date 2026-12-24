@@ -220,17 +220,29 @@ static void shelterAds(Gen &g, const Face &f, float a, float y, uint32_t h) {
     crossPanel(g, f, a - 0.12f, 0.1f, 5.25f, 7.05f, y + 0.3f, y + 2.35f, p, 215, rgb(50, 50, 58)); crossPanel(g, f, a + 5.62f, 0.1f, 5.25f, 7.05f, y + 0.3f, y + 2.35f, q, 215, rgb(50, 50, 58));
 }
 // ---- street names: green boards on mast arms at the big junctions, and on posts along the roads that don't follow the grid
-static float nameWidth(const char *s, float h) { float w = 0; for (; *s; s++) if (*s >= 32 && *s < 96) w += (GLYPH[*s - 32].w + 0.6f) * h / 21; return w; }
+// Somebody's been at them with a can. [x] is blacked out, {x} is sprayed on; the rest is what the city paid for.
+static float glyphW(const char *a, const char *b, float h, float k) { float w = 0; for (; a < b; a++) if (*a >= 32 && *a < 96) w += (GLYPH[*a - 32].w + 0.6f) * h / 21 * k; return w; }
+template <class F> static float nameRuns(const char *s, float h, const F &f) {   // f(from, to, at, kind, width given): 0 printed, 1 blacked out, 2 sprayed
+    float at = 0; while (*s) { const char *e = s; if (*s == '[') { while (*e && *e != ']') e++; float w = glyphW(s + 1, e, h, 1), w2 = 0; const char *t = *e ? e + 1 : e; if (*t == '{') { const char *q = t; while (*q && *q != '}') q++; w2 = glyphW(t + 1, q, h, 1.12f); float W = std::max(w, w2 + 0.1f); f(s + 1, e, at + (W - w) / 2, 1, W); f(t + 1, q, at + (W - w2) / 2, 2, W); at += W; s = *q ? q + 1 : q; } else { f(s + 1, e, at, 1, w); at += w; s = t; } }
+        else if (*s == '{') { while (*e && *e != '}') e++; float w = glyphW(s + 1, e, h, 1.12f); f(s + 1, e, at, 2, w); at += w; s = *e ? e + 1 : e; } else { while (*e && *e != '[' && *e != '{') e++; float w = glyphW(s, e, h, 1); f(s, e, at, 0, w); at += w; s = e; } }
+    return at;
+}
+static float nameWidth(const char *s, float h) { return nameRuns(s, h, [](const char *, const char *, float, int, float) {}); }
 static void nameBoard(Gen &g, const char *s, const Face &f, float a, float d, float y, float h) {   // a: the board's middle
-    float w = nameWidth(s, h), a0 = a - w / 2, tilt = 0.7f, st = sinf(tilt), ct = cosf(tilt), q = 1 / 1024.f; const RGB green = rgb(18, 112, 78), wh = rgb(255, 255, 255);
+    float w = nameWidth(s, h), a0 = a - w / 2, tilt = 0.7f, st = sinf(tilt), ct = cosf(tilt), q = 1 / 1024.f; const RGB green = rgb(18, 112, 78), wh = rgb(255, 255, 255); uint32_t hs = hash2((int)(f.o.x * 3), (int)(f.o.z * 3), 414); static const RGB CAN[4] = {rgb(255, 96, 170), rgb(255, 222, 70), rgb(255, 146, 60), rgb(110, 236, 250)}; const RGB can = CAN[hs & 3];
     leanBoard(g, f, a0 - 0.32f, a0 + w + 0.32f, d, y - 0.12f, h + 0.24f, tilt, rgb(232, 236, 228), 0.14f); auto p = [&](float aa, float v, float o) { return fpt(f, aa, d - v * st + o * ct, y + v * ct + o * st); };
     g.op.quad(p(a0 - 0.24f, -0.05f, 0.015f), p(a0 + w + 0.24f, -0.05f, 0.015f), p(a0 + w + 0.24f, h + 0.05f, 0.015f), p(a0 - 0.24f, h + 0.05f, 0.015f), green);
-    for (; *s; s++) { if (*s < 32 || *s >= 96) continue; const SignGlyph &c = GLYPH[*s - 32]; float cw = c.w * h / 21; if (*s != ' ') g.sign[0].quad(p(a0, 0, 0.03f), p(a0 + cw, 0, 0.03f), p(a0 + cw, h, 0.03f), p(a0, h, 0.03f), wh, 120, c.x * q, c.y * q, (c.x + c.w) * q, (c.y + 21) * q); a0 += cw + 0.6f * h / 21; }
+    nameRuns(s, h, [&](const char *c0, const char *c1, float at, int kind, float W) { float x = a0 + at, k = kind == 2 ? 1.12f : 1.f;
+        if (kind == 1) { float xc = a0 + at + glyphW(c0, c1, h, 1) / 2, hw = W / 2 + 0.05f; g.op.quad(p(xc - hw, 0.14f * h, 0.045f), p(xc + hw - 0.08f, 0.05f * h, 0.045f), p(xc + hw, 0.84f * h, 0.045f), p(xc - hw + 0.1f, 0.93f * h, 0.045f), rgb(34, 30, 40)); g.op.quad(p(xc - hw * 0.6f, -0.32f * h, 0.045f), p(xc - hw * 0.6f + 0.09f, -0.32f * h, 0.045f), p(xc - hw * 0.6f + 0.12f, 0.3f * h, 0.045f), p(xc - hw * 0.6f - 0.03f, 0.3f * h, 0.045f), rgb(34, 30, 40)); }
+        for (const char *c = c0; c < c1; c++) { if (*c < 32 || *c >= 96) continue; const SignGlyph &G = GLYPH[*c - 32]; float cw = G.w * h / 21 * k; if (*c != ' ') { if (kind < 2) { if (kind == 0) g.sign[0].quad(p(x, 0, 0.03f), p(x + cw, 0, 0.03f), p(x + cw, h, 0.03f), p(x, h, 0.03f), wh, 120, G.x * q, G.y * q, (G.x + G.w) * q, (G.y + 21) * q); }
+                else { hs = hs * 1664525u + 1013904223u; float r = (((hs >> 20) & 15) / 15.f - 0.5f) * 0.42f, up = (((hs >> 24) & 7) / 7.f - 0.5f) * 0.16f * h, H2 = h * 1.18f, mx = x + cw / 2, my = h / 2 + up, cr = cosf(r), sr = sinf(r); auto z = [&](float i, float j, float o) { return p(mx + i * cr - j * sr, my + i * sr + j * cr, o); }; float i = cw / 2 * 1.12f, j = H2 / 2; for (int e = 0; e < 2; e++) { float ox = e ? 0 : 0.05f, oy = e ? 0 : -0.05f; g.sign[0].quad(z(-i + ox, -j + oy, 0.06f + e * 0.015f), z(i + ox, -j + oy, 0.06f + e * 0.015f), z(i + ox, j + oy, 0.06f + e * 0.015f), z(-i + ox, j + oy, 0.06f + e * 0.015f), e ? can : rgb(24, 20, 30), e ? 150 : 0, G.x * q, G.y * q, (G.x + G.w) * q, (G.y + 21) * q); } } }
+            x += cw + 0.6f * h / 21 * k; }
+        if (kind == 2) { float xd = x - 0.2f; g.op.quad(p(xd, -0.34f * h, 0.06f), p(xd + 0.06f, -0.34f * h, 0.06f), p(xd + 0.08f, 0.2f * h, 0.06f), p(xd - 0.02f, 0.2f * h, 0.06f), can); } });
 }
 static void junctionNames(Gen &g, int bx, int bz) {   // the cross street's name hangs over the road you're on
     if (!signsReady()) return; float cx = bx * BLOCK + 8.f, cz = bz * BLOCK + 8.f; const float o = 10.5f, h = 1.0f;
     for (int q = 0; q < 4; q++) { int k = q & 1; float s = q < 2 ? 1.f : -1.f;   // one for each way you can arrive
-        const char *n = k ? city::roadName(cx, cz + 30) : city::roadName(cx + 30, cz); if (!*n) n = k ? city::roadName(cx, cz - 30) : city::roadName(cx - 30, cz); if (!*n) continue;
+        const char *n = k ? city::roadName(cx, cz + 30) : city::roadName(cx + 30, cz); if (!*n) n = k ? city::roadName(cx, cz - 30) : city::roadName(cx - 30, cz); if (!*n) continue; n = city::signText(n);
         float x = cx + o * s, z = k ? cz + o * s : cz - o * s; if (cellAt(x, z) != C_WALK || city::driveDist(cx, cz, 0, 0, 30, false) < 24) continue; float y = height(x, z), w = nameWidth(n, h) + 0.7f; RGB steel = rgb(58, 70, 62);
         Face f = k ? Face{{x, z}, {0, s}, {-s, 0}, 20} : Face{{x, z}, {s, 0}, {0, s}, 20};
         fbox(g.op, f, -0.1f, 0.1f, -0.1f, 0.1f, y + 4, y + 7.4f, steel); fbox(g.op, f, -w - 0.3f, 0, -0.38f, -0.24f, y + 7.0f, y + 7.14f, steel); nameBoard(g, n, f, -w / 2 - 0.5f, 0.1f, y + 6.75f, h);
@@ -244,7 +256,7 @@ static void driveNames(Gen &g, float X0, float Z0, float span) {
             float x, z, hx, hz; city::at(dr, s + side * 60, x, z, hx, hz); if (side) hx = -hx, hz = -hz; float px = x - hz * (dr.half + 2.2f), pz = z + hx * (dr.half + 2.2f);   // the right-hand kerb
             if (px < X0 || px >= X0 + span || pz < Z0 || pz >= Z0 + span) continue; uint8_t c = cellAt(px, pz); if ((c != C_WALK && c != C_PARK && c != C_BEACH) || city::driveDist(px, pz) < dr.half + 1.2f || act::clearZone(px, pz)) continue;
             bool bad = false; for (auto &b : g.boxes) if (px > b.x0 - 1.2f && px < b.x1 + 1.2f && pz > b.z0 - 1.2f && pz < b.z1 + 1.2f) { bad = true; break; } if (bad) continue;
-            Face f = {{px, pz}, {-hz, hx}, {-hx, -hz}, 0}; float y = height(px, pz); g.op.cylinder({px, y, pz}, 0.13f, 0.11f, 4.2f, 5, rgb(120, 124, 128), false); g.boxes.push_back({px - 0.25f, pz - 0.25f, px + 0.25f, pz + 0.25f, y + 4}); nameBoard(g, dr.name, f, 0, 0.35f, y + 3.4f, 0.95f);
+            Face f = {{px, pz}, {-hz, hx}, {-hx, -hz}, 0}; float y = height(px, pz); g.op.cylinder({px, y, pz}, 0.13f, 0.11f, 4.2f, 5, rgb(120, 124, 128), false); g.boxes.push_back({px - 0.25f, pz - 0.25f, px + 0.25f, pz + 0.25f, y + 4}); nameBoard(g, city::signText(dr.name), f, 0, 0.35f, y + 3.4f, 0.95f);
         }
     }
 }

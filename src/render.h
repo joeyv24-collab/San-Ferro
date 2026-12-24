@@ -74,7 +74,7 @@ bool box(float x0, float y0, float z0, float x1, float y1, float z1);      // wo
 bool groundRect(float y0, float y1, float &x0, float &z0, float &x1, float &z1);
 }
 
-GLuint paintedTexture(const char *name);   // a surface from assets/tex.bin (tools/mktex.py), 0 if it isn't there
+GLuint paintedTexture(const char *name, int shrinkX = 1, int shrinkY = 1);   // a surface from assets/tex.bin (tools/mktex.py), 0 if it isn't there
 GLuint makeTexture(int w, int h, const void *rgba, bool linear, bool repeat);
 
 // 2D overlay

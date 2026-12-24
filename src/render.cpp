@@ -263,7 +263,7 @@ GLuint makeTexture(int w, int h, const void *rgba, bool linear, bool repeat) {
     return t;
 }
 
-GLuint paintedTexture(const char *name) {
+GLuint paintedTexture(const char *name, int sx, int sy) {
     static std::vector<uint8_t> px; char path[512]; GLuint t = 0;
 #ifdef __vita__
     snprintf(path, sizeof path, "app0:assets/tex.bin");
@@ -277,6 +277,11 @@ GLuint paintedTexture(const char *name) {
         if (strncmp(nm, name, 12)) { if (fseek(f, (long)k * 3, SEEK_CUR)) break; continue; }
         px.resize(k * 4); if (fread(px.data(), 1, k * 3, f) != k * 3) break;
         for (size_t q = k; q-- > 0;) { px[q * 4 + 3] = 255; px[q * 4 + 2] = px[q * 3 + 2]; px[q * 4 + 1] = px[q * 3 + 1]; px[q * 4] = px[q * 3]; }   // widen in place, back to front
+        if (!strncmp(name, "glint", 5)) for (size_t q = 0; q < k; q++) { px[q * 4 + 3] = px[q * 4]; px[q * 4] = px[q * 4 + 1] = px[q * 4 + 2] = 255; }   // white, cut out by its own brightness
+        if (sx > 1 || sy > 1) {   // shrunk by averaging, in place: stands in for mipmaps where a wall is seen at a slant or from high up
+            int w = wh[0] / sx, h = wh[1] / sy; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int c[4] = {0, 0, 0, 0}; for (int j = 0; j < sy; j++) for (int i = 0; i < sx; i++) { const uint8_t *q = &px[((size_t)(y * sy + j) * wh[0] + x * sx + i) * 4]; for (int k = 0; k < 4; k++) c[k] += q[k]; } for (int k = 0; k < 4; k++) px[((size_t)y * w + x) * 4 + k] = (uint8_t)(c[k] / (sx * sy)); }
+            wh[0] = (uint16_t)w; wh[1] = (uint16_t)h;
+        }
         t = makeTexture(wh[0], wh[1], px.data(), true, true);
     }
     fclose(f); return t;

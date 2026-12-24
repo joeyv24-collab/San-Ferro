@@ -6,10 +6,10 @@
 
 namespace clip {
 enum { IDLE, WALK, JOG, RUN, AIMF, AIMB, AIML, AIMR, RUNSTART, RUNSTOP, PISTOL, SMG, SHOTGUN, PISTOLFIRE, SMGFIRE, SHOTGUNFIRE, DRAW, HOLSTER, GUARD,
-       PUNCHL, PUNCHR, PUNCHX, HITF, HITB, FALLB, FALLF, GETUPB, GETUPF, DEATH, CARIN, CAROUT, CARJACK, CARINR, CAROUTR, CARJACKR, SURPRISED, ROLL, COUNT };
+       PUNCHL, PUNCHR, PUNCHX, HITF, HITB, FALLB, FALLF, GETUPB, GETUPF, DEATH, CARIN, CAROUT, CARJACK, CARINR, CAROUTR, CARJACKR, SURPRISED, ROLL, CROUCH, SNEAK, PICK, JIM, SMASH, CHOKE, COUNT };
 static const char *NAME[COUNT] = {"Idle", "Walk", "Jog", "Run", "AimF", "AimB", "AimL", "AimR", "RunStart", "RunStop", "Pistol", "Smg", "Shotgun", "PistolFire", "SmgFire",
        "ShotgunFire", "Draw", "Holster", "Guard", "PunchL", "PunchR", "PunchX", "HitF", "HitB", "FallB", "FallF", "GetUpB", "GetUpF", "Death", "CarIn", "CarOut", "CarJack",
-       "CarInR", "CarOutR", "CarJackR", "Surprised", "Roll"};
+       "CarInR", "CarOutR", "CarJackR", "Surprised", "Roll", "Crouch", "Sneak", "Pick", "Jim", "Smash", "Choke"};
 static int id[COUNT];
 static void init(const Model &m) { for (int i = 0; i < COUNT; i++) id[i] = m.find(NAME[i]); }
 }
@@ -18,7 +18,7 @@ struct AnimIn {
     float x = 0, z = 0, h = 0, speed = 0, idleT = 0;
     float unit = 2;            // world size of one model unit
     int weapon = 0;            // 0 fists, 1 pistol, 2 smg, 3 shotgun
-    bool aiming = false, down = false, dead = false, busted = false, stagger = false;
+    bool aiming = false, down = false, dead = false, busted = false, stagger = false, crouch = false;
     float downLeft = 0;        // seconds until she's back in control
     float cool = 0;            // weapon cooldown: a jump upward means she just fired
     int punchN = 0, punchKind = 0, hitN = 0, rollN = 0; float hitDir = 0;   // counters tick when it happens; hitDir = where it came from, relative to her facing
@@ -30,7 +30,7 @@ struct Animator {
     int full = -1; float fullT = 0, fullRate = 1; bool lying = false, onBack = true;   // one-shot clip that takes the whole body
     int part = -1; float partT = 0;                                                    // flinch on the move: chest and arms only
     int wasExtra = -1; bool wasAim = false, wasBusted = false;
-    float phase = 0, moveW = 0, aimW = 0, sprintT = 0, stillT = 1, fireT = 9, drawT = 9, holsterT = 9, guardT = 0, dir = 0, lastCool = 0, lx = 0, lz = 0;
+    float phase = 0, crouchW = 0, sneakPh = 0, moveW = 0, aimW = 0, sprintT = 0, stillT = 1, fireT = 9, drawT = 9, holsterT = 9, guardT = 0, dir = 0, lastCool = 0, lx = 0, lz = 0;
     int gun = 1, lastRoll = 0, lastPunch = 0, lastHit = 0; float gunShow = 0, recoil = 0;
 
     float blinkT = 2, hurtT = 9, talkT = 0; V3 hairP = {0, 0, 0}, hairV = {0, 0, 0}; float lastH = 0;
@@ -105,6 +105,11 @@ struct Animator {
             if (guardT > 0 && aimW < 0.5f) { BonePose g; M.sample(g, id[GUARD], in.idleT); M.mix(idle, g, clampf(guardT * 3, 0, 1)); }
             if (aimW > 0) { BonePose st; M.sample(st, id[PISTOL + gun - 1], in.idleT); M.mix(idle, st, aimW); }
             p = idle; M.mix(p, loco, smooth(moveW)); (void)sum;
+            crouchW = approach(crouchW, in.crouch && !lost ? 1.f : 0.f, 6.5f * dt);
+            if (crouchW > 0.001f && id[CROUCH] > 0) {   // down low: the same blend again with the sneaking clips, eased in over the standing ones
+                BonePose low, step; M.sample(low, id[CROUCH], in.idleT); sneakPh += sp * dt / std::max(0.2f, M.anims[id[SNEAK]].stride) * (fabsf(dir) > PI / 2 ? -1 : 1); sneakPh -= floorf(sneakPh);
+                M.sample(step, id[SNEAK], sneakPh * M.len(id[SNEAK])); M.mix(low, step, smooth(moveW)); M.mix(p, low, smooth(crouchW));
+            }
         }
         // ---- the gun arm(s) on top
         fireT += dt; drawT += dt; holsterT += dt; gunShow = 0; recoil = 0;

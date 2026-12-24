@@ -15,6 +15,7 @@ struct Player {
     float cool = 0, hitDir = 0; int punchN = 0, punchKind = 0, hitN = 0, rollN = 0; float rollT = 0, rollH = 0; bool stagger = false;   // for the animator: see animator.h
     int car = -1;
     bool passenger = false;   // riding in a crew-driven car (getaway driver)
+    bool crouch = false;       // sneaking: slow, quiet, hard to spot
     bool hide = false; float hideT = 0;   // ducked down in a parked car, engine and lights off
 };
 extern Player P;
@@ -107,6 +108,21 @@ void panic(float x, float z, float r);       // gunfire: nearby civilian drivers
 }
 // ------------------------------------------------ police
 const float CAM_PITCH = 1.15f;   // ~66 degrees down, Chinatown Wars style. Only a landmark can tip it.
+// creeping about: how much noise you make, the two lock games, and getting an arm round somebody's neck
+namespace sneak {
+void update(float dt, const Input &in);     // on foot, once a frame
+float noise();                              // how far off you can be heard right now, metres
+void bang(float r);                         // something louder than footsteps just happened here
+bool busy();                                // a lock has your hands: no walking, no shooting
+int result();                               // once, when a game ends: 1 open, 2 did it the loud way, 3 gave up
+void startLock(int pins, float x, float z);
+void startJim(uint32_t car, float side);
+bool jimming(); void quit();
+const char *clip(float &t);                 // what her body should be doing, or 0
+bool whistled(float &x, float &z);          // true for the frame you whistle
+void drawHUD();
+bool debug(const char *s);
+}
 namespace look { void update(float dt, float yaw, float &wantH, bool car, float speed, bool calm); float pitch(); float shiftX(); float shiftZ(); void snap(); }   // where the camera ought to be to see the good stuff
 namespace cine { bool on(); float letterbox(); void update(float dt, const Input &in, bool busy); void view(V3 &eye, V3 &at); void hud(); }   // the film camera, when somebody else drives
 namespace police {
@@ -308,12 +324,13 @@ struct Layout {
     float h;             // outward direction (towards the street)
     float w, d;          // room width (along the street) and depth (into the lot)
     float floorY;
+    bool back = false; float bx = 0; int side = 1;   // a locked staff door in the back wall (its middle), and the alley round to it: +1 right, -1 left
     V3 at(float lx, float lz, float y = 0) const {   // local (right, out) -> world
         float fx = sinf(h), fz = cosf(h), rx = cosf(h), rz = -sinf(h);
         return {x + rx * lx + fx * lz, floorY + y, z + rz * lx + fz * lz};
     }
 };
-extern int robbed;
+extern int robbed, cleanJobs;   // cleanJobs: in, out, and nobody any the wiser
 void toggleMask();
 extern bool maskOwned, maskOn;
 void init();
@@ -321,7 +338,9 @@ int layoutCount();
 const Layout &layout(int i);
 bool blocksLot(float x0, float z0, float x1, float z1);   // world gen: keep buildings out of store rooms
 void update(float dt, const Input &in);
+const char *clip(float &t);         // what she should be doing with her hands, or 0
 bool consumedTriangle();           // this frame's triangle press was used by a robbery interaction
+bool sneaking();                   // the quiet way's on: its own HUD's up
 bool controlsLocked();             // safe-cracking: the sticks belong to the dial
 bool hostageHeld();                // cops hold fire, you move slowly
 void onShot();
@@ -335,7 +354,7 @@ void drawPlayerMask(V3 headLo, V3 headHi);
 void drawHUD();
 const char *prompt();
 bool blip(int i, float &x, float &z, RGB &c, const char *&ch);
-void debugGoto(float &x, float &z, int type);
+void debugGoto(float &x, float &z, int type); void debugCalm(); void debugBack(float &x, float &z, int n);
 bool debugLocal(float lx, float lz, float &x, float &z);   // test harness: nearest store's local frame
 bool hostileNear(float x, float z, float r, float &hx, float &hz);   // staff shooting at us
 bool inActiveRoom(float x, float z);

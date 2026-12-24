@@ -3,6 +3,13 @@
 A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
 *GTA: Chinatown Wars*, set in San Ferro, a fictional San Francisco.
 
+## Sneaking about
+
+- **Tap ○** to crouch, **tap twice** to roll. Crouched you're quieter and harder to spot.
+- **Back doors:** 25/8s, pawn shops and jewellers have a staff door in the alley behind. △ starts the **snap gun**: R snaps the pins up, L turns while they're above the line, □ kicks it in, ○ gives up.
+- **Inside:** hold △ at the alarm box, then at the desk for the tapes. L whistles to move the clerk. △ behind somebody while crouched puts them to sleep. Leave unseen for a clean-job bonus.
+- **Locked cars:** △ at the door. Feel along with the left stick, push up when it catches. □ breaks the window and sets the alarm off.
+
 ## Visual pass: people, streets, HUD
 
 - **New NPC bodies** - every civilian, cop, NOOSE, FIB agent, soldier and gang member: a tapered chest over a narrower waist, pelvis and belt, neck, bigger CTW-style heads, and faces (eyes with catchlights, brows, nose, mouth). Fringes, ears, beards, sunglasses, tie, hoodie pocket and strings, tee prints. Uniforms get badges, radios and holsters (LCPD), mag pouches and a back band (NOOSE), shades (FIB) and a pack (army); gang members can wear a bandana. Lighting snaps to three or four flat bands like the DS toon shading. Faces and small details only build within about 42 m, so distant crowds stay cheap.
@@ -470,7 +477,7 @@ Goods now travel in **bags**, not in your pockets.
 | Left stick | move | steer |
 | Right stick | aim (soft lock-on) | drive-by shooting (fire engine: water cannon) |
 | ✕ | sprint (hold, or tap: PDA > CONTROLS) | handbrake |
-| ○ | dodge roll (nothing hits you mid-roll) | nitro (hold); style fills the bottle |
+| ○ | crouch / stand; twice = dodge roll (nothing hits you mid-roll) | nitro (hold); style fills the bottle |
 | R | fire / punch | gas |
 | L | lock on / next target; shout in a robbery | brake / reverse |
 | △ | steal car, use, enter, pick up | get out / Pay 'n' Spray / garage |
@@ -535,6 +542,8 @@ The game picks the mesh per crew slot in `selectModel()` in `main.cpp`.
 6. Missions, after a full feature breakdown of Chinatown Wars and GTA 6
 
 ## Code map
+
+- `sneak.cpp` snap gun + slim jim, `backdoor.inc` / `backdraw.inc` quiet robberies, `green.inc` trees + street furniture, `sea.inc` the bay, `paint.inc` road paint + graffiti
 
 | File | What |
 |---|---|

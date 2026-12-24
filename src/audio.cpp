@@ -20,7 +20,7 @@ static const float TAU = 6.2831853f;
 
 // ---------------------------------------------------------------- sound bank
 enum { S_THUNDER, S_PISTOL, S_SMG, S_SHOTGUN, S_PUNCH, S_WHOOSH, S_BOOM, S_CRUNCH, S_CHIME, S_CASH,
-       S_BLIP, S_ACCEPT, S_BACK, S_POPUP, S_WASTED, S_BUSTED, S_BARK, S_SQUAWK, S_BONGO, S_QUACK, S_PLINK, S_WIN0, S_WIN1, S_JACKPOT, NSND };
+       S_BLIP, S_ACCEPT, S_BACK, S_POPUP, S_WASTED, S_BUSTED, S_BARK, S_SQUAWK, S_BONGO, S_QUACK, S_PLINK, S_WIN0, S_WIN1, S_JACKPOT, S_SNAP, S_SETP, S_CLUNK, S_OPENL, S_GLASS, S_HONK, S_PSST, S_TICK, S_HUSH, NSND };
 struct Sample { std::vector<int16_t> d; };
 static Sample bank[NSND];
 
@@ -79,8 +79,20 @@ static void genTown() {
     { auto f = buf(0.2f); LP a; float ph = 0; for (size_t i = 0; i < f.size(); i++) { float t = i / (float)RATE; ph += (760 - 1500 * t) / RATE; ph -= floorf(ph); f[i] = a.run((2 * ph - 1), lpA(2600)) * fminf(1.f, t / 0.01f) * (1 - t / 0.2f); } store(S_QUACK, f, 0.4f); }
     { auto f = buf(0.9f); for (int k = 0; k < 2; k++) { genTone(f, 0, 0.9f, 392.f * (k ? 1.009f : 1.f), 0.6f, 3, 0.28f); genTone(f, 0, 0.5f, 784.f * (k ? 1.006f : 1.f), 0.25f, 0, 0.12f); } store(S_PLINK, f, 0.5f); }
 }
+static void genTools() {
+    auto tap = [](std::vector<float> &f, float at, float fr, float amp, float dec, float hiss) { size_t s = (size_t)(at * RATE); for (size_t i = 0; s + i < f.size() && i < RATE / 4; i++) { float t = i / (float)RATE; f[s + i] += (sinf(TAU * fr * t) + 0.5f * sinf(TAU * fr * 2.76f * t)) * amp * expf(-t / dec) + noise() * hiss * expf(-t / 0.004f); } };
+    { auto f = buf(0.2f); tap(f, 0, 900, 0.5f, 0.012f, 1.0f); tap(f, 0.012f, 2900, 0.5f, 0.02f, 0.4f); for (int i = 0; i < 6; i++) tap(f, 0.05f + i * 0.021f, 3300 + (i * 577) % 1400, 0.16f, 0.012f, 0.08f); store(S_SNAP, f, 0.6f); }   // the hammer, and pins rattling down
+    { auto f = buf(0.16f); tap(f, 0, 2300, 0.8f, 0.02f, 0.5f); tap(f, 0.05f, 3100, 0.7f, 0.03f, 0.3f); store(S_SETP, f, 0.55f); }
+    { auto f = buf(0.22f); tap(f, 0, 210, 1.f, 0.035f, 0.9f); tap(f, 0.03f, 640, 0.4f, 0.03f, 0.2f); store(S_CLUNK, f, 0.6f); }
+    { auto f = buf(0.42f); tap(f, 0, 1500, 0.6f, 0.02f, 0.7f); tap(f, 0.09f, 420, 1.f, 0.05f, 0.7f); tap(f, 0.17f, 2100, 0.5f, 0.07f, 0.2f); store(S_OPENL, f, 0.65f); }
+    { auto f = buf(0.8f); LP a; for (size_t i = 0; i < f.size(); i++) { float t = i / (float)RATE, n = noise(); f[i] = (n - a.run(n, lpA(3800))) * (1.6f * expf(-t / 0.05f) + 0.25f * expf(-t / 0.25f)); } for (int i = 0; i < 16; i++) tap(f, 0.02f + i * 0.035f + (i * 37 % 11) * 0.004f, 2600 + (i * 911) % 3800, 0.55f * expf(-i * 0.13f), 0.05f, 0.1f); store(S_GLASS, f, 0.8f); }
+    { auto f = buf(0.34f); for (int k = 0; k < 2; k++) genTone(f, 0, 0.32f, k ? 494.f : 415.f, 0.5f, 1, 0.6f); store(S_HONK, f, 0.6f); }
+    { auto f = buf(0.5f); LP a; for (int k = 0; k < 2; k++) { size_t s = (size_t)(k * 0.2f * RATE); for (size_t i = 0; i < RATE * 0.2f && s + i < f.size(); i++) { float t = i / (float)RATE, n = noise(); f[s + i] += (n - a.run(n, lpA(2600))) * fminf(1.f, t / 0.01f) * expf(-t / (k ? 0.09f : 0.03f)); } } store(S_PSST, f, 0.45f); }
+    { auto f = buf(0.04f); tap(f, 0, 1700, 0.6f, 0.006f, 0.5f); store(S_TICK, f, 0.35f); }
+    { auto f = buf(0.7f); LP a, b; for (size_t i = 0; i < f.size(); i++) { float t = i / (float)RATE, n = noise(); f[i] = b.run(n - a.run(n, lpA(500)), lpA(1700)) * sinf(PI * fminf(1.f, t / 0.7f)) * (0.6f + 0.4f * sinf(TAU * 9 * t)); } store(S_HUSH, f, 0.4f); }
+}
 static void buildBank() {
-    genTown();
+    genTown(); genTools();
     genGun(S_PISTOL, 0.32f, 0.018f, 0.045f, 0.11f, 4500, 0.035f, 0.95f);
     genGun(S_SMG, 0.18f, 0.012f, 0.028f, 0.05f, 6000, 0.02f, 0.8f);
     {   // shotgun: same recipe, fatter, then the pump
@@ -433,6 +445,10 @@ void scratch(float k) { scrT = 0.07f; scrK = k; }
 void win(int n) { play2d(n <= 0 ? S_WIN0 : n == 1 ? S_WIN1 : S_JACKPOT, 0.8f); }
 void thunder(float delay, float vol) { boomT = delay; boomV = vol; }
 void critter(int k, float x, float z, float pitch) { static const int SN[7] = {S_BARK, S_SQUAWK, S_BONGO, S_BONGO, S_QUACK, S_CRUNCH, S_PLINK}; static const float V[7] = {0.5f, 0.32f, 0.4f, 0.36f, 0.3f, 0.7f, 0.5f}; if (k >= 0 && k < 7) play3d(SN[k], x, z, V[k], 12, 110, pitch * (k == 3 ? 1.38f : 1.f)); }
+void lock(int k, float x, float z) {
+    static const int SN[9] = {S_SNAP, S_SETP, S_CLUNK, S_OPENL, S_GLASS, S_HONK, S_PSST, S_TICK, S_HUSH}; static const float V[9] = {0.6f, 0.6f, 0.65f, 0.7f, 0.85f, 0.5f, 0.6f, 0.35f, 0.5f}; if (k < 0 || k > 8) return;
+    if (x < 0) play2d(SN[k], V[k]); else play3d(SN[k], x, z, V[k], 10, k == 5 ? 130 : 70, 1.f);
+}
 void pickup() { play2d(S_CHIME, 0.6f); }
 void ui(int kind) { if (kind < 0) return; play2d(kind == 1 ? S_ACCEPT : kind == 2 ? S_BACK : S_BLIP, 0.6f); }
 void popup() { popupPending = true; }

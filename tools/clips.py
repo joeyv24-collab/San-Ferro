@@ -304,6 +304,26 @@ def clip_list():
                     (0.14, tuck(100, root=(0, -0.60, 0.10))), (0.21, tuck(168)), (0.28, tuck(236)), (0.35, tuck(300)),
                     (0.43, dict(floor=0.4, root=(0, -0.52, 0.02), pel=(0, 374, 0), ch=(0, 26, 0), hr=(0, 0, 0), fL=(0.02, 0, 0.26, 0, 6), fR=(0.03, 0, -0.24, 44, 6), toeR=34, aL=(40, 18, 60), aR=(-10, 22, 60))),
                     (0.55, dict(root=(0, -0.13, 0.05), pel=(-6, 20, 0), ch=(4, 8, 0), hd=(0, 6, 0), fL=(0.0, 0.10, 0.30, -6, 4), fR=(0.02, 0, -0.30, 34, 6), aL=(-26, 14, 70), aR=(34, 12, 80))))
+    # ---- sneaking about: low, weight over the front foot, hands ready; and the same thing on the move
+    LOW = dict(root=(0, -0.40, -0.04), pel=(-10, 30, 0), ch=(-4, 18, 0), hd=(4, -4, 0), fL=(0.05, 0, 0.26, 0, 8), fR=(0.07, 0, -0.26, 34, 20), toeR=26, hL=(0.02, -0.58, 0.46), hR=(0.10, -0.66, 0.34), eL=(0.7, -0.5, -0.5), eR=(0.7, -0.5, -0.5))
+    C['Crouch'] = dict(keys=((0, LOW), (0.9, up(LOW, root=(0, -0.415, -0.04), ch=(-4, 20, 0), hd=(14, -4, 0), hL=(0.02, -0.57, 0.47))), (1.8, LOW), (2.7, up(LOW, root=(0, -0.41, -0.04), hd=(-10, -3, 0))), (3.4, LOW)), loop=True)
+    def sneak(p):
+        k = gait(p, 1.02, 0.60, 0.13, lean=30, arm=16, elbow=72, bounce=0.014, crouch=0.33, twist=6, kick=44, spread=14); k['hd'] = (0, -6, 0); return k
+    C['Sneak'] = dict(cycle=sneak, stride=1.02, n=20)
+    # both hands at a lock, low down: the trigger hand jumps, the other one keeps the pressure on
+    LOCK = up(LOW, root=(0, -0.36, 0.0), pel=(-6, 22, 0), ch=(2, 14, 0), hd=(2, 14, 0), wR=(-0.12, -0.16, 0.66), wL=(-0.20, -0.22, 0.62), eR=(0.8, -0.5, 0), eL=(0.7, -0.6, 0))
+    C['Pick'] = dict(keys=((0, LOCK), (0.10, up(LOCK, wR=(-0.12, -0.12, 0.60))), (0.20, LOCK), (0.7, up(LOCK, hd=(-8, 12, 6), wL=(-0.20, -0.24, 0.62))), (1.1, LOCK)), loop=True)
+    # fishing for the rod down inside a car door
+    JIM = dict(root=(0, -0.07, 0.02), pel=(6, 10, 0), ch=(4, 12, 0), hd=(0, 24, 0), fL=(0.03, 0, 0.14, 0, 6), fR=(0.05, 0, -0.18, 6, 20), wR=(-0.14, -0.26, 0.60), wL=(-0.16, -0.40, 0.56), eR=(0.8, -0.3, 0), eL=(0.7, -0.6, 0))
+    C['Jim'] = dict(keys=((0, JIM), (0.35, up(JIM, wR=(-0.10, -0.12, 0.60), wL=(-0.14, -0.30, 0.56), ch=(8, 9, 0))), (0.7, up(JIM, wR=(-0.18, -0.30, 0.60), hd=(4, 26, 5))), (1.0, JIM)), loop=True)
+    # an elbow through the glass
+    C['Smash'] = one((0, RELAX), (0.12, up(JIM, pel=(-34, 6, 0), ch=(-30, 6, 0), hd=(20, 6, 0), root=(0, -0.10, -0.08), aR=(-30, 40, 110), aL=(20, 20, 60))),
+                     (0.21, up(JIM, pel=(34, 14, 0), ch=(44, 10, 0), hd=(-34, 14, 10), root=(0, -0.12, 0.16), wR=(0.10, 0.06, 0.40), eR=(0.2, 0.1, 1.0), aL=(-14, 26, 50), fL=(0.03, 0, 0.30, 0, 4))),
+                     (0.32, up(JIM, pel=(28, 12, 0), ch=(38, 8, 0), hd=(-30, 14, 8), root=(0, -0.11, 0.12), wR=(0.14, 0.02, 0.36), eR=(0.2, 0.1, 1.0), aL=(-10, 24, 46), fL=(0.03, 0, 0.30, 0, 4))), (0.55, RELAX))
+    # an arm round the neck from behind, held until they go quiet, then set down
+    HOLD = dict(root=(0, -0.08, -0.06), pel=(-10, 2, 0), ch=(-6, -4, 0), hd=(6, 14, 8), fL=(0.05, 0, 0.18, 0, 8), fR=(0.07, 0, -0.24, 10, 22), wR=(-0.50, 0.10, 0.44), eR=(0.5, -0.4, 0.8), wL=(-0.10, 0.12, 0.30), eL=(0.9, -0.4, 0))
+    C['Choke'] = one((0, LOW), (0.14, up(HOLD, root=(0, -0.10, 0.06), wR=(-0.10, 0.20, 0.80), wL=(-0.06, 0.06, 0.60))), (0.26, HOLD), (0.62, up(HOLD, root=(0, -0.12, -0.12), pel=(-14, -6, 0), hd=(2, 10, 4))), (0.95, up(HOLD, root=(0, -0.14, -0.10))),
+                     (1.25, dict(root=(0, -0.46, -0.04), pel=(-6, 40, 0), ch=(0, 20, 0), hd=(0, 24, 0), fL=(0.05, 0, 0.24, 0, 8), fR=(0.07, 0, -0.26, 34, 18), toeR=26, wR=(-0.10, -0.74, 0.40), wL=(-0.10, -0.74, 0.40))), (1.5, LOW))
     for n in ('CarIn', 'CarOut', 'CarJack'): C[n + 'R'] = one(*[(t, mirror(k)) for t, k in C[n]['keys']])
     return C
 

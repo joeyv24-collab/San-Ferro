@@ -28,6 +28,7 @@ struct Car {
     float stuckT = 0, reverseT = 0, waitT = 0, sirenT = 0, lockT = 0;
     bool counted = false; // takedown already credited
     float skidPos[4] = {0, 0, 0, 0}; bool skidOn = false;
+    bool locked = false; uint8_t glass = 0; float alarmT = 0;   // parked and locked; side windows gone (1 right, 2 left); the alarm's going
     int personal = -1;      // index into prop::pvs when registered
     float gunT = 0;         // recently shot by the player (wrecks then don't count as takedowns)
     std::vector<Bag> trunk; // duffel bags stashed in the trunk

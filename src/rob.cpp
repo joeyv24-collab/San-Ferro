@@ -9,6 +9,8 @@
 #include "world.h"
 #include "mart.h"
 #include "citymap.h"
+#include "audio.h"
+#include "hud.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -40,10 +42,11 @@ struct Store {
     int truckHour = 9;
     int hits = 0;                    // times you've robbed it: the clerk remembers
     int claimedSlot = -1, skipSlot = -1;   // delivery slot (day*24+hour) a real truck was sent for / that got called off
+    bool backOpen = false, alarmOff = false, tapeGone = false; float armT = -1;   // the staff door, the alarm box, the camera's recorder; seconds left to find the box at night
     bool truckHere = false, tailed = false;   // the real truck is parked out front unloading
 };
 static std::vector<Store> stores;
-int robbed = 0;
+int robbed = 0, cleanJobs = 0;
 bool maskOwned = false, maskOn = false;
 // type per district: banks downtown and in the money districts, jewellers where the money shops
 static const int PLAN[][2] = {
@@ -67,8 +70,18 @@ static void roomRect(const Layout &L, float &x0, float &z0, float &x1, float &z1
     V3 a = L.at(-L.w / 2, -L.d), b = L.at(L.w / 2, front);
     x0 = std::min(a.x, b.x); x1 = std::max(a.x, b.x); z0 = std::min(a.z, b.z); z1 = std::max(a.z, b.z);
 }
+static const float ALLEY = 3.4f;
+static bool nightShut(const Store &s) { return (s.L.type == PAWN || s.L.type == JEWEL) && (minutes >= 21 * 60 || minutes < 7 * 60); }   // the ones with anything worth having go home at nine
+static V3 panelAt(const Layout &L) { return L.type == JEWEL ? L.at(4.3f, -L.d + 2.0f) : L.at(L.type == PAWN ? -3.75f : 3.9f, -L.d + 0.95f); }   // where you stand to reach the box: nobody out front can see you do it
+static float deskX(const Layout &L) { return L.type == PAWN ? -4.85f : L.type == JEWEL ? 5.9f : 4.15f; }
+static V3 deskAt(const Layout &L) { return L.at(deskX(L), -L.d + 1.7f); }
 bool blocksLot(float x0, float z0, float x1, float z1) {
     for (auto &s : stores) {
+        if (s.L.back) {   // the way round the back stays open
+            const Layout &L = s.L; float hw = L.w / 2, o = L.side * (hw + ALLEY); V3 a = L.at(L.side * hw, 0), b = L.at(o, -L.d - ALLEY), c = L.at(L.bx - L.side * 1.6f, -L.d);
+            if (x1 > std::min(a.x, b.x) && x0 < std::max(a.x, b.x) && z1 > std::min(a.z, b.z) && z0 < std::max(a.z, b.z)) return true;
+            if (x1 > std::min(c.x, b.x) && x0 < std::max(c.x, b.x) && z1 > std::min(c.z, b.z) && z0 < std::max(c.z, b.z)) return true;
+        }
         float a0, b0, a1, b1; roomRect(s.L, a0, b0, a1, b1, 0);
         if (x1 > a0 - 1 && x0 < a1 + 1 && z1 > b0 - 1 && z0 < b1 + 1) return true;
         // the sidewalk in front of the door stays clear too
@@ -142,6 +155,17 @@ void init() {
         bool any = false; for (auto &s : stores) any = any || (s.district == d && s.L.type == MART);
         if (!any && !place(d, MART, 500, 0.6f)) place(d, MART, 900, 1.1f);   // the hills make you look harder
     }
+    for (size_t i = 0; i < stores.size(); i++) {   // which of them have a back door? wherever there's room to walk round
+        Layout &L = stores[i].L; if (L.type == GAS || L.type == BANK) continue; float hw = L.w / 2; L.bx = L.type == PAWN ? -1.85f : L.type == JEWEL ? 4.65f : 2.15f;
+        for (int t = 0; t < 2 && !L.back; t++) {
+            int sd = (t ? -1 : 1) * (i % 3 == 0 ? -1 : 1); bool ok = true;
+            auto test = [&](float lx, float lz) { V3 p = L.at(lx, lz); uint8_t c = world::cellAt(p.x, p.z); if ((c != world::C_LOT && c != world::C_WALK && c != world::C_PLAZA) || fabsf(world::height(p.x, p.z) - L.floorY) > 1.5f || city::reserved(p.x, p.z)) ok = false; };
+            for (float lz = 0; lz > -L.d - ALLEY && ok; lz -= 1.5f) { test(sd * (hw + 0.4f), lz); test(sd * (hw + ALLEY - 0.4f), lz); }
+            for (float lx = std::min(L.bx - 1, sd * (hw + ALLEY - 0.4f)); lx <= std::max(L.bx + 1, sd * (hw + ALLEY - 0.4f)) && ok; lx += 1.5f) { test(lx, -L.d - 0.4f); test(lx, -L.d - ALLEY + 0.4f); }
+            if (ok) { L.back = true; L.side = sd; }
+        }
+        if (L.back && stores[i].noteInside) { V3 n = L.at(deskX(L) - 0.3f, -L.d + 2.45f); stores[i].noteX = n.x; stores[i].noteZ = n.z; }
+    }
     // two fences: back of Pier Row and the Mission
     static const float FS[][2] = {{3000, 760}, {2560, 2350}};
     for (auto &f : FS) { float a = f[0], b = f[1], x, z; city::remap(a, b); if (world::nearestCell(a, b, world::C_WALK, 240, x, z)) fences.push_back({x, z, 0}); }
@@ -153,6 +177,7 @@ enum { N_IDLE, N_HANDSUP, N_DOWN, N_FLEE, N_CALL, N_KO, N_DEAD, N_FIGHT, N_HOSTA
 struct Npc {
     int role, state = N_IDLE; float x, z, h, t = 0, hp = 60, fireT = 0, noticeT = 0, callT = 0, walkT = 0;
     float homeX, homeZ; uint32_t look; int drawer = -1;
+    float susp = 0, lookT = 0, lookH = 0, nextLook = 2, baseH = 0, chkT = 0, cx = 0, cz = 0; bool phone = false;   // unrobbed, they've got a life: they look about, hear things, go and check
 };
 static std::vector<Npc> npcs;
 static int act = -1;                     // store whose people are spawned
@@ -167,6 +192,9 @@ static int hostage = -1;
 static bool triUsed = false, locked = false;
 static float holdT = 0; static int holdWhat = -1, holdIdx = -1;   // hold-triangle actions
 // safe cracking
+// the quiet way in
+static const char *promptTxt = 0;
+static bool picking = false, quietJob = false; static float haul = 0, seenPick = 0; static int chokeI = -1; static float chokeT = 0;
 static bool cracking = false; static int crackStep = 0; static float dial = 0, crackHold = 0, lastAng = 0; static bool angValid = false, crackTouch = false;
 static float vaultAlarmT = -1;
 static bool corner(int t) { return t == GAS || t == MART; }   // small shops: nobody's paid enough to argue
@@ -199,13 +227,16 @@ static int nextDelivery(const Store &s) {
 }
 static void spawnPeople(int si) {
     npcs.clear(); act = si;
-    Store &s = stores[si]; const Layout &L = s.L;
+    Store &s = stores[si]; const Layout &L = s.L; picking = quietJob = false; haul = 0; chokeI = -1; chokeT = 0; s.armT = -1;
+    if (s.closedUntil > 0 && now() >= s.closedUntil) {   // a day later: shelves full, locks changed, lesson not learned
+        s.closedUntil = -1; s.safeOpen = s.backOpen = s.alarmOff = s.tapeGone = false; s.camAlive = true; for (bool &b : s.caseSmashed) b = false; for (bool &b : s.drawerTaken) b = false;
+    }
     robbing = false; regProg = 0; regState = 0; regCash = REG_MIN[L.type] + rndf() * (REG_MAX[L.type] - REG_MIN[L.type]);
     report = 0; etaT = 0; sawFace = camSaw = false; hostage = -1; vaultAlarmT = -1; cracking = false; stallT = shrugT = 0;
-    if (now() < s.closedUntil) return;              // closed: lights off, nobody home
+    if (now() < s.closedUntil || nightShut(s)) return;              // closed: lights off, nobody home
     auto add = [&](int role, float lx, float lz, float hrel) {
         Npc n; n.role = role; V3 p = L.at(lx, lz); n.x = n.homeX = p.x; n.z = n.homeZ = p.z; n.h = L.h + hrel;
-        n.look = (uint32_t)rand(); n.hp = role == R_GUARD ? 90 : 55; npcs.push_back(n); return (int)npcs.size() - 1;
+        n.look = (uint32_t)rand(); n.baseH = n.h; n.nextLook = 2 + rndf() * 4; n.hp = role == R_GUARD ? 90 : 55; npcs.push_back(n); return (int)npcs.size() - 1;
     };
     float hw = L.w / 2;
     switch (L.type) {
@@ -237,9 +268,11 @@ void toggleMask() {   // from the weapon wheel
 bool controlsLocked() { return locked; }
 
 // ---------------------------------------------------------------- reporting, heat, identification
-static void beginReport(const char *why) {
+static void beginReport(const char *why, bool wired = false) {   // wired: it's the alarm talking, not a person with a phone
     if (report || act < 0) return;
     Store &s = stores[act];
+    if (wired && s.alarmOff) { static int said = -1; if (said != act * 100 + day) { said = act * 100 + day; showPopup("THEY'RE PRESSING THE BUTTON. NOTHING'S HAPPENING"); } return; }
+    if (!robbing) { robbing = true; maskedRobbery = maskOn; incognitoUsed = false; }
     report = 1; etaT = ETA[s.L.type]; reportStars = STARS[s.L.type];
     if (!maskOn) sawFace = true;
     showPopup(why);
@@ -268,7 +301,7 @@ static void arrive() {
 }
 static void startRobbery(const char *line) {
     if (robbing || act < 0) return;
-    robbing = true; maskedRobbery = maskOn; incognitoUsed = false;
+    quietJob = false; robbing = true; maskedRobbery = maskOn; incognitoUsed = false;
     Store &s = stores[act];
     if (!maskOn) sawFace = true;
     peds::scare(s.L.x, s.L.z, 30);
@@ -297,11 +330,12 @@ static Bag *bagWithRoom() {
     return &b[0];
 }
 static void takeCash(int c, const char *what) {
-    Bag *b = bagWithRoom(); b->cash += c;
+    Bag *b = bagWithRoom(); b->cash += c; haul += c;
     char m[64]; snprintf(m, sizeof m, "%s +$%d (DIRTY)", what, c); showPopup(m);
 }
 static bool takeGoods(int g, int n) {
     int got = 0; for (int i = 0; i < n; i++) if (econ::addGoods(g)) got++;
+    haul += got * econ::GOODS[g].base * 0.5f;
     if (got < n) showPopup("YOUR BAGS ARE FULL");
     return got > 0;
 }
@@ -312,7 +346,7 @@ static void openSafe() {
     takeCash(c, "SAFE");
     if (s.L.type == PAWN) takeGoods(rand() & 1 ? 4 : 5, 4);
     if (s.L.type == JEWEL) takeGoods(5, 3);
-    if (!robbing) startRobbery("CLEANING OUT THE SAFE");
+    if (!robbing) { quietJob = true; if (!corner(s.L.type)) beginReport("THE SAFE WAS WIRED TO THE ALARM", true); }
 }
 
 // ---------------------------------------------------------------- NPC brains
@@ -337,6 +371,7 @@ static void npcFire(Npc &n, int w, float cool) {
     weapons::fire(w, n.x, n.z, world::height(n.x, n.z) + 1.8f, h, weapons::BY_COP, 0, 0.1f);
     n.fireT = cool; n.h = h;
 }
+#include "backdoor.inc"
 static void updateNpcs(float dt) {
     Store &s = stores[act]; const Layout &L = s.L;
     V3 door = L.at(0, 0.8f), outside = L.at(0, 7);
@@ -354,7 +389,7 @@ static void updateNpcs(float dt) {
         switch (n.role) {
         case R_CLERK:
         case R_TELLER: {
-            if (!robbing) { n.h = L.h; break; }
+            if (!robbing) { if (i != chokeI) dayDream(n, dt); break; }
             if (n.state == N_FIGHT) { npcFire(n, n.role == R_CLERK ? weapons::W_SHOTGUN : weapons::W_PISTOL, 1.3f); if (aimedAt(n, 9, 0.35f) && rndf() < dt * 0.6f) n.state = N_HANDSUP; break; }
             bool covered = aimedAt(n, 10, 0.5f) || shout || warnT > 0 || crew::armedPartnerNear(n.x, n.z, 12);
             if (n.state == N_IDLE || n.state == N_DOWN) n.state = N_HANDSUP;
@@ -364,17 +399,19 @@ static void updateNpcs(float dt) {
                     stallT += dt;
                     if (stallT > 1.7f) {   // they've had time to think
                         stallT = -2.5f;
-                        if (rndf() < FIGHT_CHANCE[L.type]) { n.state = N_FIGHT; n.fireT = 0.6f; showPopup("THE CLERK'S GOT A SHOTGUN!"); beginReport("SILENT ALARM TRIPPED"); }
-                        else if (!report && rndf() < 0.5f) beginReport("THE CLERK HIT THE SILENT ALARM!");
+                        if (rndf() < FIGHT_CHANCE[L.type]) { n.state = N_FIGHT; n.fireT = 0.6f; showPopup("THE CLERK'S GOT A SHOTGUN!"); beginReport("SILENT ALARM TRIPPED", true); }
+                        else if (!report && rndf() < 0.5f) beginReport("THE CLERK HIT THE SILENT ALARM!", true);
                     }
                 }
                 if (regProg >= 1) { regState = 1; showPopup("CASH ON THE COUNTER - GRAB IT"); }
             } else if (n.role == R_TELLER && !covered && !report) {
-                n.callT += dt; if (n.callT > 6) { beginReport("A TELLER HIT THE ALARM!"); }
+                n.callT += dt; if (n.callT > 6) { beginReport("A TELLER HIT THE ALARM!", true); }
             }
         } break;
         case R_CUSTOMER: {
+            if (i == chokeI) break;
             if (!robbing) {   // browse: drift between spots, idle
+                if (n.lookT > 0) { n.lookT -= dt; n.h = wrapAngle(n.h + wrapAngle(n.lookH - n.h) * clampf(6 * dt, 0, 1)); break; }
                 if (n.t > 3 + (n.look % 5)) { n.t = 0; V3 p = L.at((rndf() - 0.5f) * (L.w - 4), -1.5f - rndf() * (L.type == BANK ? 5 : 2.5f)); n.homeX = p.x; n.homeZ = p.z; }
                 walkTo(n, n.homeX, n.homeZ, 1.2f, dt);
                 break;
@@ -439,7 +476,7 @@ void shotAt(float x, float z, float y, float h, float range, float dmg) {
         s.caseSmashed[bi] = true; fx::sparks(s.L.at((bi % 3 - 1) * 4.0f, bi < 3 ? -2.9f : -5.6f, 1.0f));
         takeGoods(5, 2);
         if (!robbing) startRobbery("SMASH AND GRAB!");
-        beginReport("THE ALARM'S RINGING");
+        beginReport("THE ALARM'S RINGING", true);
         return;
     }
     Npc &n = npcs[bi];
@@ -469,7 +506,7 @@ void punchAt(float x, float z, float h) {
             s.caseSmashed[k] = true; fx::sparks({c.x, c.y + 1.0f, c.z});
             takeGoods(5, 2);
             if (!robbing) startRobbery("SMASH AND GRAB!");
-            beginReport("THE ALARM'S RINGING");
+            beginReport("THE ALARM'S RINGING", true);
             return;
         }
     }
@@ -477,11 +514,11 @@ void punchAt(float x, float z, float h) {
 
 // ---------------------------------------------------------------- interactions
 static char promptBuf[72];
-static const char *promptTxt = 0;
 const char *prompt() { return promptTxt; }
+const char *clip(float &t) { t = chokeT; return chokeT > 0 ? "Choke" : 0; }
 void cancel() {
     if (hostage >= 0 && hostage < (int)npcs.size()) npcs[hostage].state = N_DOWN;
-    hostage = -1; robbing = false; cracking = false; locked = false; report = 0;
+    hostage = -1; robbing = false; cracking = false; locked = false; report = 0; picking = quietJob = false; chokeI = -1; chokeT = 0;
 }
 static void finishRobbery() {
     if (!robbing || act < 0) return;
@@ -535,7 +572,7 @@ void update(float dt, const Input &in0) {
         if (in.pressed & B_TRIANGLE) { triUsed = true; openFence(fi); }
     }
     // pick the store we're near
-    if (!robbing && !hostageHeld()) {
+    if (!robbing && !hostageHeld() && !picking && !quietJob && chokeT <= 0) {
         int best = -1; float bd = 55;
         for (int i = 0; i < (int)stores.size(); i++) { float d = dist(P.x, P.z, stores[i].L.x, stores[i].L.z); if (d < bd) { bd = d; best = i; } }
         if (best != act) { if (best >= 0) spawnPeople(best); else { act = -1; npcs.clear(); } }
@@ -561,7 +598,7 @@ void update(float dt, const Input &in0) {
     if (!robbing && inside && armed() && P.aimT > 0) for (auto &n : npcs)
         if ((n.role == R_CLERK || n.role == R_TELLER) && aimedAt(n, 10, 0.5f)) { static const char *L1[] = {"EVERYBODY STAY COOL!", "THE TILL. NOW.", "NOBODY BE A HERO", "FILL THE BAG!"}; startRobbery(L1[rand() % 4]); break; }
     // shout: L on foot
-    if ((in.pressed & B_L) && P.car < 0 && (inside || robbing) && shoutCool <= 0) {
+    if ((in.pressed & B_L) && P.car < 0 && (inside || robbing) && shoutCool <= 0 && !(P.crouch && !robbing)) {
         static const char *SH[] = {"GET ON THE FLOOR!", "HANDS WHERE I CAN SEE 'EM!", "MOVE IT, MOVE IT!", "NOBODY TOUCHES A PHONE!"};
         showPopup(SH[rand() % 4]); shoutT = 2.5f; shoutCool = 2.0f;
         if (!robbing && armed()) startRobbery("THIS IS A ROBBERY!");
@@ -579,6 +616,7 @@ void update(float dt, const Input &in0) {
     }
     if (hostageHeld() && P.car >= 0) { npcs[hostage].state = N_FLEE; npcs[hostage].role = -1; hostage = -1; }
     updateNpcs(dt);
+    if (backdoor(dt, in, inside)) return;
     // vault: closed door blocks the way; stepping in sets off the alarm
     if (L.type == BANK) {
         bool open = vaultOpenNow(s) || vaultAlarmT >= 0;
@@ -597,7 +635,7 @@ void update(float dt, const Input &in0) {
     // police ETA
     if (report == 1) { etaT -= dt; if (etaT <= 0) arrive(); }
     // camera watching an unmasked robber
-    if (robbing && s.camAlive && !maskOn && inside) camSaw = true;
+    if (robbing && s.camAlive && !s.tapeGone && !maskOn && inside) camSaw = true;
     // ---- hold-triangle interactions inside
     triUsed = triUsed || false;
     if (cracking) {
@@ -622,7 +660,15 @@ void update(float dt, const Input &in0) {
     int what = -1, idx = -1; const char *txt = 0; float need = 0;
     V3 reg = L.type == PAWN ? L.at(0, -5.9f) : L.type == JEWEL ? L.at(0, -7.7f) : L.at(hw - 4.2f, -3.0f);
     V3 safe = L.type == BANK ? L.at(-10.8f, -19.0f) : L.type == PAWN ? L.at(-hw + 1.2f, -L.d + 1.0f) : L.at(hw - 1.2f, -L.d + 1.0f);
-    if (regState == 1 && dist(P.x, P.z, reg.x, reg.z) < 2.6f) { what = 0; txt = "TRIANGLE: GRAB THE CASH"; }
+    {   // things you can do without a word to anybody
+        V3 pa = panelAt(L), de = deskAt(L); bool awake = false; for (auto &n : npcs) awake |= n.role != R_CUSTOMER && n.role >= 0 && n.state != N_KO && n.state != N_DEAD && n.state != N_GONE;
+        if (L.back && !s.alarmOff && dist(P.x, P.z, pa.x, pa.z) < 1.15f) { what = 6; need = 1.5f; txt = "HOLD TRIANGLE: KILL THE ALARM"; }
+        else if (L.back && !s.tapeGone && dist(P.x, P.z, de.x, de.z) < 1.3f) { what = 7; need = 1.3f; txt = "HOLD TRIANGLE: WIPE THE TAPES"; }
+        else if (regState == 4 && dist(P.x, P.z, reg.x, reg.z) < 2.6f) { what = 9; need = 1.4f; txt = "HOLD TRIANGLE: EMPTY THE TILL"; }
+        else if (L.type == JEWEL && !awake) for (int k = 0; k < 6; k++) { V3 c = L.at((k % 3 - 1) * 4.0f, k < 3 ? -2.9f : -5.6f); if (!s.caseSmashed[k] && dist(P.x, P.z, c.x, c.z) < 1.75f) { what = 8; idx = k; need = 1.4f; txt = "HOLD TRIANGLE: LIFT THE GLASS OUT"; } }
+    }
+    if (what >= 0) {}
+    else if (regState == 1 && dist(P.x, P.z, reg.x, reg.z) < 2.6f) { what = 0; txt = "TRIANGLE: GRAB THE CASH"; }
     else if (regState == 3 && dist(P.x, P.z, reg.x, reg.z) < 2.6f) { what = 1; txt = "HOLD TRIANGLE: SMASH THE REGISTER"; need = 2.5f; }
     else if (!s.safeOpen && dist(P.x, P.z, safe.x, safe.z) < 1.8f) {
         what = 2; txt = s.codeKnown ? "HOLD TRIANGLE: DIAL THE CODE" : "TRIANGLE: CRACK THE SAFE (NO CODE)"; need = s.codeKnown ? 1.5f : 0;
@@ -634,7 +680,7 @@ void update(float dt, const Input &in0) {
         what = 5; txt = armed() ? "TRIANGLE: SHOP   OR AIM AT THE CLERK" : "TRIANGLE: SHOP";   // shopping with a gun out: this is San Ferro
     }
     if (!txt && !robbing && armed() && !npcs.empty() && npcs[0].state == N_IDLE) txt = L.type == BANK ? "AIM AT A TELLER TO START" : "AIM AT THE CLERK TO START";
-    if (txt) promptTxt = txt;
+    if (txt && !sleepy) promptTxt = txt;
     if (what < 0) { holdT = 0; holdWhat = -1; return; }
     if (what != holdWhat || idx != holdIdx) { holdT = 0; holdWhat = what; holdIdx = idx; }
     bool press = in.pressed & B_TRIANGLE, held = in.held & B_TRIANGLE;
@@ -650,7 +696,11 @@ void update(float dt, const Input &in0) {
     holdT += dt;
     if (holdT < need) return;
     holdT = 0;
-    if (what == 1) { regState = 2; takeCash((int)(regCash * 0.6f), "SMASHED REGISTER"); }
+    if (what == 6) { s.alarmOff = true; s.armT = -1; audio::lock(3); showPopup("ALARM'S DEAD"); }
+    else if (what == 7) { s.tapeGone = true; camSaw = false; audio::lock(1); showPopup("TAPES WIPED. YOU WERE NEVER HERE"); }
+    else if (what == 8) { s.caseSmashed[idx] = true; if (!robbing) quietJob = true; takeGoods(5, 2); audio::lock(1); if (!s.alarmOff) beginReport("THE CASES ARE WIRED", true); }
+    else if (what == 9) { regState = 2; if (!robbing) quietJob = true; takeCash((int)regCash, "TILL"); }
+    else if (what == 1) { regState = 2; takeCash((int)(regCash * 0.6f), "SMASHED REGISTER"); }
     else if (what == 2) openSafe();
     else if (what == 3) { s.drawerTaken[idx] = true; takeCash(1500 + rand() % 1500, "TELLER DRAWER"); }
     else if (what == 4) {
@@ -712,7 +762,7 @@ bool crewTake(int kind, int idx, std::vector<Bag> &bags, char *what, int n) {
             if (!put && (int)bags.size() < econ::MAX_CARRY) { Bag b; b.goods[5] = 1; bags.push_back(b); put = true; }
             got += put;
         }
-        beginReport("THE ALARM'S RINGING");
+        beginReport("THE ALARM'S RINGING", true);
         snprintf(what, n, "JEWELRY +%d", got); return true;
     }
     if (kind == 2) {
@@ -798,7 +848,7 @@ bool coverSpot(int slot, float &x, float &z, float &h) {
 }
 void debugStores() {
     int n[NTYPES] = {0}, has[32] = {0}, dn = 0; for (auto &s : stores) { n[s.L.type]++; if (s.L.type == MART && s.district < 32) has[s.district]++; } for (int d = 0; d < world::NTURF; d++) dn += has[d] > 0;
-    for (int d = 0; d < world::NTURF; d++) if (!has[d]) printf("NO 25/8 IN %s\n", world::districtName(d)); printf("STORES %d (%d planned) gas %d mart %d pawn %d jewel %d bank %d | districts with a 25/8 %d of %d\n", (int)stores.size(), (int)(sizeof PLAN / sizeof *PLAN), n[GAS], n[MART], n[PAWN], n[JEWEL], n[BANK], dn, world::NTURF); fflush(stdout);
+    for (int d = 0; d < world::NTURF; d++) if (!has[d]) printf("NO 25/8 IN %s\n", world::districtName(d)); { int b[NTYPES] = {0}; for (auto &s : stores) b[s.L.type] += s.L.back; printf("BACKDOORS mart %d pawn %d jewel %d\n", b[MART], b[PAWN], b[JEWEL]); } printf("STORES %d (%d planned) gas %d mart %d pawn %d jewel %d bank %d | districts with a 25/8 %d of %d\n", (int)stores.size(), (int)(sizeof PLAN / sizeof *PLAN), n[GAS], n[MART], n[PAWN], n[JEWEL], n[BANK], dn, world::NTURF); fflush(stdout);
 }
 void debugCode() { if (act >= 0) { stores[act].codeKnown = true; stores[act].truckHour = (int)(minutes / 60); } }
 bool debugLocal(float lx, float lz, float &x, float &z) {
@@ -807,15 +857,19 @@ bool debugLocal(float lx, float lz, float &x, float &z) {
     if (best < 0) return false;
     V3 p = stores[best].L.at(lx, lz); x = p.x; z = p.z; return true;
 }
+void debugBack(float &x, float &z, int n) { for (auto &s : stores) if (s.L.back && n-- <= 0) { V3 p = s.L.at(s.L.bx, -s.L.d - 1.2f); x = p.x; z = p.z; return; } }
 void debugGoto(float &x, float &z, int type) {
     if (type == 9 && !fences.empty()) { x = fences[0].x; z = fences[0].z + 1; return; }
     for (auto &s : stores) if (type < 0 || s.L.type == type) { V3 p = s.L.at(0, 3); x = p.x; z = p.z; return; }
 }
+static void drawSight(float tm); static void drawStealthHUD();
 static void quadFlat(VtxVec &v, float x, float y, float z, float r, RGB c, uint8_t a) {
     Vtx q[6] = {{x-r,y,z-r,0,0,c.r,c.g,c.b,a},{x+r,y,z-r,1,0,c.r,c.g,c.b,a},{x+r,y,z+r,1,1,c.r,c.g,c.b,a},
                 {x-r,y,z-r,0,0,c.r,c.g,c.b,a},{x+r,y,z+r,1,1,c.r,c.g,c.b,a},{x-r,y,z+r,0,1,c.r,c.g,c.b,a}};
     v.insert(v.end(), q, q + 6);
 }
+static void drawBack(MeshBuilder &m, VtxVec &glow, const Store &s, float tm);
+void debugCalm() { for (int i = (int)npcs.size() - 1; i >= 0; i--) { if (npcs[i].role == R_CUSTOMER) npcs.erase(npcs.begin() + i); else { npcs[i].nextLook = 1e9f; npcs[i].lookT = 0; } } }
 void drawWorld(float tm) {
     MeshBuilder m;
     VtxVec glow;
@@ -827,8 +881,9 @@ void drawWorld(float tm) {
         Store &s = stores[i]; const Layout &L = s.L;
         if (dist(P.x, P.z, L.x, L.z) > 140) continue;
         float hw = L.w / 2;
-        bool closed = now() < s.closedUntil;
+        bool closed = now() < s.closedUntil || nightShut(s);
         // dynamic fittings
+        if (L.back) drawBack(m, glow, s, tm);
         V3 sp = L.type == BANK ? L.at(-10.8f, -19.0f) : L.type == PAWN ? L.at(-hw + 1.2f, -L.d + 1.0f) : L.at(hw - 1.2f, -L.d + 1.0f);
         m.box(sp.x - 0.5f, sp.y, sp.z - 0.5f, sp.x + 0.5f, sp.y + 1.1f, sp.z + 0.5f, rgb(70, 75, 85));                      // safe
         if (s.safeOpen) m.box(sp.x - 0.45f, sp.y + 0.1f, sp.z - 0.45f, sp.x + 0.45f, sp.y + 1.0f, sp.z + 0.45f, rgb(20, 20, 24));
@@ -884,6 +939,7 @@ void drawWorld(float tm) {
     // fences: a guy in a doorway
     for (auto &f : fences) if (dist(P.x, P.z, f.x, f.z) < 120) peds::drawFixture(f.x, f.z, atan2f(P.x - f.x, P.z - f.z), 0xFE11CEu, 0, false);
     drawArrays(m.v.data(), (int)m.v.size());
+    drawSight(tm);
     // people
     if (act >= 0) for (int i = 0; i < (int)npcs.size(); i++) {
         Npc &n = npcs[i];
@@ -912,6 +968,7 @@ void drawWorld(float tm) {
     drawArrays(glow.data(), (int)glow.size());
     glDepthMask(GL_TRUE); glDisable(GL_BLEND); glDisable(GL_TEXTURE_2D);
 }
+#include "backdraw.inc"
 // a bold red bandana over Neato's lower face (model space)
 void drawPlayerMask(V3 lo, V3 hi) {   // head bounds, model space
     if (!maskOn) return;
@@ -931,7 +988,7 @@ void drawPlayerMask(V3 lo, V3 hi) {   // head bounds, model space
 }
 void drawHUD() {
     if (holdWhat >= 0 && holdT > 0.05f) {   // hold-triangle progress
-        float need = holdWhat == 1 ? 2.5f : holdWhat == 2 ? 1.5f : holdWhat == 3 ? 1.8f : 3.0f;
+        static const float NEED[10] = {1, 2.5f, 1.5f, 1.8f, 3, 1, 1.5f, 1.3f, 1.4f, 1.4f}; float need = NEED[holdWhat];
         float w = 200, x = SCREEN_W / 2 - w / 2, y = SCREEN_H - 150;
         rect2D(x - 3, y - 3, w + 6, 20, rgb(19, 16, 14));
         rect2D(x, y, w * clampf(holdT / need, 0, 1), 14, rgb(120, 220, 120));
@@ -969,6 +1026,7 @@ void drawHUD() {
         text2D(cx - textWidth(h, 1.8f) / 2, cy - r - 52, h, 1.8f, rgb(255, 230, 90));
         return;
     }
+    drawStealthHUD();
     if (act < 0 || (!robbing && report == 0 && !hostageHeld())) {
         if (maskOn) text2D(20, SCREEN_H - 200, "MASKED", 2.0f, rgb(255, 80, 80));
         return;

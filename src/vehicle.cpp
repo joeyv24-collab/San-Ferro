@@ -70,8 +70,10 @@ static void loft(MeshBuilder &m, const Sect *S, int n, RGB col) {
         for (int k = 0; k + 1 < SP; k++) { if (e) face(m, X(a[k]), a[k], a[k + 1], X(a[k + 1]), col, K[k], K[k], 0.95f, 0.95f); else face(m, a[k], X(a[k]), X(a[k + 1]), a[k + 1], col, K[k], K[k], 0.95f, 0.95f); }
     }
 }
+struct Cab { float wb, wt, yb, yt, mid, t1, b1; }; static Cab s_cab = {}, CAB[NCARTYPES] = {};   // where each kind of car keeps its side windows
 // the cabin: glass all round, leaning in; painted roof and pillars. b0..b1 = base, t0..t1 = roof (z)
 static void cabin(MeshBuilder &m, float wb, float wt, float yb, float yt, float b0, float t0, float t1, float b1, RGB col, float mid, bool solidRear = false) {
+    s_cab = {wb, wt, yb, yt, mid, t1, b1};
     RGB g = rgb(44, 58, 86), gh = rgb(118, 148, 190); auto X = [](V3 v) { return V3{-v.x, v.y, v.z}; };
     V3 A = {wb, yb, b1}, B = {wb, yb, b0}, C = {wt, yt, t0}, D = {wt, yt, t1};
     if (s_plain) { face(m, A, B, C, D, g); face(m, X(B), X(A), X(D), X(C), g); face(m, X(A), A, D, X(D), g); face(m, B, X(B), X(C), C, g); face(m, X(D), D, C, X(C), col); return; }
@@ -228,7 +230,9 @@ static void buildTruck(MeshBuilder &m, int type, RGB body) {
 }
 static int s_nWheel = 0;   // build() emits the wheels first; this is how many vertices they took
 static float wheelR(int type) { return type == CAR_ENGINE ? 0.55f : type == CAR_BISON ? 0.45f : type == CAR_PICO ? 0.33f : 0.38f; }
-static void build(MeshBuilder &m, int type, RGB body) {
+static void build_(MeshBuilder &m, int type, RGB body);
+static void build(MeshBuilder &m, int type, RGB body) { s_cab = Cab(); build_(m, type, body); if (s_cab.wb > 0) CAB[type] = s_cab; }
+static void build_(MeshBuilder &m, int type, RGB body) {
     const CarType &t = CAR_TYPES[type];
     float L = t.len / 2, W = t.wid / 2, H = t.hgt;
     RGB glass = rgb(40, 50, 70), tyre = rgb(25, 25, 28), dark = shade(body, 0.6f), trim = rgb(34, 34, 38);
@@ -553,6 +557,14 @@ void drawCar(const Car &c) {
     glDepthMask(GL_FALSE); cm.m.drawRange(w, cm.nOut - w); glDepthMask(GL_TRUE);
     cm.m.drawRange(cm.nOut + w, cm.m.n - cm.nOut - w);
     Mesh::unbind();
+    if (c.glass && CAB[c.type].wb > 0) {   // a side window that isn't there any more: a hole, and teeth of glass round the edge
+        const Cab &q = CAB[c.type]; MeshBuilder h; for (int k = 0; k < 2; k++) if (c.glass & (1 << k)) {
+            float s = k ? -1.f : 1.f, e = 0.016f; auto P = [&](float u, float v, float o) { float z0 = lerpf(q.mid + 0.06f, q.mid + 0.05f, v), z1 = lerpf(q.b1 - 0.12f, q.t1 - 0.08f, v); return V3{s * (lerpf(q.wb, q.wt, v) + o), lerpf(q.yb + 0.03f, q.yt - 0.03f, v), lerpf(z0, z1, u)}; };
+            auto two = [&](V3 a, V3 b, V3 c2, RGB col) { h.tri(a, b, c2, col); h.tri(b, a, c2, col); }; two(P(0, 0, e), P(1, 0, e), P(1, 1, e), rgb(20, 18, 26)); two(P(0, 0, e), P(1, 1, e), P(0, 1, e), rgb(20, 18, 26));
+            static const float T[7][3] = {{0.02f, 0.2f, 0.42f}, {0.2f, 0.36f, 0.24f}, {0.38f, 0.6f, 0.5f}, {0.62f, 0.76f, 0.2f}, {0.78f, 0.98f, 0.55f}, {0.1f, 0.3f, -0.35f}, {0.55f, 0.85f, -0.3f}};
+            for (auto &t : T) { bool top = t[2] < 0; float v0 = top ? 1.f : 0.f; two(P(t[0], v0, e * 2), P(t[1], v0, e * 2), P((t[0] + t[1]) / 2 + 0.03f, top ? 1 + t[2] : t[2], e * 2), rgb(176, 214, 236)); } }
+        drawArrays(h.v.data(), (int)h.v.size());
+    }
     glPopMatrix();
 }
 static MeshBuilder wheelMB;
@@ -595,6 +607,7 @@ void drawCarShadow(const Car &c) {
     float cx = c.x - 0.62f * off, cz = c.z - 0.52f * off, y = world::height(cx, cz) + 0.18f;
     V3 p[4] = {{cx + fx * L + rx * W, y, cz + fz * L + rz * W}, {cx + fx * L - rx * W, y, cz + fz * L - rz * W},
                {cx - fx * L - rx * W, y, cz - fz * L - rz * W}, {cx - fx * L + rx * W, y, cz - fz * L + rz * W}};
+    { float a = clampf((world::height(cx + fx * L, cz + fz * L) - world::height(cx - fx * L, cz - fz * L)) / 2, -1.6f, 1.6f), b = clampf((world::height(cx + rx * W, cz + rz * W) - world::height(cx - rx * W, cz - rz * W)) / 2, -0.8f, 0.8f); p[0].y += a + b; p[1].y += a - b; p[2].y += -a - b; p[3].y += -a + b; }   // lies along the hill
     Vtx v[6] = {{p[0].x,p[0].y,p[0].z,0,0,10,8,30,110},{p[1].x,p[1].y,p[1].z,0,0,10,8,30,110},{p[2].x,p[2].y,p[2].z,0,0,10,8,30,110},
                 {p[0].x,p[0].y,p[0].z,0,0,10,8,30,110},{p[2].x,p[2].y,p[2].z,0,0,10,8,30,110},{p[3].x,p[3].y,p[3].z,0,0,10,8,30,110}};
     drawArrays(v, 6);
