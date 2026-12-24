@@ -28,8 +28,8 @@ static void buildRampGrid() {
     }
 }
 float rampH(float x, float z) {
-    int gi = (int)floorf(x / RG), gj = (int)floorf(z / RG);
-    if (gi < 0 || gj < 0 || gi >= RGN || gj >= RGN || !rampGrid[gj * RGN + gi]) return 0;
+    if (x < 0 || z < 0) return 0; const int gi = (int)(x * (1.f / RG)), gj = (int)(z * (1.f / RG));   // asked thousands of times a frame: no floorf, that's a library call on the Vita
+    if (gi >= RGN || gj >= RGN || !rampGrid[gj * RGN + gi]) return 0;
     float best = 0;
     for (auto &r : ramps) {
         float dx = x - r.x, dz = z - r.z;

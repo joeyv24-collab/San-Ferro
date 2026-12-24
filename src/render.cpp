@@ -71,6 +71,10 @@ void Mesh::uploadLean(const MeshBuilder &b) {
     glBindBuffer(GL_ARRAY_BUFFER, vbo); glBufferData(GL_ARRAY_BUFFER, n * sizeof(VtxC), t.data(), GL_STATIC_DRAW); glBindBuffer(GL_ARRAY_BUFFER, 0);
     if (t.capacity() > 400000) { std::vector<VtxC>().swap(t); }
 }
+void Mesh::uploadLean(const LeanVtx *v, int count) {
+    vboBytes -= n * (lean ? (long)sizeof(VtxC) : (long)sizeof(Vtx)); n = count; lean = true; vboBytes += n * (long)sizeof(VtxC); if (!n) return; if (!vbo) glGenBuffers(1, &vbo);
+    glBindBuffer(GL_ARRAY_BUFFER, vbo); glBufferData(GL_ARRAY_BUFFER, n * sizeof(LeanVtx), v, GL_STATIC_DRAW); glBindBuffer(GL_ARRAY_BUFFER, 0);
+}
 void Mesh::upload(const Vtx *v, int count) {
     vboBytes -= n * (lean ? (long)sizeof(VtxC) : (long)sizeof(Vtx)); lean = false; n = count; vboBytes += n * (long)sizeof(Vtx);
     if (!n) return;
@@ -297,6 +301,8 @@ GLuint paintedTexture(const char *name, int sx, int sy) {
         if (strncmp(nm, name, 12)) { if (fseek(f, (long)k * 3, SEEK_CUR)) break; continue; }
         px.resize(k * 4); if (fread(px.data(), 1, k * 3, f) != k * 3) break;
         for (size_t q = k; q-- > 0;) { px[q * 4 + 3] = 255; px[q * 4 + 2] = px[q * 3 + 2]; px[q * 4 + 1] = px[q * 3 + 1]; px[q * 4] = px[q * 3]; }   // widen in place, back to front
+        if (!strncmp(name, "glow", 4)) {   // sixteen windows, and each knows when it goes dark: the alpha is its place in the queue (see world::drawNight)
+            static const uint8_t RANK[16] = {5, 12, 1, 9, 14, 3, 10, 7, 0, 8, 15, 4, 11, 6, 2, 13}; const int s = name[4] - '0'; for (int y = 0; y < wh[1]; y++) for (int x = 0; x < wh[0]; x++) px[((size_t)y * wh[0] + x) * 4 + 3] = (uint8_t)(8 + 15.5f * RANK[((y * 4 / wh[1]) * 4 + x * 4 / wh[0] + s * 5) & 15]); }
         if (!strncmp(name, "glint", 5)) for (size_t q = 0; q < k; q++) { px[q * 4 + 3] = px[q * 4]; px[q * 4] = px[q * 4 + 1] = px[q * 4 + 2] = 255; }   // white, cut out by its own brightness
         if (sx > 1 || sy > 1) {   // shrunk by averaging, in place: stands in for mipmaps where a wall is seen at a slant or from high up
             int w = wh[0] / sx, h = wh[1] / sy; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int c[4] = {0, 0, 0, 0}; for (int j = 0; j < sy; j++) for (int i = 0; i < sx; i++) { const uint8_t *q = &px[((size_t)(y * sy + j) * wh[0] + x * sx + i) * 4]; for (int k = 0; k < 4; k++) c[k] += q[k]; } for (int k = 0; k < 4; k++) px[((size_t)y * w + x) * 4 + k] = (uint8_t)(c[k] / (sx * sy)); }

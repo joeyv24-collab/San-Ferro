@@ -170,3 +170,17 @@ Everything in the city that scored 8 or lower got another go.
 129. **The scenery's people** match: sunbathers, the hot tub, roof yoga, the wedding, the crowds at the stages.
 130. **More of them:** a few more people on every street, for the same work as before.
 131. **Our own names:** the last borrowed ones are gone. The gun shop is Pew & Sons, the respray is Spray & Pray, and the heavy police are the SWOT team and the FYI.
+
+## The sky update
+
+132. **The sun moves.** Every shadow in the city swings round from morning to evening: long and blue at breakfast, short at noon, very long at sunset. At night the moon takes over.
+133. **Sun and shade are different colours.** Honey-coloured streets with violet shade at golden hour, peach and blue at dawn. Walk into the shade and you, the people and the cars go dark too.
+134. **Night has real light in it.** Lamps, shop windows and headlights light up what they fall on, including people, and there are more street lamps so no road is pitch black. They come on a few at a time at dusk.
+135. **Windows have bedtimes.** They switch on and off one by one all evening, and only a few night owls are left at 3 am.
+136. **Fog you can see roll in:** banks of it slide between the buildings and glow round the street lamps. It stays thinner round you.
+137. **Rain:** wet dark streets, puddles that grow and then dry up, rain that leans with the wind, spray off tyres, and long lamp reflections at night.
+138. **Lightning** turns the whole street to daylight for a split second, with hard black shadows.
+139. **Wind:** leaves and litter blow about on grey days.
+140. **The bay changes colour:** violet with gold crests at sunset, ink with moonlight on it at night, slate in the rain. It sparkles when the sun's low.
+141. **Safehouses have real windows:** you can see what time it is outside, and the sun crosses the floor.
+142. **The small hours are quieter**, except round the bars.

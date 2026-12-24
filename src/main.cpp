@@ -214,6 +214,9 @@ static void debugCmd(const char *s) {
         else printf("POS foot %.1f %.1f h %.2f sp %.1f hp %.0f stars %d cam %.1f lock %d hard %d peds %d\n", P.x, P.z, P.h, P.speed, P.health, police::stars(), camH, lockPed, (int)hard.on, (int)peds::list.size());
     }
     else if (sscanf(s, "time %f", &a) == 1) minutes = a * 60;
+    else if (!strcmp(s, "lightning  ")) weather::strike();
+    else if (!strncmp(s, "sunstat", 7)) world::sunStat();
+    else if (!strncmp(s, "wx ", 3)) { float v[5] = {1, 0, 0, 0, 0}; sscanf(s + 3, "%f,%f,%f,%f,%f", v, v + 1, v + 2, v + 3, v + 4); weather::mixForTest(v, v[4]); }
     else if (sscanf(s, "weather %f", &a) == 1) weather::force((int)a);   // 0 clear 1 overcast 2 fog 3 rain, -1 auto
     else if (sscanf(s, "yaw %f", &a) == 1) camYaw = a;
     else if (!strcmp(s, "debug  ")) showDebug = true;
@@ -1180,15 +1183,11 @@ static void drawCarLights(float night) {
                     {x-rx,y,z-rz,0,0,c.r,c.g,c.b,a},{ex+rx,y,ez+rz,1,1,c.r,c.g,c.b,a},{ex-rx,y,ez-rz,0,1,c.r,c.g,c.b,a}};
         v.insert(v.end(), q, q + 6);
     };
-    { float nf = nightFactor(); if (P.car < 0 && nf > 0.2f) {
-            const int N = 5; const float Rr = 5.5f; uint8_t a = (uint8_t)(nf * 62);
-            auto at = [&](int i, int j) { float u = i / (float)N, w = j / (float)N, x = P.x + (u * 2 - 1) * Rr, z = P.z + (w * 2 - 1) * Rr; return Vtx{x, world::height(x, z) + 0.22f, z, u, w, 255, 214, 176, a}; };
-            for (int i = 0; i < N; i++) for (int j = 0; j < N; j++) { Vtx p = at(i, j), q = at(i + 1, j), r = at(i + 1, j + 1), t = at(i, j + 1); Vtx k[6] = {p, q, r, p, r, t}; v.insert(v.end(), k, k + 6); } } }   // a soft pool under you, so you never lose yourself in the dark
     for (auto &c : cars) {
         if (c.wrecked) continue;
         float dx = c.x - P.x, dz = c.z - P.z; if (dx * dx + dz * dz > 160 * 160) continue;
         if (P.hide && P.car >= 0 && &c == &cars[P.car]) continue;
-        bool lit = night > 0.1f && (c.lights || c.driven || c.hasDriver), flash = c.blink && fmodf(c.blinkT, 0.74f) < 0.4f;
+        bool lit = night > 0.08f + 0.3f * ((c.id * 37u) & 31) / 31.f && (c.lights || c.driven || c.hasDriver), flash = c.blink && fmodf(c.blinkT, 0.74f) < 0.4f;
         if (!c.braking && !lit && !flash) continue;
         const CarType &t = CAR_TYPES[c.type];
         float fx = sinf(c.h), fz = cosf(c.h), rx = cosf(c.h), rz = -sinf(c.h), L = t.len / 2 + 0.1f, Wd = t.wid / 2 - 0.35f, y = c.y + 0.75f;
@@ -1206,24 +1205,19 @@ static void drawCarLights(float night) {
     drawArrays(v.data(), (int)v.size());
     glDepthMask(GL_TRUE); glDisable(GL_BLEND); glDisable(GL_TEXTURE_2D);
 }
-static void drawHeadlights(float night) {
-    night = std::max(night, weather::gloom() * 0.6f);
-    if (night < 0.05f) return;
-    glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE); glDepthMask(GL_FALSE);
-    static VtxVec v; v.clear();
-    uint8_t a = (uint8_t)(night * 128);
+static void castLights(float night) {   // headlamps, and a soft pool under you so you never lose yourself in the dark. World draws them with the street lamps
+    if (P.car < 0) world::lightPool(P.x, P.y, P.z, 7.5f, rgb(255, 236, 226), clampf(night * 1.3f - 0.2f, 0, 1) * 0.32f);
+    night = std::max(night, weather::gloom() * 0.6f); if (night < 0.05f) return;
+    static std::vector<V3> p; static std::vector<RGB> k; p.clear(); k.clear();
     for (auto &c : cars) {
-        if (!c.lights) continue;
-        float dx = c.x - P.x, dz = c.z - P.z; if (dx * dx + dz * dz > 200 * 200) continue;
-        const CarType &t = CAR_TYPES[c.type];
-        float fx = sinf(c.h), fz = cosf(c.h), rx = cosf(c.h), rz = -sinf(c.h), L = t.len / 2;
-        V3 o = {c.x + fx * L, 0, c.z + fz * L};
-        static const float NX[5] = {-0.95f, -0.55f, 0, 0.55f, 0.95f}, FX[5] = {-5.6f, -2.8f, 0, 2.8f, 5.6f}, K[5] = {0, 0.8f, 1, 0.8f, 0}; Vtx q[3][5];   // bright in the middle, fading to nothing at the edges and the far end
-        for (int j = 0; j < 3; j++) for (int i = 0; i < 5; i++) { float d = j == 0 ? 0 : j == 1 ? 6.f : 17.f, w = lerpf(NX[i], FX[i], d / 17.f), x = o.x + fx * d + rx * w, z = o.z + fz * d + rz * w; q[j][i] = Vtx{x, world::height(x, z) + 0.25f, z, 0, 0, 255, 236, 196, (uint8_t)(a * K[i] * (j == 0 ? 0.95f : j == 1 ? 0.6f : 0))}; }
-        for (int j = 0; j < 2; j++) for (int i = 0; i < 4; i++) { Vtx t6[6] = {q[j][i], q[j][i + 1], q[j + 1][i + 1], q[j][i], q[j + 1][i + 1], q[j + 1][i]}; v.insert(v.end(), t6, t6 + 6); }
+        if (!c.lights || c.wrecked || night < 0.08f + 0.3f * ((c.id * 37u) & 31) / 31.f) continue;   // some drivers remember sooner than others
+        float dx = c.x - P.x, dz = c.z - P.z; if (dx * dx + dz * dz > 130 * 130 || !cull::sphere(c.x + sinf(c.h) * 10, c.y, c.z + cosf(c.h) * 10, 14)) continue;
+        const CarType &t = CAR_TYPES[c.type]; const float fx = sinf(c.h), fz = cosf(c.h), rx = cosf(c.h), rz = -sinf(c.h), L = t.len / 2 - 0.1f, ox = c.x + fx * L, oz = c.z + fz * L;
+        static const float NX[7] = {-1.25f, -0.85f, -0.4f, 0, 0.4f, 0.85f, 1.25f}, FX[7] = {-7.6f, -5.2f, -2.5f, 0, 2.5f, 5.2f, 7.6f}, K[7] = {0, 0.62f, 1, 0.80f, 1, 0.62f, 0}, D[5] = {0, 3, 8, 14, 22}, F[5] = {0.55f, 1, 0.8f, 0.36f, 0};   // two beams, brightest a few metres out, gone at the edges and the far end
+        V3 q[5][7]; RGB w[5][7]; for (int j = 0; j < 5; j++) { const float d0 = D[j], s0 = lerpf(NX[0], FX[0], d0 / 22), mx = ox + fx * d0, mz = oz + fz * d0, y0 = world::height(mx + rx * s0, mz + rz * s0), y1 = world::height(mx, mz), y2 = world::height(mx - rx * s0, mz - rz * s0); for (int i = 0; i < 7; i++) { const float d = D[j], s = lerpf(NX[i], FX[i], d / 22), x = ox + fx * d + rx * s, z = oz + fz * d + rz * s, v = night * K[i] * F[j]; q[j][i] = {x, (i < 3 ? lerpf(y0, y1, i / 3.f) : lerpf(y1, y2, (i - 3) / 3.f)) + 0.28f, z}; w[j][i] = rgb((int)(196 * v), (int)(178 * v), (int)(104 * v)); } }
+        for (int j = 0; j < 4; j++) for (int i = 0; i < 6; i++) { const int J[6] = {j, j, j + 1, j, j + 1, j + 1}, I[6] = {i, i + 1, i + 1, i, i + 1, i}; for (int e = 0; e < 6; e++) { p.push_back(q[J[e]][I[e]]); k.push_back(w[J[e]][I[e]]); } }
     }
-    drawArrays(v.data(), (int)v.size());
-    glDepthMask(GL_TRUE); glDisable(GL_BLEND);
+    world::lightFan(p.data(), k.data(), (int)p.size());
 }
 // GTA 6 minimap: a rounded rectangle bottom-left, pink GPS line + distance, the search perimeter in red.
 // CTW touches: ink rim that flashes red/blue while the cops have eyes on you, chunky blips with letters.
@@ -1757,7 +1751,7 @@ int main() {
         float night = nightFactor();
         glClearColor(0.1f, 0.12f, 0.2f, 1);
         weather::clearColor();
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
         double tRender0 = plat_time();
         if ((comic::active() || farm::active() || mart::full() || ui::covers()) && trMode == 0) {   // these fill the screen: the city behind them needn't be drawn
             cull::off(); hudClear = true; ledger::update(); ui::draw(); act::drawModal(); if (getenv("SF_PERF")) { glFinish(); perfR += plat_time() - tRender0; perfD += perfDraws; perfT += perfTris; if (++perfN == 150) { printf("PERF full-screen %.2fms draws %ld tris %ld\n", perfR / perfN * 1000, perfD / perfN, perfT / perfN); perfU = perfR = perfMax = 0; perfD = perfT = 0; perfN = 0; } }
@@ -1772,11 +1766,11 @@ int main() {
         world::draw(eye, night);
         GP(0);
         glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(GL_FALSE);
-        beginBatch();   // every blob shadow, skid and scorch in as few draws as the state allows
-        updateWheels(animDt, camX, camZ);
+        updateWheels(animDt, camX, camZ); world::shadowMark(1); beginBatch();   // every car's and everybody's shadow in one draw. Where the city already casts one, nothing's added
         for (auto &c : cars) { float dx = c.x - camX, dz = c.z - camZ; if (dx * dx + dz * dz < 260 * 260 && cull::sphere(c.x - 1.5f, c.y, c.z - 1.3f, 6.5f)) drawCarShadow(c); }
         if (P.car < 0) { VtxVec sv; peds::personShadow(sv, P.x, P.z, P.h, P.crouch ? 2.3f : 3.5f, false, 118); drawArrays(sv.data(), (int)sv.size()); }
         peds::drawShadows();
+        endBatch(); world::shadowMark(-1); beginBatch();
         gas::draw(); fx::drawSkids(); fx::drawScorches();
         endBatch();
         glDepthMask(GL_TRUE); glDisable(GL_BLEND);
@@ -1813,16 +1807,13 @@ int main() {
         drawPlayer(false);
         crew::draw();
         GP(3);
-        weather::drawWorld(view);
+        world::shadowMark(0); weather::drawWorld(view);
         GP(4);
         // time-of-day grade: multiply the whole frame
         RGB amb = ambient();
         amb = weather::grade(amb); weather::afterGrade();
-        if (weather::drawGrade(view, minutes / 60.f)) {   // gradient + vignette multiply
-            setup3D(view);
-            world::drawNight(night);
-            drawHeadlights(night);
-        }
+        if (weather::drawGrade(view, minutes / 60.f)) setup3D(view);   // sun, shade, gradient + vignette multiply
+        castLights(night); world::drawNight(night);
         drawCarLights(night);
         GP(5);
         {

@@ -26,8 +26,8 @@ static void drawWater() {
         if (!w) continue; int k = (j - j0) * W + i - i0; live[k] = 1; any = true; need[k] = need[k + 1] = need[k + W] = need[k + W + 1] = 1;
     }
     if (!any) return;
-    node.resize(W * Hn); const float K = 1 / 21.f, G = 1 / 29.f, u0 = waterT * 0.018f, v0 = waterT * 0.011f, gu = waterT * 0.012f, gv = -waterT * 0.034f; static std::vector<uint8_t> glow; glow.resize(W * Hn);
-    for (int j = 0; j < Hn; j++) for (int i = 0; i < W; i++) { int k = j * W + i; if (!need[k]) continue; float x = (i + i0) * T, z = (j + j0) * T; RGB c = seaColor(seaDepth(x, z), soft(x / 46, z / 46, 881)); node[k] = {x, step < 4 ? heave(x, z) : 0, z, x * K + u0, z * K + v0, c.r, c.g, c.b, 255}; glow[k] = (uint8_t)(235 * smooth(clampf((soft(x / 34 + waterT * 0.05f, z / 34 - waterT * 0.03f, 882) - 0.34f) * 3.2f, 0, 1))); }
+    node.resize(W * Hn); const float K = 1 / 21.f, G = 1 / 29.f, u0 = waterT * 0.018f, v0 = waterT * 0.011f, gu = waterT * 0.012f, gv = -waterT * 0.034f; static std::vector<uint8_t> glow; glow.resize(W * Hn); RGB sky; float skyK; weather::seaTint(sky, skyK);
+    for (int j = 0; j < Hn; j++) for (int i = 0; i < W; i++) { int k = j * W + i; if (!need[k]) continue; float x = (i + i0) * T, z = (j + j0) * T; RGB c = mix(seaColor(seaDepth(x, z), soft(x / 46, z / 46, 881)), sky, skyK); node[k] = {x, step < 4 ? heave(x, z) : 0, z, x * K + u0, z * K + v0, c.r, c.g, c.b, 255}; glow[k] = (uint8_t)(235 * smooth(clampf((soft(x / 34 + waterT * 0.05f, z / 34 - waterT * 0.03f, 882) - 0.34f) * 3.2f, 0, 1))); }
     glEnable(GL_TEXTURE_2D); glDepthFunc(GL_LESS);   // drawn after the land: ties keep the ground
     for (int pass = 0; pass < 2; pass++) {
         if (pass && (!glintTex || step > 4)) break; wv.clear();

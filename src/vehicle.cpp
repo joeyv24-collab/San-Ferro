@@ -600,15 +600,11 @@ void updateWheels(float dt, float cx, float cz) {
     }
 }
 void drawWheels() { if (!wheelMB.v.empty()) { glDisable(GL_TEXTURE_2D); drawArrays(wheelMB.v.data(), (int)wheelMB.v.size()); } }
-void drawCarShadow(const Car &c) {
-    const CarType &t = CAR_TYPES[c.type];
-    float L = t.len / 2 + 0.2f, W = t.wid / 2 + 0.15f, off = 0.9f + t.hgt * 0.45f + (c.y - world::height(c.x, c.z));
-    float fx = sinf(c.h), fz = cosf(c.h), rx = cosf(c.h), rz = -sinf(c.h);
-    float cx = c.x - 0.62f * off, cz = c.z - 0.52f * off, y = world::height(cx, cz) + 0.18f;
-    V3 p[4] = {{cx + fx * L + rx * W, y, cz + fz * L + rz * W}, {cx + fx * L - rx * W, y, cz + fz * L - rz * W},
-               {cx - fx * L - rx * W, y, cz - fz * L - rz * W}, {cx - fx * L + rx * W, y, cz - fz * L + rz * W}};
-    { float a = clampf((world::height(cx + fx * L, cz + fz * L) - world::height(cx - fx * L, cz - fz * L)) / 2, -1.6f, 1.6f), b = clampf((world::height(cx + rx * W, cz + rz * W) - world::height(cx - rx * W, cz - rz * W)) / 2, -0.8f, 0.8f); p[0].y += a + b; p[1].y += a - b; p[2].y += -a - b; p[3].y += -a + b; }   // lies along the hill
-    Vtx v[6] = {{p[0].x,p[0].y,p[0].z,0,0,10,8,30,110},{p[1].x,p[1].y,p[1].z,0,0,10,8,30,110},{p[2].x,p[2].y,p[2].z,0,0,10,8,30,110},
-                {p[0].x,p[0].y,p[0].z,0,0,10,8,30,110},{p[2].x,p[2].y,p[2].z,0,0,10,8,30,110},{p[3].x,p[3].y,p[3].z,0,0,10,8,30,110}};
-    drawArrays(v, 6);
+void drawCarShadow(const Car &c) {   // the body's outline, dragged away from the sun: six sides
+    const CarType &t = CAR_TYPES[c.type]; float kx, kz; weather::shadowDir(kx, kz); const uint8_t al = (uint8_t)(56 + 8 * clampf(weather::sun(), 0, 1));
+    const float L = t.len / 2 + 0.16f, W = t.wid / 2 + 0.12f, up = c.y - world::height(c.x, c.z), h = t.hgt * 0.86f, fx = sinf(c.h), fz = cosf(c.h), rx = cosf(c.h), rz = -sinf(c.h);
+    const float bx = c.x + kx * (up + 0.25f), bz = c.z + kz * (up + 0.25f), of = (kx * fx + kz * fz) * h, or_ = (kx * rx + kz * rz) * h, fa = of < 0 ? L : -L, ra = or_ < 0 ? W : -W;   // in the car's own directions; (fa, ra): the corner nearest the sun
+    const float P[6][2] = {{fa, ra}, {fa, -ra}, {fa + of, -ra + or_}, {-fa + of, -ra + or_}, {-fa + of, ra + or_}, {-fa, ra}}; Vtx q[6], v[12]; int n = 0;
+    for (int i = 0; i < 6; i++) { const float x = bx + fx * P[i][0] + rx * P[i][1], z = bz + fz * P[i][0] + rz * P[i][1]; q[i] = {x, world::height(x, z) + 0.18f, z, 0, 0, 10, 8, 30, al}; }
+    for (int i = 1; i < 5; i++) { v[n++] = q[0]; v[n++] = q[i]; v[n++] = q[i + 1]; } drawArrays(v, n);
 }

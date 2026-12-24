@@ -25,7 +25,7 @@ void flat(float a0, float b0, float a1, float b1, RGB c, float o = 0.08f, bool g
     RGB cloth() { static const RGB S[] = {rgb(236, 92, 70), rgb(60, 150, 190), rgb(250, 204, 80), rgb(120, 190, 110), rgb(236, 120, 180), rgb(130, 100, 200), rgb(250, 246, 236), rgb(52, 60, 90)}; return S[r.i(0, 7)]; }
     // people: 0 standing, 1 arms up, 2 sitting (feet forward), 3 holding a phone out
     void person(float a, float b, float yaw, int pose, float up = 0, bool sh = true) {
-        const RGB sk = skin(), hr = hair(), top = cloth(), bot = r.f() < 0.5f ? rgb(66, 86, 140) : rgb(70, 60, 74); if (sh) shadow(a - 0.3f, b - 0.25f, a + 0.3f, b + 0.25f, 1.9f);
+        const RGB sk = skin(), hr = hair(), top = cloth(), bot = r.f() < 0.5f ? rgb(66, 86, 140) : rgb(70, 60, 74); if (sh) { V2 q = at(a, b); g.cast.push_back({q.x, q.z, 0, 0, pose == 2 ? 1.5f : 2.7f, GROUND, -1, K_MAN}); }
         mannequin(A, m4trans(a, H(a, b) + up, b) * m4roty(yaw), pose, sk, hr, top, bot);
     }
     void parasol(float a, float b, RGB c0, RGB c1, float rad = 1.7f, float h = 2.3f) { float y = H(a, b); shadow(a - rad * 0.7f, b - rad * 0.7f, a + rad * 0.7f, b + rad * 0.7f, h); cyl(a, y, b, 0.07f, 0.07f, h, 4, rgb(236, 232, 224), false); static const float P[3][2] = {{1, 0}, {0.6f, 0.45f}, {0.02f, 0.72f}}; float q[3][2]; for (int i = 0; i < 3; i++) { q[i][0] = P[i][0] * rad; q[i][1] = P[i][1]; } A.lathe({a, y + h, b}, q, 3, 8, [&](int, int i) { return i & 1 ? c0 : c1; }); }

@@ -28,6 +28,7 @@ void glXSwapBuffers(Display *, Window);
 #define GLX_RED_SIZE 8
 #define GLX_GREEN_SIZE 9
 #define GLX_BLUE_SIZE 10
+#define GLX_STENCIL_SIZE 13
 
 static Display *dpy; static Window win; static bool quit;
 static bool keys[512]; static uint32_t prevH;
@@ -37,7 +38,7 @@ static float s_lx, s_ly, s_rx, s_ry; static uint32_t s_held; static std::string 
 
 bool plat_init() {
     dpy = XOpenDisplay(0); if (!dpy) { fprintf(stderr, "no display\n"); return false; }
-    int att[] = {GLX_RGBA, GLX_DOUBLEBUFFER, GLX_DEPTH_SIZE, 24, GLX_RED_SIZE, 8, GLX_GREEN_SIZE, 8, GLX_BLUE_SIZE, 8, 0};
+    int att[] = {GLX_RGBA, GLX_DOUBLEBUFFER, GLX_DEPTH_SIZE, 24, GLX_STENCIL_SIZE, 8, GLX_RED_SIZE, 8, GLX_GREEN_SIZE, 8, GLX_BLUE_SIZE, 8, 0};
     XVisualInfo *vi = glXChooseVisual(dpy, DefaultScreen(dpy), att);
     if (!vi) { fprintf(stderr, "no visual\n"); return false; }
     XSetWindowAttributes swa; memset(&swa, 0, sizeof swa);

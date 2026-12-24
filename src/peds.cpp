@@ -73,6 +73,7 @@ static void spawnRing() {
     int want = 30 - 6 * g_quality;
     int d = world::districtAt(P.x, P.z);
     if (d == 9 || d == 10 || d == 6 || d == 12) want = 42 - 8 * g_quality; // busy: Financial, Lantern, Mission, Pier Row
+    { const float hr = minutes / 60.f; const bool night = d == 10 || d == 6 || d == 8; float k = hr < 1 ? 0.7f : hr < 5 ? 0.42f : hr < 7 ? 0.7f : hr > 22.5f ? 0.8f : 1.f; if (night && (hr > 20 || hr < 3)) k = 1.05f; k *= 1 - 0.22f * weather::rain(); want = (int)(want * k + 0.5f); }   // the small hours are quiet, except where the bars are
 #ifndef __vita__
     if (jumped && getenv("SF_PEDDEMO")) {   // test harness: a chat group, a phone checker and a dog walker right by the player
         int made = 0;
@@ -764,20 +765,20 @@ void draw() {
 // a shadow shaped like whoever's casting it: feet, shoulders, a neck, a head, lying on the ground the way the buildings' do
 void personShadow(VtxVec &v, float x, float z, float h, float tall, bool lying, uint8_t a) {
     static const float T[9] = {-0.03f, 0.12f, 0.40f, 0.70f, 0.785f, 0.83f, 0.87f, 0.95f, 1.03f}, W_[9] = {0.20f, 0.30f, 0.33f, 0.46f, 0.36f, 0.17f, 0.31f, 0.33f, 0.14f};
-    float dx = -0.62f, dz = -0.52f, L = tall; if (lying) { dx = sinf(h) * 0.98f; dz = cosf(h) * 0.98f; x -= dx * tall * 0.5f + 0.25f; z -= dz * tall * 0.5f + 0.2f; L = tall; } else L *= 0.94f;
+    float dx, dz, L = tall; weather::shadowDir(dx, dz); { const float s = clampf(weather::sun(), 0, 1); a = (uint8_t)(a * (0.44f + 0.12f * s)); } if (lying) { dx = sinf(h) * 0.98f; dz = cosf(h) * 0.98f; x -= dx * tall * 0.5f + 0.25f; z -= dz * tall * 0.5f + 0.2f; L = tall; } else { float k = sqrtf(dx * dx + dz * dz); L *= std::min(k, 1.7f) * 1.1f; dx /= k; dz /= k; }
     float q = 1.f / sqrtf(dx * dx + dz * dz), nx = dz * q, nz = -dx * q; Vtx p[9][2];
     for (int i = 0; i < 9; i++) { float cx = x + dx * L * T[i], cz = z + dz * L * T[i], w = W_[i] * tall * (lying ? 0.36f : 0.30f); for (int k = 0; k < 2; k++) { float e = k ? w : -w, X = cx + nx * e, Z = cz + nz * e; p[i][k] = {X, world::height(X, Z) + 0.17f, Z, 0, 0, 10, 8, 30, a}; } }
     for (int i = 0; i < 8; i++) { const Vtx k[6] = {p[i][0], p[i][1], p[i + 1][1], p[i][0], p[i + 1][1], p[i + 1][0]}; v.insert(v.end(), k, k + 6); }
 }
 void drawShadows() {
-    static VtxVec v; v.clear();
+    static VtxVec v; v.clear(); float s_shX, s_shZ; weather::shadowDir(s_shX, s_shZ);
     for (auto &p : list) {
         float dx = p.x - P.x, dz = p.z - P.z; if (dx * dx + dz * dz > 110 * 110) continue;
         if (!cull::sphere(p.x - 0.9f, p.y, p.z - 0.75f, 2.0f)) continue;
         bool lying = (p.state == PED_DOWN || p.state == PED_DEAD) && p.downT > 0.3f, low = p.duck > 0.4f || (p.state == PED_FLEE && p.cowerT > 0);
         personShadow(v, p.x, p.z, p.h + (p.fall ? 0 : PI), low ? 2.0f : 3.2f, lying, 112);
         if (p.dog && dx * dx + dz * dz < 70 * 70) {   // and a dog-sized one
-            const float fx = sinf(p.dogH), fz = cosf(p.dogH), ox = p.dogX - 0.28f, oz = p.dogZ - 0.24f; static const float E[6][2] = {{0.95f, 0.16f}, {0.95f, -0.16f}, {0.1f, -0.30f}, {-0.75f, -0.2f}, {-0.75f, 0.2f}, {0.1f, 0.30f}}; Vtx q[6];
+            const float fx = sinf(p.dogH), fz = cosf(p.dogH), ox = p.dogX + s_shX * 0.45f, oz = p.dogZ + s_shZ * 0.45f; static const float E[6][2] = {{0.95f, 0.16f}, {0.95f, -0.16f}, {0.1f, -0.30f}, {-0.75f, -0.2f}, {-0.75f, 0.2f}, {0.1f, 0.30f}}; Vtx q[6];
             for (int i = 0; i < 6; i++) { float X = ox + fx * E[i][0] + fz * E[i][1], Z = oz + fz * E[i][0] - fx * E[i][1]; q[i] = {X, world::height(X, Z) + 0.17f, Z, 0, 0, 10, 8, 30, 112}; }
             for (int i = 1; i < 5; i++) { const Vtx k[3] = {q[0], q[i], q[i + 1]}; v.insert(v.end(), k, k + 3); }
         }

@@ -117,7 +117,15 @@ static void dress(MeshBuilder &m, MeshBuilder &mi, int th, int hs, float wh, flo
     if (posh) { A.blob({3.45f, 1.42f, 1.5f}, {0.16f, 0.1f, 0.16f}, 7, 4, yel, true); A.cyl({3.45f, 1.12f, 1.5f}, 0.1f, 0.03f, 0.22f, 6, cream, true); for (int i = 0; i < 2; i++) { float x = 2.2f + i * 1.0f; A.cyl({x, 0, 2.25f}, 0.2f, 0.2f, 0.04f, 8, yel, true); A.cyl({x, 0.04f, 2.25f}, 0.04f, 0.04f, 0.6f, 5, yel); A.cyl({x, 0.64f, 2.25f}, 0.22f, 0.22f, 0.12f, 9, red, true); } }
     (void)wall2;
 }
+// out of the window: what time it is, and what it's doing
+static bool dark() { const float h = minutes / 60.f; return h < 6.4f || h > 19.2f; }
+static RGB outside() {
+    static const struct { float h; RGB c; } K[] = {{0, {34, 42, 92}}, {5, {34, 42, 92}}, {6.2f, {236, 150, 140}}, {7.6f, {176, 208, 232}}, {10, {132, 200, 240}}, {16.5f, {132, 200, 240}}, {18.3f, {252, 162, 92}}, {19.3f, {204, 96, 120}}, {20.4f, {70, 60, 124}}, {21.2f, {34, 42, 92}}, {24, {34, 42, 92}}};
+    const float h = clampf(minutes / 60.f, 0, 23.99f); int i = 0; while (h >= K[i + 1].h) i++; RGB c = mix(K[i].c, K[i + 1].c, (h - K[i].h) / (K[i + 1].h - K[i].h)); return mix(c, shade(rgb(150, 166, 184), dark() ? 0.35f : 1), clampf(weather::gloom() + weather::amount(weather::OVERCAST) * 0.5f, 0, 0.75f));
+}
+static int builtAt = -1; static int hourNow() { return (int)(minutes / 20) * 4 + weather::state(); }
 static void build(int th, int hs) {
+    const bool nt = dark(); const RGB sky = outside(), pane = nt ? rgb(255, 220, 120) : mix(sky, rgb(255, 255, 255), 0.55f); builtAt = hourNow();   // town lights after dark, clouds by day
     MeshBuilder m;
     RGB ink = hud::INK;
     RGB wall, wall2, floorC, couch, rug1, rug2;
@@ -149,13 +157,13 @@ static void build(int th, int hs) {
     if (th == T_WALKUP) {
         m.box(-5.2f, 0, -3.99f, 5.2f, 0.25f, -3.95f, rgb(120, 80, 50));    // skirting
         for (int k = 0; k < 9; k++) if (k != 4) m.box(-4.8f + k * 1.2f, 0.3f, -3.99f, -4.6f + k * 1.2f, wh - 0.1f, -3.98f, shade(wall, 0.93f));   // wallpaper stripes
-        for (int s = -1; s <= 1; s += 2) { m.box(s * 2.0f - 0.9f, 1.3f, -3.98f, s * 2.0f + 0.9f, 2.6f, -3.96f, rgb(40, 50, 100)); m.box(s * 2.0f - 0.95f, 1.25f, -3.97f, s * 2.0f + 0.95f, 1.32f, -3.94f, ink);
-            for (int k = 0; k < 4; k++) m.box(s * 2.0f - 0.7f + k * 0.4f, 1.4f + (k % 2) * 0.3f, -3.96f, s * 2.0f - 0.6f + k * 0.4f, 1.55f + (k % 2) * 0.3f, -3.95f, rgb(255, 220, 120)); }
+        for (int s = -1; s <= 1; s += 2) { m.box(s * 2.0f - 0.9f, 1.3f, -3.98f, s * 2.0f + 0.9f, 2.6f, -3.96f, sky); m.box(s * 2.0f - 0.95f, 1.25f, -3.97f, s * 2.0f + 0.95f, 1.32f, -3.94f, ink);
+            for (int k = 0; k < 4; k++) if (nt) m.box(s * 2.0f - 0.7f + k * 0.4f, 1.4f + (k % 2) * 0.3f, -3.96f, s * 2.0f - 0.6f + k * 0.4f, 1.55f + (k % 2) * 0.3f, -3.95f, pane); else if (k < 2) m.box(s * 2.0f - 0.7f + k * 0.62f, 2.0f + k * 0.26f, -3.96f, s * 2.0f - 0.02f + k * 0.62f, 2.12f + k * 0.26f, -3.95f, pane); }
         m.box(1.9f, 0.3f, -3.95f, 3.1f, 0.9f, -3.8f, rgb(210, 210, 215));  // radiator
     } else if (th == T_LOFT) {
         for (int r = 0; r < 9; r++) m.box(-5.2f, 0.4f * r, -3.99f, 5.2f, 0.4f * r + 0.05f, -3.97f, rgb(200, 190, 175));   // mortar courses
         for (int s = -1; s <= 1; s += 2) {   // tall steel-frame factory windows
-            m.box(s * 2.4f - 1.3f, 0.9f, -3.97f, s * 2.4f + 1.3f, 3.2f, -3.95f, rgb(60, 80, 120));
+            m.box(s * 2.4f - 1.3f, 0.9f, -3.97f, s * 2.4f + 1.3f, 3.2f, -3.95f, nt ? mix(sky, rgb(60, 80, 120), 0.5f) : sky);
             for (int k = 0; k < 4; k++) m.box(s * 2.4f - 1.3f + k * 0.866f, 0.9f, -3.95f, s * 2.4f - 1.25f + k * 0.866f, 3.2f, -3.93f, rgb(40, 40, 46));
             for (int k = 0; k < 4; k++) m.box(s * 2.4f - 1.3f, 0.9f + k * 0.76f, -3.95f, s * 2.4f + 1.3f, 0.95f + k * 0.76f, -3.93f, rgb(40, 40, 46));
         }
@@ -167,13 +175,13 @@ static void build(int th, int hs) {
         m.box(-1.6f, 0, -3.93f, 1.6f, 2.8f, -3.9f, rgb(190, 180, 150)); m.box(-1.7f, 2.8f, -3.93f, 1.7f, 3.0f, -3.88f, rgb(240, 190, 30));   // roll-up door
         for (int k = 0; k < 7; k++) m.box(-1.6f, 0.4f * k, -3.9f, 1.6f, 0.4f * k + 0.04f, -3.88f, rgb(150, 140, 120));
         for (int k = 0; k < 2; k++) m.box(-5.0f, wh - 0.3f, -3.9f + k * 1.1f, 5.0f, wh - 0.1f, -3.7f + k * 1.1f, rgb(90, 90, 95));   // trusses
-    } else {   // penthouse: a glass wall onto the night skyline
-        m.box(-5.2f, 0, -4.32f, 5.2f, wh, -4.3f, rgb(30, 40, 90));
+    } else {   // penthouse: a glass wall onto the skyline
+        m.box(-5.2f, 0, -4.32f, 5.2f, wh, -4.3f, sky);
         static const float SK[] = {1.4f, 2.6f, 1.9f, 3.3f, 2.2f, 1.6f, 2.9f, 2.0f, 2.5f, 1.5f};
         for (int k = 0; k < 10; k++) {
             float x0 = -5.1f + k * 1.03f, h = SK[k] * 0.8f;
-            m.box(x0, 0.2f, -4.29f, x0 + 0.95f, h, -4.27f, rgb(20, 24, 50));
-            for (int w = 0; w < 4; w++) if ((k * 3 + w) % 3) m.box(x0 + 0.15f + (w % 2) * 0.4f, 0.5f + (w / 2) * 0.45f, -4.265f, x0 + 0.35f + (w % 2) * 0.4f, 0.65f + (w / 2) * 0.45f, -4.26f, rgb(255, 220, 130));
+            m.box(x0, 0.2f, -4.29f, x0 + 0.95f, h, -4.27f, nt ? rgb(20, 24, 50) : mix(sky, k & 1 ? rgb(96, 116, 146) : rgb(120, 128, 150), 0.7f));
+            for (int w = 0; w < 4; w++) if ((k * 3 + w) % 3) m.box(x0 + 0.15f + (w % 2) * 0.4f, 0.5f + (w / 2) * 0.45f, -4.265f, x0 + 0.35f + (w % 2) * 0.4f, 0.65f + (w / 2) * 0.45f, -4.26f, nt ? rgb(255, 220, 130) : mix(sky, rgb(70, 88, 120), 0.6f));
         }
         for (int k = 0; k <= 5; k++) m.box(-5.2f + k * 2.06f, 0, -4.3f, -5.1f + k * 2.06f, wh, -4.2f, rgb(200, 200, 205));   // mullions
         m.box(1.6f, 0, 1.2f, 3.8f, 1.05f, 1.8f, rgb(40, 40, 46)); m.box(1.55f, 1.05f, 1.15f, 3.85f, 1.12f, 1.85f, rgb(240, 236, 228));   // bar
@@ -337,6 +345,7 @@ void update(const Input &in, float dt) {
     }
 }
 void draw() {
+    if (theme >= 0 && builtAt != hourNow()) build(theme, house);   // time passes in here too
     glClearColor(0.07f, 0.05f, 0.12f, 1); glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glMatrixMode(GL_PROJECTION);
     M4 pr = m4persp(40.f * PI / 180.f, (float)SCREEN_W / SCREEN_H, 1.f, 100.f); glLoadMatrixf(pr.m);
@@ -355,6 +364,11 @@ void draw() {
         int owned = 0; for (auto &h : prop::houses) owned += h.owned;
         if (owned == (int)prop::houses.size()) m.box(4.55f, 2.3f, -0.6f, 4.75f, 2.7f, -0.2f, rgb(120, 220, 255));
         if (!m.v.empty()) drawArrays(m.v.data(), (int)m.v.size());
+    }
+    if (theme != T_WAREHOUSE && theme >= 0) {   // the sun comes in and crosses the floor; after dark it's the streetlight
+        const float str = weather::sun(); const bool nt = dark(); const RGB c = nt ? rgb(120, 140, 255) : mix(outside(), rgb(255, 226, 170), 0.6f); const uint8_t a = (uint8_t)(nt ? 26 : 74 * str); const float lean = nt ? 0.5f : (12.5f - minutes / 60.f) * 0.28f, far = nt ? 2.4f : 2.2f + fabsf(12.5f - minutes / 60.f) * 0.22f;
+        VtxVec v; for (int s = -1; s <= 1; s += 2) { const float x = s * (theme == T_LOFT ? 2.4f : theme == T_PENTHOUSE ? 2.6f : 2.0f), w = theme == T_LOFT ? 1.3f : theme == T_PENTHOUSE ? 2.4f : 0.9f, y = 0.045f; for (int k = 0; k < 2; k++) { const float l = x + (k ? 0.05f : -w), r = x + (k ? w : -0.05f), z0 = -3.4f, z1 = z0 + far; const Vtx p[4] = {{l + lean * 0.35f, y, z0, 0, 0, c.r, c.g, c.b, a}, {r + lean * 0.35f, y, z0, 0, 0, c.r, c.g, c.b, a}, {r + lean * 1.5f, y, z1, 0, 0, c.r, c.g, c.b, (uint8_t)(a * 0.45f)}, {l + lean * 1.5f, y, z1, 0, 0, c.r, c.g, c.b, (uint8_t)(a * 0.45f)}}; const int o[6] = {0, 1, 2, 0, 2, 3}; for (int i : o) v.push_back(p[i]); } }
+        if (a > 2) { glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE); glDepthMask(GL_FALSE); drawArrays(v.data(), (int)v.size()); glDepthMask(GL_TRUE); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDisable(GL_BLEND); }
     }
     // the crew at home, then you
     crewDrawScale = 0.5f;

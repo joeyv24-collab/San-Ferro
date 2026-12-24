@@ -277,7 +277,6 @@ struct Block { uint32_t ids[2]; float t; bool strip = false; float sx = 0, sz = 
 static std::vector<Block> blocks;
 static float blockT = 0;
 static float rnd() { return (rand() & 1023) / 1023.f; }
-static const float SHADOW_X = -0.62f, SHADOW_Z = -0.52f;   // matches the world's sun direction
 
 bool heliOn() { return heli.on; }
 static void heliSpawn() {
@@ -467,7 +466,7 @@ void drawAir(float t, float night) {
     glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, fx::texture());
     glEnable(GL_BLEND); glDepthMask(GL_FALSE);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    { float gy = world::height(heli.x, heli.z), up = heli.y - gy; disc(heli.x + SHADOW_X * up, heli.z + SHADOW_Z * up, 4, rgb(0, 0, 0), 110); }
+    { float gy = world::height(heli.x, heli.z), up = std::min(heli.y - gy, 30.f), kx, kz; weather::shadowDir(kx, kz); disc(heli.x + kx * up, heli.z + kz * up, 4, rgb(0, 0, 0), (uint8_t)(120 * weather::sun())); }
     drawArrays(g.data(), (int)g.size()); g.clear();
     glBlendFunc(GL_SRC_ALPHA, GL_ONE);
     disc(heli.spotX, heli.spotZ, 14, rgb(255, 250, 220), (uint8_t)(60 + night * 140));

@@ -46,7 +46,7 @@ static uint8_t *cut;      // a water cell with land on two sides gets its inner 
 static uint8_t *over;     // a drive's asphalt covers (part of) this cell
 using city::reserved;
 const int NFAC = 5;   // flats, brick, works, glass, stucco
-static GLuint miniTex, facadeTex[NFAC][2], litTex[NFAC], waterTex, glintTex, glowTex;
+static GLuint miniTex, facadeTex[NFAC][2], litTex[NFAC], waterTex, glintTex, glowTex, poolTex;
 // ground materials: each a tiling detail texture multiplied by the vertex colour
 enum { G_ASPHALT, G_PAVING, G_GRASS, G_GRAVEL, G_PLANKS, G_SAND, G_ROOF, NGT };
 static GLuint groundTex[NGT];
@@ -66,9 +66,8 @@ static const int CRK_GAP_A = 34, CRK_GAP_B = 36;     // dead-end streets (ramp s
 static bool creekWater(float x, float z) { return x > CRK_X0 && x < 3700 && z >= CRK_Z0 && z < CRK_Z1; }
 static bool creekBank(float x, float z) { return x > CRK_X0 && x < 3700 && z >= CRK_Z0 - 24 && z < CRK_Z1 + 24; }
 uint8_t cellAt(float x, float z) {
-    int cx = (int)floorf(x / CELL), cz = (int)floorf(z / CELL);
-    if (cx < 0 || cz < 0 || cx >= NC || cz >= NC) return C_WATER;
-    return C(cx, cz);
+    if (x < 0 || z < 0) return C_WATER; const int cx = (int)(x * (1.f / CELL)), cz = (int)(z * (1.f / CELL));
+    return cx >= NC || cz >= NC ? (uint8_t)C_WATER : C(cx, cz);
 }
 int districtAt(float x, float z) {
     int cx = (int)(x / CELL), cz = (int)(z / CELL);
@@ -166,6 +165,8 @@ static void genTextures() {
         p[0] = p[1] = p[2] = 255; p[3] = (uint8_t)(255 * clampf(1 - d, 0, 1) * clampf(1 - d, 0, 1));
     }
     glowTex = makeTexture(32, 32, px, true, false);
+    for (int i = 0; i < 32 * 32; i++) { float a = px[i * 4 + 3] / 255.f; px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = (uint8_t)(255 * std::min(1.f, a * 1.9f)); px[i * 4 + 3] = 255; }   // the same, as brightness: for light that multiplies what it falls on
+    poolTex = makeTexture(32, 32, px, true, false);
     // the hand-painted set, if it's there: worn asphalt, cracked slabs, stained brick
     static const char *GN[NGT] = {"asphalt", "paving", "grass", "gravel", "planks", "sand", "roof"}; static const float GS[NGT] = {16, 8, 12, 8, 4, 12, 12};
     for (int m = 0; m < NGT; m++) if (GLuint t = paintedTexture(GN[m])) { glDeleteTextures(1, &groundTex[m]); groundTex[m] = t; GROUND_SCALE[m] = GS[m]; }
@@ -382,13 +383,18 @@ static bool signalizedCalc(int ix, int iz) {
 
 // ------------------------------------------------------------- chunks
 struct Glow { V3 p; RGB c; float r; };
+struct Spill { V3 a, b; V2 n; RGB c; float ya, yb; };      // light falling out of a shop window onto the pavement: along the wall from a to b, outwards along n
+struct Caster { float x0, z0, x1, z1, h, y; int16_t clip; uint8_t kind; };   // something the sun can't get through. y: a flat roof to fall on, or the ground (GROUND)
+enum { K_BOX, K_LEAF, K_RIM, K_MAN }; static const float GROUND = -1e8f; struct Rect4 { float x0, z0, x1, z1; };
 // Each chunk's meshes are sorted into a 4x4 grid of 48 m tiles; per tile we keep the vertex range in every mesh and
 // one bounding box, so drawing only touches the tiles inside the camera frustum (contiguous ranges merge).
 const int TG = 4, NT = TG * TG, SGN = 9 + NGT, NMESH = SGN + 7;   // SGN+2 is ink: outline hulls for trees and street furniture. After it, two more kinds of front (+3, +4) and their lights (+5, +6). mesh slots: 0 opaque, 1-3 facade, 4-6 lit, 7 shadow, 8 neon, 9.. ground, SGN.. signs (two atlas pages)
 struct Chunk {
     bool loaded = false; uint32_t used = 0;
     Mesh opaque, facade[NFAC], lit[NFAC], shadow, neon, ground[NGT], sign[2], ink;
-    std::vector<Box> boxes; std::vector<Glow> glows;
+    std::vector<Box> boxes; std::vector<Glow> glows; std::vector<Spill> spills;
+    // sun shadows: what casts them is kept, and the shapes on the ground are worked out again every second or so as the sun goes round
+    std::vector<Caster> cast; std::vector<Rect4> clips; Mesh sun; int castOff[NT + 1], sunOff[NT + 1]; float sunBox[NT][6]; float sunKX = 1e9f, sunKZ = 0, sunA = 0; uint32_t sunAge = 0; bool flat = false;
     // collision bins: a coarse grid over the chunk's boxes so collide/blocksShot/tallestNear only
     // look at the handful of boxes near the query instead of every box in 9 chunks
     float gx0 = 0, gz0 = 0; int gw = 0, gh = 0;
@@ -401,12 +407,11 @@ struct Chunk {
 };
 static Chunk chunks[NCH * NCH];
 static uint32_t frameNo;
-static const float SHX = -0.62f, SHZ = -0.52f; // shadow direction per metre of height
 static const RGB INK = rgb(14, 8, 24);           // CTW comic outline colour
 
 struct Gen {
     MeshBuilder op, fac[NFAC], lit[NFAC], sh, neon, gr[NGT], sign[2], ink;
-    std::vector<Box> boxes; std::vector<Glow> glows;
+    std::vector<Box> boxes; std::vector<Glow> glows; std::vector<Spill> spills; std::vector<Caster> cast; std::vector<Rect4> clips; int clip = -1;   // clip: the roof being furnished, if any
     Rng r{1};
     std::vector<Spawn> spawns, pickups;   // held back until the chunk is finished
     MeshBuilder *slot(int k) { return k == 0 ? &op : k < 4 ? &fac[k - 1] : k < 7 ? &lit[k - 4] : k == 7 ? &sh : k == 8 ? &neon : k < SGN ? &gr[k - 9] : k < SGN + 2 ? &sign[k - SGN] : k == SGN + 2 ? &ink : k < SGN + 5 ? &fac[k - SGN] : &lit[k - SGN - 2]; }
@@ -414,28 +419,9 @@ struct Gen {
     size_t blkFirst = 0, blkLast = 0;   // the boxes of the block being built
     std::vector<size_t> noRoof;   // boxes with a pitched / pagoda roof: no roof clutter on them
 };
-static void hullShadow(Gen &g, const std::vector<V2> &pts0, float y) {
-    std::vector<V2> p = pts0;
-    std::sort(p.begin(), p.end(), [](V2 a, V2 b) { return a.x < b.x || (a.x == b.x && a.z < b.z); });
-    std::vector<V2> h(p.size() * 2); int k = 0;
-    auto cr = [](V2 o, V2 a, V2 b) { return (a.x - o.x) * (b.z - o.z) - (a.z - o.z) * (b.x - o.x); };
-    for (size_t i = 0; i < p.size(); i++) { while (k >= 2 && cr(h[k - 2], h[k - 1], p[i]) <= 0) k--; h[k++] = p[i]; }
-    for (int i = (int)p.size() - 2, t = k + 1; i >= 0; i--) { while (k >= t && cr(h[k - 2], h[k - 1], p[i]) <= 0) k--; h[k++] = p[i]; }
-    h.resize(k > 1 ? k - 1 : 0);
-    RGB black = rgb(10, 8, 30);
-    for (size_t i = 1; i + 1 < h.size(); i++) {
-        V3 a = {h[0].x, height(h[0].x, h[0].z) + 0.15f, h[0].z}, b = {h[i].x, height(h[i].x, h[i].z) + 0.15f, h[i].z},
-           c = {h[i + 1].x, height(h[i + 1].x, h[i + 1].z) + 0.15f, h[i + 1].z};
-        a.y = std::max(a.y, y); b.y = std::max(b.y, y); c.y = std::max(c.y, y);
-        g.sh.tri(a, b, c, black, 105);
-    }
-}
-static void boxShadow(Gen &g, float x0, float z0, float x1, float z1, float hgt, float y) {
-    std::vector<V2> p = {{x0, z0}, {x1, z0}, {x1, z1}, {x0, z1},
-                         {x0 + SHX * hgt, z0 + SHZ * hgt}, {x1 + SHX * hgt, z0 + SHZ * hgt},
-                         {x1 + SHX * hgt, z1 + SHZ * hgt}, {x0 + SHX * hgt, z1 + SHZ * hgt}};
-    hullShadow(g, p, y);
-}
+static void boxShadow(Gen &g, float x0, float z0, float x1, float z1, float hgt, float) { if (hgt > 0.05f) g.cast.push_back({x0, z0, x1, z1, hgt, GROUND, -1, K_BOX}); }
+static void roofShadow(Gen &g, float x0, float z0, float x1, float z1, float hgt, float y) { g.cast.push_back({x0, z0, x1, z1, hgt, y, (int16_t)g.clip, K_BOX}); }
+struct OnRoof { Gen &g; int was; OnRoof(Gen &g_, float x0, float z0, float x1, float z1) : g(g_), was(g_.clip) { g.clips.push_back({x0, z0, x1, z1}); g.clip = (int)g.clips.size() - 1; } ~OnRoof() { g.clip = was; } };   // shadows cast while one of these is alive stop at the edge of the roof
 static float groundMin(float x0, float z0, float x1, float z1) {
     return std::min(std::min(height(x0, z0), height(x1, z0)), std::min(height(x0, z1), height(x1, z1)));
 }
@@ -492,7 +478,7 @@ void inkShell(const MeshBuilder &op, size_t v0, MeshBuilder &ink, float e) {
 struct Inked { Gen &g; size_t v0; float e; Inked(Gen &g_, float e_ = 0.08f) : g(g_), v0(g_.op.v.size()), e(e_) {} ~Inked() { inkShell(g.op, v0, g.ink, e); } };
 static void ibox(Gen &g, float x0, float y0, float z0, float x1, float y1, float z1, RGB c, float e = 0.07f);
 static void roofItem(Gen &g, float x, float z, float y, int kind) { Inked ink_(g);
-    auto sh = [&](float w, float d, float h) { float ox = -h * 0.62f, oz = -h * 0.52f; g.op.quad({x - w + ox, y + 0.055f, z + d}, {x + w, y + 0.055f, z + d}, {x + w, y + 0.055f, z - d + oz}, {x - w + ox, y + 0.055f, z - d + oz}, rgb(46, 38, 66)); };
+    auto sh = [&](float w, float d, float h) { roofShadow(g, x - w, z - d, x + w, z + d, h, y + 0.06f); };
     if (kind == 0) {        // air-con: pale box, dark fan
         sh(0.95f, 0.8f, 0.9f); g.op.box(x - 0.95f, y, z - 0.8f, x + 0.95f, y + 0.9f, z + 0.8f, rgb(214, 214, 220)); g.op.cylinder({x, y + 0.9f, z}, 0.62f, 0.62f, 0.05f, 8, rgb(62, 58, 78));
         g.op.box(x - 0.6f, y + 0.95f, z - 0.07f, x + 0.6f, y + 0.99f, z + 0.07f, rgb(170, 170, 180));
@@ -521,10 +507,8 @@ static void building(Gen &g, float x0, float z0, float x1, float z1, float h, RG
         roof = roofPaint(x0, z0); if (baseOverride > -1e8f) roof = shade(roof, 0.9f);
         float e = 1.5f; if (parapet && x1 - x0 > 7 && z1 - z0 > 7) { float S = 1.f / GROUND_SCALE[G_ROOF]; g.gr[G_ROOF].quad({x0 + e, top + 0.04f, z1 - e}, {x1 - e, top + 0.04f, z1 - e}, {x1 - e, top + 0.04f, z0 + e}, {x0 + e, top + 0.04f, z0 + e}, shade(roof, 1.24f), 255, x0 * S, z0 * S, x1 * S, z1 * S); }   // a lighter panel inside the parapet
     }
-    if (parapet && x1 - x0 > 5 && z1 - z0 > 5) {   // the wall's own shadow, falling in from the sunny sides
-        RGB sd = shade(roof, 0.62f); float t2 = 0.6f, w = 0.75f, yy = top + 0.05f;
-        g.op.quad({x1 - t2 - w, yy, z1 - t2}, {x1 - t2, yy, z1 - t2}, {x1 - t2, yy, z0 + t2}, {x1 - t2 - w, yy, z0 + t2}, sd); g.op.quad({x0 + t2, yy, z1 - t2}, {x1 - t2, yy, z1 - t2}, {x1 - t2, yy, z1 - t2 - w}, {x0 + t2, yy, z1 - t2 - w}, sd);
-    }
+    if (parapet && x1 - x0 > 5 && z1 - z0 > 5) g.cast.push_back({x0 + 0.6f, z0 + 0.6f, x1 - 0.6f, z1 - 0.6f, 0.9f, top + 0.05f, -1, K_RIM});   // the wall's own shadow, falling in from the sunny sides
+    OnRoof here(g, x0 + 0.6f, z0 + 0.6f, x1 - 0.6f, z1 - 0.6f);
     if (parapet && x1 - x0 > 5.5f && z1 - z0 > 12 && !paintedRoof(x0, z0, x1, z1) && !lifeAt(x0, z0, x1, z1)) {   // own hash, so the city's layout stays exactly where it was
         uint32_t rh2 = hash2((int)(x0 * 4), (int)(z0 * 4), 515); int n = (x1 - x0) * (z1 - z0) > 400 ? 4 : 2;
         for (int i = 0; i < n; i++) { uint32_t q = hash2((int)rh2, i, 77); float fx = 0.26f + (q & 127) / 127.f * 0.48f, fz = (i + 0.3f + ((q >> 7) & 63) / 63.f * 0.4f) / n; if ((q >> 16) % 5 != 0) roofItem(g, lerpf(x0, x1, fx), lerpf(z0 + 1.5f, z1 - 1.5f, fz), top, (q >> 20) % 4); }
@@ -713,7 +697,7 @@ static void beachProp(Gen &g, float x, float z, uint32_t h) { Inked ink_(g);
         g.op.box(px - 0.32f, b, pz - 0.7f, px + 0.32f, b + 0.26f, pz + 0.05f, s); if (!bare) g.op.box(px - 0.33f, b + 0.1f, pz - 0.5f, px + 0.33f, b + 0.28f, pz - 0.4f, c); g.op.box(px - 0.24f, b, pz - 1.16f, px + 0.24f, b + 0.42f, pz - 0.74f, k); };
     if (kind <= 3) {   // a striped umbrella with somebody under it, more or less
         for (int i = 0; i < 8; i++) { float a0 = i * PI / 4, a1 = a0 + PI / 4; auto P = [&](float a, float r, float hh) { return V3{x + cosf(a) * r, y + hh, z + sinf(a) * r}; }; RGB k = i & 1 ? cream : c; float l = 0.86f + 0.16f * (sinf(a0 + 0.4f) * 0.6f + cosf(a0 + 0.4f) * 0.6f); g.op.quad(P(a1, 1.95f, 1.9f), P(a0, 1.95f, 1.9f), P(a0, 1.1f, 2.4f), P(a1, 1.1f, 2.4f), shade(k, l)); g.op.tri(P(a1, 1.1f, 2.4f), P(a0, 1.1f, 2.4f), {x, y + 2.62f, z}, shade(k, l * 1.06f)); }
-        g.op.box(x - 0.07f, y, z - 0.07f, x + 0.07f, y + 2.75f, z + 0.07f, rgb(240, 240, 240)); hullShadow(g, {{x - 1.95f - 1.2f, z - 1.f}, {x + 1.95f - 1.2f, z - 1.f}, {x - 1.2f, z + 1.95f - 1.f}, {x - 1.2f, z - 1.95f - 1.f}, {x - 2.6f, z + 0.4f}, {x - 2.6f, z - 2.4f}, {x + 0.2f, z + 0.4f}, {x + 0.2f, z - 2.4f}}, 0);
+        g.op.box(x - 0.07f, y, z - 0.07f, x + 0.07f, y + 2.75f, z + 0.07f, rgb(240, 240, 240)); g.cast.push_back({x, z, 2.0f, 0, 2.75f, GROUND, -1, K_LEAF});
         towel(tx + 0.4f, tz + 0.7f, c2); if (kind != 3) tanner(tx + 0.4f, tz + 0.7f, h >> 12); if (kind == 1) { towel(tx + 1.9f, tz + 0.5f, c); tanner(tx + 1.9f, tz + 0.5f, h >> 17); }
         ibox(g, x - 1.7f, y, z + 1.6f, x - 0.8f, y + 0.55f, z + 2.2f, rgb(70, 150, 220)); ibox(g, x - 1.74f, y + 0.55f, z + 1.56f, x - 0.76f, y + 0.68f, z + 2.24f, cream);   // a cooler
     } else if (kind == 4) {   // a sandcastle with planning permission
@@ -819,6 +803,7 @@ static void roundTower(Gen &g, float cx, float cz, float r, float h, RGB wall) {
     boxShadow(g, cx - r * 0.8f, cz - r * 0.8f, cx + r * 0.8f, cz + r * 0.8f, top - base, 0);
 }
 static const RGB NEON[] = {rgb(255, 60, 160), rgb(60, 230, 255), rgb(255, 230, 60), rgb(80, 255, 120), rgb(255, 90, 50), rgb(190, 90, 255)};
+static void spill(Gen &g, const Face &f, float a0, float a1, RGB c);
 #include "signs.inc"
 #include "people.inc"
 #include "roofs.inc"
@@ -932,19 +917,24 @@ static void streetProps(Gen &g, int bx, int bz) {
         V3 p = fpt(f, 56, 0.6f, 0);
         if (cellAt(p.x, p.z) == C_WALK) lampDir(g, p.x, p.z, -f.n.x, -f.n.z);
     }
+    if (st != S_FOREST && st != S_SPARSE) for (int s = 0; s < 4; s++) {   // and enough of them that no street is ever black: one between the corners on each side, staggered across the road
+        Face f = sideFace(bx, bz, s); const float a = (s & 1) ? 41.f : 71.f; if (!ok(f, a - 0.6f, a + 0.6f, 0.3f, 1.4f)) continue; V3 p = fpt(f, a, 0.6f, 0); bool hit = false; for (auto &b : g.boxes) if (p.x > b.x0 - 0.9f && p.x < b.x1 + 0.9f && p.z > b.z0 - 0.9f && p.z < b.z1 + 0.9f) { hit = true; break; }
+        if (!hit) lampDir(g, p.x, p.z, -f.n.x, -f.n.z);
+    }
 }
 // ------------------------------------------------------------- building dressing
 static const RGB AWN[] = {rgb(215, 45, 40), rgb(30, 140, 80), rgb(30, 90, 190), rgb(245, 180, 30), rgb(150, 60, 170), rgb(240, 110, 30), rgb(20, 150, 160)};
 static const RGB PASTEL[] = {rgb(140, 225, 200), rgb(255, 170, 200), rgb(195, 165, 245), rgb(255, 225, 120), rgb(140, 200, 255),
                              rgb(255, 185, 130), rgb(185, 230, 130), rgb(250, 140, 140)};
 // ground-floor shop windows (warm at night) with chunky awnings
+static void spill(Gen &g, const Face &f, float a0, float a1, RGB c) { V3 p = fpt(f, a0, 0.1f, 0), q = fpt(f, a1, 0.1f, 0); p.y = height(p.x, p.z); q.y = height(q.x, q.z); g.spills.push_back({p, q, {f.n.x, f.n.z}, c, height(p.x + f.n.x * 7, p.z + f.n.z * 7), height(q.x + f.n.x * 7, q.z + f.n.z * 7)}); }
 static void storefront(Gen &g, const Face &f, Rng &r, int di, float bay = 0) {
     int nseg = std::max(1, (int)(f.len / 9.f)); float sl = f.len / nseg;
     for (int i = 0; i < nseg; i++) {
         float a0 = i * sl + 0.6f, a1 = (i + 1) * sl - 0.6f; if (a1 - a0 < 2.5f) continue;
         float gy = faceGround(f, a0, a1);
         fquad(g.op, f, a0, a1, 0.06f, gy + 0.3f, gy + 2.6f, rgb(40, 52, 75));
-        if (r.f() < 0.8f) fquad(g.neon, f, a0 + 0.15f, a1 - 0.15f, 0.1f, gy + 0.35f, gy + 2.5f, r.f() < 0.6f ? rgb(170, 120, 50) : rgb(120, 140, 120));
+        if (r.f() < 0.8f) { const bool warm = r.f() < 0.6f; fquad(g.neon, f, a0 + 0.15f, a1 - 0.15f, 0.1f, gy + 0.35f, gy + 2.5f, warm ? rgb(196, 138, 58) : rgb(134, 158, 140)); const uint32_t q = hash2((int)(f.o.x * 2) + i, (int)(f.o.z * 2), 8118); static const RGB NEON2[4] = {rgb(255, 90, 150), rgb(90, 220, 230), rgb(170, 110, 255), rgb(255, 110, 70)}; spill(g, f, a0, a1, q % 5 == 0 ? NEON2[(q >> 5) & 3] : warm ? rgb(255, 196, 104) : rgb(222, 236, 190)); }   // what's in the window lands on the pavement
         if (r.f() < 0.75f) {
             RGB c = di == 10 ? (r.f() < 0.65f ? rgb(220, 35, 30) : rgb(250, 190, 30)) : AWN[r.i(0, 6)];
             float y0 = gy + 3.4f, y1 = gy + 2.7f, d = 1.8f; bool pale = r.f() < 0.4f; if (shopSign(g, f, a0, a1, gy, di, i, bay)) continue;
@@ -1196,7 +1186,6 @@ static void palm(Gen &g, float x, float z, float s, Rng &r) { Inked ink_(g);
         g.op.cylinder(p, rr, rr - 0.04f * s, sh, 4, (i & 1) ? shade(bark, 0.85f) : bark, false);
         p.x += lx * (i + 1); p.y += sh; p.z += lz * (i + 1);
     }
-    std::vector<V2> sp;
     int n = 7; float a0 = r.r(0, PI);
     for (int i = 0; i < n; i++) {
         float a = a0 + i * 2 * PI / n, ca = cosf(a), sa = sinf(a), L = r.r(3.0f, 3.8f) * s;
@@ -1204,10 +1193,9 @@ static void palm(Gen &g, float x, float z, float s, Rng &r) { Inked ink_(g);
         V3 ml = {m.x - sa * 0.8f * s, m.y, m.z + ca * 0.8f * s}, mr = {m.x + sa * 0.8f * s, m.y, m.z - ca * 0.8f * s};
         RGB c = (i & 1) ? rgb(50, 160, 60) : rgb(80, 190, 70);
         g.op.tri(p, ml, e, c); g.op.tri(p, e, mr, shade(c, 0.85f));
-        float hh = p.y - y; sp.push_back({e.x + SHX * hh, e.z + SHZ * hh});
     }
     g.op.cylinder({p.x, p.y - 0.4f, p.z}, 0.55f * s, 0.2f, 0.7f * s, 5, rgb(120, 90, 50));
-    hullShadow(g, sp, 0);
+    g.cast.push_back({x, z, 3.1f * s, 0, p.y - y, GROUND, -1, K_LEAF});
     g.boxes.push_back({x - 0.4f, z - 0.4f, x + 0.4f, z + 0.4f, y + 4.f});
 }
 static void bollard(Gen &g, float x, float z) {
@@ -2228,7 +2216,7 @@ static void jobBegin(int i, int j) {
     dropJob();
     Gen &g = genG;
     for (int k = 0; k < NMESH; k++) g.slot(k)->clear();
-    g.boxes.clear(); g.glows.clear(); g.spawns.clear(); g.pickups.clear(); g.noRoof.clear(); g.signOn.clear();
+    g.boxes.clear(); g.glows.clear(); g.spills.clear(); g.cast.clear(); g.clips.clear(); g.clip = -1; g.spawns.clear(); g.pickups.clear(); g.noRoof.clear(); g.signOn.clear();
     g.r = Rng(hash2(i, j, 4242));
     Chunk &ch = chunks[j * NCH + i];
     for (int t = 0; t < NT; t++) { float *b = ch.tbox[t]; b[0] = b[1] = b[2] = 1e30f; b[3] = b[4] = b[5] = -1e30f; }
@@ -2249,6 +2237,8 @@ static void weather_(MeshBuilder &m, bool ground, size_t from, size_t to, float 
         }
     }
 }
+static int visList[NCH * NCH], nVis;
+#include "sunlight.inc"
 // advance the job by one step; returns true when the chunk is loaded
 static bool jobStepOnce() {
     Gen &g = genG; Chunk &ch = chunks[jobJ * NCH + jobI];
@@ -2274,8 +2264,8 @@ static bool jobStepOnce() {
         cb[0] = std::min(cb[0], gl.p.x - gl.r); cb[2] = std::min(cb[2], gl.p.z - gl.r); cb[3] = std::max(cb[3], gl.p.x + gl.r); cb[5] = std::max(cb[5], gl.p.z + gl.r);
         cb[1] = std::min(cb[1], gl.p.y); cb[4] = std::max(cb[4], gl.p.y + 1);
     }
-    ch.boxes.swap(g.boxes); ch.glows.swap(g.glows);
-    buildBins(ch);
+    ch.boxes.swap(g.boxes); ch.glows.swap(g.glows); ch.spills.swap(g.spills);
+    buildBins(ch); sunAdopt(g, ch, jobI, jobJ);
     spawns.insert(spawns.end(), g.spawns.begin(), g.spawns.end());
     pickupSpawns.insert(pickupSpawns.end(), g.pickups.begin(), g.pickups.end());
     ch.loaded = true; jobI = jobJ = -1;
@@ -2288,7 +2278,7 @@ static void genChunk(int ci, int cj) {   // whole chunk now (teleports, start-up
     while (!jobStepOnce()) {}
 }
 static void freeChunk(Chunk &c) {
-    c.opaque.free(); c.shadow.free(); c.neon.free();
+    c.opaque.free(); c.shadow.free(); c.neon.free(); c.sun.free(); c.cast.clear(); c.cast.shrink_to_fit(); c.clips.clear(); c.spills.clear(); c.sunKX = 1e9f;
     for (int m = 0; m < NGT; m++) c.ground[m].free();
     for (int s = 0; s < NFAC; s++) { c.facade[s].free(); c.lit[s].free(); }
     c.sign[0].free(); c.sign[1].free(); c.ink.free();
@@ -2412,7 +2402,6 @@ static bool visible(const Chunk &c, int idx) {
 }
 static int drawn;
 int vertexCount() { return drawn; }
-static int visList[NCH * NCH], nVis;
 // pick the chunks and tiles in view (frustum when the city camera set one, else the old radius test)
 static V3 eyeP;
 static void computeVisible() {
@@ -2483,54 +2472,9 @@ void draw(V3 cam, float night) {
     glDisable(GL_TEXTURE_2D);
     drawWater();
     glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(GL_FALSE);
-    // hard sun, soft cloud, faint moon: a one-pixel texture scales every shadow at once
-    static GLuint soft[25]; int lv = (int)(clampf(weather::sun(), 0, 1) * 24 + 0.5f);
-    if (lv < 24) { if (!soft[lv]) { uint8_t px[4 * 16]; for (int i = 0; i < 64; i++) px[i] = i % 4 == 3 ? (uint8_t)(lv * 255 / 24) : 255; soft[lv] = makeTexture(4, 4, px, false, true); } glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, soft[lv]); }
-    for (int v = 0; v < nVis; v++) drawSlot(chunks[visList[v]], 7);
-    glDisable(GL_TEXTURE_2D);
+    { bool any = false; for (int v = 0; v < nVis; v++) if (chunks[visList[v]].shadow.n) any = true; if (any) for (int v = 0; v < nVis; v++) drawSlot(chunks[visList[v]], 7); }   // stains, tyre marks, overspray
+    sunTick(); sunDraw();
     glDepthMask(GL_TRUE); glDisable(GL_BLEND);
 }
-void drawNight(float night) {
-    if (night < 0.02f) return;
-    uint8_t a = (uint8_t)(night * 255);
-    glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE); glDepthMask(GL_FALSE);
-    glEnable(GL_TEXTURE_2D);
-    glColor4f(1, 1, 1, night);
-    // lit windows simply switch on with the night factor past a threshold (vertex alpha is 255)
-    if (night > 0.35f) for (int st = 0; st < NFAC; st++) {
-        glBindTexture(GL_TEXTURE_2D, litTex[st]);
-        for (int v = 0; v < nVis; v++) if (chunks[visList[v]].lit[st].n) drawSlot(chunks[visList[v]], st < 3 ? 4 + st : SGN + 2 + st);
-    }
-    if (night > 0.35f) drawSigns();
-    glDisable(GL_TEXTURE_2D);
-    if (night > 0.25f) for (int v = 0; v < nVis; v++) drawSlot(chunks[visList[v]], 8);
-    glEnable(GL_TEXTURE_2D);
-    glBindTexture(GL_TEXTURE_2D, glowTex);
-    static VtxVec gv; gv.clear();
-    for (int v = 0; v < nVis; v++) for (auto &g : chunks[visList[v]].glows) {
-        float r = g.r, y = g.p.y + 0.3f;
-        if (!cull::box(g.p.x - r, y - 0.1f, g.p.z - r, g.p.x + r, y + 0.1f, g.p.z + r)) continue;
-        float c[4] = {y, y, y, y};   // pools of light lie on the hill, they don't cut into it
-        { static const float SX[4] = {-1, 1, 1, -1}, SZ[4] = {-1, -1, 1, 1}; float g0 = gridH(g.p.x, g.p.z); if (fabsf(g.p.y - g0) < 0.6f) for (int k = 0; k < 4; k++) c[k] = clampf(gridH(g.p.x + SX[k] * r, g.p.z + SZ[k] * r), g0 - r * 0.5f, g0 + r * 0.5f) + 0.35f; }
-        Vtx q[6] = {{g.p.x-r,c[0],g.p.z-r,0,0,g.c.r,g.c.g,g.c.b,a},{g.p.x+r,c[1],g.p.z-r,1,0,g.c.r,g.c.g,g.c.b,a},{g.p.x+r,c[2],g.p.z+r,1,1,g.c.r,g.c.g,g.c.b,a},
-                    {g.p.x-r,c[0],g.p.z-r,0,0,g.c.r,g.c.g,g.c.b,a},{g.p.x+r,c[2],g.p.z+r,1,1,g.c.r,g.c.g,g.c.b,a},{g.p.x-r,c[3],g.p.z+r,0,1,g.c.r,g.c.g,g.c.b,a}};
-        gv.insert(gv.end(), q, q + 6);
-    }
-    float wet = weather::wetness();
-    if (wet > 0.05f) {   // wet streets: each lamp pool smears into a long shimmering streak toward the camera
-        float cy = cameraYaw(), fx = -sinf(cy), fz = -cosf(cy), rx = -fz, rz = fx;
-        uint8_t ra = (uint8_t)(a * clampf(wet, 0, 1) * 0.8f);
-        for (int i = 0; i < NCH * NCH; i++) if (visible(chunks[i], i)) for (auto &g : chunks[i].glows) {
-            float r = g.r * 0.32f, L = g.r * 1.1f, y = g.p.y + 0.32f;
-            V3 c0 = {g.p.x - fx * L * 0.2f, y, g.p.z - fz * L * 0.2f}, c1 = {g.p.x + fx * L, y, g.p.z + fz * L};
-            Vtx q[6] = {{c0.x - rx * r, y, c0.z - rz * r, 0, 0, g.c.r, g.c.g, g.c.b, ra}, {c0.x + rx * r, y, c0.z + rz * r, 1, 0, g.c.r, g.c.g, g.c.b, ra},
-                        {c1.x + rx * r, y, c1.z + rz * r, 1, 1, g.c.r, g.c.g, g.c.b, ra}, {c0.x - rx * r, y, c0.z - rz * r, 0, 0, g.c.r, g.c.g, g.c.b, ra},
-                        {c1.x + rx * r, y, c1.z + rz * r, 1, 1, g.c.r, g.c.g, g.c.b, ra}, {c1.x - rx * r, y, c1.z - rz * r, 0, 1, g.c.r, g.c.g, g.c.b, ra}};
-            gv.insert(gv.end(), q, q + 6);
-        }
-    }
-    drawArrays(gv.data(), (int)gv.size());
-    glDisable(GL_TEXTURE_2D);
-    glDepthMask(GL_TRUE); glDisable(GL_BLEND);
-}
+#include "nightlight.inc"
 } // namespace world

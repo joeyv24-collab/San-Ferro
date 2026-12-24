@@ -510,6 +510,7 @@ int state();                                 // dominant state
 float intensity();                           // 0..1 weight of the dominant state
 float amount(int s);                         // blended weight of a state
 void force(int s);                           // debug: pin a state (-1 = automatic)
+void mixForTest(const float *v, float wetness);   // debug: any blend of the four
 void clearColor();                           // sets glClearColor to suit the weather
 void fogBegin(V3 eye, float px, float py, float pz);   // GL fog for the 3D scene (before world::draw)
 void drawWorld(const M4 &view);              // wet sheen, splashes, rain streaks (before the grade)
@@ -518,6 +519,13 @@ float wetness();                             // 0..1 how wet the streets are (li
 float rain();                                // 0..1 current rainfall
 float gloom();                               // 0..1 dark enough that drivers switch their lamps on, whatever the hour
 float sun();                                 // 0..1 how hard the shadows are
+void shadowDir(float &kx, float &kz);        // where shadows fall: metres sideways per metre of height. Follows the sun, then the moon
+void strike();                               // debug: lightning now
+float flash();                               // 0..1 lightning, right now
+void seaTint(RGB &c, float &k);              // what the sky's doing to the colour of the water, and how much
+bool nearWater();                            // any sea or lake within a couple of blocks
+float evening();                             // 0..1 how many windows have a light on at this hour
+float fog();                                 // 0..1 how thick it is
 RGB todAmbient(float hour);                  // average time-of-day tint (haze, lights)
 bool drawGrade(const M4 &view, float hour);  // time-of-day gradient + vignette multiply; true if drawn
 void afterGrade();                           // additive passes after the grade fade to black, not grey

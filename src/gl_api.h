@@ -13,6 +13,12 @@ typedef unsigned char GLubyte; typedef ptrdiff_t GLsizeiptr; typedef void GLvoid
 #define GL_TRUE 1
 #define GL_DEPTH_BUFFER_BIT 0x0100
 #define GL_COLOR_BUFFER_BIT 0x4000
+#define GL_STENCIL_BUFFER_BIT 0x0400
+#define GL_STENCIL_TEST 0x0B90
+#define GL_EQUAL 0x0202
+#define GL_NOTEQUAL 0x0205
+#define GL_KEEP 0x1E00
+#define GL_REPLACE 0x1E01
 #define GL_TRIANGLES 0x0004
 #define GL_LESS 0x0201
 #define GL_LEQUAL 0x0203
@@ -53,6 +59,7 @@ typedef unsigned char GLubyte; typedef ptrdiff_t GLsizeiptr; typedef void GLvoid
 #define GL_PACK_ALIGNMENT 0x0D05
 #define GL_UNPACK_ALIGNMENT 0x0CF5
 extern "C" {
+void glStencilFunc(GLenum,GLint,GLuint); void glStencilMask(GLuint); void glStencilOp(GLenum,GLenum,GLenum);
 void glClear(GLbitfield); void glClearColor(GLfloat,GLfloat,GLfloat,GLfloat);
 void glViewport(GLint,GLint,GLsizei,GLsizei); void glEnable(GLenum); void glDisable(GLenum);
 void glBlendFunc(GLenum,GLenum); void glDepthMask(GLboolean); void glDepthFunc(GLenum);

@@ -111,6 +111,7 @@ static bool shopSign(Gen &g, const Face &f, float a0, float a1, float gy, int di
     }
     float L = a1 - a0, s = std::min(2.15f, L / 4), w = s * 4, tilt = bay ? 0.9f : 0.80f, am = (a0 + a1) / 2, y1 = gy + (bay ? 2.2f : 2.75f), d0 = 0.05f + bay, d1 = d0 + s * sinf(tilt), y0 = y1 + s * cosf(tilt);
     int lit = h % 9 == 0 ? 0 : 120 + (int)(h >> 5) % 70; RGB bg = SIGNS[id].bg, edge = shade(bg, 0.72f);
+    if (lit) { V3 p = fpt(f, a0, 0.1f, 0); if (g.spills.empty() || fabsf(g.spills.back().a.x - p.x) + fabsf(g.spills.back().a.z - p.z) > 1.5f) spill(g, f, a0, a1, mix(rgb(255, 206, 130), bg, 0.45f)); }   // a lit awning colours the pavement under it
     if (L > w + 0.1f) for (int e = 0; e < 2; e++) { float p = e ? am + w / 2 : a0, q = e ? a1 : am - w / 2; g.op.quad(fpt(f, p, d1, y1), fpt(f, q, d1, y1), fpt(f, q, d0, y0), fpt(f, p, d0, y0), bg); }
     signQuad(g, id, fpt(f, am - w / 2, d1, y1), fpt(f, am + w / 2, d1, y1), fpt(f, am + w / 2, d0, y0), fpt(f, am - w / 2, d0, y0), lit);
     g.op.tri(fpt(f, a1, d1, y1), fpt(f, a1, d0, y1), fpt(f, a1, d0, y0), edge); g.op.tri(fpt(f, a0, d0, y1), fpt(f, a0, d1, y1), fpt(f, a0, d0, y0), edge);   // closed ends
@@ -137,7 +138,7 @@ static void rooftopBoard(Gen &g, const Box &b, int k, int id, float w) {   // b:
     Face f = boxFace(b, k); float h = w / 2, tilt = 0.56f, y = b.top + 1.5f, d = -0.9f, a0 = (f.len - w) / 2, a1 = a0 + w, s = sinf(tilt), c = cosf(tilt); RGB steel = rgb(58, 56, 68);
     {   // its shadow on the roof
         float x0 = 1e9f, z0 = 1e9f, x1 = -1e9f, z1 = -1e9f; for (float a : {a0, a1}) for (float q : {d, d - h * s}) { V3 p = fpt(f, a, q, 0); x0 = std::min(x0, p.x); x1 = std::max(x1, p.x); z0 = std::min(z0, p.z); z1 = std::max(z1, p.z); }
-        x0 = std::max(b.x0 + 0.7f, x0 - 1.4f); z0 = std::max(b.z0 + 0.7f, z0 - 1.2f); x1 -= 0.6f; z1 -= 0.3f; float yy = b.top + 0.07f; if (x1 > x0 && z1 > z0) g.op.quad({x0, yy, z1}, {x1, yy, z1}, {x1, yy, z0}, {x0, yy, z0}, rgb(46, 40, 58));
+        OnRoof here(g, b.x0 + 0.6f, b.z0 + 0.6f, b.x1 - 0.6f, b.z1 - 0.6f); roofShadow(g, x0, z0, x1, z1, 1.3f + h * c * 0.8f, b.top + 0.07f);
     }
     leanBoard(g, f, a0 - 0.25f, a1 + 0.25f, d + 0.1f, y - 0.22f, h + 0.44f, tilt, rgb(70, 66, 80), 0.35f); leanSign(g, id, f, a0, a1, d + 0.12f, y, h, tilt, 205);
     for (int i = 0; i < 3; i++) {   // legs and back stays

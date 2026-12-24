@@ -22,6 +22,7 @@ RGB shade(RGB c, float k);
 RGB mix(RGB a, RGB b, float t);
 float faceLight(V3 n);  // baked sun shading factor for a face normal
 
+struct LeanVtx { float x, y, z; uint8_t r, g, b, a; };
 struct MeshBuilder {
     VtxVec v;
     void tri(V3 a, V3 b, V3 c, RGB col, uint8_t alpha = 255);
@@ -42,6 +43,7 @@ struct MeshBuilder {
 struct Mesh {
     GLuint vbo = 0; int n = 0; bool lean = false;   // lean: place and colour only, a third smaller. For anything drawn without a texture
     void uploadLean(const MeshBuilder &b);
+    void uploadLean(const LeanVtx *v, int count);
     void upload(const MeshBuilder &b);
     void upload(const Vtx *v, int count);
     void free();

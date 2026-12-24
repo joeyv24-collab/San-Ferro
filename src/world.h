@@ -35,6 +35,10 @@ bool collideBoat(float x, float z, float r, float &px, float &pz);   // boats: e
 bool ready(float x, float z);              // is the ground there built yet?
 void stream(float x, float z, bool all);  // keep chunks around a point loaded
 void draw(V3 cam, float night);
+void sunStat();                          // test harness
+void shadowMark(int what);               // stencil for shadows: 2 the city's, 1 cars and people, 0 finished
+void lightPool(float x, float y, float z, float r, RGB c, float k);   // light for the next drawNight to cast: k 0..1
+void lightFan(const V3 *p, const RGB *c, int n);                    // the same as loose triangles, one colour per corner
 void drawNight(float night);              // emissive windows + lamp glows (call after night tint)
 GLuint minimap();                          // 512x512 texture of the whole city
 // new parked cars when chunks load (consumed by game)

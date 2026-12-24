@@ -22,12 +22,12 @@ extern "C" { void glFogf(GLenum, GLfloat); void glFogi(GLenum, GLint); void glFo
 namespace weather {
 
 static float w[NSTATES] = {1, 0, 0, 0};   // blended weights, sum ~1
-static int forced = -1;
+static int forced = -1; static bool mixed = false;
 static float t_ = 0, coast = 0, coastT = 0, wet = 0;
 static float fogK = 0, rainK = 0;         // derived each update
 static RGB fogCol = {232, 236, 252};
 static bool fogOn = false;
-static GLuint sheenTex = 0, ringTex = 0;
+static GLuint sheenTex = 0, ringTex = 0, bankTex = 0;
 static float flashT = 0, nextBolt = 6;     // lightning
 static inline float h01(uint32_t h);
 
@@ -58,9 +58,31 @@ static int scheduled(int d, float m) {
 }
 
 float gloom() { return clampf(rainK * 0.75f + w[FOG] * 0.55f + w[OVERCAST] * 0.12f, 0, 0.75f); }
+// The sun comes up over the bay (east, +x), stands in the south (+z) at midday and goes down over the ocean. After dark it's the moon's turn.
+void shadowDir(float &kx, float &kz) {
+    const float h = minutes / 60.f; float a, k;
+    if (h > 5.6f && h < 19.6f) { const float t = clampf((h - 6) / 13.f, 0, 1); a = lerpf(8, 122, t); k = std::min(2.f, 0.60f / (0.24f + 0.76f * sinf(PI * t))); }
+    else { const float t = (h > 12 ? h - 19.6f : h + 4.4f) / 10; a = lerpf(26, 98, t); k = 0.78f; }
+    a *= PI / 180; kx = -cosf(a) * k; kz = -sinf(a) * k;
+}
 float sun() {
-    float h = minutes / 60.f, up = clampf(std::min((h - 5.5f) / 1.5f, (20.f - h) / 1.8f), 0, 1);
-    return (0.42f + 0.58f * up) * (1 - clampf(w[RAIN] * 0.6f + w[OVERCAST] * 0.5f + w[FOG] * 0.55f, 0, 0.6f) * up);   // lamps and moon keep a soft one at night
+    const float h = minutes / 60.f, up = clampf(std::min((h - 5.9f) / 0.9f, (19.4f - h) / 0.9f), 0, 1), moon = 0.40f * clampf(h > 12 ? h - 20.1f : 5.3f - h, 0, 1);
+    return smooth(up) * (1 - clampf(w[RAIN] * 0.80f + w[OVERCAST] * 0.68f + w[FOG] * 0.74f, 0, 0.8f)) + moon * (1 - clampf(w[RAIN] * 0.6f + w[OVERCAST] * 0.6f + w[FOG] * 0.5f, 0, 0.6f));
+}
+void strike() { flashT = 1; }
+void mixForTest(const float *v, float wt) { mixed = true; for (int i = 0; i < NSTATES; i++) w[i] = v[i]; wet = wt; }
+float flash() { return flashT <= 0 ? 0 : flashT > 0.72f ? 1.f : flashT > 0.55f ? 0.2f : flashT / 0.55f * 0.7f; }
+float fog() { return fogK; }
+bool nearWater() { return coast > 0.002f; }
+void seaTint(RGB &c, float &k) {   // it's a mirror: rose at sunset, ink at night, slate under cloud. (The time-of-day multiply still goes on top)
+    static const struct { float h, k; RGB c; } K[] = {{0, 0.62f, {38, 62, 116}}, {4.8f, 0.62f, {38, 62, 116}}, {5.8f, 0.66f, {120, 112, 190}}, {6.7f, 0.62f, {178, 152, 250}}, {8, 0.25f, {150, 196, 236}}, {9.5f, 0, {120, 180, 220}}, {16, 0, {120, 180, 220}}, {17.3f, 0.40f, {146, 164, 246}}, {18.4f, 0.74f, {168, 116, 255}}, {19.3f, 0.74f, {150, 104, 226}}, {20.2f, 0.66f, {84, 82, 156}}, {21, 0.62f, {38, 62, 116}}, {24, 0.62f, {38, 62, 116}}};
+    const float h = clampf(minutes / 60.f, 0, 23.99f); int i = 0; while (h >= K[i + 1].h) i++; const float t = smooth((h - K[i].h) / (K[i + 1].h - K[i].h)); c = mix(K[i].c, K[i + 1].c, t); k = lerpf(K[i].k, K[i + 1].k, t);
+    const float g = clampf(w[RAIN] * 0.7f + w[OVERCAST] * 0.45f + w[FOG] * 0.4f, 0, 0.7f), day_ = clampf(std::min(h - 5.5f, 20 - h), 0.35f, 1); c = mix(c, shade(rgb(120, 146, 166), day_), k + g > 0 ? g / (k + g) : 0); k = clampf(k + g * (1 - k), 0, 0.85f);
+}
+float evening() {   // home from work, telly, bed. A few never sleep, and a few get up far too early
+    static const float K[][2] = {{0, 0.52f}, {1, 0.34f}, {2.5f, 0.20f}, {4.5f, 0.16f}, {5.6f, 0.30f}, {6.6f, 0.34f}, {7.4f, 0}, {17.8f, 0}, {18.6f, 0.22f}, {19.5f, 0.58f}, {20.6f, 0.90f}, {21.8f, 0.94f}, {23, 0.72f}, {24, 0.52f}};
+    const float h = clampf(minutes / 60.f, 0, 24); float v = 0; for (int i = 0; i < 13; i++) if (h >= K[i][0] && h <= K[i + 1][0]) v = lerpf(K[i][1], K[i + 1][1], (h - K[i][0]) / (K[i + 1][0] - K[i][0]));
+    return clampf(v + gloom() * 0.28f, 0, 1);
 }
 // the sky gets a line of its own: what's rolling in, and a forecast at sunrise
 static void announce() {
@@ -93,7 +115,7 @@ void update(float dt, float px, float pz) {
     t_ += dt; if (dt > 0) announce();
     int target = forced >= 0 ? forced : scheduled(day, minutes);
     float step = dt / 45.f;                                // ~45 game minutes to blend fully
-    for (int i = 0; i < NSTATES; i++) w[i] = approach(w[i], i == target ? 1.f : 0.f, step);
+    if (!mixed) for (int i = 0; i < NSTATES; i++) w[i] = approach(w[i], i == target ? 1.f : 0.f, step);
     // how much sea/bay is around: fog is thicker by the water
     coastT -= dt;
     if (coastT <= 0) {
@@ -104,7 +126,7 @@ void update(float dt, float px, float pz) {
     }
     float sw = 0.75f + 0.25f * sinf(t_ * 0.05f) * sinf(t_ * 0.13f + 1.f);   // showers come in waves
     rainK = smooth(w[RAIN]) * sw;
-    wet = rainK > 0.15f ? approach(wet, 1, dt / 22.f) : approach(wet, 0, dt / 360.f);
+    if (!mixed) wet = rainK > 0.15f ? approach(wet, 1, dt / 22.f) : approach(wet, 0, dt / 360.f);
     fogK = clampf(w[FOG] * (0.7f + 0.3f * coast) + coast * 0.2f * (w[FOG] + w[OVERCAST]) + w[RAIN] * 0.3f + w[OVERCAST] * 0.08f, 0, 1);
     fogK = smooth(fogK) * 0.4f + fogK * 0.6f;
     fogCol = mix(rgb(232, 236, 252), rgb(196, 214, 246), clampf(w[RAIN] + w[OVERCAST] * 0.5f, 0, 1));
@@ -146,13 +168,17 @@ static void makeTextures() {
         auto r = [&](int a, int b) { return (hash2(((a % g) + g) % g, ((b % g) + g) % g, seed) & 1023) / 1023.f; };
         return lerpf(lerpf(r(ix, iy), r(ix + 1, iy), tx), lerpf(r(ix, iy + 1), r(ix + 1, iy + 1), tx), ty);
     };
+    // puddles: the alpha is how low the ground lies, so an alpha test at any level gives a clean-edged pool, and raising the water makes them grow
     for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) {
-        float n = vn(x, y, 4, 11) * 0.65f + vn(x, y, 8, 12) * 0.25f + vn(x, y, 16, 13) * 0.1f;
-        float puddle = smooth((n - 0.7f) * 22);              // crisp-edged, comic-style puddles
-        float a = clampf(0.08f + puddle * 0.4f, 0, 1);
-        uint8_t *p = px + (y * 64 + x) * 4; p[0] = p[1] = p[2] = 255; p[3] = (uint8_t)(a * 255);
+        float n = vn(x, y, 4, 11) * 0.62f + vn(x, y, 8, 12) * 0.28f + vn(x, y, 16, 13) * 0.1f; const int d = (x * 2 + y) & 63; const float k = d > 40 && d < 47 ? 1.f : d > 51 && d < 54 ? 0.94f : 0.80f;   // a couple of slanting glints
+        uint8_t *p = px + (y * 64 + x) * 4; p[0] = p[1] = p[2] = (uint8_t)(255 * k); p[3] = (uint8_t)(clampf(n, 0, 1) * 255);
     }
     sheenTex = makeTexture(64, 64, px, true, true);
+    // a fog bank: thick in the middle, torn at the edges, gaps between
+    for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) {
+        float n = vn(x, y, 2, 21) * 0.50f + vn(x, y, 4, 22) * 0.28f + vn(x, y, 8, 23) * 0.14f + vn(x, y, 16, 24) * 0.08f; uint8_t *p = px + (y * 64 + x) * 4; p[0] = p[1] = p[2] = 255; p[3] = (uint8_t)(255 * smooth(clampf((n - 0.36f) * 3.6f, 0, 1)));
+    }
+    bankTex = makeTexture(64, 64, px, true, true);
     // splash ring
     for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) {
         float dx = x - 15.5f, dy = y - 15.5f, r = sqrtf(dx * dx + dy * dy) / 15.5f;
@@ -164,101 +190,120 @@ static void makeTextures() {
 
 static inline float pmod(float a, float m) { float r = fmodf(a, m); return r < 0 ? r + m : r; }
 static inline float h01(uint32_t h) { return (h & 0xFFFF) / 65536.f; }
-static void drawFlash() {   // white-violet sheet over the frame, flickering twice as it fades
-    if (flashT <= 0) return;
-    float f = flashT, k = (f > 0.72f ? 1.f : f > 0.55f ? 0.25f : f / 0.55f * 0.8f);
-    begin2D(); glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-    rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(200, 205, 255), (uint8_t)(150 * k));
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); end2D();
+static void quad(VtxVec &v, const Vtx &a, const Vtx &b, const Vtx &c, const Vtx &d) { v.push_back(a); v.push_back(b); v.push_back(c); v.push_back(a); v.push_back(c); v.push_back(d); }
+static float gust() { return 0.5f + 0.5f * sinf(t_ * 0.41f) * sinf(t_ * 0.27f + 1.3f); }
+// what the camera's pointed at on the ground
+static void lookAt(const M4 &view, V3 &eye, float &ax, float &az) {
+    V3 f = {-view.m[2], -view.m[6], -view.m[10]};
+    eye = {-(view.m[0] * view.m[12] + view.m[1] * view.m[13] + view.m[2] * view.m[14]), -(view.m[4] * view.m[12] + view.m[5] * view.m[13] + view.m[6] * view.m[14]), -(view.m[8] * view.m[12] + view.m[9] * view.m[13] + view.m[10] * view.m[14])};
+    float tt = f.y < -0.1f ? (eye.y - P.y) / -f.y : 30; ax = eye.x + f.x * tt; az = eye.z + f.z * tt;
+}
+// wet ground: tarmac and slabs go dark, then water stands in the low spots and holds a bit of sky
+static void drawWet(VtxVec &v) {
+    static VtxVec pool; v.clear(); pool.clear(); float a0 = P.x - 48, b0 = P.z - 48, a1 = P.x + 48, b1 = P.z + 48, x, z, X, Z; if (cull::groundRect(P.y - 2, P.y + 2, x, z, X, Z)) { a0 = std::max(P.x - 88, x); b0 = std::max(P.z - 88, z); a1 = std::min(P.x + 88, X); b1 = std::min(P.z + 88, Z); }
+    const float S = 1 / 18.f; const uint8_t dk = (uint8_t)(92 * clampf(wet * 1.2f, 0, 1));
+    for (int cz = (int)floorf(b0 / 8); cz <= (int)floorf(b1 / 8); cz++) for (int cx = (int)floorf(a0 / 8); cx <= (int)floorf(a1 / 8); cx++) {
+        const float x0 = cx * 8.f, z0 = cz * 8.f, x1 = x0 + 8, z1 = z0 + 8; const uint8_t t = world::cellAt(x0 + 4, z0 + 4); if (t != world::C_ROAD && t != world::C_DRIVE && t != world::C_WALK && t != world::C_PLAZA && t != world::C_BRIDGE && t != world::C_PIER) continue;
+        const float xs[4] = {x0, x1, x1, x0}, zs[4] = {z1, z1, z0, z0}; Vtx q[4]; float lo = 1e9f, hi = -1e9f; for (int k = 0; k < 4; k++) { float y = world::height(xs[k] + (k == 0 || k == 3 ? .01f : -.01f), zs[k] + (k < 2 ? -.01f : .01f)); lo = std::min(lo, y); hi = std::max(hi, y); q[k] = {xs[k], y + 0.11f, zs[k], xs[k] * S, zs[k] * S, 12, 18, 44, dk}; }
+        quad(v, q[0], q[1], q[2], q[3]); if (hi - lo > 0.7f) continue; for (int k = 0; k < 4; k++) { q[k].y += 0.02f; q[k].a = 255; } quad(pool, q[0], q[1], q[2], q[3]);   // it runs off the hills
+    }
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDisable(GL_TEXTURE_2D); drawArrays(v.data(), (int)v.size());
+    const float level = lerpf(0.84f, 0.578f, smooth(wet)); glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, sheenTex); glEnable(GL_ALPHA_TEST);
+    for (int k = 0; k < 2; k++) { const RGB c = k ? rgb(112, 148, 188) : rgb(226, 240, 252); for (auto &p : pool) { p.r = c.r; p.g = c.g; p.b = c.b; } glAlphaFunc(GL_GREATER, level + k * 0.022f); drawArrays(pool.data(), (int)pool.size()); }   // a bright lip, then the water
+    glDisable(GL_ALPHA_TEST); v.clear();
+}
+// tyres throw it back up
+static void drawSpray(VtxVec &v) {
+    for (auto &c : cars) {
+        const float dx = c.x - P.x, dz = c.z - P.z, sp = carSpeed(c); if (fabsf(sp) < 7 || dx * dx + dz * dz > 70 * 70 || c.y > world::height(c.x, c.z) + 0.6f) continue;
+        const CarType &t = CAR_TYPES[c.type]; const float s = sp > 0 ? 1.f : -1.f, fx = sinf(c.h) * s, fz = cosf(c.h) * s, rx = cosf(c.h), rz = -sinf(c.h), L = t.len * 0.36f, W = t.wid * 0.42f, len_ = std::min(5.5f, fabsf(sp) * 0.17f); const uint8_t a = (uint8_t)(clampf(wet * 1.3f, 0, 1) * clampf((fabsf(sp) - 7) / 9, 0, 1) * 150);
+        for (int e = -1; e <= 1; e += 2) for (int k = 0; k < 2; k++) {
+            const float j = h01(hash2((int)(t_ * 24) + k * 7, c.id + e)), bx = c.x - fx * L + rx * W * e, bz = c.z - fz * L + rz * W * e, l = len_ * (0.7f + 0.5f * j) * (k ? 0.6f : 1), w0 = 0.16f, w1 = 0.5f + 0.5f * j, o = e * (0.3f + 0.4f * j); const float y = c.y + 0.12f, y1 = c.y + 0.35f + 0.6f * j; const float ex = bx - fx * l + rx * o, ez = bz - fz * l + rz * o;
+            quad(v, {bx - rx * w0, y, bz - rz * w0, 0, 0, 216, 230, 242, a}, {bx + rx * w0, y, bz + rz * w0, 0, 0, 216, 230, 242, a}, {ex + rx * w1, y1, ez + rz * w1, 0, 0, 216, 230, 242, 0}, {ex - rx * w1, y1, ez - rz * w1, 0, 0, 216, 230, 242, 0});
+        }
+    }
+}
+// leaves, receipts, a page of somebody's screenplay
+static void drawScraps(VtxVec &v, float ax, float az) {
+    const float blow = clampf(w[OVERCAST] * 0.9f + w[RAIN] * 0.5f + w[CLEAR] * 0.4f + w[FOG] * 0.1f, 0, 1), g = gust(); const int n = (int)(16 * blow * clampf(g * 1.6f - 0.35f, 0, 1) + 0.5f); if (!n) return;
+    static float run = 0, last = 0; run += clampf(t_ - last, 0, 0.1f) * (1.5f + 5.5f * g); last = t_; const float B = 64; static const RGB C[6] = {rgb(232, 132, 48), rgb(214, 176, 60), rgb(110, 160, 70), rgb(240, 236, 222), rgb(240, 236, 222), rgb(196, 92, 60)};
+    for (int i = 0; i < n; i++) {
+        const uint32_t h = hash2(i, 611); const float sp = 0.7f + 0.6f * h01(h >> 8), x = ax - B / 2 + pmod(h01(h) * B + run * sp - ax + B / 2, B), z = az - B / 2 + pmod(h01(h >> 16) * B + run * sp * 0.42f + 2.5f * sinf(run * 0.23f + i) - az + B / 2, B); if (world::isWater(x, z)) continue;
+        const float hop = fabsf(sinf(run * 0.55f * sp + i * 1.7f)), y = world::height(x, z) + 0.16f + hop * hop * 1.1f, a = run * 0.8f * sp + i * 2.1f, r = (i % 6 == 3 || i % 6 == 4) ? 0.34f : 0.19f, c = cosf(a) * r, s = sinf(a) * r, tip = sinf(a * 1.7f) * r * 0.8f; RGB k = C[i % 6]; if (sinf(a * 1.7f) < 0) k = shade(k, 0.82f);
+        quad(v, {x - c, y - tip, z - s, 0, 0, k.r, k.g, k.b, 255}, {x + s * 0.7f, y, z - c * 0.7f, 0, 0, k.r, k.g, k.b, 255}, {x + c, y + tip, z + s, 0, 0, k.r, k.g, k.b, 255}, {x - s * 0.7f, y, z + c * 0.7f, 0, 0, k.r, k.g, k.b, 255});
+    }
+}
+// the fog off the bay: two banks of it at different heights, sliding between the buildings. It thins out round you so you can always see
+static void drawBanks(VtxVec &v, float ax, float az) {
+    const float k = clampf(w[FOG] * (0.85f + 0.3f * coast) + coast * 0.25f * w[OVERCAST] + w[RAIN] * 0.16f, 0, 1); if (k < 0.03f) return;
+    const int N = 14; const float C = 13; static Vtx g[N + 1][N + 1]; glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, bankTex); const float ox = floorf(ax / C) * C, oz = floorf(az / C) * C;
+    for (int layer = 0; layer < 2; layer++) {
+        const float y = P.y + (layer ? 13.5f : 6.0f), sc = layer ? 1 / 74.f : 1 / 52.f, du = -t_ * (layer ? 0.030f : 0.021f), dv = t_ * (layer ? 0.006f : -0.009f), A = layer ? 205 : 235;
+        for (int j = 0; j <= N; j++) for (int i = 0; i <= N; i++) {
+            const float x = ox + (i - N / 2) * C, z = oz + (j - N / 2) * C, dx = x - P.x, dz = z - P.z, d = sqrtf(dx * dx + dz * dz), e = std::max(fabsf(x - ax), fabsf(z - az)) / (C * N / 2); const float a = A * k * (0.30f + 0.70f * smooth(clampf((d - 7) / 20, 0, 1))) * (1 - smooth(clampf((e - 0.7f) / 0.28f, 0, 1)));
+            g[j][i] = {x, y, z, x * sc + du, z * sc + dv, 236, 241, 250, (uint8_t)a};
+        }
+        for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) if (g[j][i].a | g[j][i + 1].a | g[j + 1][i + 1].a | g[j + 1][i].a) quad(v, g[j + 1][i], g[j + 1][i + 1], g[j][i + 1], g[j][i]);
+        drawArrays(v.data(), (int)v.size()); v.clear();
+    }
+    glDisable(GL_TEXTURE_2D);
 }
 
 void drawWorld(const M4 &view) {
-    if (rainK < 0.01f && wet < 0.02f) return;
     if (!sheenTex) makeTextures();
-    static VtxVec v; v.clear();
+    static VtxVec v; v.clear(); V3 eye; float ax, az; lookAt(view, eye, ax, az);
     glEnable(GL_BLEND); glDepthMask(GL_FALSE);
-    // ---- wet sheen on paved cells around the player (additive, before the grade so night dims it)
-    if (wet > 0.02f) {
-        int pcx = (int)floorf(P.x / 8), pcz = (int)floorf(P.z / 8);
-        const float S = 1 / 26.f;
-        for (int cz = pcz - 4; cz <= pcz + 4; cz++) for (int cx = pcx - 4; cx <= pcx + 4; cx++) {
-            float x0 = cx * 8.f, z0 = cz * 8.f, x1 = x0 + 8, z1 = z0 + 8;
-            uint8_t t = world::cellAt(x0 + 4, z0 + 4);
-            if (t != world::C_ROAD && t != world::C_WALK && t != world::C_PLAZA && t != world::C_BRIDGE && t != world::C_PIER) continue;
-            float xs[4] = {x0, x1, x1, x0}, zs[4] = {z1, z1, z0, z0};
-            Vtx q[4];
-            for (int k = 0; k < 4; k++) {
-                float dx = xs[k] - P.x, dz = zs[k] - P.z, dd = sqrtf(dx * dx + dz * dz);
-                float a = wet * (1 - smooth((dd - 12) / 20.f)) * 0.42f;
-                float hx = xs[k] + (k == 0 || k == 3 ? .01f : -.01f), hz = zs[k] + (k < 2 ? -.01f : .01f);
-                q[k] = {xs[k], world::height(hx, hz) + 0.05f, zs[k], xs[k] * S, zs[k] * S, 110, 165, 255, (uint8_t)(clampf(a, 0, 1) * 255)};
-            }
-            v.push_back(q[0]); v.push_back(q[1]); v.push_back(q[2]); v.push_back(q[0]); v.push_back(q[2]); v.push_back(q[3]);
-        }
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-        glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, sheenTex);
-        drawArrays(v.data(), (int)v.size());
-        v.clear();
-    }
+    if (wet > 0.02f) { drawWet(v); glDisable(GL_TEXTURE_2D); drawSpray(v); }
+    drawScraps(v, ax, az); glDisable(GL_TEXTURE_2D); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); drawArrays(v.data(), (int)v.size()); v.clear();
     if (rainK >= 0.01f) {
         // ---- splashes near the player
-        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        glBindTexture(GL_TEXTURE_2D, ringTex);
-        int ns = (int)(90 * rainK);
+        glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, ringTex);
+        int ns = (int)(110 * rainK);
         for (int k = 0; k < ns; k++) {
-            float life = 0.4f + h01(hash2(k, 3)) * 0.2f, s = t_ / life + h01(hash2(k, 4));
+            float life = 0.36f + h01(hash2(k, 3)) * 0.2f, s = t_ / life + h01(hash2(k, 4));
             int cyc = (int)floorf(s); float f = s - cyc;
             uint32_t h = hash2(k, cyc, 9);
-            float x = P.x + (h01(h) - 0.5f) * 30, z = P.z + (h01(h >> 16) - 0.5f) * 26;
+            float x = ax + (h01(h) - 0.5f) * 40, z = az + (h01(h >> 16) - 0.5f) * 34;
             if (world::isWater(x, z)) continue;
-            float y = world::height(x, z) + 0.09f, r = 0.15f + 0.55f * f;
-            uint8_t a = (uint8_t)(235 * (1 - f) * clampf(rainK * 1.5f, 0, 1));
-            Vtx q[4] = {{x - r, y, z + r, 0, 1, 235, 245, 255, a}, {x + r, y, z + r, 1, 1, 235, 245, 255, a},
-                        {x + r, y, z - r, 1, 0, 235, 245, 255, a}, {x - r, y, z - r, 0, 0, 235, 245, 255, a}};
-            v.push_back(q[0]); v.push_back(q[1]); v.push_back(q[2]); v.push_back(q[0]); v.push_back(q[2]); v.push_back(q[3]);
+            float y = world::height(x, z) + 0.12f, r = 0.10f + 0.46f * f;
+            uint8_t a = (uint8_t)(210 * (1 - f) * clampf(rainK * 1.5f, 0, 1));
+            quad(v, {x - r, y, z + r, 0, 1, 235, 245, 255, a}, {x + r, y, z + r, 1, 1, 235, 245, 255, a}, {x + r, y, z - r, 1, 0, 235, 245, 255, a}, {x - r, y, z - r, 0, 0, 235, 245, 255, a});
         }
         drawArrays(v.data(), (int)v.size());
         v.clear();
         glDisable(GL_TEXTURE_2D);
-        // ---- streaks in a box around where the camera looks
+        // ---- streaks in a box around where the camera looks. It leans with the wind
         V3 r = {view.m[0], view.m[4], view.m[8]};
-        V3 f = {-view.m[2], -view.m[6], -view.m[10]};
-        V3 eye = {-(view.m[0] * view.m[12] + view.m[1] * view.m[13] + view.m[2] * view.m[14]),
-                  -(view.m[4] * view.m[12] + view.m[5] * view.m[13] + view.m[6] * view.m[14]),
-                  -(view.m[8] * view.m[12] + view.m[9] * view.m[13] + view.m[10] * view.m[14])};
-        float gy = P.y, tt = f.y < -0.1f ? (eye.y - gy) / -f.y : 30;
-        float ax = eye.x + f.x * tt, az = eye.z + f.z * tt;
-        const float B = 52, L = 3.8f, WX = 0.28f, WZ = 0.1f;
+        const float gy = P.y, B = 52, g = gust(), WX = 0.12f + 0.34f * g, WZ = 0.05f + 0.12f * g;
         float H = clampf(eye.y - gy - 14, 6, 30);           // keep streaks well below the lens (no giant beams)
-        V3 wv = r * 0.1f;                                   // bold, readable streaks
-        int n = (int)(520 * clampf(rainK, 0, 1));
+        int n = (int)(680 * clampf(rainK, 0, 1));
         for (int i = 0; i < n; i++) {
-            float spd = 24 + h01(hash2(i, 1)) * 8, s = t_ * spd / H + h01(hash2(i, 2));
+            const bool big = i % 4 == 0; const float spd = (big ? 27 : 21) + h01(hash2(i, 1)) * 8, L = big ? 3.9f : 2.5f, s = t_ * spd / H + h01(hash2(i, 2));
             int cyc = (int)floorf(s); float fr = s - cyc;
             uint32_t h = hash2(i, cyc, 77);
             float x = ax - B / 2 + pmod(h01(h) * B - ax + B / 2, B), z = az - B / 2 + pmod(h01(h >> 16) * B - az + B / 2, B);
-            float y = gy + H * (1 - fr);
-            V3 b = {x, y, z}, tp = {x + WX * L, y + L, z + WZ * L};
-            uint8_t a = (uint8_t)(180 + (h >> 24) % 60);
-            Vtx q[4] = {{b.x - wv.x, b.y - wv.y, b.z - wv.z, 0, 0, 225, 240, 255, a}, {b.x + wv.x, b.y + wv.y, b.z + wv.z, 0, 0, 225, 240, 255, a},
-                        {tp.x + wv.x, tp.y + wv.y, tp.z + wv.z, 0, 0, 225, 240, 255, 0}, {tp.x - wv.x, tp.y - wv.y, tp.z - wv.z, 0, 0, 225, 240, 255, 0}};
-            v.push_back(q[0]); v.push_back(q[1]); v.push_back(q[2]); v.push_back(q[0]); v.push_back(q[2]); v.push_back(q[3]);
+            float y = gy + H * (1 - fr); const V3 wv = r * (big ? 0.075f : 0.045f);
+            V3 b = {x - WX * y, y, z - WZ * y}, tp = {b.x + WX * L, y + L, b.z + WZ * L}; b.x += WX * (gy + H); tp.x += WX * (gy + H); b.z += WZ * (gy + H); tp.z += WZ * (gy + H);
+            uint8_t a = (uint8_t)((big ? 150 : 105) + (h >> 24) % 60);
+            quad(v, {b.x - wv.x, b.y - wv.y, b.z - wv.z, 0, 0, 225, 240, 255, a}, {b.x + wv.x, b.y + wv.y, b.z + wv.z, 0, 0, 225, 240, 255, a}, {tp.x + wv.x, tp.y + wv.y, tp.z + wv.z, 0, 0, 225, 240, 255, 0}, {tp.x - wv.x, tp.y - wv.y, tp.z - wv.z, 0, 0, 225, 240, 255, 0});
         }
-        drawArrays(v.data(), (int)v.size());
+        drawArrays(v.data(), (int)v.size()); v.clear();
     }
+    drawBanks(v, ax, az);
     glDisable(GL_TEXTURE_2D);
     glDepthMask(GL_TRUE); glDisable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 }
 
 static RGB wmul(RGB amb) {   // the weather's share of the multiply
-    float dayK = clampf((amb.g - 128) / 127.f, 0, 1);       // weather darkens days more than nights
+    const float dayK = clampf((amb.g - 128) / 127.f, 0, 1), h = minutes / 60.f, low = clampf(1 - std::min(fabsf(h - 6.8f), fabsf(h - 18.4f)) / 1.8f, 0, 1);       // weather darkens days more than nights
     RGB m = rgb(255, 255, 255);
-    m = mix(m, rgb(204, 212, 236), w[OVERCAST]);
-    m = mix(m, rgb(245, 224, 191), w[FOG]);
-    m = mix(m, rgb(150, 172, 232), w[RAIN] * (0.12f + 0.88f * dayK));   // cool, saturated blue, not grey
+    m = mix(m, rgb(208, 216, 234), w[OVERCAST]);
+    m = mix(m, mix(rgb(226, 234, 244), rgb(252, 226, 196), low), w[FOG]);   // white fog, except when the sun's low enough to get into it
+    m = mix(m, rgb(166, 184, 226), w[RAIN] * (0.14f + 0.86f * dayK));   // cool, saturated blue, not grey
     return m;
 }
+static RGB dull(RGB c, float k) { const float L = c.r * 0.3f + c.g * 0.59f + c.b * 0.11f; return mix(c, rgb((int)std::min(255.f, L * 0.97f), (int)L, (int)std::min(255.f, L * 1.06f)), k); }   // no sunset behind a wall of cloud
 static inline RGB mul(RGB a, RGB b) { return rgb(a.r * b.r / 255, a.g * b.g / 255, a.b * b.b / 255); }
 RGB grade(RGB amb) { return mul(amb, wmul(amb)); }
 
@@ -267,28 +312,29 @@ RGB grade(RGB amb) { return mul(amb, wmul(amb)); }
 //   lo = the street around the player / bottom of the screen, hi = far away / top of the screen,
 // plus a vignette. Golden hour, a hot-pink sunset, a purple dusk and an indigo night whose
 // centre stays readable (the neon and lamps are added on top afterwards).
-struct TodKey { float h; RGB lo, hi; float vig; };
+struct TodKey { float h; RGB lo, hi, sh; float vig; };   // sh: the light in the shade, which comes off the sky and is always bluer than the sun's
 static const TodKey TOD[] = {
-    {0.0f,  {132, 134, 212}, { 66,  66, 150}, 0.42f},
-    {4.6f,  {132, 134, 212}, { 66,  66, 150}, 0.42f},
-    {5.6f,  {196, 166, 214}, {140, 112, 190}, 0.32f},   // pre-dawn violet
-    {6.6f,  {255, 214, 192}, {255, 178, 140}, 0.22f},   // peach dawn
-    {8.0f,  {255, 250, 238}, {240, 240, 255}, 0.12f},
-    {10.5f, {255, 255, 255}, {255, 255, 255}, 0.0f},    // midday: no pass at all (bright, flat CTW daylight, zero fill cost)
-    {16.2f, {255, 255, 255}, {255, 255, 255}, 0.0f},
-    {17.4f, {255, 238, 196}, {255, 212, 162}, 0.16f},   // golden hour
-    {18.6f, {255, 204, 150}, {255, 134, 78}, 0.22f},   // sunset, the colour of the bridge
-    {19.6f, {212, 164, 184}, {168, 98, 116}, 0.30f},   // embers going out
-    {21.0f, {132, 134, 212}, { 66,  66, 150}, 0.42f},
-    {24.0f, {132, 134, 212}, { 66,  66, 150}, 0.42f},
+    {0.0f,  {114, 119, 196}, { 64,  68, 148}, { 95, 100, 178}, 0.40f},   // moonlight: dark enough for the lamps to matter
+    {4.6f,  {114, 119, 196}, { 64,  68, 148}, { 95, 100, 178}, 0.40f},
+    {5.6f,  {176, 152, 208}, {128, 108, 188}, {150, 134, 200}, 0.30f},   // pre-dawn violet
+    {6.6f,  {255, 214, 190}, {255, 186, 150}, {170, 166, 220}, 0.20f},   // peach dawn, blue shade
+    {8.0f,  {255, 250, 236}, {250, 244, 246}, {176, 184, 226}, 0.08f},
+    {10.5f, {255, 255, 255}, {255, 255, 255}, {184, 190, 224}, 0.0f},    // midday: the sunny side is left alone (bright, flat CTW daylight, zero fill cost)
+    {16.0f, {255, 255, 255}, {255, 255, 255}, {184, 188, 224}, 0.0f},
+    {17.3f, {255, 236, 190}, {255, 216, 160}, {180, 168, 216}, 0.12f},   // golden hour: honey in the sun, violet out of it
+    {18.4f, {255, 208, 146}, {255, 152,  92}, {166, 142, 206}, 0.18f},   // sunset, the colour of the bridge
+    {19.3f, {236, 162, 150}, {204, 106, 118}, {174, 134, 186}, 0.26f},   // embers going out
+    {20.1f, {160, 134, 198}, {110,  86, 162}, {142, 124, 192}, 0.33f},   // blue hour
+    {21.0f, {114, 119, 196}, { 64,  68, 148}, { 95, 100, 178}, 0.40f},
+    {24.0f, {114, 119, 196}, { 64,  68, 148}, { 95, 100, 178}, 0.40f},
 };
-static void todAt(float h, RGB &lo, RGB &hi, float &vig) {
+static void todAt(float h, RGB &lo, RGB &hi, float &vig, RGB *sh = nullptr) {
     h = pmod(h, 24);
     int n = sizeof(TOD) / sizeof(TOD[0]), i = 0;
     while (i < n - 2 && h >= TOD[i + 1].h) i++;
     float k = smooth((h - TOD[i].h) / (TOD[i + 1].h - TOD[i].h));
     lo = mix(TOD[i].lo, TOD[i + 1].lo, k); hi = mix(TOD[i].hi, TOD[i + 1].hi, k);
-    vig = lerpf(TOD[i].vig, TOD[i + 1].vig, k);
+    vig = lerpf(TOD[i].vig, TOD[i + 1].vig, k); if (sh) *sh = mix(TOD[i].sh, TOD[i + 1].sh, k);
 }
 RGB todAmbient(float hour) { RGB lo, hi; float v; todAt(hour, lo, hi, v); return mix(lo, hi, 0.3f); }
 
@@ -302,11 +348,13 @@ static bool playerScreen(const M4 &view, float &sx, float &sy) {
 }
 
 bool drawGrade(const M4 &view, float hour) {
-    RGB lo, hi; float vig;
-    todAt(hour, lo, hi, vig);
+    RGB lo, hi, sh; float vig;
+    todAt(hour, lo, hi, vig, &sh); { const float d = clampf(w[OVERCAST] * 0.6f + w[RAIN] * 0.75f + w[FOG] * 0.35f, 0, 0.8f) * (hour > 5 && hour < 20.4f ? 1.f : 0.3f); lo = dull(lo, d); hi = dull(hi, d); }
     RGB m = wmul(lo);
-    lo = mul(lo, m); hi = mul(hi, mix(m, rgb(150, 166, 220), w[RAIN] * 0.5f));   // storms brood darker up top
-    vig = clampf(vig + w[RAIN] * 0.1f + w[OVERCAST] * 0.04f - w[FOG] * 0.06f, 0, 0.6f);
+    lo = mul(lo, m); hi = mul(hi, mix(m, rgb(160, 174, 222), w[RAIN] * 0.5f));   // storms brood darker up top
+    const float bolt = flash(), hard = clampf(sun(), 0, 1); if (bolt > 0) { lo = mix(lo, rgb(236, 240, 255), bolt * 0.92f); hi = mix(hi, rgb(214, 222, 255), bolt * 0.92f); }   // lightning: for an instant it's day, and every shadow is black
+    const float lum0 = 1.f / std::max(1.f, lo.r * 0.3f + lo.g * 0.59f + lo.b * 0.11f); sh = mul(sh, m); if (bolt > 0) sh = mix(sh, rgb(84, 86, 140), bolt); const float hk = std::max(hard, bolt); const bool two = hard > 0.04f;
+    vig = clampf(vig + w[RAIN] * 0.1f + w[OVERCAST] * 0.04f - w[FOG] * 0.06f, 0, 0.6f) * (1 - bolt * 0.7f);
     float psx, psy; playerScreen(view, psx, psy);
     // big soft cloud shadows sliding over the city by day, more of them when it's grey
     float dayK = clampf(std::min((hour - 7.f) / 1.5f, (18.5f - hour) / 1.5f), 0, 1), cover = clampf(0.5f + 0.5f * sinf(t_ * 0.012f + day * 2.1f), 0, 1);
@@ -323,7 +371,7 @@ bool drawGrade(const M4 &view, float hour) {
         float n = lerpf(lerpf(r(ix, iz), r(ix + 1, iz), fx), lerpf(r(ix, iz + 1), r(ix + 1, iz + 1), fx), fz);
         return smooth(clampf((n - 0.5f) * 5.f, 0, 1)); };
     const int GX = 20, GY = 12;
-    static Vtx g[(GX + 1) * (GY + 1)]; static int tick = 0; static float lastX = -1e9f, lastZ = 0; bool jump = fabsf(eye.x - lastX) + fabsf(eye.z - lastZ) > 6; lastX = eye.x; lastZ = eye.z;
+    static Vtx g[(GX + 1) * (GY + 1)], gs[(GX + 1) * (GY + 1)]; static int tick = 0; static float lastX = -1e9f, lastZ = 0; bool jump = fabsf(eye.x - lastX) + fabsf(eye.z - lastZ) > 6; lastX = eye.x; lastZ = eye.z;
     if ((tick++ & 1) == 0 || jump) for (int j = 0; j <= GY; j++) for (int i = 0; i <= GX; i++) {
         float x = i * (float)SCREEN_W / GX, y = j * (float)SCREEN_H / GY;
         float vy = 1 - y / SCREEN_H;
@@ -334,17 +382,22 @@ bool drawGrade(const M4 &view, float hour) {
         float vf = 1 - vig * smooth((e2 - 0.18f) / 0.82f);
         if (cl > 0.02f) c = mul(c, mix(rgb(255, 255, 255), rgb(120, 126, 190), cl * 1.6f * cloudAt(x, y)));
         g[j * (GX + 1) + i] = {x, y, 0, 0, 0, (uint8_t)(c.r * vf), (uint8_t)(c.g * vf), (uint8_t)(c.b * vf), 255};
+        if (two) { Vtx &q = gs[j * (GX + 1) + i]; q = g[j * (GX + 1) + i]; const float k = (q.r * 0.3f + q.g * 0.59f + q.b * 0.11f) * lum0; q.r = (uint8_t)std::min(255.f, lerpf(q.r, sh.r * k, hk)); q.g = (uint8_t)std::min(255.f, lerpf(q.g, sh.g * k, hk)); q.b = (uint8_t)std::min(255.f, lerpf(q.b, sh.b * k, hk)); }
     }
-    static VtxVec v; v.clear();
+    static VtxVec v, vs; v.clear(); vs.clear();
     for (int j = 0; j < GY; j++) for (int i = 0; i < GX; i++) {
         const Vtx &a = g[j * (GX + 1) + i], &b = g[j * (GX + 1) + i + 1], &c = g[(j + 1) * (GX + 1) + i + 1], &d = g[(j + 1) * (GX + 1) + i];
+        if (two) { const Vtx *G = gs; const int k = j * (GX + 1) + i; quad(vs, G[k], G[k + 1], G[k + GX + 2], G[k + GX + 1]); }
         auto white = [](const Vtx &q) { return q.r >= 254 && q.g >= 254 && q.b >= 254; };
         if (white(a) && white(b) && white(c) && white(d)) continue;      // identity: save the fill
         v.push_back(a); v.push_back(b); v.push_back(c); v.push_back(a); v.push_back(c); v.push_back(d);
     }
-    if (v.empty()) return false;
+    if (v.empty() && vs.empty()) return false;
     begin2D(); glBlendFunc(GL_DST_COLOR, GL_ZERO);
-    drawArrays(v.data(), (int)v.size());
+    if (two) {   // the sun and the shade each get their own colour: whatever stands where the city's shadows fell is in the shade too
+        glEnable(GL_STENCIL_TEST); glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP); glStencilFunc(GL_NOTEQUAL, 0, 0xFF); drawArrays(vs.data(), (int)vs.size()); sfSync(); glStencilFunc(GL_EQUAL, 0, 0xFF);
+    }
+    drawArrays(v.data(), (int)v.size()); sfSync(); if (two) glDisable(GL_STENCIL_TEST);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     end2D();
     return true;
@@ -352,7 +405,6 @@ bool drawGrade(const M4 &view, float hour) {
 
 void drawHaze(const M4 &view, RGB amb) {
     glDisable(GL_FOG); fogOn = false;
-    drawFlash();
     if (fogK < 0.02f) return;
     M4 pv = m4persp(38.f * PI / 180.f, (float)SCREEN_W / SCREEN_H, 2.f, 900.f) * view;
     float cw; V3 c = m4xform(pv, v3(P.x, P.y + 1, P.z), &cw);
@@ -362,7 +414,7 @@ void drawHaze(const M4 &view, RGB amb) {
     RGB col = rgb(fogCol.r * amb.r / 255, fogCol.g * amb.g / 255, fogCol.b * amb.b / 255);
     const int SEG = 20, NR = 6;
     const float R[NR] = {0, 130, 230, 340, 480, 1150}, A[NR] = {0.03f, 0.03f, 0.28f, 0.58f, 0.85f, 1.f};
-    float maxA = 0.5f * fogK;
+    float maxA = 0.34f * fogK;
     static VtxVec v; v.clear();
     auto vert = [&](int ring, int s) {
         float ang = s * 2 * PI / SEG;

@@ -56,7 +56,7 @@ jobs:
           make -f Makefile.linux
           printf '0 time 13\n1 debug\n5 goto spray\n10 car 2\n12 hold triangle\n13 release triangle\n15 auto\n16 wanted 3\n400 boom 1\n450 shot shot.ppm\n451 quit\n' > smoke.txt
           SF_SCRIPT=smoke.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop
-          printf '0 time 13\n2 goto spray\n3 goods 5 40\n4 car 3\n5 enter\n6 stowbag\n7 wanted 1\n1300 quit\n' > bags.txt
+          printf '0 time 13\n2 tp 2700 1300\n3 goods 5 40\n4 car 3\n5 enter\n6 stowbag\n7 wanted 1\n1300 quit\n' > bags.txt
           SF_LOG=1 SF_SAVE=bags.sav SF_SCRIPT=bags.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee bags.log
           grep -q "CAR IMPOUNDED" bags.log
           printf '0 time 13\n3 job 0\n10 jobgo\n80 jobgo\n140 quit\n' > taxi.txt
@@ -175,6 +175,10 @@ jobs:
           printf '0 time 13\n1 weather 3\n3 goto spray\n5 lineup 1\n12 lineup 2\n20 lineup 3\n40 lineup 0\n60 quit\n' > cast.txt
           SF_LOG=1 SF_SAVE=cast.sav SF_SCRIPT=cast.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee cast.log
           grep -q "CAST 39 kinds" cast.log
+          # the sky: a day and a night in every weather, with the shadows keeping up
+          printf '0 time 6.6\n1 weather 2\n3 tp 2264 1530\n30 time 13\n31 weather 0\n60 time 18.4\n90 weather 1\n100 time 20\n120 weather 3\n121 time 22\n140 lightning  \n150 tp 3080 700\n180 weather 0\n200 shot sky.ppm\n205 sunstat\n210 quit\n' > sky.txt
+          SF_LOG=1 SF_SAVE=sky.sav SF_SCRIPT=sky.txt timeout 90 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee sky.log
+          grep -q "SUN chunks [1-9][0-9]* casters [1-9][0-9]* verts [1-9][0-9]* stale 0" sky.log
           # cash cap: $50,000 per person; the overflow drops as a pile another crew member can grab
           printf '0 time 13\n3 goto spray\n4 money 49000\n5 earn 3000\n10 swapto 1\n30 gopile\n40 walletinfo\n42 quit\n' > cap.txt
           SF_LOG=1 SF_SAVE=cap.sav SF_SCRIPT=cap.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee cap.log
