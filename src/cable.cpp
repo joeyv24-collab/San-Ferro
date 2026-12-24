@@ -86,7 +86,7 @@ void update(float dt) {
             if (t.nextStop == 0 && t.s > r.stops.back()) stopS = r.len + r.stops[0];   // the next stop is past the loop seam
             float d = stopS - t.s;
             if (d < 14) sp = std::max(1.5f, SPEED * d / 14);
-            if (d < 0.5f) { t.dwell = DWELL; t.nextStop++; if (t.nextStop >= (int)r.stops.size()) t.nextStop = 0; sp = 0; audio::ui(0); }
+            if (d < 0.5f) { t.dwell = DWELL; t.nextStop++; if (t.nextStop >= (int)r.stops.size()) t.nextStop = 0; sp = 0; if (Car *q = carOf(t)) audio::bell(q->x, q->z); }
         }
         // a car blocking the rails ahead: wait for it (and ring the bell, CTW-style, by honking)
         Car *c = carOf(t);

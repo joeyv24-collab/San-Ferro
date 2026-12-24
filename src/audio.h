@@ -1,26 +1,46 @@
 #pragma once
-// Synthesised game audio: every sound is generated at start-up or live, no
-// asset files. One-shots are pre-rendered into small buffers; loops (engine,
-// tyres, siren, chopper, water cannon) are generated in the mixer.
-// Vita: own thread + SceAudioOut port. Linux: SF_AUDIO_WAV=/path.wav records
-// the mix (driven by the frame clock), otherwise silent.
+#include <stdint.h>
+// The sound: 250 effects, loops and engines kept in memory (assets/snd.bin) and six radio stations read off the card as they play
+// (assets/radio.bin), all made by tools/sound. Mixed at 32 kHz on the second core. Vita: own thread + SceAudioOut port.
+// Linux: SF_AUDIO_WAV=/path.wav records the mix (driven by the frame clock), otherwise silent.
 namespace audio {
 void init();
 void update();                                   // once per frame, after the game update
+// guns
 void shot(int weapon, float x, float z);         // weapons::W_*
-void punch(bool hit, float x, float z);
+void emptyGun(); void casing(float x, float z); void bullseye();
+void bullet(int what, float x, float z);         // what it hit: 0 a wall, 1 a car, 2 glass
+// fists
+void punch(bool hit, float x, float z);          // somebody else's
+void strike(int hit, int kind, float x, float z);   // yours: peds::HIT_*, and which punch it was (3 = the clothesline)
+void bodyFall(float x, float z);
+void step(float speed, bool crouch);             // one of your feet just landed
+// cars
 void explosion(float x, float z);
 void carBumps();                                 // crunches from Car::bump before it is cleared
 void playerInput(float throttle);                // player's car pedal, for the engine note
+void rideOn(bool cold);                          // getting into a car: its engine was off
+void honk(uint32_t carId, float x, float z, float vol); void nearMiss(uint32_t carId, float x, float z);
+void broke(float x, float z, int kind);          // street furniture: 0 something wooden, 1 glass, 2 a bin
+void bell(float x, float z);                     // the cable car's
+void spray();                                    // a respray
+// the rest
 void thunder(float delay, float vol);            // a crack and a long roll, after the flash
 void hose();                                     // call every frame the water cannon runs
-void pickup();
-void ui(int kind);                               // 0 move, 1 accept, 2 back
-void popup();
+void pickup(); void item(); void bag(bool up);
+void ui(int kind);                               // 0 move, 1 accept, 2 back, 3 another page, 4 no, 5 a notch on the wheel
+void mapLock(); void waypoint(int what);         // 0 set, 1 cleared, 2 you're there
+void popup(); void text(bool mine);
 void critter(int kind, float x, float z, float pitch);   // town.cpp: 0 sea lion, 1 parrot, 2/3 bongos, 4 duck, 5 scooters going everywhere, 6 a street piano
 void scratch(float k);                           // a coin on foil: call every frame it moves, k = how hard (0..1)
-void lock(int k, float x = -1, float z = 0);      // tools: 0 snap gun, 1 pins set, 2 clunk, 3 it opens, 4 glass, 5 a car alarm's honk, 6 psst, 7 a tick, 8 shush (somebody goes to sleep)
+void lock(int k, float x = -1, float z = 0);      // tools: 0 snap gun, 1 pins set, 2 clunk, 3 it opens, 4 glass, 5 a horn, 6 psst, 7 a tick, 8 shush (somebody goes to sleep)
 void win(int size);                              // 0 a little one, 1 a winner, 2 the jackpot
-void wasted();
-void busted();
+void pass(); void wasted(); void busted();
+// radio
+int stationCount(); const char *stationName(int i); int stationNow();   // -1: off
+void radioStep(int dir);                         // the next station along (off is one of them)
+bool radioCard(const char *&name, const char *&line, const char *&by, float &t);   // what's on, for a few seconds after it changes
+const char *advert(int &station);                // a word from their sponsors
+int volume(int which); void setVolume(int which, int v);   // 0 sound, 1 radio: 0..10, going past the end comes back round
+double mixCost();                                // test harness
 }

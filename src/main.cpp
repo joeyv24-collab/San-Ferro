@@ -15,6 +15,7 @@ extern long vboBytes;
 #include "texts.h"
 #include "act.h"
 #include "town.h"
+#include "radio.h"
 #include "mart.h"
 #include <functional>
 static std::function<void(float, float, RGB, const char *, bool)> radarBlip;
@@ -224,6 +225,9 @@ static void debugCmd(const char *s) {
     else if (sscanf(s, "brawl %f", &a) == 1) { int n = (int)a, k = 0; for (auto &q : peds::list) if (k < n && !q.cop && q.gang < 0 && !q.dog && q.state != PED_DEAD) { float an = P.h + (k - (n - 1) / 2.f) * 0.8f; q = Ped(q); q.x = P.x + sinf(an) * 5; q.z = P.z + cosf(an) * 5; q.tough = true; q.armed = false; q.state = PED_FIGHT; q.stateT = 30; q.shootT = 0.3f * k; q.lie = 0; k++; } }
     else if (!strcmp(s, "brawlstat  ")) { int f = 0, d = 0, w = 0, st = 0; for (auto &q : peds::list) { f += q.state == PED_FIGHT; d += q.state == PED_DOWN; w += q.windT > 0; st += q.stunT > 0; } printf("BRAWL fight %d down %d wind %d stun %d hp %.0f focus %.2f\n", f, d, w, st, P.health, weapons::focus); }
     else if (!strncmp(s, "drivetest", 9)) { if (P.car >= 0) for (int i = 0; i <= CAR_BISON; i++) driveTest(i); }
+    else if (sscanf(s, "vol %f %f", &a, &b) == 2) audio::setVolume((int)a, (int)b);
+    else if (!strncmp(s, "mixcost", 7)) printf("MIXCOST %.4f\n", audio::mixCost());
+    else if (sscanf(s, "radio %f", &a) == 1) { for (int i = 0; i < 8 && audio::stationNow() != (int)a; i++) audio::radioStep(1); }
     else if (!strncmp(s, "sunstat", 7)) world::sunStat();
     else if (!strncmp(s, "roadaudit", 9)) world::roadAudit();
     else if (!strncmp(s, "wx ", 3)) { float v[5] = {1, 0, 0, 0, 0}; sscanf(s + 3, "%f,%f,%f,%f,%f", v, v + 1, v + 2, v + 3, v + 4); weather::mixForTest(v, v[4]); }
@@ -351,6 +355,7 @@ static void enterCar(int best) {
         crew::onEnterCar(best);
         hintT = 0; return;
     }
+    audio::rideOn(!c.hasDriver && !(board.car == c.id && board.thrown));
     if (c.hasDriver) throwDriver(c);                // carjack: driver gets thrown out
     else if (c.cop && !(board.car == c.id && board.thrown)) police::crime(1, 0.3f, c.x, c.z, true);
     if (!(board.car == c.id && board.thrown)) heists::onCarjack(c);   // a van with cargo: CTW hijack
@@ -706,7 +711,7 @@ static void updatePlayer(const Input &in0, float dt) {
             static const float SWING[3] = {0.30f, 0.34f, 0.56f}, LAND[3] = {0.12f, 0.14f, 0.22f};
             chainT -= dt;
             if (landT > 0 && (landT -= dt) <= 0 && !down) {
-                int hit = peds::punch(P.x, P.z, P.h, P.punchKind); audio::punch(hit > 0, P.x, P.z); rob::punchAt(P.x, P.z, P.h);
+                int hit = peds::punch(P.x, P.z, P.h, P.punchKind); audio::strike(hit, P.punchKind, P.x, P.z); rob::punchAt(P.x, P.z, P.h);
                 if (hit == peds::HIT_COUNTER) { freeze(0.16f); shakeCamera(0.28f); chain = 2; } else if (hit == peds::HIT_FLOOR) { freeze(0.11f); shakeCamera(0.24f); } else if (hit) { freeze(0.055f); shakeCamera(0.08f); } else if (P.punchKind >= 2) shakeCamera(0.06f);
             }
             if ((in.pressed & B_R) && !down && !rolling) queued = true;
@@ -868,6 +873,9 @@ static void updatePlayer(const Input &in0, float dt) {
     { PROF_SCOPE(P_TRAFFIC); traffic::update(dt); }
     { PROF_SCOPE(P_CARCOL); carCollisions(); }
     if (P.car >= 0) { Car &c = cars[P.car]; shake = std::max(shake, c.bump); if (c.bump > 0.5f) freeze(0.05f); c.bump = 0; }
+#ifndef __vita__
+    { static const bool bl = getenv("SF_BUMPLOG") != 0; if (bl && P.car >= 0 && cars[P.car].bump > 0.15f) printf("BUMP %.2f at %.0f %.0f\n", cars[P.car].bump, P.x, P.z); }
+#endif
     audio::carBumps();
     for (auto &c : cars) c.bump = 0;
     { PROF_SCOPE(P_CARFX); updateCarsFx(dt); }
@@ -1603,7 +1611,7 @@ static void drawHUD(float dt) {
         bool ok = police::hidden() || police::stars() == 0; RGB k = rgb(6, 4, 8); float n = clampf((P.hideT - 0.2f) * 4, 0, 1); uint8_t a = (uint8_t)(215 * n); grad2D(0, 0, SCREEN_W, 150, k, a, a, 0, 0); grad2D(0, SCREEN_H - 170, SCREEN_W, 170, k, 0, 0, a, a); grad2D(0, 0, 230, SCREEN_H, k, a, 0, 0, a); grad2D(SCREEN_W - 230, 0, 230, SCREEN_H, k, 0, a, a, 0);
         const char *t = ok ? "ENGINE OFF. NOBODY'S HERE." : "THEY CAN SEE YOU"; float w = textWidth(t, 2.6f); text2D(SCREEN_W / 2 - w / 2, SCREEN_H - 118, t, 2.6f, ok ? hud::CREAM : rgb(255, 110, 80));
     }
-    HP(6);
+    HP(6); if (!wheels::active() && trMode == 0) radio::draw(dt);
     if (hotCar) {
         float w = 380, x = SCREEN_W / 2 - w / 2, y = SCREEN_H - 230;
         rect2D(x, y, w, 70, rgb(32, 26, 23), 225);
@@ -1738,7 +1746,7 @@ int main() {
         if (aimX != 0 || aimY != 0) { in.rx = aimX; in.ry = aimY; }
         if (home::active()) {   // inside a safehouse: its own little scene; the city waits
             if (ui::active()) ui::update(in); else if (act::modal()) act::updateModal(in, dt); else home::update(in, dt);
-            home::draw(); ui::draw(); act::drawModal(); plat_swap();
+            audio::update(); home::draw(); ui::draw(); act::drawModal(); plat_swap();
             clock_ += dt;
             continue;
         }
@@ -1753,8 +1761,9 @@ int main() {
             if ((in.pressed & B_START) && gameState == ST_PLAY) { ui::openPDA(); in.pressed = 0; }
             if (!sneak::busy()) {   // d-pad up/down still cycle weapons
                 static float upHold = 0;     // tap: next weapon; hold: swap hats + glasses on the spot (GTA 6)
-                if (in.held & B_UP) { upHold += dt; if (upHold >= 0.4f && upHold - dt < 0.4f && gameState == ST_PLAY) biz::openQuickLook(); }
+                if (in.held & B_UP) { upHold += dt; if (upHold >= 0.4f && upHold - dt < 0.4f && gameState == ST_PLAY && P.car < 0) biz::openQuickLook(); }
                 else { if (upHold > 0 && upHold < 0.4f) weapons::cycle(1); upHold = 0; }
+                radio::update(in, dt);
                 static float downHold = 0;   // tap: previous weapon; hold: drop a bag (bags.cpp)
                 if (in.held & B_DOWN) downHold += dt; else { if (downHold > 0 && downHold < 0.35f) weapons::cycle(-1); downHold = 0; }
             }
@@ -1792,7 +1801,7 @@ int main() {
         { PROF_SCOPE(P_FX); fx::update(dt); gas::update(dt); }
         { PROF_SCOPE(P_WEAPONS); weapons::update(dt); }
         if (!menu) { texts::update(dt); PROF_SCOPE(P_ECON); econ::update(dt); prop::update(dt); police::updateAir(dt); }
-        if (ui::waypoint && fabsf(P.x - ui::wpX) < 18 && fabsf(P.z - ui::wpZ) < 18) { ui::waypoint = false; showPopup("ARRIVED"); }
+        if (ui::waypoint && fabsf(P.x - ui::wpX) < 18 && fabsf(P.z - ui::wpZ) < 18) { ui::waypoint = false; showPopup("ARRIVED"); audio::waypoint(2); }
         if (gameState == ST_PLAY) {
             if (P.health <= 0) { gameState = ST_WASTED; stateT = 0; P.health = 0; if (P.car >= 0) exitCar(); P.downT = 5; }
             else if (P.bustT > 1.3f) { gameState = ST_BUSTED; stateT = 0; if (P.car >= 0) { bustCarId = cars[P.car].id; exitCar(); } }
@@ -1822,7 +1831,7 @@ int main() {
         setup3D(view);
         weather::fogBegin(eye, P.x, P.y, P.z);
         world::setView(camX, camZ, cine::on() ? 190.f : camH * 1.9f + 40);
-        if (P.car < 0) { selectModel(econ::who); models[curModel].later = true; animatePlayer(); models[curModel].later = false; } crewPass = 1; crew::draw(true); crewPass = 2; selectModel(econ::who); peds::build();
+        if (P.car < 0) { selectModel(econ::who); models[curModel].later = true; animatePlayer(); models[curModel].later = false; } crewPass = 1; crew::draw(true); crewPass = 2; selectModel(econ::who); peds::build(); if (P.car < 0) { static float was = 0; const Animator &A = animr[curModel]; const float ph = A.phase; if (P.speed > 1.2f && A.stillT <= 0.05f && ((was < 0.5f) != (ph < 0.5f))) audio::step(P.speed, P.crouch); was = ph; }   // a footfall each half of the cycle
         world::draw(eye, night);
         GP(0);
         glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(GL_FALSE);

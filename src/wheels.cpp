@@ -69,7 +69,7 @@ void update(const Input &in, float dt) {
     } else if (!(in.pressed & B_RIGHT)) {
         if (in.pressed & B_DOWN) sel = (sel + 1) % nS; else if (in.pressed & (B_UP | B_LEFT)) sel = (sel + nS - 1) % nS;
     }
-    if (sel != was) audio::ui(0);
+    if (sel != was) audio::ui(5);
     if (mode == CREWW && (in.pressed & (B_L | B_R))) { tab = (tab + ((in.pressed & B_R) ? 1 : 2)) % 3; fill(); audio::ui(0); }
     if (in.pressed & B_CROSS) { pick(); return; }
     if ((in.pressed & (B_CIRCLE | B_START)) || (openT > 0.05f && (in.pressed & opener))) { close(2); return; }

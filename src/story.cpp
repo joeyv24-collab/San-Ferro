@@ -106,7 +106,7 @@ static void toMeet() { places(); phase = GOMEET; cardT = 5; route(mx, mz); plat_
 static void toLot() { if (!crew::partner(NYX) && econ::who != NYX) crew::joinFromHome(NYX, mx, mz); phase = GOLOT; route(lx, lz); chat(DRIVE); }
 static void finish() {
     if (P.car >= 0 && cars[P.car].id == lemon) leaveCar(); if (Car *c = lem()) { c->health = 100; fixDents(*c); }   // she's yours to drive off in
-    clean(); phase = DONE; passT = 7; passed |= 1; wallet::earn(2000); playerEmote(EM_CHEER); audio::pickup(); plat_log("mission passed");
+    clean(); phase = DONE; passT = 7; passed |= 1; wallet::earn(2000); playerEmote(EM_CHEER); audio::pass(); plat_log("mission passed");
 }
 static void park() {
     Car c; c.type = CAR_VELA; c.color = 9; c.x = lx; c.z = lz; c.y = world::height(lx, lz); c.h = lh; c.ai = AI_NONE; c.job = 10; c.health = 100; lemon = cars[addCar(c)].id; guards = true;

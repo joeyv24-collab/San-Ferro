@@ -73,7 +73,7 @@ void update(float dt) {
         idle = 0; Msg &m = q.front(); if ((m.wait -= dt) <= 0) {
             Bub b; b.e.who = m.who; b.e.day = day; b.e.min = minutes; memcpy(b.e.text, m.text, sizeof b.e.text); b.t = 0; b.y = -1; b.gone = 0; b.type = m.who == econ::who ? 0 : 0.55f;
             int live = 0; for (auto &o : on) live += o.gone <= 0; for (auto &o : on) if (live >= 2 && o.gone <= 0) { o.gone = 0.001f; live--; }
-            on.push_back(b); log_.push_back(b.e); if (log_.size() > 40) log_.erase(log_.begin()); unseen++; q.erase(q.begin()); if (m.who == econ::who) audio::ui(0); else audio::popup();
+            on.push_back(b); log_.push_back(b.e); if (log_.size() > 40) log_.erase(log_.begin()); unseen++; q.erase(q.begin()); audio::text(m.who == econ::who);
             if (!q.empty()) q.front().wait = std::max(q.front().wait, 1.15f + strlen(b.e.text) * 0.012f);
         }
     } else if (!on.empty()) { idle += dt; if (idle > 5.5f) for (auto &b : on) if (b.gone <= 0) b.gone = 0.001f; }

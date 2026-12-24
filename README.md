@@ -240,6 +240,8 @@ Like GTA 6 and Chinatown Wars, the city is the point. All of this is on the rada
 **Owning the city**
 - **Farms and labs** (orange on the map): two nurseries and two "cleaning suppliers" to buy. A nursery comes with a crop up: trim it yourself, or send one of the girls (about a game hour, she texts). It regrows in 12 game hours. Labs run batches and can take up to three hired hands. Rivals raid places with stock in them.
 - **Group chat, bottom right**: two bubbles at a time. Crew wheel > HANG OUT to meet up, GO SELL to send her to a dealer with a bag.
+- **Radio (`src/radio.cpp`)**: hold D-pad ↓ in a car for the next of six stations (off is one of them). Volumes are on the phone's CONTROLS page.
+- **Sound (`src/audio.cpp`, `tools/sound`)**: every sound is synthesised by the scripts in `tools/sound` (see its README) and packed into `assets/snd.bin` and `assets/radio.bin`. `SF_AUDIO_WAV=out.wav` records what a test script sounds like.
 - **Cabs (`src/taxi.cpp`)**: a lit roof sign means it's empty. Hold △ on foot to hail the nearest one, or phone for one if there's none about. Get in, pick where to go, ride along or press ✕ to skip there. The fare depends on the distance. No cabs with the cops on you.
 - **Map (START)**: right stick zooms, the left stick moves the cursor and it locks onto icons and names them, D-pad hops from icon to icon, ✕ sets or clears the waypoint, △ comes back to you. All three girls are on it, and on the radar.
 - **Being driven**: the girls and cabbies follow the exact route the map draws (`pathDrive` in `src/traffic.cpp`), stop at red lights, and squeeze through a jam if they're stuck.
@@ -492,7 +494,7 @@ Goods now travel in **bags**, not in your pockets.
 | △ | steal car, use, enter, pick up | get out / Spray & Pray / garage |
 | □ | weapons page (time stops): weapons, mask, outfit. In a robbery next to someone cowering: hostage | weapons page |
 | D-pad → | crew wheel (time stops): switch, follow, drive, loot, attack, bags | same |
-| D-pad ↑/↓ | next / previous weapon; hold: outfit / drop bag | next / previous weapon |
+| D-pad ↑/↓ | next / previous weapon; hold: outfit / drop bag | next / previous weapon; hold ↓: next radio station |
 | D-pad ← | tap: center the camera behind you; hold: look at a nearby landmark | same |
 | START | PDA | PDA |
 | SELECT | debug overlay | start / quit a side job |

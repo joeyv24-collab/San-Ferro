@@ -226,3 +226,15 @@ Everything in the city that scored 8 or lower got another go.
 173. **The Embarcadon't goes round the Ferry Building** instead of through its corner. Every building was checked against every road.
 174. **Rain costs half as much** to draw and looks the same: the wet street, the puddles and their bright edges go down in one pass instead of three.
 175. **"I'm outside - hop in"** is said once. If you walk on she follows quietly.
+
+## The sound
+
+176. **All of it is new.** 253 sounds made from scratch in tools/sound (nothing borrowed), mixed by a new sound engine on the second core: louder, deeper, in stereo, placed around you, duller the further off they are or if you're behind a car window or indoors, with a bit of echo between tall buildings.
+177. **Engines.** Seven of them (the Feroce and cabs, the Pico, the Vela, the V8s, the trucks, the speedboat, the jet ski), each at five speeds, on the gas and off it, with a real gearbox. The two nearest cars have theirs going too.
+178. **Tyres, wind, road, scraping along walls, nitro, handbrake, doors, starters, three horns.** Drivers honk if you stand in their way, or if you nearly hit them.
+179. **Guns and fists** have weight, and guns a few streets off sound a few streets off. Bullets sound like what they hit, and shells land. Punches change with how they land.
+180. **Footsteps**, different on pavement, grass and boards.
+181. **The city:** a bed of sound for downtown, the back streets, parks, the docks, the shore, bridges, crowds, clubs and indoors, that changes with the hour and the weather. Gulls, dogs, a church bell on the hour, distant sirens, and a foghorn when the fog's in.
+182. **Six radio stations, twelve original tunes,** no voices. Every car comes tuned to something. Hold D-PAD DOWN for the next station. Now and then a sponsor's message slides in, as text. Some cars thump past with it on.
+183. **SOUND VOLUME and RADIO VOLUME** on the phone's CONTROLS page.
+184. **Time stopping** (the wheels) puts the whole world behind a door.

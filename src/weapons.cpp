@@ -71,7 +71,7 @@ static void hitPed(Ped &p, float dmg, float dx, float dz, int by) {
         float kb = 2.5f + dmg * 0.12f;
         p.state = PED_DEAD; p.stateT = 25; p.vx = dx * kb; p.vz = dz * kb; p.vy = 1.5f + dmg * 0.04f; p.y += 0.1f;
         if (by == BY_PLAYER) shakeCamera(sharp ? 0.12f : 0.05f);   // a little kick on the kill
-        if (sharp) word({p.x, p.y + 4.2f, p.z}, "BULLSEYE!", rgb(255, 90, 70), 3.8f);
+        if (sharp) audio::bullseye(), word({p.x, p.y + 4.2f, p.z}, "BULLSEYE!", rgb(255, 90, 70), 3.8f);
         if (by == BY_PLAYER) {
             if (wasCop) { police::crime(3, 1.0f, p.x, p.z, false); spawnPickup(p.x, p.z, W_PISTOL, 12, 0); }
             else police::crime(1, 0.4f, p.x, p.z, true);
@@ -105,7 +105,7 @@ static void shot(const Def &d, float x, float z, float y, float h, int by, uint3
     }
     if (by == BY_PLAYER) {   // CCTV cameras on the signal poles
         int ci; float t = econ::rayCamera(x, z, dx, dz, best, ci);
-        if (ci >= 0 && t < best) { best = t; kind = NONE; econ::destroyCamera(ci); }
+        if (ci >= 0 && t < best) { best = t; kind = NONE; econ::destroyCamera(ci); audio::broke(x + dx * t, z + dz * t, 1); }
     }
     // walls: march the ray
     for (float t = 1.5f; t < best; t += 1.5f) if (world::blocksShot(x + dx * t, z + dz * t, y)) { best = t; kind = WALL; break; }
@@ -114,7 +114,7 @@ static void shot(const Def &d, float x, float z, float y, float h, int by, uint3
     switch (kind) {
     case PED: hitPed(peds::list[idx], d.dmg, dx, dz, by); break;
     case CAR: {
-        Car &c = cars[idx]; damageCar(c, d.dmg * (by == BY_COP && c.ai == AI_CREW ? 0.22f : 0.55f) * CAR_TYPES[c.type].mass); fx::sparks(b);
+        Car &c = cars[idx]; audio::bullet(1, b.x, b.z); damageCar(c, d.dmg * (by == BY_COP && c.ai == AI_CREW ? 0.22f : 0.55f) * CAR_TYPES[c.type].mass); fx::sparks(b);
         if (by == BY_PLAYER) c.gunT = 4;
         if (by == BY_PLAYER && c.cop) police::crime(2, 0.3f, c.x, c.z, false);
         break;
@@ -123,7 +123,7 @@ static void shot(const Def &d, float x, float z, float y, float h, int by, uint3
         if (P.car >= 0) { damageCar(cars[P.car], d.dmg * 0.5f * CAR_TYPES[cars[P.car].type].mass); fx::sparks(b); hurtPlayer(d.dmg * 0.1f, x, z, 0); }
         else { hurtPlayer(d.dmg * 0.33f, x, z, 0); fx::blood({P.x, P.y + 2, P.z}); }
         break;
-    case WALL: fx::sparks(b); if (by == BY_PLAYER) gas::shot(b.x, b.z, d.dmg); break;
+    case WALL: audio::bullet(0, b.x, b.z); fx::sparks(b); if (by == BY_PLAYER) gas::shot(b.x, b.z, d.dmg); break;
     default: break;
     }
 }
@@ -137,7 +137,7 @@ void fire(int w, float x, float z, float y, float h, int by, uint32_t ignoreCar,
     peds::scare(x, z, 35);
     if (w != W_FISTS) traffic::panic(x, z, 40);
     if (by == BY_PLAYER) { police::shotAt(x, z, h, d.range, d.dmg * d.pellets); rob::shotAt(x, z, y, h, d.range, d.dmg * d.pellets); }
-    if (by == BY_PLAYER && P.car < 0 && w != W_FISTS) fx::casing({x, y - 0.4f, z}, h);
+    if (by == BY_PLAYER && P.car < 0 && w != W_FISTS) fx::casing({x, y - 0.4f, z}, h), audio::casing(x, z);
     if (by == BY_PLAYER && shotsCrimeT <= 0) { police::crime(1, 0.05f, x, z, true); shotsCrimeT = 2.f; }
 }
 void spawnPickup(float x, float z, int type, int amount, uint32_t key) {

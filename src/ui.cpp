@@ -78,6 +78,7 @@ void update(const Input &in) {
         if (tab == 6 && controls::menu(in)) break;
         controls::leave();
         if (p & B_START || back) { close(); break; }
+        if (p & (B_R | B_L)) audio::ui(3);
         if (p & B_R) tab = (tab + 1) % NTABS;
         if (p & B_L) tab = (tab + NTABS - 1) % NTABS;
         if (tab == 0) {   // map cursor
@@ -162,7 +163,7 @@ void update(const Input &in) {
                 ledger::tag(ledger::CARS); wallet::pay(100); police::forgetCar(c.id); c.color = (c.color + 3 + rand() % 6) % 10; c.health = 100; fixDents(c); c.burnT = 0; c.gunT = 0; c.flat = false;
                 if (c.personal >= 0) prop::pvs[c.personal].color = c.color;
                 if (police::stars() > 0) { police::clearUnseen(); minutes += 180; if (minutes >= 1440) { minutes -= 1440; day++; } showPopup("NEW PAINT, NO HEAT"); }
-                else showPopup("RESPRAYED & REPAIRED -$100");
+                else { audio::spray(); showPopup("RESPRAYED & REPAIRED -$100"); }
                 close();
             } else if (cur == 1) {   // register
                 if (c.personal >= 0) { say("ALREADY YOURS"); break; }

@@ -137,7 +137,7 @@ static void move(Ped &p, float mx, float mz, float dt, bool collide, float turn 
 static void knock(Ped &p, float vx, float vz, float up, bool dead) {
     if (dead && p.state != PED_DEAD) { act::onKill(p.x, p.z); if (p.gang >= 0) gangs::onKill(p); }
     { bool was = p.state == PED_DOWN || p.state == PED_DEAD; float sp2 = vx * vx + vz * vz; if (!was) { p.downT = 0; p.fall = dead && sp2 < 9 && up < 2 ? 2 : sinf(p.h) * vx + cosf(p.h) * vz > 0 ? 1 : 0; } }
-    p.state = dead ? PED_DEAD : PED_DOWN; p.vx = vx; p.vz = vz; p.vy = up; p.stateT = dead ? 25 : 3.5f;
+    audio::bodyFall(p.x, p.z); p.state = dead ? PED_DEAD : PED_DOWN; p.vx = vx; p.vz = vz; p.vy = up; p.stateT = dead ? 25 : 3.5f;
     p.y += 0.1f;
 }
 void flung(float x, float z, float vx, float vz) {   // the driver who was just hauled out lands on the road

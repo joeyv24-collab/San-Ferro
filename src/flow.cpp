@@ -15,7 +15,7 @@ static const float HOLD = 3.6f;
 static float restT = 9;
 static void add(int kind, float p, const char *name) {
     kinds |= kind; chain++; mult = 0; for (unsigned k = kinds; k; k >>= 1) mult += k & 1; mult = std::min(8, mult + chain / 4);
-    pts += p; holdT = HOLD; flashT = 1; snprintf(trick, sizeof trick, "%s", name); audio::ui(0);
+    pts += p; holdT = HOLD; flashT = 1; snprintf(trick, sizeof trick, "%s", name); if (kind != K_NEAR && kind != K_ONCOMING && kind != K_COP) audio::ui(0);
 }
 static void lose(bool crash) { if (crash && pts * mult > 60) { lossT = 1.6f; audio::ui(2); } pts = 0; mult = 0; chain = 0; kinds = 0; holdT = 0; }
 static void bank() {
@@ -51,7 +51,7 @@ void update(float dt, const Input &in) {
         Pass &p = passes[i]; p.t -= dt; if (p.t > 0) { i++; continue; }
         if (!p.hit) if (Car *o = carById(p.id)) {
             float vv = o->vx * c.vx + o->vz * c.vz, os = sqrtf(o->vx * o->vx + o->vz * o->vz); bool head = os > 3 && vv < -0.5f * os * sp;
-            if (o->cop && police::stars() > 0) add(K_COP, 45, "SLIPPED THE COPS"); else if (head) add(K_ONCOMING, 40, "ONCOMING"); else add(K_NEAR, 25, "NEAR MISS");
+            if (o->cop && police::stars() > 0) add(K_COP, 45, "SLIPPED THE COPS"); else if (head) add(K_ONCOMING, 40, "ONCOMING"); else add(K_NEAR, 25, "NEAR MISS"); if (!o->cop) audio::nearMiss(o->id, o->x, o->z);
         }
         passes.erase(passes.begin() + i);
     }

@@ -30,13 +30,13 @@ static void mapInput(const Input &in) {
     auto near_ = [&](float reach) { int b = -1; float bd = reach * reach; for (int i = 0; i < (int)pins.size(); i++) if (shown(pins[i])) { float dx = (pins[i].x - mapX) * px, dz = (pins[i].z - mapZ) * px, d = dx * dx + dz * dz + pins[i].pri * 12; if (d < bd) { bd = d; b = i; } } return b; };
     if (mag > 0.15f) {   // a little sticky as it passes over something
         const float sp = 330.f / px * dt * mag * (near_(11) >= 0 ? 0.5f : 1.f); mapX = clampf(mapX + in.lx * sp, 0, world::SIZE); mapZ = clampf(mapZ + in.ly * sp, 0, world::SIZE); lockedOn = false;
-    } else if (!lockedOn && mapPin >= 0) lockedOn = true;
+    } else if (!lockedOn && mapPin >= 0) { lockedOn = true; audio::mapLock(); }
     const int dx = (p & B_RIGHT ? 1 : 0) - (p & B_LEFT ? 1 : 0), dy = (p & B_DOWN ? 1 : 0) - (p & B_UP ? 1 : 0);
     if (dx || dy) { int b = -1; float bs = 1e9f; for (int i = 0; i < (int)pins.size(); i++) if (shown(pins[i])) { float x = (pins[i].x - mapX) * px, z = (pins[i].z - mapZ) * px, along = x * dx + z * dy, side = fabsf(x * dy) + fabsf(z * dx), s = along + side * 2.2f; if (along > 9 && side < along * 1.6f && s < bs) { bs = s; b = i; } } if (b >= 0) { mapX = pins[b].x; mapZ = pins[b].z; } }
     mapPin = near_(mag > 0.15f ? 15.f : 19.f); if (mapPin >= 0 && mag < 0.15f) { mapX = lerpf(mapX, pins[mapPin].x, 0.45f); mapZ = lerpf(mapZ, pins[mapPin].z, 0.45f); }   // let go near one and you're on it
     if (p & B_CROSS) {
         const float x = mapPin >= 0 ? pins[mapPin].x : mapX, z = mapPin >= 0 ? pins[mapPin].z : mapZ;
-        if (waypoint && fabsf(wpX - x) < 12 && fabsf(wpZ - z) < 12) { waypoint = false; say("WAYPOINT CLEARED"); } else { waypoint = true; wpX = x; wpZ = z; char b[80]; snprintf(b, sizeof b, "WAYPOINT: %s", mapPin >= 0 ? pins[mapPin].name : "THAT SPOT"); say(b); if (getenv("SF_LOG")) printf("MAP %s\n", b); }
+        if (waypoint && fabsf(wpX - x) < 12 && fabsf(wpZ - z) < 12) { waypoint = false; audio::waypoint(1); say("WAYPOINT CLEARED"); } else { audio::waypoint(0); waypoint = true; wpX = x; wpZ = z; char b[80]; snprintf(b, sizeof b, "WAYPOINT: %s", mapPin >= 0 ? pins[mapPin].name : "THAT SPOT"); say(b); if (getenv("SF_LOG")) printf("MAP %s\n", b); }
     }
     if (p & B_TRIANGLE) { mapX = P.x; mapZ = P.z; }
 }

@@ -1,8 +1,13 @@
-// Synthesised audio: a tiny 16-voice mixer (22050 Hz, int16 stereo) plus
-// live loops. The game thread only queues events and sets loop targets; the
-// mixer (own thread on Vita, frame-driven WAV writer on Linux) does the rest.
+// The sound. Everything you hear was made in tools/sound and packed into two files: snd.bin (effects, loops, engines; stays in memory)
+// and radio.bin (six stations, read off the card a second and a half ahead). This file mixes them: 32 kHz stereo, on a core of its own.
+// The game thread only drops events in a ring and sets targets; the mixer eases towards them, so nothing ever clicks or waits.
+//   world bus: one-shots (placed, muffled by distance) + loops + engines + a small reverb; sinks underwater when time stops
+//   radio:     clear in the car, a thump through somebody else's door on the street
+//   ui bus:    dry and always clear
 #include "audio.h"
 #include "game.h"
+#include "world.h"
+#include "citymap.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,358 +17,190 @@
 #ifdef __vita__
 #include <psp2/audioout.h>
 #include <psp2/kernel/threadmgr.h>
+#include <psp2/io/fcntl.h>
 #endif
 
 namespace audio {
-static const int RATE = 22050, BLOCK = 256, NVOICE = 16;
+static const int RATE = 32000, BLOCK = 512, NVOICE = 28;
 static const float TAU = 6.2831853f;
-
-// ---------------------------------------------------------------- sound bank
-enum { S_THUNDER, S_PISTOL, S_SMG, S_SHOTGUN, S_PUNCH, S_WHOOSH, S_BOOM, S_CRUNCH, S_CHIME, S_CASH,
-       S_BLIP, S_ACCEPT, S_BACK, S_POPUP, S_WASTED, S_BUSTED, S_BARK, S_SQUAWK, S_BONGO, S_QUACK, S_PLINK, S_WIN0, S_WIN1, S_JACKPOT, S_SNAP, S_SETP, S_CLUNK, S_OPENL, S_GLASS, S_HONK, S_PSST, S_TICK, S_HUSH, NSND };
-struct Sample { std::vector<int16_t> d; };
-static Sample bank[NSND];
-
 static uint32_t seed = 12345;
 static float noise() { seed = seed * 1664525u + 1013904223u; return (int32_t)seed * (1.f / 2147483648.f); }
-static float lpA(float fc) { return 1 - expf(-TAU * fc / RATE); }
-struct LP { float y = 0; float run(float x, float a) { y += a * (x - y); return y; } };
+static float rnd01() { static uint32_t s = 77; s = s * 1664525u + 1013904223u; return (s >> 8) * (1.f / 16777216.f); }   // the game thread's own dice
+static float lpA(float fc) { return fc >= 15000 ? 1.f : 1 - expf(-TAU * fc / RATE); }
 
-// float scratch -> int16, normalised to the given peak
-static void store(int id, std::vector<float> &f, float peak) {
-    float m = 1e-6f; for (float v : f) m = fmaxf(m, fabsf(v));
-    Sample &s = bank[id]; s.d.resize(f.size());
-    for (size_t i = 0; i < f.size(); i++) s.d[i] = (int16_t)(f[i] / m * peak * 32767);
-}
-static std::vector<float> buf(float secs) { return std::vector<float>((size_t)(secs * RATE), 0.f); }
+// ---------------------------------------------------------------- the bank
+struct Snd { char name[24]; uint32_t off, len, rate; uint8_t fmt, ch, loop, pad; int16_t st[4]; uint32_t pad2; };   // fmt 0: 16-bit, 1: ADPCM. st: the decoder's state where the loop joins up
+static uint8_t *file = 0; static const Snd *bank = 0; static int nBank = 0;
+static const int16_t *pcm(const Snd &s) { return (const int16_t *)(file + s.off); }
+static int findSnd(const char *n) { for (int i = 0; i < nBank; i++) if (!strncmp(bank[i].name, n, 24)) return i; return -1; }
 
-static void genGun(int id, float len, float crack, float body, float tail, float lpc, float boom, float peak) {
-    auto f = buf(len); LP a, b, c, d; float ph = 0, aA = lpA(lpc), aB = lpA(900), aC = lpA(500), aD = lpA(3500);
-    for (size_t i = 0; i < f.size(); i++) {
-        float t = i / (float)RATE, n = noise();
-        float hi = a.run(n, aA) * expf(-t / crack);
-        float mid = b.run(n, aB) * expf(-t / body) * 2.2f;
-        float tl = c.run(n, aC) * expf(-t / tail) * 1.6f;
-        ph += TAU * (40 + 150 * expf(-t / 0.03f)) / RATE;
-        float th = sinf(ph) * expf(-t / boom) * 0.9f;
-        float att = fminf(1.f, t / 0.0006f);
-        f[i] = (d.run(hi, aD) * 0.5f + hi * 0.5f + mid + tl + th) * att;
-    }
-    store(id, f, peak);
-}
-static void genShotgunPump(std::vector<float> &f, float at) {   // chk-chk
-    for (int k = 0; k < 2; k++) {
-        size_t s = (size_t)((at + k * 0.09f) * RATE);
-        for (size_t i = 0; i < 600 && s + i < f.size(); i++) { float t = i / (float)RATE; f[s + i] += noise() * expf(-t / 0.006f) * 0.18f + sinf(TAU * 1800 * t) * expf(-t / 0.004f) * 0.1f; }
-    }
-}
-static void genTone(std::vector<float> &f, float start, float dur, float freq, float amp, int wave, float decay, float glide = 0) {
-    size_t s = (size_t)(start * RATE), n = (size_t)(dur * RATE); float ph = 0;
-    for (size_t i = 0; i < n && s + i < f.size(); i++) {
-        float t = i / (float)RATE, fr = freq * (1 + glide * t / dur);
-        ph += fr / RATE; ph -= floorf(ph);
-        float w = wave == 0 ? sinf(TAU * ph) : wave == 1 ? (ph < 0.5f ? 1.f : -1.f) * 0.6f : wave == 2 ? (2 * ph - 1) * 0.7f : (fabsf(4 * ph - 2) - 1);
-        float env = fminf(1.f, t / 0.003f) * (decay > 0 ? expf(-t / decay) : 1.f) * fminf(1.f, (dur - t) / 0.01f);
-        f[s + i] += w * amp * env;
-    }
-}
-static void genBell(std::vector<float> &f, float start, float freq, float amp, float decay) {
-    static const float P[4] = {1, 2.76f, 5.4f, 8.93f}, A[4] = {1, 0.45f, 0.25f, 0.12f};
-    for (int k = 0; k < 4; k++) genTone(f, start, decay * 4, freq * P[k], amp * A[k], 0, decay / (1 + k * 0.7f));
-}
-// town life: a throaty bark, a screech, a skin drum, a bath duck, a piano that's been outside all winter
-static void genTown() {
-    { auto f = buf(0.34f); LP a, b; float ph = 0; for (size_t i = 0; i < f.size(); i++) { float t = i / (float)RATE, u = t / 0.34f, fr = 175 + 190 * sinf(PI * powf(u, 0.6f)); ph += fr / RATE; ph -= floorf(ph); float w = (2 * ph - 1) * (1 + 0.5f * sinf(TAU * 34 * t)) + noise() * 0.35f; f[i] = (a.run(w, lpA(1500)) - b.run(w, lpA(260)) * 0.6f) * fminf(1.f, t / 0.02f) * powf(1 - u, 0.7f); } store(S_BARK, f, 0.7f); }
-    { auto f = buf(0.42f); LP a; float ph = 0; for (size_t i = 0; i < f.size(); i++) { float t = i / (float)RATE, k = fmodf(t, 0.14f) / 0.14f, fr = 1500 + 900 * sinf(PI * k) + 120 * sinf(TAU * 60 * t); ph += fr / RATE; ph -= floorf(ph); f[i] = a.run((ph < 0.5f ? 1.f : -1.f) + noise() * 0.5f, lpA(4200)) * sinf(PI * k) * (1 - t / 0.42f); } store(S_SQUAWK, f, 0.4f); }
-    { auto f = buf(0.24f); float ph = 0; LP a; for (size_t i = 0; i < f.size(); i++) { float t = i / (float)RATE; ph += TAU * (210 + 90 * expf(-t / 0.012f)) / RATE; f[i] = sinf(ph) * expf(-t / 0.06f) + a.run(noise(), lpA(2600)) * expf(-t / 0.006f) * 0.9f; } store(S_BONGO, f, 0.6f); }
-    { auto f = buf(0.2f); LP a; float ph = 0; for (size_t i = 0; i < f.size(); i++) { float t = i / (float)RATE; ph += (760 - 1500 * t) / RATE; ph -= floorf(ph); f[i] = a.run((2 * ph - 1), lpA(2600)) * fminf(1.f, t / 0.01f) * (1 - t / 0.2f); } store(S_QUACK, f, 0.4f); }
-    { auto f = buf(0.9f); for (int k = 0; k < 2; k++) { genTone(f, 0, 0.9f, 392.f * (k ? 1.009f : 1.f), 0.6f, 3, 0.28f); genTone(f, 0, 0.5f, 784.f * (k ? 1.006f : 1.f), 0.25f, 0, 0.12f); } store(S_PLINK, f, 0.5f); }
-}
-static void genTools() {
-    auto tap = [](std::vector<float> &f, float at, float fr, float amp, float dec, float hiss) { size_t s = (size_t)(at * RATE); for (size_t i = 0; s + i < f.size() && i < RATE / 4; i++) { float t = i / (float)RATE; f[s + i] += (sinf(TAU * fr * t) + 0.5f * sinf(TAU * fr * 2.76f * t)) * amp * expf(-t / dec) + noise() * hiss * expf(-t / 0.004f); } };
-    { auto f = buf(0.2f); tap(f, 0, 900, 0.5f, 0.012f, 1.0f); tap(f, 0.012f, 2900, 0.5f, 0.02f, 0.4f); for (int i = 0; i < 6; i++) tap(f, 0.05f + i * 0.021f, 3300 + (i * 577) % 1400, 0.16f, 0.012f, 0.08f); store(S_SNAP, f, 0.6f); }   // the hammer, and pins rattling down
-    { auto f = buf(0.16f); tap(f, 0, 2300, 0.8f, 0.02f, 0.5f); tap(f, 0.05f, 3100, 0.7f, 0.03f, 0.3f); store(S_SETP, f, 0.55f); }
-    { auto f = buf(0.22f); tap(f, 0, 210, 1.f, 0.035f, 0.9f); tap(f, 0.03f, 640, 0.4f, 0.03f, 0.2f); store(S_CLUNK, f, 0.6f); }
-    { auto f = buf(0.42f); tap(f, 0, 1500, 0.6f, 0.02f, 0.7f); tap(f, 0.09f, 420, 1.f, 0.05f, 0.7f); tap(f, 0.17f, 2100, 0.5f, 0.07f, 0.2f); store(S_OPENL, f, 0.65f); }
-    { auto f = buf(0.8f); LP a; for (size_t i = 0; i < f.size(); i++) { float t = i / (float)RATE, n = noise(); f[i] = (n - a.run(n, lpA(3800))) * (1.6f * expf(-t / 0.05f) + 0.25f * expf(-t / 0.25f)); } for (int i = 0; i < 16; i++) tap(f, 0.02f + i * 0.035f + (i * 37 % 11) * 0.004f, 2600 + (i * 911) % 3800, 0.55f * expf(-i * 0.13f), 0.05f, 0.1f); store(S_GLASS, f, 0.8f); }
-    { auto f = buf(0.34f); for (int k = 0; k < 2; k++) genTone(f, 0, 0.32f, k ? 494.f : 415.f, 0.5f, 1, 0.6f); store(S_HONK, f, 0.6f); }
-    { auto f = buf(0.5f); LP a; for (int k = 0; k < 2; k++) { size_t s = (size_t)(k * 0.2f * RATE); for (size_t i = 0; i < RATE * 0.2f && s + i < f.size(); i++) { float t = i / (float)RATE, n = noise(); f[s + i] += (n - a.run(n, lpA(2600))) * fminf(1.f, t / 0.01f) * expf(-t / (k ? 0.09f : 0.03f)); } } store(S_PSST, f, 0.45f); }
-    { auto f = buf(0.04f); tap(f, 0, 1700, 0.6f, 0.006f, 0.5f); store(S_TICK, f, 0.35f); }
-    { auto f = buf(0.7f); LP a, b; for (size_t i = 0; i < f.size(); i++) { float t = i / (float)RATE, n = noise(); f[i] = b.run(n - a.run(n, lpA(500)), lpA(1700)) * sinf(PI * fminf(1.f, t / 0.7f)) * (0.6f + 0.4f * sinf(TAU * 9 * t)); } store(S_HUSH, f, 0.4f); }
-}
-static void buildBank() {
-    genTown(); genTools();
-    genGun(S_PISTOL, 0.32f, 0.018f, 0.045f, 0.11f, 4500, 0.035f, 0.95f);
-    genGun(S_SMG, 0.18f, 0.012f, 0.028f, 0.05f, 6000, 0.02f, 0.8f);
-    {   // shotgun: same recipe, fatter, then the pump
-        genGun(S_SHOTGUN, 0.6f, 0.025f, 0.08f, 0.14f, 3000, 0.07f, 1.0f);
-        std::vector<float> f(bank[S_SHOTGUN].d.size()); for (size_t i = 0; i < f.size(); i++) f[i] = bank[S_SHOTGUN].d[i] / 32767.f;
-        genShotgunPump(f, 0.36f); store(S_SHOTGUN, f, 1.0f);
-    }
-    {   // punch: thud + slap
-        auto f = buf(0.18f); LP a; float ph = 0, aa = lpA(1400);
-        for (size_t i = 0; i < f.size(); i++) {
-            float t = i / (float)RATE; ph += TAU * (60 + 90 * expf(-t / 0.02f)) / RATE;
-            f[i] = a.run(noise(), aa) * expf(-t / 0.018f) * 2.5f + sinf(ph) * expf(-t / 0.05f);
-        }
-        store(S_PUNCH, f, 0.9f);
-    }
-    {   // whoosh
-        auto f = buf(0.2f); LP a, b;
-        for (size_t i = 0; i < f.size(); i++) {
-            float t = i / (float)RATE, e = sinf(PI * t / 0.2f);
-            float n = noise(); float lo = a.run(n, lpA(500 + 2500 * e)); float bp = lo - b.run(lo, lpA(300));
-            f[i] = bp * e * e;
-        }
-        store(S_WHOOSH, f, 0.5f);
-    }
-    {   // explosion: crack, rumble sweeping down, sub drop, crackle tail
-        auto f = buf(1.5f); LP a, b, c; float ph = 0;
-        for (size_t i = 0; i < f.size(); i++) {
-            float t = i / (float)RATE, n = noise();
-            float cut = 150 + 3500 * expf(-t / 0.12f);
-            float r = a.run(b.run(n, lpA(cut)), lpA(cut * 1.5f)) * 3.0f * expf(-t / 0.32f);   // arcade: big hit, short tail
-            float crack = n * expf(-t / 0.012f) * 0.8f;
-            ph += TAU * (30 + 60 * expf(-t / 0.15f)) / RATE;
-            float sub = sinf(ph) * expf(-t / 0.35f) * 0.9f;
-            float cr = (t > 0.12f && noise() > 0.9985f) ? 0.6f * expf(-t / 0.4f) : 0;
-            f[i] = (r + crack + sub) * fminf(1.f, t / 0.002f) + c.run(cr, lpA(2500)) * 6;
-        }
-        store(S_BOOM, f, 1.0f);
-    }
-    {   // thunder: a crack, then a roll that tumbles away
-        auto f = buf(3.4f); LP a, b, c;
-        for (size_t i = 0; i < f.size(); i++) {
-            float t = i / (float)RATE, n = noise(), roll = (0.55f + 0.45f * sinf(TAU * (2.3f * t + 0.6f * sinf(t * 3.1f)))) * (0.7f + 0.3f * sinf(TAU * 5.7f * t));
-            f[i] = (c.run(b.run(n, lpA(170)), lpA(150)) * 6.f * roll * expf(-t / 1.1f) * fminf(1.f, t / 0.05f) + a.run(n, lpA(1800)) * expf(-t / 0.09f) * 0.7f) * fminf(1.f, (3.4f - t) / 0.5f);
-        }
-        store(S_THUNDER, f, 0.9f);
-    }
-    {   // car crunch: thud, crumpling metal partials, glass tinkle
-        auto f = buf(0.6f); LP a, b; float ph = 0;
-        static const float M[6] = {317, 463, 702, 1031, 1497, 2210};
-        float mph[6]; for (int k = 0; k < 6; k++) mph[k] = noise() * TAU;
-        for (size_t i = 0; i < f.size(); i++) {
-            float t = i / (float)RATE, n = noise();
-            float crush = a.run(n, lpA(2200)) * expf(-t / 0.07f) * 2.2f * (1 + 0.6f * sinf(TAU * 23 * t));
-            float metal = 0; for (int k = 0; k < 6; k++) metal += sinf(mph[k] + TAU * M[k] * t * (1 - 0.04f * t)) * expf(-t / (0.16f - k * 0.018f));
-            ph += TAU * (55 + 50 * expf(-t / 0.03f)) / RATE;
-            float thud = sinf(ph) * expf(-t / 0.07f);
-            float glass = (t > 0.04f && t < 0.45f && noise() > 0.996f) ? 1.f : 0.f;
-            float g = glass - b.run(glass, lpA(4000));
-            f[i] = (crush + metal * 0.22f + thud + g * 0.9f) * fminf(1.f, t / 0.001f);
-        }
-        store(S_CRUNCH, f, 0.9f);
-    }
-    { auto f = buf(0.7f); genBell(f, 0, 1046.5f, 0.6f, 0.09f); genBell(f, 0.07f, 1318.5f, 0.6f, 0.09f); genBell(f, 0.14f, 1568, 0.7f, 0.14f); store(S_CHIME, f, 0.55f); }
-    {   // ka-ching: drawer clunk, then the bell, then coins
-        auto f = buf(0.8f); LP a;
-        for (size_t i = 0; i < 900; i++) { float t = i / (float)RATE; f[i] += a.run(noise(), lpA(1500)) * expf(-t / 0.01f) * 1.5f; }
-        genBell(f, 0.06f, 2093, 0.7f, 0.16f); genBell(f, 0.06f, 2637, 0.4f, 0.12f);
-        for (int k = 0; k < 7; k++) genTone(f, 0.1f + k * 0.035f + noise() * 0.01f, 0.05f, 4200 + noise() * 900, 0.18f, 0, 0.012f);
-        store(S_CASH, f, 0.6f);
-    }
-    { auto f = buf(0.05f); genTone(f, 0, 0.045f, 1320, 0.5f, 1, 0.02f); store(S_BLIP, f, 0.3f); }
-    { auto f = buf(0.13f); genTone(f, 0, 0.05f, 988, 0.5f, 1, 0.03f); genTone(f, 0.055f, 0.07f, 1480, 0.5f, 1, 0.035f); store(S_ACCEPT, f, 0.33f); }
-    { auto f = buf(0.13f); genTone(f, 0, 0.05f, 880, 0.5f, 1, 0.03f); genTone(f, 0.055f, 0.07f, 587, 0.5f, 1, 0.035f); store(S_BACK, f, 0.33f); }
-    { auto f = buf(0.22f); genTone(f, 0, 0.07f, 784, 0.5f, 3, 0.05f); genTone(f, 0.07f, 0.15f, 1175, 0.5f, 3, 0.06f); store(S_POPUP, f, 0.3f); }
-    { auto f = buf(0.4f); genBell(f, 0, 1568, 0.6f, 0.06f); genBell(f, 0.06f, 2093, 0.6f, 0.09f); store(S_WIN0, f, 0.42f); }
-    {   // a winner: up the chord, then coins into the tray
-        auto f = buf(1.1f); static const float N[5] = {659, 784, 988, 1319, 1568};
-        for (int k = 0; k < 5; k++) { genTone(f, k * 0.075f, 0.13f, N[k], 0.34f, 1, 0.07f); genBell(f, k * 0.075f, N[k] * 2, 0.3f, 0.07f); }
-        for (int k = 0; k < 14; k++) genTone(f, 0.42f + k * 0.04f + noise() * 0.012f, 0.05f, 3600 + noise() * 1100, 0.2f, 0, 0.012f);
-        store(S_WIN1, f, 0.6f);
-    }
-    {   // the jackpot: a slot-hall fanfare with a bell going mad under it
-        auto f = buf(3.2f); static const float N[8] = {523, 659, 784, 1047, 784, 1047, 1319, 1568};
-        for (int k = 0; k < 8; k++) { genTone(f, k * 0.12f, 0.2f, N[k], 0.36f, 1, 0.12f); genTone(f, k * 0.12f, 0.2f, N[k] / 2, 0.3f, 2, 0.12f); }
-        for (float c : {523.f, 784.f, 1047.f, 1568.f}) genTone(f, 0.98f, 1.7f, c, 0.22f, 2, 0.7f);
-        for (int k = 0; k < 34; k++) genBell(f, 0.9f + k * 0.06f, k & 1 ? 2349.f : 2093.f, 0.22f, 0.04f);
-        for (int k = 0; k < 40; k++) genTone(f, 1.0f + k * 0.045f + noise() * 0.015f, 0.05f, 3800 + noise() * 1300, 0.16f, 0, 0.012f);
-        store(S_JACKPOT, f, 0.75f);
-    }
-    {   // WASTED: falling minor triad on saw + low hit
-        auto f = buf(2.0f);
-        static const float N[4] = {440, 349.2f, 293.7f, 220};
-        for (int k = 0; k < 4; k++) { genTone(f, k * 0.16f, 0.5f, N[k], 0.35f, 2, 0.25f, -0.03f); genTone(f, k * 0.16f, 0.5f, N[k] * 1.005f, 0.25f, 2, 0.25f, -0.03f); }
-        genTone(f, 0.64f, 1.3f, 110, 0.45f, 2, 0.5f, -0.25f); genTone(f, 0.64f, 1.3f, 55, 0.6f, 0, 0.6f, -0.2f);
-        LP a; for (auto &v : f) v = a.run(v, lpA(2600));
-        store(S_WASTED, f, 0.7f);
-    }
-    {   // BUSTED: two-tone siren stab x3 then a low hit
-        auto f = buf(1.8f);
-        for (int k = 0; k < 3; k++) { genTone(f, k * 0.26f, 0.13f, 960, 0.35f, 1, 0); genTone(f, k * 0.26f + 0.13f, 0.13f, 770, 0.35f, 1, 0); }
-        genTone(f, 0.8f, 0.9f, 98, 0.6f, 2, 0.35f); genTone(f, 0.8f, 0.9f, 147, 0.4f, 2, 0.3f); genTone(f, 0.8f, 0.9f, 49, 0.6f, 0, 0.4f);
-        LP a; for (auto &v : f) v = a.run(v, lpA(3000));
-        store(S_BUSTED, f, 0.7f);
-    }
-}
+#define SFX(X) X(pistol) X(smg) X(shotgun) X(pistol_far) X(shotgun_far) X(gun_empty) X(bullet_hit) X(bullet_metal) X(bullet_glass) X(casing) X(lock_target) X(bullseye) X(punch) X(punch_big) X(whoosh) X(counter) \
+  X(body_fall) X(clothesline) X(explosion) X(explosion_far) X(crash_light) X(crash_heavy) X(glass_smash) X(prop_break) X(thing_hit) X(door_open) X(door_close) X(car_start) X(handbrake) X(trunk) X(horn) X(car_alarm_chirp) \
+  X(nitro_on) X(blowoff) X(gear) X(step_hard) X(step_soft) X(step_wood) X(roll) X(jump_land) X(cash) X(coins) X(pickup) X(item_get) X(buy) X(bag_drop) X(bag_lift) X(phone_buzz) X(phone_send) X(camera_shutter) X(spray) X(keys) \
+  X(drill_bite) X(safe_click) X(safe_open) X(ui_move) X(ui_accept) X(ui_back) X(ui_deny) X(ui_tab) X(ui_open) X(ui_close) X(wheel_open) X(wheel_tick) X(map_lock) X(waypoint_set) X(popup) X(arrived) \
+  X(win_small) X(win_mid) X(jackpot) X(mission_pass) X(wasted) X(busted) X(star_up) X(stars_gone) X(district) \
+  X(gull) X(sealion) X(parrot) X(pigeon_coo) X(pigeon_fly) X(dog_bark) X(cat) X(duck) X(crow) X(foghorn) X(cable_bell) X(ship_horn) X(thunder) X(church_bell) X(distant_siren) X(distant_horn) X(busker_bongo) X(street_piano) X(bus_airbrake) X(garbage_lid) X(crosswalk_beep)
+#define X(n) F_##n,
+enum { SFX(X) NFX };
+#undef X
+#define X(n) #n,
+static const char *FXN[] = {SFX(X)};
+#undef X
+static int fxAt[NFX][5], fxN[NFX];
+#define LOOPS(X) X(bed_downtown) X(bed_streets) X(bed_night) X(bed_park) X(bed_shore) X(bed_wind) X(bed_crowd) X(bed_warehouse) X(bed_room) X(bed_club) X(rain) X(rain_roof) X(wind_rush) X(siren_wail) X(siren_yelp) X(heli) \
+  X(tyre_squeal) X(tyre_scrub) X(road_roll) X(metal_scrape) X(fire) X(hose) X(boat_water) X(cable_car) X(neon_buzz) X(spray_loop)
+#define X(n) L_##n,
+enum { LOOPS(X) NLOOP };
+#undef X
+#define X(n) #n,
+static const char *LPN[] = {LOOPS(X)};
+#undef X
+static int lpAt[NLOOP];
+enum { E_I4, E_HATCH, E_SPORT, E_V8, E_TRUCK, E_BOAT, E_SKI, NENG };
+static const char *ENGN[NENG] = {"i4", "hatch", "sport", "v8", "truck", "boat", "ski"};
+static const int LAY = 5; static const float CYCLES = 20;   // every engine loop holds twenty turns of the engine, whatever its speed
+struct EngLayer { const int16_t *d[2]; float len[2], rpm; }; static EngLayer eng[NENG][LAY]; static bool engOk = false;
 
-// ---------------------------------------------------------------- event queue (game -> mixer)
-struct Ev { uint8_t snd; float gl, gr, pitch; };
-static Ev ring[64];
-static std::atomic<int> rHead(0), rTail(0);
-static void push(int snd, float gl, float gr, float pitch) {
-    int h = rHead.load(std::memory_order_relaxed), n = (h + 1) & 63;
-    if (n == rTail.load(std::memory_order_acquire)) return;    // full: drop
-#ifndef __vita__
-    static const char *NM[NSND] = {"thunder", "pistol", "smg", "shotgun", "punch", "whoosh", "boom", "crunch", "chime", "cash", "blip", "accept", "back", "popup", "wasted", "busted", "win0", "win1", "jackpot"};
-    static int logOn = getenv("SF_AUDIO_LOG") ? 1 : 0;
-    if (logOn) printf("AUDIO: %s L%.2f R%.2f p%.2f\n", NM[snd], gl, gr, pitch);
+static void loadBank() {
+    long n = 0; file = (uint8_t *)plat_load("snd.bin", &n); if (!file || n < 8 || memcmp(file, "SFS1", 4)) { plat_log("audio: no snd.bin"); return; }
+    uint32_t c; memcpy(&c, file + 4, 4); bank = (const Snd *)(file + 8); nBank = (int)c;
+    for (int i = 0; i < NFX; i++) { fxN[i] = 0; char b[32]; for (int k = 1; k <= 4; k++) { snprintf(b, sizeof b, "%s_%d", FXN[i], k); int j = findSnd(b); if (j >= 0) fxAt[i][fxN[i]++] = j; } if (!fxN[i]) { int j = findSnd(FXN[i]); if (j >= 0) fxAt[i][fxN[i]++] = j; } if (!fxN[i]) plat_log("audio: no %s", FXN[i]); }
+    for (int i = 0; i < NLOOP; i++) { lpAt[i] = findSnd(LPN[i]); if (lpAt[i] < 0) plat_log("audio: no loop %s", LPN[i]); }
+    engOk = true;
+    for (int e = 0; e < NENG; e++) for (int l = 0; l < LAY; l++) for (int k = 0; k < 2; k++) { char b[32]; snprintf(b, sizeof b, "eng_%s_%d%s", ENGN[e], l, k ? "on" : "off"); int j = findSnd(b); if (j < 0) { engOk = false; continue; } eng[e][l].d[k] = pcm(bank[j]); eng[e][l].len[k] = (float)bank[j].len; eng[e][l].rpm = CYCLES * 120 * RATE / (float)bank[j].len; }
+}
+// ---------------------------------------------------------------- ADPCM
+static const int16_t ST[89] = {7,8,9,10,11,12,13,14,16,17,19,21,23,25,28,31,34,37,41,45,50,55,60,66,73,80,88,97,107,118,130,143,157,173,190,209,230,253,279,307,337,371,408,449,494,544,598,658,724,796,876,963,1060,1166,1282,1411,1552,1707,1878,2066,2272,2499,2749,3024,3327,3660,4026,4428,4871,5358,5894,6484,7132,7845,8630,9493,10442,11487,12635,13899,15289,16818,18500,20350,22385,24623,27086,29794,32767};
+static const int8_t IX[8] = {-1, -1, -1, -1, 2, 4, 6, 8};
+struct Dec { int p = 0, i = 0; inline int step(int c) { const int s = ST[i]; int v = s >> 3; if (c & 4) v += s; if (c & 2) v += s >> 1; if (c & 1) v += s >> 2; p += c & 8 ? -v : v; if (p > 32767) p = 32767; else if (p < -32768) p = -32768; i += IX[c & 7]; if (i < 0) i = 0; else if (i > 88) i = 88; return p; } };
+
+// ---------------------------------------------------------------- game -> mixer
+struct Ev { int16_t snd; uint8_t ui, duck; float gl, gr, pitch, lp, send; };   // lp: 0..1 one-pole coefficient. duck: how far the music steps back, per cent
+static Ev ring[128]; static std::atomic<int> rHead(0), rTail(0);
+struct LoopT { volatile float gl, gr, pitch, lp; }; static LoopT LT[NLOOP];
+struct EngT { volatile float gl, gr, rpm, load, lp; volatile int set, id; }; static const int NE = 3; static EngT ET[NE];
+static volatile float vSfx = 1, vMus = 1, tRevG = 0, tRevFb = 0.6f, tSlap = 0, tFocus = 1, tMusL = 0, tMusR = 0, tMusLp = 1, tScr = 0, tStatic = 0;
+
+// ---------------------------------------------------------------- radio: a reader that keeps a second and a half ahead, and the mixer that eats it
+struct Station { char name[24], tag[48], ad[3][64]; }; struct Track { uint32_t st, off, blocks, last; char title[32], artist[32]; };
+static std::vector<Station> stations; static std::vector<Track> tracks; static const int BL = 1024, BB = 2 * (4 + BL / 2), NB = 48;
+struct Slot { int gen, track, len; float g0, g1; uint8_t d[BB]; }; static Slot slots[NB]; static std::atomic<unsigned> sW(0), sR(0);
+static std::atomic<int> wantGen(0); static volatile int wantTrack = -1, wantBlock = 0, nowTrack = -1;
+#ifdef __vita__
+static SceUID rf = -1; static bool rOpen() { rf = sceIoOpen("app0:assets/radio.bin", SCE_O_RDONLY, 0); return rf >= 0; }
+static bool rRead(uint32_t off, void *d, int n) { return sceIoPread(rf, d, n, off) == n; }
+#else
+static FILE *rf = 0; static bool rOpen() { char p[512]; const char *root = getenv("SF_ASSETS"); snprintf(p, sizeof p, "%s/radio.bin", root ? root : "assets"); rf = fopen(p, "rb"); return rf != 0; }
+static bool rRead(uint32_t off, void *d, int n) { return !fseek(rf, off, SEEK_SET) && (int)fread(d, 1, n, rf) == n; }
 #endif
-    ring[h] = {(uint8_t)snd, gl, gr, pitch};
-    rHead.store(n, std::memory_order_release);
+static void loadRadio() {
+    uint32_t h[4]; if (!rOpen() || !rRead(0, h, 16) || memcmp(h, "SFR1", 4) || h[1] > 16 || h[2] > 64 || h[3] != (uint32_t)BL) { plat_log("audio: no radio.bin"); return; }
+    stations.resize(h[1]); tracks.resize(h[2]); if (!rRead(16, stations.data(), (int)(h[1] * sizeof(Station))) || !rRead(16 + h[1] * sizeof(Station), tracks.data(), (int)(h[2] * sizeof(Track)))) { stations.clear(); tracks.clear(); }
 }
-// loop targets, written by the game, read by the mixer (tearing is harmless)
-struct LoopParams { volatile float engG, engF, engBright, skidG, sirG, sirL, sirR, heliG, heliL, heliR, hoseG, rainG, rainBody, scrG; };
-static LoopParams LPm;
+static bool radioFill() {   // one block, if there's room. Reader thread on the console, in line on the desktop. A tune goes round twice, then fades into the station's other one
+    static int gen = -1, tr = -1, bl = 0, lap = 0; const int g = wantGen.load(std::memory_order_acquire); if (g != gen) { gen = g; tr = wantTrack; bl = wantBlock; lap = 0; }
+    if (tr < 0 || tr >= (int)tracks.size()) return false; const unsigned w = sW.load(std::memory_order_relaxed); if (w - sR.load(std::memory_order_acquire) >= NB) return false;
+    if (bl >= (int)tracks[tr].blocks) { bl = 0; if (++lap >= 2) { lap = 0; int n = tr; do n = (n + 1) % (int)tracks.size(); while (tracks[n].st != tracks[tr].st); tr = n; } }
+    const Track &T = tracks[tr]; const int left = lap == 1 ? (int)T.blocks - bl : 99; const float F = 24; Slot &s = slots[w % NB]; s.gen = gen; s.track = tr; s.len = bl == (int)T.blocks - 1 ? (int)T.last : BL; s.g0 = left <= F ? left / F : 1; s.g1 = left <= F ? (left - 1) / F : 1;
+    if (!rRead(T.off + bl * BB, s.d, BB)) memset(s.d, 0, BB); bl++; sW.store(w + 1, std::memory_order_release); return true;
+}
+static float musBuf[2][BL]; static int musAt = BL, musLen = BL;
+static bool musicNext() {
+    const int g = wantGen.load(std::memory_order_acquire);
+    for (;;) { const unsigned r = sR.load(std::memory_order_relaxed); if (r == sW.load(std::memory_order_acquire)) return false; Slot &s = slots[r % NB]; if (s.gen != g) { sR.store(r + 1, std::memory_order_release); continue; }
+        for (int c = 0; c < 2; c++) { const uint8_t *q = s.d + c * (4 + BL / 2); Dec d; int16_t p; memcpy(&p, q, 2); d.p = p; d.i = q[2] > 88 ? 88 : q[2]; q += 4; float *o = musBuf[c]; for (int i = 0; i < BL; i += 2, q++) { o[i] = d.step(*q & 15) * (1.f / 32768); o[i + 1] = d.step(*q >> 4) * (1.f / 32768); } }
+        if (s.g0 < 1) for (int i = 0; i < BL; i++) { const float k = s.g0 + (s.g1 - s.g0) * i * (1.f / BL); musBuf[0][i] *= k; musBuf[1][i] *= k; }
+        musLen = s.len; nowTrack = s.track; sR.store(r + 1, std::memory_order_release); musAt = 0; return true; }
+}
 
 // ---------------------------------------------------------------- mixer (mixer thread only)
-struct Voice { const int16_t *d = 0; uint32_t len = 0, pos = 0, step = 0; float gl = 0, gr = 0; };
+struct Voice { const int16_t *d = 0; uint32_t len = 0, pos = 0, frac = 0, step = 0; float gl = 0, gr = 0, lp = 1, y = 0, send = 0; bool ui = false; };
 static Voice voices[NVOICE];
-struct LoopState {
-    float engPh = 0, engSub = 0, engG = 0, engF = 40, engB = 0; LP engLp, engLp2;
-    float skidG = 0, skidPh = 0, skidV = 0; LP skidLp, skidHp;
-    float sirG = 0, sirL = 0, sirR = 0, sirPh = 0, sirT = 0;
-    float heliG = 0, heliL = 0, heliR = 0, heliPh = 0; LP heliLp;
-    float hoseG = 0; LP hoseLp, hoseLp2; float rainG = 0, rainBody = 0, drop = 0, dropPh = 0, dropF = 0; LP rnL, rnR, rnL2, rnR2; float scrG = 0, scrE = 0; LP scA, scB;
-};
-static LoopState LS;
-
+struct LoopS { float gl = 0, gr = 0, pitch = 1, lp = 1, y[2] = {0, 0}; uint32_t pos = 0, frac = 0; Dec d[2]; int a[2] = {0, 0}, b[2] = {0, 0}; bool init = false; }; static LoopS LS[NLOOP];
+struct EngS { float gl = 0, gr = 0, rpm = 800, load = 0, ph = 0, lp = 1, y = 0; int set = -1, id = -1; }; static EngS ES[NE];
+static float duck = 0, revG = 0, revFb = 0.6f, slap = 0, focus_ = 1, musL = 0, musR = 0, musLp = 1, scrG = 0, statG = 0;
+static float mw[BLOCK * 2], mu[BLOCK * 2], snd_[BLOCK];
 static void startVoice(const Ev &e) {
-    if (e.snd >= NSND || bank[e.snd].d.empty()) return;
+    if (e.snd < 0 || e.snd >= nBank) return; const Snd &s = bank[e.snd]; if (s.fmt || !s.len) return;
     int pick = -1; float worst = 1e9f;
-    for (int i = 0; i < NVOICE; i++) {
-        if (!voices[i].d) { pick = i; break; }
-        float rem = (1 - (voices[i].pos >> 16) / (float)voices[i].len) * (voices[i].gl + voices[i].gr);   // steal the quietest / most finished
-        if (rem < worst) { worst = rem; pick = i; }
-    }
-    Voice &v = voices[pick];
-    v.d = bank[e.snd].d.data(); v.len = (uint32_t)bank[e.snd].d.size(); v.pos = 0;
-    v.step = (uint32_t)(e.pitch * 65536); v.gl = e.gl; v.gr = e.gr;
+    for (int i = 0; i < NVOICE; i++) { if (!voices[i].d) { pick = i; break; } const float rem = (1 - voices[i].pos / (float)voices[i].len) * (voices[i].gl + voices[i].gr) + (voices[i].ui ? 1 : 0); if (rem < worst) { worst = rem; pick = i; } }   // steal the quietest / most finished
+    Voice &v = voices[pick]; v.d = pcm(s); v.len = s.len; v.pos = v.frac = 0; v.step = (uint32_t)(e.pitch * 65536.f * s.rate / RATE); v.gl = e.gl; v.gr = e.gr; v.lp = e.lp; v.y = 0; v.send = e.send; v.ui = e.ui != 0; duck = std::max(duck, e.duck * 0.01f);
 }
-static inline float smoothTo(float cur, float tgt, float k) { return cur + (tgt - cur) * k; }
-
-// mix n stereo frames into out (interleaved int16)
-static void mix(int16_t *out, int n) {
-    static float acc[BLOCK * 2];
-    while (rTail.load(std::memory_order_relaxed) != rHead.load(std::memory_order_acquire)) {
-        int t = rTail.load(std::memory_order_relaxed);
-        startVoice(ring[t]);
-        rTail.store((t + 1) & 63, std::memory_order_release);
+static inline void ease(float &c, float t, float k) { c += (t - c) * k; }
+static void mixVoice(Voice &v, int n) {
+    float *o = v.ui ? mu : mw; const float gl = v.gl, gr = v.gr, a = v.lp, send = v.send; float y = v.y; uint32_t pos = v.pos, fr = v.frac; const uint32_t st = v.step, last = v.len - 1; const int16_t *d = v.d;
+    for (int i = 0; i < n; i++) {
+        if (pos >= last) { v.d = 0; return; }
+        const float s0 = d[pos], s = (s0 + (d[pos + 1] - s0) * (fr * (1.f / 65536))) * (1.f / 32768); y += a * (s - y);
+        o[i * 2] += y * gl; o[i * 2 + 1] += y * gr; snd_[i] += y * send; fr += st; pos += fr >> 16; fr &= 65535;
     }
-    memset(acc, 0, sizeof(float) * 2 * n);
-    for (auto &v : voices) {
-        if (!v.d) continue;
-        for (int i = 0; i < n; i++) {
-            uint32_t ip = v.pos >> 16;
-            if (ip >= v.len) { v.d = 0; break; }
-            float s = v.d[ip] * (1.f / 32768.f);
-            acc[i * 2] += s * v.gl; acc[i * 2 + 1] += s * v.gr;
-            v.pos += v.step;
-        }
+    v.pos = pos; v.frac = fr; v.y = y;
+}
+static void mixLoop(int k, int n) {
+    LoopS &L = LS[k]; const LoopT &T = LT[k]; const int id = lpAt[k]; if (id < 0) return; const float g0 = L.gl, g1 = L.gr; ease(L.gl, T.gl, 0.14f); ease(L.gr, T.gr, 0.14f); if (L.gl + L.gr + g0 + g1 < 0.0008f) { L.gl = L.gr = 0; L.pitch = T.pitch; L.lp = T.lp; return; }
+    ease(L.pitch, T.pitch, 0.25f); ease(L.lp, T.lp, 0.2f); const Snd &s = bank[id]; const int ch = s.ch; const uint8_t *q = file + s.off; const uint32_t half = s.len / 2; if (!L.init) { L.init = true; for (int c = 0; c < ch; c++) { L.d[c].p = s.st[c * 2]; L.d[c].i = s.st[c * 2 + 1]; } }
+    const uint32_t step = (uint32_t)(std::max(0.05f, L.pitch) * 65536.f * s.rate / RATE); const float a = L.lp, dl = (L.gl - g0) / n, dr = (L.gr - g1) / n; float gl = g0, gr = g1;
+    for (int i = 0; i < n; i++) {
+        L.frac += step; while (L.frac >= 65536) { L.frac -= 65536; for (int c = 0; c < ch; c++) { const uint8_t v = q[c * half + (L.pos >> 1)]; L.a[c] = L.b[c]; L.b[c] = L.d[c].step(L.pos & 1 ? v >> 4 : v & 15); } if (++L.pos >= s.len) { L.pos = 0; for (int c = 0; c < ch; c++) { L.d[c].p = s.st[c * 2]; L.d[c].i = s.st[c * 2 + 1]; } } }
+        const float f = L.frac * (1.f / 65536); const float x = (L.a[0] + (L.b[0] - L.a[0]) * f) * (1.f / 32768); L.y[0] += a * (x - L.y[0]); float r = L.y[0]; if (ch == 2) { const float z = (L.a[1] + (L.b[1] - L.a[1]) * f) * (1.f / 32768); L.y[1] += a * (z - L.y[1]); r = L.y[1]; }
+        gl += dl; gr += dr; mw[i * 2] += L.y[0] * gl; mw[i * 2 + 1] += r * gr;
     }
-    // ---- loops: targets eased once per block, rendered per sample
-    const float k = 0.15f; LoopState &L = LS;
-    L.engG = smoothTo(L.engG, LPm.engG, k); L.engF = smoothTo(L.engF, LPm.engF, 0.25f); L.engB = smoothTo(L.engB, LPm.engBright, k);
-    L.skidG = smoothTo(L.skidG, LPm.skidG, 0.2f);
-    L.sirG = smoothTo(L.sirG, LPm.sirG, k); L.sirL = smoothTo(L.sirL, LPm.sirL, k); L.sirR = smoothTo(L.sirR, LPm.sirR, k);
-    L.heliG = smoothTo(L.heliG, LPm.heliG, 0.08f); L.heliL = smoothTo(L.heliL, LPm.heliL, k); L.heliR = smoothTo(L.heliR, LPm.heliR, k);
-    L.hoseG = smoothTo(L.hoseG, LPm.hoseG, 0.25f); L.rainG = smoothTo(L.rainG, LPm.rainG, 0.06f); L.rainBody = smoothTo(L.rainBody, LPm.rainBody, 0.1f);
-    if (L.engG > 0.002f) {
-        float aLp = lpA(300 + 1400 * L.engB), f = L.engF;
-        for (int i = 0; i < n; i++) {
-            L.engPh += f / RATE; if (L.engPh >= 1) { L.engPh -= 1; L.engSub = 1 - L.engSub; }
-            float saw = 2 * L.engPh - 1, pulse = L.engPh < 0.3f ? 1.f : -0.4f;
-            float fire = 0.75f + 0.25f * sinf(TAU * L.engPh * 0.5f + L.engSub * PI);   // uneven firing: lumpy
-            float s = L.engLp2.run(L.engLp.run((saw * 0.6f + pulse * 0.5f) * fire + noise() * 0.08f * L.engB, aLp), aLp);
-            acc[i * 2] += s * L.engG; acc[i * 2 + 1] += s * L.engG;
-        }
+}
+static void mixEngine(int k, int n) {
+    EngS &E = ES[k]; const EngT &T = ET[k]; const bool swap = T.id != E.id; const float g0 = E.gl, g1 = E.gr; ease(E.gl, swap ? 0 : T.gl, swap ? 0.4f : 0.12f); ease(E.gr, swap ? 0 : T.gr, swap ? 0.4f : 0.12f);
+    if (swap && E.gl + E.gr < 0.004f) { E.id = T.id; E.set = T.set; E.rpm = T.rpm; E.load = T.load; E.lp = T.lp; }
+    if (E.set < 0 || E.gl + E.gr + g0 + g1 < 0.0008f) return;
+    const float r0 = E.rpm, l0 = E.load; if (!swap) { ease(E.rpm, T.rpm, 0.30f); ease(E.load, T.load, 0.30f); ease(E.lp, T.lp, 0.2f); } const EngLayer *L = eng[E.set]; int i = 0; while (i < LAY - 2 && E.rpm > L[i + 1].rpm) i++;
+    float w = clampf((E.rpm - L[i].rpm) / (L[i + 1].rpm - L[i].rpm), 0, 1); const float wa = cosf(w * PI / 2), wb = sinf(w * PI / 2), on0 = l0, don = (E.load - l0) / n; float dgl = (E.gl - g0) / n, dgr = (E.gr - g1) / n, gl = g0, gr = g1, ph = E.ph, r = r0, on = on0, y = E.y; const float dr = (E.rpm - r0) / n, kph = 1.f / (120 * CYCLES * RATE), a = E.lp;
+    const EngLayer &A = L[i], &B = L[i + 1]; auto rd = [&](const EngLayer &q, int m) { const float p = ph * q.len[m]; int j = (int)p; const float f = p - j; const int len = (int)q.len[m]; if (j >= len) j = 0; const int j2 = j + 1 >= len ? 0 : j + 1; const float s = q.d[m][j]; return s + (q.d[m][j2] - s) * f; };
+    for (int s = 0; s < n; s++) {
+        r += dr; ph += r * kph; if (ph >= 1) ph -= 1; on += don; float x = 0; if (wa > 0.02f) x += wa * (rd(A, 1) * on + rd(A, 0) * (1 - on)); if (wb > 0.02f) x += wb * (rd(B, 1) * on + rd(B, 0) * (1 - on));
+        y += a * (x * (1.f / 32768) - y); gl += dgl; gr += dgr; mw[s * 2] += y * gl; mw[s * 2 + 1] += y * gr;
     }
-    if (L.skidG > 0.002f) {
-        float aLp = lpA(2600), aHp = lpA(500);
-        for (int i = 0; i < n; i++) {
-            L.skidV += (noise() * 0.02f - L.skidV * 0.002f);                         // wandering squeal pitch
-            L.skidPh += (980 + 260 * L.skidV + 40 * noise()) / RATE; L.skidPh -= floorf(L.skidPh);
-            float sq = sinf(TAU * L.skidPh) * 0.55f + sinf(TAU * L.skidPh * 2.01f) * 0.15f;
-            float n2 = L.skidLp.run(noise(), aLp); n2 -= L.skidHp.run(n2, aHp);
-            float s = (sq + n2 * 0.9f) * L.skidG;
-            acc[i * 2] += s; acc[i * 2 + 1] += s;
-        }
+    E.ph = ph; E.y = y;
+}
+// a street, not a cathedral: four short delay lines feeding each other, and the slap that comes back off the towers
+static float rv[4][2048], sl[8192]; static int rvAt = 0, slAt = 0; static float rvLp[4];
+static void mixReverb(int n) {
+    static const int D[4] = {1117, 1367, 1559, 1801}; if (revG < 0.001f && slap < 0.001f) return; const float fb = revFb * 0.5f;
+    for (int i = 0; i < n; i++) {
+        const float x = snd_[i] + 1e-12f; float o[4], sum = 0; for (int k = 0; k < 4; k++) { const float v = rv[k][(rvAt - D[k]) & 2047]; rvLp[k] += 0.38f * (v - rvLp[k]); o[k] = rvLp[k]; sum += o[k]; }
+        for (int k = 0; k < 4; k++) rv[k][rvAt] = x + (sum - 2 * o[k]) * fb; rvAt = (rvAt + 1) & 2047;
+        sl[slAt] = x; const float a = sl[(slAt - 3300) & 8191], b = sl[(slAt - 4700) & 8191]; slAt = (slAt + 1) & 8191; mw[i * 2] += (o[0] - o[2]) * revG + a * slap; mw[i * 2 + 1] += (o[1] - o[3]) * revG + b * slap;
     }
-    if (L.sirG > 0.002f) {
-        for (int i = 0; i < n; i++) {
-            L.sirT += 1.f / RATE; if (L.sirT > 3.4f) L.sirT -= 3.4f;
-            float m = 0.5f - 0.5f * cosf(TAU * L.sirT / 3.4f);                      // slow wail
-            L.sirPh += (620 + 760 * m) / RATE; L.sirPh -= floorf(L.sirPh);
-            float s = (sinf(TAU * L.sirPh) + 0.25f * sinf(TAU * L.sirPh * 3)) * L.sirG;
-            acc[i * 2] += s * L.sirL; acc[i * 2 + 1] += s * L.sirR;
-        }
-    }
-    if (L.heliG > 0.002f) {
-        float aLp = lpA(380);
-        for (int i = 0; i < n; i++) {
-            L.heliPh += 11.5f / RATE; if (L.heliPh >= 1) L.heliPh -= 1;
-            float env = expf(-L.heliPh * 7.f);
-            float s = (L.heliLp.run(noise(), aLp) * 3.f * (0.1f + env) + sinf(TAU * L.heliPh * 0.5f + PI * env) * env * 0.8f) * L.heliG;   // punchy thwup, little hiss
-            acc[i * 2] += s * L.heliL; acc[i * 2 + 1] += s * L.heliR;
-        }
-    }
-    if (L.hoseG > 0.002f) {
-        float a1 = lpA(6000), a2 = lpA(900);
-        for (int i = 0; i < n; i++) {
-            float x = L.hoseLp.run(noise(), a1); float s = (x - L.hoseLp2.run(x, a2)) * L.hoseG * (0.9f + 0.1f * noise());
-            acc[i * 2] += s; acc[i * 2 + 1] += s;
-        }
-    }
-    if (L.rainG > 0.002f) {   // rain: a wide hiss with drips in it; on a car roof it goes dull and drums
-        float a1 = lpA(5200 - 3900 * L.rainBody), a2 = lpA(420 - 260 * L.rainBody);
-        for (int i = 0; i < n; i++) {
-            float l = L.rnL.run(noise(), a1), r = L.rnR.run(noise(), a1); l -= L.rnL2.run(l, a2); r -= L.rnR2.run(r, a2);
-            if (noise() > 0.9994f - 0.0012f * L.rainBody) { L.drop = 0.5f + 0.5f * fabsf(noise()); L.dropF = (900 + 700 * noise()) * (1 - 0.75f * L.rainBody); }
-            L.drop *= 0.9975f; L.dropPh += L.dropF / RATE; L.dropPh -= floorf(L.dropPh);
-            float d = sinf(TAU * L.dropPh) * L.drop * (0.10f + 0.16f * L.rainBody), g = L.rainG * (1 + 0.8f * L.rainBody);
-            acc[i * 2] += (l + d) * g; acc[i * 2 + 1] += (r + d * 0.7f) * g;
-        }
-    }
-    L.scrG = smoothTo(L.scrG, LPm.scrG, 0.45f);
-    if (L.scrG > 0.002f) {   // coin on foil: gritty high noise that catches and lets go
-        float a1 = lpA(7200), a2 = lpA(2300);
-        for (int i = 0; i < n; i++) {
-            if (noise() > 0.985f) L.scrE = 0.55f + 0.45f * fabsf(noise()); L.scrE *= 0.9972f;
-            float x = L.scA.run(noise(), a1); float s = (x - L.scB.run(x, a2)) * L.scrG * (0.35f + L.scrE);
-            acc[i * 2] += s; acc[i * 2 + 1] += s;
-        }
-    }
-    // soft limiter (tanh-ish) -> int16
+}
+static void mix(int16_t *out, int n) {   // n stereo frames, n <= BLOCK
+    while (rTail.load(std::memory_order_relaxed) != rHead.load(std::memory_order_acquire)) { const int t = rTail.load(std::memory_order_relaxed); startVoice(ring[t]); rTail.store((t + 1) & 127, std::memory_order_release); }
+    memset(mw, 0, sizeof(float) * 2 * n); memset(mu, 0, sizeof(float) * 2 * n); memset(snd_, 0, sizeof(float) * n);
+    for (auto &v : voices) if (v.d) mixVoice(v, n);
+    if (nBank) { for (int k = 0; k < NLOOP; k++) mixLoop(k, n); if (engOk) for (int k = 0; k < NE; k++) mixEngine(k, n); }
+    ease(revG, tRevG, 0.05f); ease(revFb, tRevFb, 0.05f); ease(slap, tSlap, 0.05f); mixReverb(n);
+    ease(scrG, tScr, 0.45f); if (scrG > 0.002f) { static float e = 0, a = 0, b = 0; const float a1 = lpA(7200), a2 = lpA(2300); for (int i = 0; i < n; i++) { if (noise() > 0.985f) e = 0.55f + 0.45f * fabsf(noise()); e *= 0.9978f; a += a1 * (noise() - a); b += a2 * (a - b); const float s = (a - b) * scrG * (0.35f + e); mu[i * 2] += s; mu[i * 2 + 1] += s; } }   // a coin on foil: gritty high noise that catches and lets go
+    // ---- the radio
+    const float m0 = musL, m1 = musR; ease(musL, tMusL, 0.10f); ease(musR, tMusR, 0.10f); ease(musLp, tMusLp, 0.15f); duck *= powf(0.35f, n / (float)RATE); if (duck < 0.01f) duck = 0; const float dk = 1 - 0.75f * duck;
+    static float yl = 0, yr = 0, zl = 0, zr = 0; const float step = 1.f / n; bool dead = false;
+    for (int i = 0; i < n && !dead; i++) { if (musAt >= musLen && !musicNext()) { dead = true; break; } const float a = musLp, u = i * step, gl = (m0 + (musL - m0) * u) * dk, gr = (m1 + (musR - m1) * u) * dk; yl += a * (musBuf[0][musAt] - yl); yr += a * (musBuf[1][musAt] - yr); zl += a * (yl - zl); zr += a * (yr - zr); musAt++; mu[i * 2] += zl * gl; mu[i * 2 + 1] += zr * gr; }
+    ease(statG, tStatic, 0.3f); if (statG > 0.002f) { static float a = 0, b = 0, w = 0; for (int i = 0; i < n; i++) { w += 0.0007f * (noise() - w * 0.02f); a += 0.45f * (noise() - a); b += 0.08f * (a - b); const float s = (a - b) * statG * (0.6f + 6 * fabsf(w)); mu[i * 2] += s; mu[i * 2 + 1] += s; } }   // between stations
+    // ---- time standing still puts the world behind a door; then everything through a soft ceiling
+    ease(focus_, tFocus, 0.12f); static float f1[2], f2[2]; const float fa = focus_, vs = vSfx; const bool open_ = fa > 0.985f;
     for (int i = 0; i < n * 2; i++) {
-        float x = acc[i] * 0.8f;
-        if (x > 3) x = 3; else if (x < -3) x = -3;
-        x = x * (27 + x * x) / (27 + 9 * x * x);
-        out[i] = (int16_t)(x * 32000);
+        float w = mw[i]; const int c = i & 1; f1[c] += fa * (w - f1[c]); f2[c] += fa * (f1[c] - f2[c]); if (!open_) w = f2[c];
+        float x = w * vs + mu[i]; if (x > 3) x = 3; else if (x < -3) x = -3; x = x * (27 + x * x) / (27 + 9 * x * x); out[i] = (int16_t)(x * 32000);
     }
 }
 
 // ---------------------------------------------------------------- backends
 static bool on = false;
 #ifdef __vita__
-static int port = -1;
-static int16_t vbuf[2][BLOCK * 2];
-static int audioThread(SceSize, void *) {
-    int cur = 0;
-    for (;;) { mix(vbuf[cur], BLOCK); sceAudioOutOutput(port, vbuf[cur]); cur ^= 1; }
-    return 0;
-}
+static int port = -1; static int16_t vbuf[2][BLOCK * 2];
+static int audioThread(SceSize, void *) { int cur = 0; for (;;) { mix(vbuf[cur], BLOCK); sceAudioOutOutput(port, vbuf[cur]); cur ^= 1; } return 0; }
+static int readerThread(SceSize, void *) { for (;;) { if (!radioFill()) sceKernelDelayThread(12000); } return 0; }
 static void backendInit() {
-    port = sceAudioOutOpenPort(SCE_AUDIO_OUT_PORT_TYPE_BGM, BLOCK, RATE, SCE_AUDIO_OUT_MODE_STEREO);
-    if (port < 0) return;
-    int vol[2] = {SCE_AUDIO_VOLUME_0DB, SCE_AUDIO_VOLUME_0DB};
-    sceAudioOutSetVolume(port, (SceAudioOutChannelFlag)(SCE_AUDIO_VOLUME_FLAG_L_CH | SCE_AUDIO_VOLUME_FLAG_R_CH), vol);
-    // a bit above the game thread's priority, on the second user core
-    SceUID th = sceKernelCreateThread("sf_audio", audioThread, 0x10000100 - 16, 0x8000, 0, 0x20000, 0);
-    if (th < 0) return;
-    sceKernelStartThread(th, 0, 0);
-    on = true;
+    port = sceAudioOutOpenPort(SCE_AUDIO_OUT_PORT_TYPE_BGM, BLOCK, RATE, SCE_AUDIO_OUT_MODE_STEREO); if (port < 0) { plat_log("audio: port %x", port); return; }
+    int vol[2] = {SCE_AUDIO_VOLUME_0DB, SCE_AUDIO_VOLUME_0DB}; sceAudioOutSetVolume(port, (SceAudioOutChannelFlag)(SCE_AUDIO_VOLUME_FLAG_L_CH | SCE_AUDIO_VOLUME_FLAG_R_CH), vol);
+    SceUID th = sceKernelCreateThread("sf_audio", audioThread, 0x10000100 - 16, 0x8000, 0, 0x20000, 0); if (th < 0) return;   // the second user core, a bit above the game thread's priority
+    if (!tracks.empty()) { SceUID r = sceKernelCreateThread("sf_radio", readerThread, 0x10000100 + 8, 0x4000, 0, 0x20000, 0); if (r >= 0) sceKernelStartThread(r, 0, 0); }
+    sceKernelStartThread(th, 0, 0); on = true;
 }
 static void backendFrame() {}
 #else
@@ -377,129 +214,213 @@ static void wavHeader() {
     fseek(wav, 0, SEEK_END);
 }
 static void wavClose() { if (wav) { wavHeader(); fclose(wav); wav = 0; } }
-static void backendInit() {
-    const char *p = getenv("SF_AUDIO_WAV"); if (!p) return;
-    wav = fopen(p, "wb"); if (!wav) return;
-    wavHeader(); atexit(wavClose); on = true;
-}
+static void backendInit() { const char *p = getenv("SF_AUDIO_WAV"); if (!p) return; wav = fopen(p, "wb"); if (!wav) return; wavHeader(); atexit(wavClose); on = true; }
 static double lastT = -1;
 static void backendFrame() {
     if (!wav) return;
     double now = plat_time(), dt = plat_fixed_step() ? 1 / 30.0 : (lastT < 0 ? 1 / 30.0 : now - lastT);
     lastT = now; if (dt > 0.1) dt = 0.1;
-    wavAcc += dt * RATE;
-    int16_t b[BLOCK * 2];
-    while (wavAcc >= 1) {
-        int n = wavAcc > BLOCK ? BLOCK : (int)wavAcc;
-        mix(b, n); fwrite(b, 4, n, wav); wavBytes += n * 4; wavAcc -= n;
-    }
+    wavAcc += dt * RATE; int16_t b[BLOCK * 2]; for (int i = 0; i < 12 && radioFill(); i++) {}
+    while (wavAcc >= 1) { int n = wavAcc > BLOCK ? BLOCK : (int)wavAcc; mix(b, n); fwrite(b, 4, n, wav); wavBytes += n * 4; wavAcc -= n; }
     static int fr; if (++fr % 30 == 0) { wavHeader(); fflush(wav); }   // valid file even if killed
 }
 #endif
+double mixCost() {   // test harness: seconds of processor per second of sound, with everything going at once
+    int16_t b[BLOCK * 2]; for (int k = 0; k < NLOOP; k++) { LT[k].gl = LT[k].gr = 0.2f; LT[k].pitch = 1; LT[k].lp = 0.5f; } for (int k = 0; k < NE; k++) { ET[k].id = k + 1; ET[k].set = k; ET[k].rpm = 2500; ET[k].load = 0.6f; ET[k].gl = ET[k].gr = 0.2f; ET[k].lp = 0.6f; } tRevG = 0.3f; tMusL = tMusR = 0.4f;
+    const double t = plat_time(); for (int i = 0; i < 625; i++) { if (i % 8 == 0) for (int k = 0; k < NVOICE; k++) { const int h = rHead.load(); ring[h] = {(int16_t)fxAt[F_explosion][0], 0, 0, 0.1f, 0.1f, 1, 0.5f, 0.1f}; rHead.store((h + 1) & 127); } while (radioFill()) {} mix(b, BLOCK); } return (plat_time() - t) / 10;
+}
 
 // ---------------------------------------------------------------- game side
-static float boomT = -1, boomV;
-static float cashCool, crunchCool, punchCool, hoseT, scrT, scrK, throttle;
-static int lastMoney = -1; static bool soundThisFrame, popupPending;
+static float boomT = -1, boomV = 0, cashCool = 0, crunchCool = 0, punchCool = 0, hitCool = 0, hoseT = 0, scrT = 0, scrK = 0, throttle = 0, scrapeT = 0, scrapeK = 0, statT = 0, starCool = 0, uiCool = 0, textCool = 0;
+static int lastMoney = -1; static bool soundThisFrame = false, popupPending = false, rideCold = false; static float sideDoorT = -1;
+static float envSend = 0.2f, shut = 0;   // how much of a street there is for things to echo in; how closed-in you are (in a car, in a room)
+static int volS = 8, volM = 7, station = -1, picked = -2, cardStation = -1, cardTrack = -1; static float cardT = 0; static double clock_ = 0;
 
-static void place(float x, float z, float ref, float maxD, float &gl, float &gr) {
-    float dx = x - P.x, dz = z - P.z, d = sqrtf(dx * dx + dz * dz);
-    float g = d >= maxD ? 0 : (1 - d / maxD) * ref / (ref + d);
-    float yaw = cameraYaw(), rx = -cosf(yaw), rz = sinf(yaw);   // screen-right in world x,z
-    float pan = d > 0.5f ? (dx * rx + dz * rz) / d : 0; pan = clampf(pan * 0.8f, -0.8f, 0.8f);
-    float a = (pan + 1) * PI * 0.25f;
-    gl = g * cosf(a) * 1.4142f; gr = g * sinf(a) * 1.4142f;
+static void push(int snd, float gl, float gr, float pitch, float lp, float send, bool ui, int duckPc) {
+    const int h = rHead.load(std::memory_order_relaxed), n = (h + 1) & 127; if (snd < 0 || n == rTail.load(std::memory_order_acquire)) return;    // full: drop
+#ifndef __vita__
+    static const bool logOn = getenv("SF_AUDIO_LOG") != 0; if (logOn) printf("AUDIO: %.24s L%.2f R%.2f p%.2f lp%.2f\n", bank[snd].name, gl, gr, pitch, lp);
+#endif
+    ring[h] = {(int16_t)snd, (uint8_t)ui, (uint8_t)duckPc, gl, gr, pitch, lp, send}; rHead.store(n, std::memory_order_release);
 }
-static float jitter(float amt) { return 1 + noise() * amt; }
-static void play3d(int s, float x, float z, float vol, float ref, float maxD, float pitch) {
-    if (!on) return;
-    float gl, gr; place(x, z, ref, maxD, gl, gr);
-    if (gl + gr < 0.01f) return;
-    push(s, gl * vol, gr * vol, pitch);
+static float place(float x, float z, float ref, float maxD, float &gl, float &gr) {   // returns the distance
+    const float dx = x - P.x, dz = z - P.z, d = sqrtf(dx * dx + dz * dz), g = d >= maxD ? 0 : (1 - d / maxD) * ref / (ref + d), yaw = cameraYaw(), rx = -cosf(yaw), rz = sinf(yaw);   // screen-right in world x,z
+    float pan = d > 0.5f ? (dx * rx + dz * rz) / d : 0; pan = clampf(pan * 0.8f, -0.8f, 0.8f); const float a = (pan + 1) * PI * 0.25f; gl = g * cosf(a) * 1.4142f; gr = g * sinf(a) * 1.4142f; return d;
 }
-static void play2d(int s, float vol, float pitch = 1) { if (on) { push(s, vol, vol, pitch); soundThisFrame = true; } }
+static float jitter(float amt) { return 1 + (rnd01() * 2 - 1) * amt; }
+static int variant(int fx) { static uint8_t was[NFX]; const int n = fxN[fx]; if (n < 1) return -1; int k = n == 1 ? 0 : (int)(rnd01() * n) % n; if (n > 1 && k == was[fx]) k = (k + 1) % n; was[fx] = (uint8_t)k; return fxAt[fx][k]; }
+static float dull(float d) { return lpA(std::max(900.f, 15500 * expf(-d / 75)) * (1 - 0.72f * shut)); }   // the air takes the top off, and so does a shut window
+static void at(int fx, float x, float z, float vol, float ref, float maxD, float pitch = 1, int duckPc = 0, int which = -1) {
+    if (!on) return; float gl, gr; const float d = place(x, z, ref, maxD, gl, gr); gl *= vol * (1 - 0.35f * shut); gr *= vol * (1 - 0.35f * shut); if (gl + gr < 0.004f) return;
+    push(which >= 0 && which < fxN[fx] ? fxAt[fx][which] : variant(fx), gl, gr, pitch, dull(d), envSend * (gl + gr) * (0.5f + std::min(1.f, d / 50)), false, (int)(duckPc * std::min(1.f, gl + gr)));
+}
+static void flat(int fx, float vol, float pitch = 1, int duckPc = 0) { if (on) { vol *= volS * volS / 64.f; push(variant(fx), vol, vol, pitch, 1, 0, true, duckPc); soundThisFrame = true; } }
+static void close(int fx, float vol, float pitch = 1, float send = 0.3f) { if (on) push(variant(fx), vol, vol, pitch, 1, envSend * send * vol, false, 0); }   // yours: feet, hands, your own car
 
-void init() { buildBank(); backendInit(); }
+void init() { if (!plat_fixed_step()) for (int i = (int)(fmod(plat_time() * 1e6, 4000)); i > 0; i--) rnd01(); loadBank(); loadRadio(); backendInit(); wantTrack = -1; plat_log("audio: %d sounds, %d stations", nBank, (int)stations.size()); }
 void shot(int w, float x, float z) {
-    int s = w == weapons::W_SMG ? S_SMG : w == weapons::W_SHOTGUN ? S_SHOTGUN : S_PISTOL;
-    play3d(s, x, z, s == S_SMG ? 0.55f : 0.65f, 14, 180, jitter(0.05f));
+    float gl, gr; const float d = place(x, z, 14, 260, gl, gr); const int F = w == weapons::W_SMG ? F_smg : w == weapons::W_SHOTGUN ? F_shotgun : F_pistol;
+    if (d > 62) { at(w == weapons::W_SHOTGUN ? F_shotgun_far : F_pistol_far, x, z, 1.5f, 40, 300, jitter(0.07f), 20); return; }
+    at(F, x, z, F == F_smg ? 0.50f : F == F_shotgun ? 0.78f : 0.62f, 16, 200, jitter(0.035f), F == F_shotgun ? 60 : 38);
 }
-void punch(bool hit, float x, float z) {
-    if (punchCool > 0) return;
-    punchCool = 0.1f;
-    play3d(hit ? S_PUNCH : S_WHOOSH, x, z, hit ? 0.8f : 0.5f, 10, 60, jitter(0.08f));
+void emptyGun() { close(F_gun_empty, 0.5f); }
+void casing(float x, float z) { static float cool = 0; static double was = 0; if (clock_ - was < 0.05 && cool > 0) return; cool = 1; was = clock_; at(F_casing, x, z, 0.26f, 8, 30, jitter(0.12f)); }
+void bullet(int what, float x, float z) { if (hitCool > 0) return; hitCool = 0.035f; at(what == 1 ? F_bullet_metal : what == 2 ? F_bullet_glass : F_bullet_hit, x, z, what == 1 ? 0.5f : 0.42f, 10, 90, jitter(0.10f)); }
+void bullseye() { flat(F_bullseye, 0.55f); }
+void punch(bool hit, float x, float z) { if (punchCool > 0) return; punchCool = 0.09f; at(hit ? F_punch : F_whoosh, x, z, hit ? 0.75f : 0.38f, 10, 60, jitter(0.08f), hit ? 15 : 0); }
+void strike(int hit, int kind, float x, float z) {   // your own: what it landed as
+    if (hit <= 0) { at(F_whoosh, x, z, kind >= 2 ? 0.5f : 0.4f, 10, 60, (kind >= 2 ? 0.86f : 1.f) * jitter(0.06f)); return; }
+    if (hit == peds::HIT_COUNTER) { at(F_counter, x, z, 0.8f, 12, 60, 1, 30); at(F_punch_big, x, z, 0.6f, 12, 60, jitter(0.05f)); } else if (kind == 3) at(F_clothesline, x, z, 0.85f, 12, 60, 1, 30); else if (hit == peds::HIT_FLOOR) at(F_punch_big, x, z, 0.85f, 12, 60, jitter(0.05f), 30); else at(F_punch, x, z, 0.75f, 12, 60, jitter(0.07f), 15);
 }
-void explosion(float x, float z) { play3d(S_BOOM, x, z, 1.0f, 30, 400, jitter(0.06f)); }
+void bodyFall(float x, float z) { at(F_body_fall, x, z, 0.6f, 9, 50, jitter(0.08f)); }
+void explosion(float x, float z) { float gl, gr; if (place(x, z, 30, 400, gl, gr) > 95) at(F_explosion_far, x, z, 1.3f, 60, 520, jitter(0.05f), 40); else at(F_explosion, x, z, 0.95f, 40, 400, jitter(0.05f), 90); }
 void carBumps() {
-    if (crunchCool > 0) return;
-    float best = 0; const Car *bc = 0;
-    for (auto &c : cars) if (c.bump > best) { best = c.bump; bc = &c; }
-    if (!bc || best < 0.28f) return;
-    float v = clampf(best / 1.6f, 0.15f, 1.f);
-    play3d(S_CRUNCH, bc->x, bc->z, 0.35f + 0.65f * v, 14, 160, (1.15f - 0.3f * v) * jitter(0.05f));
-    crunchCool = 0.12f;
+    float best = 0, graze = 0; const Car *bc = 0; for (auto &c : cars) { if (c.bump > best) { best = c.bump; bc = &c; } if (P.car >= 0 && &c == &cars[P.car]) graze = c.bump; }
+    if (graze > 0.02f && P.car >= 0 && fabsf(carSpeed(cars[P.car])) > 5) { scrapeT = 0.12f; scrapeK = clampf(fabsf(carSpeed(cars[P.car])) / 22, 0.2f, 1); }
+    if (crunchCool > 0 || !bc || best < 0.22f) return; const float v = clampf(best / 1.6f, 0.15f, 1.f);
+    if (best > 0.85f) { at(F_crash_heavy, bc->x, bc->z, 0.45f + 0.5f * v, 16, 170, (1.08f - 0.16f * v) * jitter(0.05f), (int)(60 * v)); if (best > 1.5f) at(F_glass_smash, bc->x, bc->z, 0.4f, 12, 90, jitter(0.08f)); } else at(F_crash_light, bc->x, bc->z, 0.30f + 0.6f * v, 13, 130, (1.1f - 0.1f * v) * jitter(0.07f), 20); crunchCool = 0.13f;
 }
+void broke(float x, float z, int kind) { at(kind == 1 ? F_glass_smash : kind == 2 ? F_garbage_lid : F_prop_break, x, z, 0.6f, 12, 90, jitter(0.10f)); }
 void playerInput(float t) { throttle = t; }
 void hose() { hoseT = 0.12f; }
 void scratch(float k) { scrT = 0.07f; scrK = k; }
-void win(int n) { play2d(n <= 0 ? S_WIN0 : n == 1 ? S_WIN1 : S_JACKPOT, 0.8f); }
+void win(int n) { flat(n <= 0 ? F_win_small : n == 1 ? F_win_mid : F_jackpot, 0.6f, 1, n > 1 ? 80 : 30); }
 void thunder(float delay, float vol) { boomT = delay; boomV = vol; }
-void critter(int k, float x, float z, float pitch) { static const int SN[7] = {S_BARK, S_SQUAWK, S_BONGO, S_BONGO, S_QUACK, S_CRUNCH, S_PLINK}; static const float V[7] = {0.5f, 0.32f, 0.4f, 0.36f, 0.3f, 0.7f, 0.5f}; if (k >= 0 && k < 7) play3d(SN[k], x, z, V[k], 12, 110, pitch * (k == 3 ? 1.38f : 1.f)); }
-void lock(int k, float x, float z) {
-    static const int SN[9] = {S_SNAP, S_SETP, S_CLUNK, S_OPENL, S_GLASS, S_HONK, S_PSST, S_TICK, S_HUSH}; static const float V[9] = {0.6f, 0.6f, 0.65f, 0.7f, 0.85f, 0.5f, 0.6f, 0.35f, 0.5f}; if (k < 0 || k > 8) return;
-    if (x < 0) play2d(SN[k], V[k]); else play3d(SN[k], x, z, V[k], 10, k == 5 ? 130 : 70, 1.f);
+void critter(int k, float x, float z, float pitch) {   // town.cpp's list
+    static const int SN[7] = {F_sealion, F_parrot, F_busker_bongo, F_busker_bongo, F_duck, F_crash_light, F_street_piano}; static const float V[7] = {0.55f, 0.4f, 0.5f, 0.45f, 0.4f, 0.6f, 0.6f}; if (k >= 0 && k < 7) at(SN[k], x, z, V[k], 12, 110, pitch * (k == 3 ? 1.38f : 1.f));
 }
-void pickup() { play2d(S_CHIME, 0.6f); }
-void ui(int kind) { if (kind < 0) return; play2d(kind == 1 ? S_ACCEPT : kind == 2 ? S_BACK : S_BLIP, 0.6f); }
+void honk(uint32_t id, float x, float z, float vol) { at(F_horn, x, z, 0.5f * vol, 14, 130, 0.96f + 0.08f * ((id * 2654435761u >> 20) & 15) / 15.f, 0, (int)(id * 2654435761u >> 28) % 3); }
+void lock(int k, float x, float z) {
+    static int snap = -2, psst = -1, hush = -1; if (snap == -2) { snap = findSnd("snap_1"); psst = findSnd("psst_1"); hush = findSnd("hush_1"); } if (!on) return;
+    float gl = 1, gr = 1, d = 0; const float V[9] = {0.6f, 0.6f, 0.6f, 0.6f, 0.75f, 0.5f, 0.6f, 0.4f, 0.55f}; if (k < 0 || k > 8) return; if (x >= 0) d = place(x, z, 10, k == 5 ? 130 : 70, gl, gr); if (gl + gr < 0.01f) return;
+    if (k == 5 && x >= 0) { honk((uint32_t)(x * 3) ^ (uint32_t)(z * 7), x, z, 1); return; } const int s = k == 0 ? snap : k == 6 ? psst : k == 8 ? hush : variant(k == 1 || k == 7 ? F_safe_click : k == 2 ? F_thing_hit : k == 3 ? F_safe_open : k == 4 ? F_glass_smash : F_horn);
+    push(s, gl * V[k], gr * V[k], k == 7 ? 1.5f : k == 2 ? 1.35f : 1, x < 0 ? 1 : dull(d), 0.1f * envSend, x < 0, 0);
+}
+void pickup() { flat(F_pickup, 0.5f); }
+void item() { flat(F_item_get, 0.5f); }
+void bag(bool up) { flat(up ? F_bag_lift : F_bag_drop, 0.6f); }
+void ui(int k) { static const int SN[6] = {F_ui_move, F_ui_accept, F_ui_back, F_ui_tab, F_ui_deny, F_wheel_tick}; static const float V[6] = {0.55f, 0.6f, 0.55f, 0.6f, 0.6f, 0.7f}; if (k < 0 || k > 5 || (k == 0 && uiCool > 0)) return; uiCool = 0.03f; flat(SN[k], V[k]); }
+void mapLock() { flat(F_map_lock, 0.6f); }
+void waypoint(int k) { flat(k == 2 ? F_arrived : F_waypoint_set, 0.6f, k == 1 ? 0.8f : 1); }
 void popup() { popupPending = true; }
-void wasted() { play2d(S_WASTED, 0.85f); }
-void busted() { play2d(S_BUSTED, 0.8f); }
+void text(bool mine) { if (textCool > 0) return; textCool = 0.25f; flat(mine ? F_phone_send : F_phone_buzz, mine ? 0.45f : 0.55f); }
+void pass() { flat(F_mission_pass, 0.7f, 1, 100); }
+void bell(float x, float z) { at(F_cable_bell, x, z, 0.6f, 18, 160); }
+void spray() { flat(F_spray, 0.5f); }
+void wasted() { flat(F_wasted, 0.75f, 1, 100); }
+void busted() { flat(F_busted, 0.7f, 1, 100); }
+void rideOn(bool cold) { rideCold = cold; }
+void step(float speed, bool crouch) {   // a foot just came down
+    if (!on || P.car >= 0 || P.y > world::height(P.x, P.z) + 0.8f) return; const uint8_t c = world::cellAt(P.x, P.z); const bool in = home::active() || rob::inActiveRoom(P.x, P.z), wood = c == world::C_PIER && !in, soft = !in && (c == world::C_PARK || c == world::C_BEACH || c == world::C_LOT);
+    const float v = (crouch ? 0.05f : speed > 8.4f ? 0.30f : speed > 4.6f ? 0.22f : 0.13f) * (soft ? 0.9f : 1.f); close(wood ? F_step_wood : soft ? F_step_soft : F_step_hard, v, jitter(0.07f) * (speed > 8.4f ? 1.06f : 1), 0.35f); if (weather::wetness() > 0.4f && !in && !crouch) close(F_step_soft, v * 0.6f, 1.5f * jitter(0.1f), 0.1f);
+}
+void nearMiss(uint32_t id, float x, float z) { at(F_whoosh, x, z, 0.5f, 14, 60, 0.6f * jitter(0.05f)); if (rnd01() < 0.65f) honk(id, x, z, 1); }
+
+// ---------------------------------------------------------------- engines: a gearbox for each one you can hear
+struct Box_ { uint32_t id = 0; int g = 0; float shiftT = 0, rpm = 800, was = 0, dist = 0; bool fresh = true; }; static Box_ box[NE];
+static int engSet(int t) { return t == CAR_VELA ? E_SPORT : t == CAR_PICO ? E_HATCH : t == CAR_CRUISER || t == CAR_BISON ? E_V8 : t == CAR_MULE || t == CAR_ENGINE || t == CAR_AMBULANCE ? E_TRUCK : t == CAR_SPEEDER ? E_BOAT : t == CAR_JETSKI ? E_SKI : E_I4; }
+static float runEngine(Box_ &b, const Car &c, float load, float dt, bool mine, float &loadOut) {
+    const int set = engSet(c.type); const float idle = eng[set][0].rpm, red = eng[set][LAY - 1].rpm * 1.03f, span = red - idle, top = CAR_TYPES[c.type].top * 1.04f, sp = sqrtf(c.vx * c.vx + c.vz * c.vz), k = 12 * dt; if (b.fresh) { b.g = 0; b.shiftT = 0; b.rpm = idle; }
+    if (isBoat(c.type)) { b.rpm += (idle + span * clampf(0.10f + 0.75f * load * (0.45f + 0.55f * sp / top) + 0.15f * sp / top, 0, 1) - b.rpm) * std::min(1.f, 4 * dt); loadOut = load; b.fresh = false; return b.rpm; }
+    const int n = set == E_SPORT || set == E_TRUCK ? 5 : 4; auto gt = [&](int g) { return top * powf((g + 1) / (float)n, 0.82f); };
+    if (b.shiftT > 0) b.shiftT -= dt;
+    else { const float u = sp / gt(b.g), keen = 0.60f + 0.40f * load; if (u > 0.90f * keen && b.g < n - 1) { b.g++; b.shiftT = set == E_TRUCK ? 0.34f : 0.20f; if (mine) { close(F_gear, 0.30f, jitter(0.06f), 0); } } else if (b.g > 0 && sp < gt(b.g - 1) * 0.46f * keen) { b.g--; b.shiftT = 0.10f; } }
+    if (b.fresh) { while (b.g < n - 1 && sp > gt(b.g) * 0.7f) b.g++; }
+    float want = idle + span * clampf(sp / gt(b.g), 0, 1); if (sp < 7) want = std::max(want, idle + span * load * 0.36f * (1 - sp / 9)); if (mine && c.skid > 0.3f && load > 0.3f) want += span * 0.16f * c.skid * load; if (c.air) want += span * 0.25f * load; if (b.fresh) b.rpm = want; b.rpm += (std::min(want, red) - b.rpm) * std::min(1.f, k); b.fresh = false;
+    loadOut = b.shiftT > 0.05f ? 0 : load; if (mine && sp < 0.6f && load < 0.05f) b.rpm += span * 0.004f * sinf((float)clock_ * 5.1f); return b.rpm;
+}
+
+// ---------------------------------------------------------------- radio
+int stationCount() { return (int)stations.size(); }
+const char *stationName(int i) { return i >= 0 && i < (int)stations.size() ? stations[i].name : "RADIO OFF"; }
+int stationNow() { return station; }
+static void tune(int s) {   // they've all been playing the whole time: you come in wherever the tune's got to
+    if (s < 0 || s >= (int)stations.size()) { station = -1; return; } station = s; int total = 0, first = -1; for (int i = 0; i < (int)tracks.size(); i++) if ((int)tracks[i].st == s) { if (first < 0) first = i; total += tracks[i].blocks; } if (first < 0) return;
+    int at_ = (int)fmod(clock_ * RATE / BL + s * 977.0, (double)total); for (int i = first; i < (int)tracks.size(); i++) if ((int)tracks[i].st == s) { if (at_ < (int)tracks[i].blocks) { wantTrack = i; wantBlock = at_; break; } at_ -= tracks[i].blocks; }
+    wantGen.fetch_add(1, std::memory_order_release); statT = 0.24f;
+}
+void radioStep(int d) { if (stations.empty()) return; const int n = (int)stations.size() + 1; int s = station < 0 ? (int)stations.size() : station; s = (s + d + n) % n; picked = s == (int)stations.size() ? -1 : s; tune(picked); if (picked < 0) statT = 0.1f; cardT = 4.2f; cardStation = picked; cardTrack = -2; flat(F_ui_tab, 0.4f); }
+bool radioCard(const char *&name, const char *&line, const char *&by, float &t) {
+    if (cardT <= 0) return false; t = cardT; if (cardStation < 0) { name = "RADIO OFF"; line = "JUST YOU AND THE ENGINE"; by = ""; return true; } const Station &s = stations[cardStation]; name = s.name; const int k = nowTrack; if (k >= 0 && k < (int)tracks.size() && (int)tracks[k].st == cardStation) { line = tracks[k].title; by = tracks[k].artist; } else { line = s.tag; by = ""; } return true;
+}
+const char *advert(int &st) { if (station < 0) return 0; static int k = 0; st = station; return stations[station].ad[k++ % 3]; }
+int volume(int which) { return which ? volM : volS; }
+void setVolume(int which, int v) { v = v < 0 ? 10 : v > 10 ? 0 : v; (which ? volM : volS) = v; }
+
+// ---------------------------------------------------------------- what the place sounds like
+static void loopTo(int k, float g, float pitch = 1, float lp = 1, float pan = 0) { LT[k].gl = g * (1 - std::max(0.f, pan)); LT[k].gr = g * (1 + std::min(0.f, pan)); LT[k].pitch = pitch; LT[k].lp = lp; }
+struct Env { float down = 0, street = 0, park = 0, shore = 0, ware = 0, wind = 0, crowd = 0, room = 0, club = 0; }; static Env E, T; static float shoreX = 0, shoreZ = 0;
+static void sense() {
+    Env e; int sea = 0, park = 0, n = 0, tall = 0, ware = 0; float sx = 0, sz = 0, nearSea = 1e9f;
+    for (int r = 0; r < 3; r++) for (int i = 0; i < (r ? 8 : 1); i++) { const float R_ = r * 34.f, a = i * PI / 4 + r * 0.4f, x = P.x + sinf(a) * R_, z = P.z + cosf(a) * R_; const uint8_t c = world::cellAt(x, z); n++; if (c == world::C_WATER || c == world::C_BEACH) { sea++; sx += x; sz += z; nearSea = std::min(nearSea, R_); } if (c == world::C_PARK) park++; const int d = world::districtAt(x, z); if (d >= 0) { const int s = world::DISTRICTS[d].style; tall += s == world::S_TOWER || s == world::S_MID; ware += s == world::S_WARE; } }
+    const float inv = 1.f / n; e.shore = sea ? clampf(1.25f - nearSea / 60, 0, 1) * clampf(sea * inv * 3, 0.3f, 1) : 0; if (sea) { shoreX = sx / sea; shoreZ = sz / sea; } e.park = clampf(park * inv * 1.6f, 0, 1); e.down = tall * inv; e.ware = ware * inv; e.street = clampf(1 - e.down - e.ware - e.park * 0.7f, 0, 1); const float dry = 1 - 0.6f * e.shore; e.down *= dry; e.street *= dry; e.ware *= dry;
+    const uint8_t here = world::cellAt(P.x, P.z); e.wind = here == world::C_BRIDGE ? 1.f : clampf((P.y - 30) / 40, 0, 0.7f); if (isBoat(P.car >= 0 ? cars[P.car].type : 0)) e.wind = 0.5f;
+    int folk = 0; for (auto &p : peds::list) if (p.state != PED_DEAD && p.state != PED_DOWN && fabsf(p.x - P.x) + fabsf(p.z - P.z) < 30) folk++; e.crowd = clampf((folk - 3) / 12.f, 0, 1); if (home::active() || rob::inActiveRoom(P.x, P.z)) e.room = 1;
+    const float cx = P.x - 2750, cz = P.z - 3200; e.club = clampf(1 - sqrtf(cx * cx + cz * cz) / 34, 0, 1); T = e;
+}
+struct Amb { int fx; float every, vol, near_, far_; }; enum { A_GULL, A_DOG, A_CAT, A_CROW, A_COO, A_SIREN, A_HORN, A_BRAKE, A_LID, A_XWALK, A_FOG, A_SHIP, NAMB };
+static const Amb AMB[NAMB] = {{F_gull, 7, 0.34f, 20, 60}, {F_dog_bark, 26, 0.30f, 30, 80}, {F_cat, 70, 0.26f, 20, 50}, {F_crow, 34, 0.26f, 20, 60}, {F_pigeon_coo, 20, 0.20f, 8, 25}, {F_distant_siren, 55, 0.26f, 60, 120}, {F_distant_horn, 13, 0.22f, 50, 110}, {F_bus_airbrake, 48, 0.24f, 30, 70}, {F_garbage_lid, 60, 0.26f, 20, 60}, {F_crosswalk_beep, 17, 0.16f, 14, 30}, {F_foghorn, 34, 0.42f, 80, 200}, {F_ship_horn, 80, 0.26f, 90, 200}};
+static float ambT[NAMB]; static bool ambInit = false;
+static void ambience(float dt, float night) {
+    if (!ambInit) { ambInit = true; for (int i = 0; i < NAMB; i++) ambT[i] = AMB[i].every * rnd01(); } const float day = 1 - night, rain = weather::rain(), out = 1 - E.room, built = E.down + E.street + E.ware;
+    const float W[NAMB] = {E.shore * (0.25f + day) * (1 - 0.7f * rain), (E.street + 0.4f * E.ware) * (0.6f + 0.6f * night) * (1 - 0.5f * rain), (E.street + E.down * 0.5f) * night, (E.park + 0.25f * E.street) * day * (1 - rain), (E.down + 0.4f * E.street) * day * (1 - rain), E.down + 0.6f * E.street, (E.down + 0.5f * E.street) * (0.45f + 0.75f * day), E.down, (E.down * 0.6f + E.street) * night, E.down * day, clampf(weather::fog() * 1.6f + E.shore * night * 0.5f, 0, 1.2f), E.shore};
+    for (int i = 0; i < NAMB; i++) { ambT[i] -= dt * W[i] * out; if (ambT[i] > 0) continue; ambT[i] = AMB[i].every * (0.55f + 0.9f * rnd01()); float a = rnd01() * 2 * PI, d = AMB[i].near_ + (AMB[i].far_ - AMB[i].near_) * rnd01(), x = P.x + sinf(a) * d, z = P.z + cosf(a) * d; if (i == A_GULL || i == A_SHIP || i == A_FOG) { const float dx = shoreX - P.x, dz = shoreZ - P.z, l = sqrtf(dx * dx + dz * dz); if (l > 1 && E.shore > 0.05f) { x = P.x + dx / l * d + (rnd01() - 0.5f) * d; z = P.z + dz / l * d + (rnd01() - 0.5f) * d; } } at(AMB[i].fx, x, z, AMB[i].vol, 400, 1500, jitter(0.05f)); }
+    static int hourWas = -1; const int h = (int)(minutes / 60); if (hourWas >= 0 && h != hourWas && h >= 7 && h <= 21 && built > 0.3f) at(F_church_bell, P.x + 90, P.z - 60, 0.3f, 400, 1500); hourWas = h;
+}
+static void traffic_(float dt) {   // somebody's always got something to say about your parking
+    static float t = 0; if ((t -= dt) > 0) return; t = 0.5f; for (auto &c : cars) { if (c.wrecked || c.ai != AI_TRAFFIC || !c.hasDriver || c.cop) continue; const float dx = P.x - c.x, dz = P.z - c.z, d2 = dx * dx + dz * dz; if (d2 > 45 * 45) continue; const float f = dx * sinf(c.h) + dz * cosf(c.h), l = fabsf(dx * cosf(c.h) - dz * sinf(c.h)); const bool me = f > 0 && f < 11 && l < 3 && fabsf(carSpeed(c)) < 1.5f; if ((me && rnd01() < 0.30f) || (c.waitT > 2.4f && rnd01() < 0.10f)) { honk(c.id, c.x, c.z, me ? 1.f : 0.7f); t = 1.6f + rnd01() * 1.5f; return; } }
+}
 
 void update() {
-    if (!on) return;
-    static double lt = -1; double now = plat_time();
-    float dt = plat_fixed_step() || lt < 0 ? 1 / 30.f : clampf((float)(now - lt), 0.f, 0.1f); lt = now;
-    cashCool -= dt; crunchCool -= dt; punchCool -= dt; hoseT -= dt; scrT -= dt;
-    if (lastMoney >= 0 && money > lastMoney && cashCool <= 0) { play2d(S_CASH, 0.6f); cashCool = 0.25f; }
-    lastMoney = money;
-    if (boomT >= 0 && (boomT -= dt) < 0) { bool s = soundThisFrame; play2d(S_THUNDER, boomV, jitter(0.12f)); soundThisFrame = s; }
-    if (popupPending && !soundThisFrame) play2d(S_POPUP, 0.45f);
-    popupPending = soundThisFrame = false;
+    static double lt = -1; const double now = plat_time(); const float dt = plat_fixed_step() || lt < 0 ? 1 / 30.f : clampf((float)(now - lt), 0.f, 0.1f); lt = now; clock_ += dt; if (cardT > 0) cardT -= dt; if (!on) return;
+    for (float *t : {&cashCool, &crunchCool, &punchCool, &hitCool, &hoseT, &scrT, &scrapeT, &statT, &starCool, &uiCool, &textCool}) *t -= dt;
+    const bool wheel = wheels::active(), menu = ui::active() || act::modal(), still = menu || wheel; static bool wheelWas = false, menuWas = false; if (wheel && !wheelWas) flat(F_wheel_open, 0.6f); if (ui::active() != menuWas) flat(ui::active() ? F_ui_open : F_ui_close, 0.5f); wheelWas = wheel; menuWas = ui::active();
+    if (lastMoney >= 0 && money > lastMoney && cashCool <= 0) { flat(F_cash, 0.45f); cashCool = 0.3f; } else if (lastMoney >= 0 && money < lastMoney && menu && cashCool <= 0) { flat(F_buy, 0.45f); cashCool = 0.3f; } lastMoney = money;
+    if (boomT >= 0 && (boomT -= dt) < 0) { const float a = rnd01() * 0.5f - 0.25f; push(variant(F_thunder), boomV * (0.75f + a), boomV * (0.75f - a), jitter(0.10f), lpA(9000 * (1 - 0.7f * shut)), 0.1f, false, 25); }
+    static int starWas = 0; const int st = (int)police::stars(); if (st != starWas && playing()) { if (st > starWas && starCool <= 0) { flat(F_star_up, 0.5f, 0.94f + 0.03f * st, 40); starCool = 1; } else if (!st) flat(F_stars_gone, 0.5f); } starWas = st;
+    if (popupPending && !soundThisFrame) flat(F_popup, 0.40f); popupPending = soundThisFrame = false;
 
-    bool menu = ui::active();
-    // engine + tyres of the player's car
-    float engG = 0, skidG = 0, engF = 40, bright = 0;
-    if (P.car >= 0 && P.car < (int)cars.size() && !menu) {
-        const Car &c = cars[P.car];
-        if (!c.wrecked && !P.hide) {
-            float sp = fabsf(carSpeed(c)), top = CAR_TYPES[c.type].top;
-            // fake gearbox: rpm climbs through each gear then drops
-            float g = sp / (top * 0.25f + 1); int gear = (int)g; if (gear > 3) gear = 3;
-            float rpm = gear >= 3 ? clampf(0.45f + (g - 3) * 0.5f, 0.45f, 1.f) : 0.3f + 0.7f * (g - gear);
-            rpm = fmaxf(rpm, 0.2f + 0.25f * throttle);
-            float base = (c.type == CAR_MULE || c.type == CAR_ENGINE || c.type == CAR_BISON) ? 0.72f : c.type == CAR_FEROCE ? 1.15f : 1.f;
-            engF = (28 + 85 * rpm) * base;
-            bright = clampf(0.2f + 0.8f * fabsf(throttle), 0, 1);
-            engG = 0.07f + 0.11f * bright;   // quiet when coasting: no drone
-            if (!c.air && c.skid > 0.35f && sp > 4) skidG = (c.skid - 0.35f) / 0.65f * clampf(sp / 12, 0, 1) * 0.32f;
+    // ---- where you are
+    static float senseT = 0; if ((senseT -= dt) <= 0) { senseT = 0.25f; sense(); } { const float k = std::min(1.f, dt * 1.1f); for (int i = 0; i < (int)(sizeof E / sizeof(float)); i++) ((float *)&E)[i] += (((float *)&T)[i] - ((float *)&E)[i]) * (i == 7 ? std::min(1.f, dt * 6) : k); }
+    const float hr = minutes / 60.f, night = clampf(hr < 12 ? (6.6f - hr) / 1.2f : (hr - 19) / 1.5f, 0, 1), rain = weather::rain(); const bool inCar = P.car >= 0 && P.car < (int)cars.size(), boat = inCar && isBoat(cars[P.car].type); shut += ((E.room > 0.5f ? 0.85f : inCar && !boat ? 0.42f : 0) - shut) * std::min(1.f, dt * 7);
+    envSend = E.room > 0.5f ? 0.5f : 0.10f + 0.34f * E.down + 0.18f * E.street + 0.24f * E.ware; tRevG = still ? 0.1f : 0.32f; tRevFb = E.room > 0.5f ? 0.55f : 0.60f + 0.16f * E.down; tSlap = E.room > 0.5f ? 0 : 0.20f * E.down + 0.12f * E.ware;
+    const float bed = 0.60f * (1 - 0.45f * shut), lpB = lpA(15000 * (1 - 0.80f * shut)), dayK = 1 - 0.55f * night, dr = 1 - 0.35f * rain;
+    loopTo(L_bed_downtown, bed * E.down * dayK * dr, 1, lpB); loopTo(L_bed_streets, bed * 0.9f * E.street * dayK * dr, 1, lpB); loopTo(L_bed_night, bed * night * dr * (1 - 0.4f * E.down) * (1 - 0.5f * E.shore), 1, lpB); loopTo(L_bed_park, bed * E.park * (1 - 0.75f * night) * (1 - 0.8f * rain), 1, lpB);
+    { float gl, gr; place(shoreX, shoreZ, 60, 400, gl, gr); const float p = E.shore > 0.02f ? clampf((gr - gl) / (gr + gl + 1e-4f), -0.6f, 0.6f) : 0; loopTo(L_bed_shore, bed * 1.1f * E.shore, 0.93f, lpB, p); }
+    loopTo(L_bed_wind, bed * (0.15f * E.shore + E.wind + 0.35f * weather::amount(weather::OVERCAST) + 0.3f * rain) * (1 - E.room), 1, lpB); loopTo(L_bed_crowd, bed * 0.75f * E.crowd * (1 - E.room), 1, lpB); loopTo(L_bed_warehouse, bed * 0.9f * E.ware * dr, 1, lpB); loopTo(L_bed_room, 0.45f * E.room, 1, 1); loopTo(L_bed_club, 0.75f * E.club * (0.3f + 0.7f * night), 1, lpA(500 + 900 * E.club));
+    loopTo(L_rain, 0.62f * rain * (E.room > 0.5f ? 0.35f : inCar && !boat ? 0.40f : 1), 1, lpA(E.room > 0.5f ? 1800 : 15000 * (1 - 0.6f * shut))); loopTo(L_rain_roof, 0.7f * rain * (inCar && !boat ? 1 : E.room > 0.5f ? 0.4f : 0));
+    if (!still) { ambience(dt, night); traffic_(dt); }
+
+    // ---- your car, and the two nearest others
+    Car *me = inCar ? &cars[P.car] : 0; const bool runs = me && !me->wrecked && !P.hide && me->type != CAR_TRAM; static uint32_t was = 0; static float startT = 0; const uint32_t id = me ? me->id : 0;
+    if (id != was) { if (id && !boat) { close(F_door_close, 0.5f); if (rideCold) { close(F_car_start, 0.5f); startT = 0.82f; } } else if (!id && playing() && was) { close(F_door_open, 0.42f); sideDoorT = 0.45f; } was = id; rideCold = false; box[0].fresh = true; } if (sideDoorT >= 0 && (sideDoorT -= dt) < 0) close(F_door_close, 0.42f); if (startT > 0) startT -= dt;
+    float sp = me ? sqrtf(me->vx * me->vx + me->vz * me->vz) : 0; if (engOk) {
+        EngT &e = ET[0]; if (runs) { const float load = P.passenger ? clampf((sp - box[0].was) / std::max(dt, 0.001f) * 0.12f + 0.25f, 0.05f, 1) : clampf(std::max(throttle, me->eng), 0, 1); float ld; const float r = runEngine(box[0], *me, load, dt, true, ld); box[0].was = sp; const float g = still ? 0 : startT > 0.09f ? 0 : 0.30f + 0.20f * ld + 0.10f * clampf(sp / 30, 0, 1); e.set = engSet(me->type); e.id = (int)id; e.rpm = r * (flow::boost(*me) > 0 ? 1.07f : 1); e.load = ld; e.gl = e.gr = g * (boat ? 1.1f : 0.9f) * (station >= 0 && volM > 0 ? 0.74f : 1);   // leave the radio some room
+        e.lp = lpA(5200 + 7000 * ld); } else e.gl = e.gr = 0;
+        for (int k = 1; k < NE; k++) {
+            Box_ &b = box[k]; const uint32_t other = box[3 - k].id; Car *best = 0; float bd = 55 * 55; for (auto &c : cars) { if (&c == me || c.id == other || c.wrecked || c.type == CAR_TRAM || (!c.hasDriver && !c.driven)) continue; const float dx = c.x - P.x, dz = c.z - P.z; float d2 = dx * dx + dz * dz; if (c.id == b.id) d2 *= 0.55f; if (d2 < bd) { bd = d2; best = &c; } }
+            EngT &o = ET[k]; if (!best || still) { o.gl = o.gr = 0; if (!best) { b.id = 0; b.fresh = true; } continue; } float gl, gr; const float d = place(best->x, best->z, 9, 58, gl, gr); if (best->id != b.id) { b = Box_(); b.id = best->id; b.dist = d; } const float v = sqrtf(best->vx * best->vx + best->vz * best->vz), acc = (v - b.was) / std::max(dt, 0.001f); b.was = v; float ld; const float r = runEngine(b, *best, clampf(0.22f + acc * 0.10f, 0.05f, 1), dt, false, ld), dop = clampf(1 + (b.dist - d) / std::max(dt, 0.001f) / 170, 0.88f, 1.12f); b.dist = d; const float g = (best->cop && best->ai == AI_PURSUIT ? 0.55f : 0.42f) * (1 - 0.35f * shut); o.set = engSet(best->type); o.id = (int)best->id; o.rpm = r * dop; o.load = ld; o.gl = gl * g; o.gr = gr * g; o.lp = dull(d) * 0.8f;
         }
     }
-    LPm.engG = engG; LPm.engF = engF; LPm.engBright = bright; LPm.skidG = skidG;
-    // siren: loudest of the pursuing cop cars / lit emergency vehicles
-    float sg = 0, sl = 0, sr = 0;
-    for (auto &c : cars) {
-        if (c.wrecked || !((c.cop && c.ai == AI_PURSUIT) || c.siren)) continue;
-        float gl, gr; place(c.x, c.z, 25, 240, gl, gr);
-        if (gl + gr > sl + sr) { sl = gl; sr = gr; }
+    { float sq = 0, sc = 0, pit = 1; if (runs && !me->air && !boat && !still) { const uint8_t c = world::cellAt(me->x, me->z); const bool soft = c == world::C_PARK || c == world::C_BEACH || c == world::C_LOT; const float k = me->skid > 0.32f && sp > 3 ? (me->skid - 0.32f) / 0.68f * clampf(sp / 11, 0, 1) : 0; const float w = clampf(weather::wetness() * 1.2f, 0, 1); sq = soft ? 0 : k * (1 - 0.7f * w) * 0.42f; sc = (soft ? k * 0.7f : k * (0.15f + 0.5f * w)) + (soft ? 0.12f * clampf(sp / 14, 0, 1) : 0); pit = 0.88f + 0.16f * clampf(sp / 26, 0, 1) + 0.08f * me->skid; }
+      loopTo(L_tyre_squeal, sq, pit); loopTo(L_tyre_scrub, sc, pit); const float v = clampf(sp / 34, 0, 1.2f); loopTo(L_road_roll, runs && !boat && !still ? 0.34f * v * v * (1 + 0.6f * weather::wetness()) : 0, 0.75f + 0.45f * v, lpA(3000 + 7000 * v)); loopTo(L_wind_rush, me && !still ? (boat ? 0.4f : 0.24f) * std::max(0.f, v - 0.35f) : 0, 0.8f + 0.4f * v); loopTo(L_boat_water, boat && !still ? 0.12f + 0.4f * v : 0, 0.85f + 0.4f * v); loopTo(L_metal_scrape, scrapeT > 0 && !still ? 0.42f * scrapeK : 0, 0.85f + 0.3f * scrapeK); }
+    { static float ldWas = 0; const float l = runs && !P.passenger ? throttle : 0; if (ldWas > 0.7f && l < 0.1f && runs && engSet(me->type) == E_SPORT && box[0].rpm > 3600) close(F_blowoff, 0.34f, jitter(0.05f), 0.2f); ldWas = l; static bool nit = false; const bool b = runs && !P.passenger && flow::boost(*me) > 0; if (b && !nit) close(F_nitro_on, 0.55f); nit = b; static bool air = false; const bool a = runs && me->air; if (air && !a && sp > 6) close(F_crash_light, 0.30f, 0.8f); air = a; static bool hb = false; const bool h = runs && !boat && !P.passenger && me->drift > 0; if (h && !hb) close(F_handbrake, 0.28f, 1, 0); hb = h; static int roll = -1; if (roll >= 0 && P.rollN != roll) close(F_roll, 0.45f, jitter(0.06f)); roll = P.rollN; }
+    // sirens: the two nearest, one of each kind, so a chase is never one note
+    { float g[2][2] = {{0, 0}, {0, 0}}, d_[2] = {1e9f, 1e9f}; uint32_t i_[2] = {0, 0}; for (auto &c : cars) { if (c.wrecked || !((c.cop && c.ai == AI_PURSUIT) || c.siren)) continue; const float dx = c.x - P.x, dz = c.z - P.z, d = dx * dx + dz * dz; if (d < d_[0]) { d_[1] = d_[0]; i_[1] = i_[0]; d_[0] = d; i_[0] = c.id; } else if (d < d_[1]) { d_[1] = d; i_[1] = c.id; } }
+      static float ds[2] = {0, 0}; static uint32_t wi[2] = {0, 0}; float pit[2] = {1, 1}, lp[2] = {1, 1}; for (int k = 0; k < 2; k++) if (i_[k]) for (auto &c : cars) if (c.id == i_[k]) { const float d = place(c.x, c.z, 28, 260, g[k][0], g[k][1]); if (wi[k] == c.id) pit[k] = clampf(1 + (ds[k] - d) / std::max(dt, 0.001f) / 200, 0.92f, 1.08f); ds[k] = d; wi[k] = c.id; lp[k] = dull(d * 0.6f); break; }
+      const bool flip = i_[0] & 1; const int a = flip ? L_siren_yelp : L_siren_wail, b = flip ? L_siren_wail : L_siren_yelp; const float v = still ? 0 : 0.40f * (1 - 0.3f * shut); LT[a].gl = g[0][0] * v; LT[a].gr = g[0][1] * v; LT[a].pitch = pit[0]; LT[a].lp = lp[0]; LT[b].gl = g[1][0] * v * 0.75f; LT[b].gr = g[1][1] * v * 0.75f; LT[b].pitch = pit[1]; LT[b].lp = lp[1]; }
+    { float hx, hz, gl = 0, gr = 0; if (!still && police::heliOn() && police::heliBlip(hx, hz)) place(hx, hz, 40, 350, gl, gr); LT[L_heli].gl = gl * 0.55f; LT[L_heli].gr = gr * 0.55f; LT[L_heli].pitch = 1; LT[L_heli].lp = lpA(9000 * (1 - 0.5f * shut)); }
+    { float fg[2] = {0, 0}, tg[2] = {0, 0}, f1 = 0, t1 = 0; if (!still) for (auto &c : cars) { const bool burning = c.burnT > 0 || c.fireHP > 0, tram = c.type == CAR_TRAM && fabsf(carSpeed(c)) > 0.5f; if (!burning && !tram) continue; float gl, gr; place(c.x, c.z, 10, tram ? 60 : 70, gl, gr); if (burning && gl + gr > f1) { f1 = gl + gr; fg[0] = gl; fg[1] = gr; } if (tram && gl + gr > t1) { t1 = gl + gr; tg[0] = gl; tg[1] = gr; } } LT[L_fire].gl = fg[0] * 0.6f; LT[L_fire].gr = fg[1] * 0.6f; LT[L_fire].pitch = LT[L_fire].lp = 1; LT[L_cable_car].gl = tg[0] * 0.5f; LT[L_cable_car].gr = tg[1] * 0.5f; LT[L_cable_car].pitch = LT[L_cable_car].lp = 1; }
+    loopTo(L_hose, hoseT > 0 && !still ? 0.5f : 0); tScr = scrT > 0 ? 0.16f + 0.3f * scrK : 0; loopTo(L_neon_buzz, 0); loopTo(L_spray_loop, 0);
+
+    // ---- the radio: every car comes with somebody's taste in music, until you pick your own
+    const bool set_ = runs && !boat && playing(); static bool setWas = false; if (!stations.empty()) {
+        if (set_ && !setWas) { const int s = picked >= -1 ? picked : (int)((id * 2654435761u) >> 16) % (int)stations.size(); if (s != station || s < 0) tune(s); if (s >= 0) { cardT = 4.2f; cardStation = s; } else statT = 0; }
+        float l = 0, r = 0, lp = 1; const float v = 0.74f; if (set_ && station >= 0) { l = r = v * (startT > 0.1f ? 0 : 1); if (menu) { l = r = v * 0.55f; lp = lpA(1500); } else if (wheel) lp = lpA(900); }
+        else if (!inCar && playing() && !still) { for (int k = 1; k < NE; k++) { const uint32_t o = box[k].id; if (!o || (o * 2654435761u >> 27) % 5) continue; for (auto &c : cars) if (c.id == o) { float gl, gr; place(c.x, c.z, 8, 42, gl, gr); if (gl + gr > l + r) { if (station < 0) tune((int)(o % stations.size())), statT = 0; l = gl * 0.75f; r = gr * 0.75f; lp = lpA(430); } break; } } }   // the bass out of somebody else's boot
+        tMusL = l; tMusR = r; tMusLp = lp; setWas = set_; if (cardTrack != nowTrack) { if (set_ && cardTrack >= 0 && nowTrack >= 0 && station >= 0) { cardT = 4.2f; cardStation = station; } cardTrack = nowTrack; }
     }
-    sg = (sl + sr > 0.01f && !menu) ? 0.16f : 0;
-    LPm.sirL = sl; LPm.sirR = sr; LPm.sirG = sg;
-    float hx, hz;
-    if (police::heliOn() && police::heliBlip(hx, hz) && !menu) { float gl, gr; place(hx, hz, 40, 350, gl, gr); LPm.heliL = gl; LPm.heliR = gr; LPm.heliG = 0.3f; }
-    else LPm.heliG = 0;
-    LPm.scrG = scrT > 0 ? 0.16f + 0.3f * scrK : 0;
-    LPm.hoseG = hoseT > 0 && !menu ? 0.3f : 0;
-    LPm.rainG = weather::rain() * (menu ? 0.05f : 0.17f); LPm.rainBody = P.car >= 0 ? 1.f : 0.f;
+    tStatic = statT > 0 && set_ ? 0.10f : 0; tFocus = wheel ? lpA(750) : menu ? lpA(1100) : !playing() ? lpA(1800) : 1; { const float a = volS / 8.f, b = volM / 7.f; vSfx = 1.30f * a * a * (menu ? 0.45f : 1); vMus = b * b; } tMusL = tMusL * vMus; tMusR = tMusR * vMus;
     backendFrame();
 }
 }

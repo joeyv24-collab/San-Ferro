@@ -37,7 +37,7 @@ void update(float dt, const Input &in, bool &used) {
         downT += dt;
         if (downT > 0.6f && !dropped && !mine.empty()) {
             ground.push_back({P.x + sinf(P.h) * 0.9f, P.z + cosf(P.h) * 0.9f, gm() + 3 * 1440, mine.back(), false});
-            mine.pop_back(); dropped = true; showPopup("BAG DROPPED"); audio::ui(0);
+            mine.pop_back(); dropped = true; showPopup("BAG DROPPED"); audio::bag(false);
         }
     } else { downT = 0; dropped = false; }
     // pick one up
@@ -48,7 +48,7 @@ void update(float dt, const Input &in, bool &used) {
             if ((int)mine.size() >= econ::MAX_CARRY) showPopup("HANDS FULL - 2 BAGS MAX");
             else {
                 mine.push_back(ground[i].b);
-                char b[48]; snprintf(b, sizeof b, ground[i].fromDeath ? "GOT YOUR BAG BACK ($%d)" : "PICKED UP BAG ($%d)", econ::value(ground[i].b)); showPopup(b);
+                audio::bag(true); char b[48]; snprintf(b, sizeof b, ground[i].fromDeath ? "GOT YOUR BAG BACK ($%d)" : "PICKED UP BAG ($%d)", econ::value(ground[i].b)); showPopup(b);
                 ground.erase(ground.begin() + i);
             }
         }

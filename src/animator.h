@@ -100,7 +100,7 @@ struct Animator {
             int C[7] = {WALK, JOG, RUN, AIMF, AIMB, AIML, AIMR};
             float W[7] = {wWalk * (1 - turnW), wJog * (1 - turnW), wRun * (1 - turnW), turnW * (c > 0 ? c * c : 0), turnW * (c < 0 ? c * c : 0), turnW * (s > 0 ? s * s : 0), turnW * (s < 0 ? s * s : 0)};
             stride = 0; for (int i = 0; i < 7; i++) { stride += W[i] * M.anims[id[C[i]]].stride; add(M, loco, s2, C[i], phase, W[i]); }
-            phase += sp * dt / std::max(0.2f, stride) * (in.speed > 4 ? std::max(0.76f, 1 - (in.speed - 4) * 0.045f) : 1.f);   // longer strides, not faster ones phase -= floorf(phase);
+            phase += sp * dt / std::max(0.2f, stride) * (in.speed > 4 ? std::max(0.76f, 1 - (in.speed - 4) * 0.045f) : 1.f); phase -= floorf(phase);   // longer strides, not faster ones
             BonePose idle; M.sample(idle, id[IDLE], in.idleT);
             if (guardT > 0 && aimW < 0.5f) { BonePose g; M.sample(g, id[GUARD], in.idleT); M.mix(idle, g, clampf(guardT * 3, 0, 1)); }
             if (aimW > 0) { BonePose st; M.sample(st, id[PISTOL + gun - 1], in.idleT); M.mix(idle, st, aimW); }

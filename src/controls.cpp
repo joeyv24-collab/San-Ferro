@@ -41,7 +41,8 @@ bool menu(const Input &in) {
         }
         return true;
     }
-    if (p & B_UP) row = (row + 6) % 7; if (p & B_DOWN) row = (row + 1) % 7; if (p & (B_LEFT | B_RIGHT)) col ^= 1;
+    if (p & B_UP) row = (row + 7) % 8; if (p & B_DOWN) row = (row + 1) % 8; if (p & (B_LEFT | B_RIGHT)) col ^= 1;
+    if (row == 7 && (p & B_CROSS)) { audio::setVolume(col, audio::volume(col) + 1); audio::ui(1); return true; }
     if (p & B_CROSS) { if (row < 6) { waiting = true; blink = 0; } else if (col == 0) toggleSprint = !toggleSprint; else { reset(); showPopup("CONTROLS RESET"); } return true; }
     return (p & (B_UP | B_DOWN | B_LEFT | B_RIGHT)) != 0;
 }
@@ -50,27 +51,28 @@ void drawPage() {
     const RGB HI = hud::ORANGE, DIM = rgb(178, 163, 139), INK = rgb(236, 216, 184);
     for (int c = 0; c < 2; c++) {
         float x = c ? 492 : 40, w = 428; text2D(x + 12, 84, c ? "DRIVING" : "ON FOOT", 2.4f, HI, 255, 0, false);
-        for (int i = 0; i < 7; i++) {
-            float y = 112 + i * 34; bool sel = c == col && i == row; RGB t = sel ? rgb(255, 255, 255) : INK;
+        for (int i = 0; i < 8; i++) {
+            float y = 108 + i * 33; bool sel = c == col && i == row; RGB t = sel ? rgb(255, 255, 255) : INK;
             if (sel) hud::slant2D(x, y - 4, w, 31, 8, rgb(196, 74, 24), 255);
             if (i < 6) {
                 text2D(x + 16, y + 3, JOB[c][i], 2.1f, t, 255, 0, false);
                 if (sel && waiting) { if (fmodf(blink, 0.6f) < 0.4f) { const char *s = "PRESS A BUTTON"; text2D(x + w - 16 - textWidth(s, 1.9f), y + 4, s, 1.9f, rgb(255, 220, 90), 255, 0, false); } }
                 else { int k = map_[c][i], g = GLYPH[k]; float gw = hud::buttonGlyph(0, 0, g, 2.4f, 255, false); hud::buttonGlyph(x + w - 46 - gw / 2, y + 11, g, 2.4f, 255); }
+            } else if (i == 7) { text2D(x + 16, y + 3, c ? "RADIO VOLUME" : "SOUND VOLUME", 2.1f, t, 255, 0, false); const int v = audio::volume(c); for (int k = 0; k < 10; k++) rect2D(x + w - 156 + k * 14, y + 17 - k * 1.1f, 10, 5 + k * 1.1f, k < v ? sel ? rgb(255, 220, 90) : hud::ORANGE : rgb(78, 66, 58), 255); if (!v) text2D(x + w - 196, y + 4, "OFF", 1.8f, t, 255, 0, false);   // X turns it up, and past ten it comes back round to nothing
             } else if (c == 0) { text2D(x + 16, y + 3, "SPRINT STYLE", 2.1f, t, 255, 0, false); const char *s = toggleSprint ? "TAP TO RUN" : "HOLD TO RUN"; text2D(x + w - 20 - textWidth(s, 2.f), y + 4, s, 2.f, sel ? rgb(255, 220, 90) : rgb(120, 230, 140), 255, 0, false); }
             else text2D(x + 16, y + 3, "RESET EVERYTHING", 2.1f, t, 255, 0, false);
         }
     }
     static const char *FIX[] = {"L STICK: MOVE / STEER", "R STICK: AIM", "D-PAD RIGHT: CREW WHEEL", "D-PAD LEFT: CENTER CAMERA", "D-PAD UP, HOLD: OUTFIT", "D-PAD DOWN, HOLD: DROP BAG", "SELECT: SIDE JOB IN A WORK VEHICLE"};
-    for (int i = 0; i < 7; i++) text2D(56 + (i % 3) * 300, 366 + (i / 3) * 24, FIX[i], 1.6f, INK, 255, 0, false);
-    text2D(56, 446, "MENUS ALWAYS USE X TO PICK AND CIRCLE TO GO BACK", 1.5f, DIM, 255, 0, false);
-    hud::drawPrompt(904, 446, waiting ? "START: CANCEL" : "X: CHANGE", 1.8f, 255, 2, DIM, false);
+    for (int i = 0; i < 7; i++) text2D(56 + (i % 3) * 300, 386 + (i / 3) * 22, FIX[i], 1.6f, INK, 255, 0, false);
+    text2D(56, 454, "MENUS ALWAYS USE X TO PICK AND CIRCLE TO GO BACK", 1.5f, DIM, 255, 0, false);
+    hud::drawPrompt(904, 452, waiting ? "START: CANCEL" : "X: CHANGE", 1.8f, 255, 2, DIM, false);
 }
-void save(ByteW &w) { w.put(map_); w.put((uint8_t)toggleSprint); }
+void save(ByteW &w) { w.put(map_); w.put((uint8_t)toggleSprint); w.put((uint8_t)audio::volume(0)); w.put((uint8_t)audio::volume(1)); }
 void load(ByteR &r) {
     uint8_t m[2][6]; for (auto &a : m) for (auto &b : a) b = r.get<uint8_t>(); uint8_t t = r.get<uint8_t>(); if (!r.ok) return;
     for (auto &a : m) { unsigned seen = 0; for (int b : a) seen |= b < 6 ? 1u << b : 0; if (seen != 63) return; }   // a damaged save never costs you a button
-    memcpy(map_, m, sizeof m); toggleSprint = t != 0;
+    memcpy(map_, m, sizeof m); toggleSprint = t != 0; const uint8_t a = r.get<uint8_t>(), b = r.get<uint8_t>(); if (r.ok) { audio::setVolume(0, std::min<int>(a, 10)); audio::setVolume(1, std::min<int>(b, 10)); }
 }
 bool debug(const char *s) { if (strcmp(s, "ctl")) return false; printf("CTL foot %d%d%d%d%d%d car %d%d%d%d%d%d toggle %d waiting %d row %d col %d sp %.1f\n", map_[0][0], map_[0][1], map_[0][2], map_[0][3], map_[0][4], map_[0][5], map_[1][0], map_[1][1], map_[1][2], map_[1][3], map_[1][4], map_[1][5], toggleSprint, waiting, row, col, P.speed); fflush(stdout); return true; }
 }
