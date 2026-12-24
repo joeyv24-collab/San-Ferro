@@ -7,6 +7,9 @@ namespace r2d { extern bool pending; void flush(); }   // render.cpp: draw any p
 #include <psp2/kernel/processmgr.h>
 #include <psp2/power.h>
 #include <psp2/io/stat.h>
+#include <psp2/kernel/threadmgr.h>
+#include <psp2/io/fcntl.h>
+#include <string.h>
 #include <stdio.h>
 #include <stdarg.h>
 #include <stdlib.h>
@@ -37,7 +40,9 @@ static float axis(unsigned char v) {
     f = (fabsf(f) - dz) / (1 - dz) * (f < 0 ? -1 : 1);
     return f > 1 ? 1 : f < -1 ? -1 : f;
 }
+static void clocks() { scePowerSetArmClockFrequency(444); scePowerSetBusClockFrequency(222); scePowerSetGpuClockFrequency(222); scePowerSetGpuXbarClockFrequency(166); }
 void plat_poll(Input &in) {
+    static int tick = 0; if (++tick % 300 == 0 && scePowerGetArmClockFrequency() < 444) clocks();   // it can wake from sleep slower than it dozed off
     SceCtrlData pad; sceCtrlPeekBufferPositive(0, &pad, 1);
     uint32_t h = 0;
     if (pad.buttons & SCE_CTRL_CROSS) h |= B_CROSS;
@@ -82,13 +87,24 @@ void plat_log(const char *fmt, ...) {
     va_list ap; va_start(ap, fmt); vfprintf(f, fmt, ap); va_end(ap);
     fputc('\n', f); fclose(f);
 }
-bool plat_write_save(const void *d, int n) {
-    sceIoMkdir("ux0:data/SanFerro", 0777);
-    FILE *f = fopen("ux0:data/SanFerro/save.dat", "wb"); if (!f) return false;
-    fwrite(d, 1, n, f); fclose(f); return true;
+// The save never goes over the old one in place: it's written next to it and swapped in, so a flat battery halfway leaves you the last good one.
+// Autosaves are written by a thread of their own; a memory card can take its time and nobody should feel it.
+#define SAVE_DIR "ux0:data/SanFerro/"
+static bool putSave(const void *d, int n) {
+    sceIoMkdir("ux0:data/SanFerro", 0777); SceUID f = sceIoOpen(SAVE_DIR "save.new", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0777); if (f < 0) return false;
+    const bool ok = sceIoWrite(f, d, n) == n; if (sceIoClose(f) < 0 || !ok) return false; sceIoSync("ux0:", 0);
+    sceIoRemove(SAVE_DIR "save.bak"); sceIoRename(SAVE_DIR "save.dat", SAVE_DIR "save.bak"); return sceIoRename(SAVE_DIR "save.new", SAVE_DIR "save.dat") >= 0;
+}
+static SceUID saveSema = -1; static volatile bool saving_ = false; static uint8_t *later = 0; static int laterN = 0;
+static int saver(SceSize, void *) { for (;;) { sceKernelWaitSema(saveSema, 1, 0); putSave(later, laterN); saving_ = false; } return 0; }
+bool plat_write_save(const void *d, int n) { while (saving_) sceKernelDelayThread(2000); return putSave(d, n); }
+bool plat_write_save_later(const void *d, int n) {
+    if (saving_) return false;
+    if (saveSema < 0) { saveSema = sceKernelCreateSema("sf_save", 0, 0, 1, 0); if (saveSema < 0) return putSave(d, n); SceUID t = sceKernelCreateThread("sf_save", saver, 0x10000100 + 30, 0x8000, 0, 0x20000, 0); if (t < 0 || sceKernelStartThread(t, 0, 0) < 0) { sceKernelDeleteSema(saveSema); saveSema = -1; return putSave(d, n); } }
+    uint8_t *p = (uint8_t *)realloc(later, n); if (!p) return false; later = p; laterN = n; memcpy(later, d, n); saving_ = true; sceKernelSignalSema(saveSema, 1); return true;
 }
 int plat_read_save(void *d, int max) {
-    FILE *f = fopen("ux0:data/SanFerro/save.dat", "rb"); if (!f) return 0;
-    int n = (int)fread(d, 1, max, f); fclose(f); return n;
+    static const char *F[3] = {SAVE_DIR "save.dat", SAVE_DIR "save.new", SAVE_DIR "save.bak"};   // the last two only if it went flat in the middle of the swap
+    for (const char *p : F) { FILE *f = fopen(p, "rb"); if (!f) continue; const int n = (int)fread(d, 1, max, f); fclose(f); if (n >= 4 && !memcmp(d, "SFS", 3)) return n; } return 0;
 }
 #endif

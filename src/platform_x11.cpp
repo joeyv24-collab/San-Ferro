@@ -34,7 +34,7 @@ static Display *dpy; static Window win; static bool quit;
 static bool keys[512]; static uint32_t prevH;
 struct Cmd { int frame; std::string op, a, b; };
 static std::vector<Cmd> script; static size_t sp; static int frame;
-static float s_lx, s_ly, s_rx, s_ry; static uint32_t s_held; static std::string pendingShot;
+static float s_lx, s_ly, s_rx, s_ry; static bool s_touch = false; static float s_tx = 0, s_ty = 0; static uint32_t s_held; static std::string pendingShot;
 
 bool plat_init() {
     dpy = XOpenDisplay(0); if (!dpy) { fprintf(stderr, "no display\n"); return false; }
@@ -84,6 +84,8 @@ void plat_poll(Input &in) {
             Cmd &c = script[sp++];
             if (c.op == "stick") { s_lx = atof(c.a.c_str()); s_ly = atof(c.b.c_str()); }
             else if (c.op == "rstick") { s_rx = atof(c.a.c_str()); s_ry = atof(c.b.c_str()); }
+            else if (c.op == "touch") { s_touch = true; s_tx = atof(c.a.c_str()); s_ty = atof(c.b.c_str()); }
+            else if (c.op == "untouch") s_touch = false;
             else if (c.op == "hold") s_held |= btnOf(c.a);
             else if (c.op == "release") s_held &= ~btnOf(c.a);
             else if (c.op == "shot") pendingShot = c.a;
@@ -99,7 +101,7 @@ void plat_poll(Input &in) {
         if (K(XK_e)) h |= B_TRIANGLE; if (K(XK_j)) h |= B_L; if (K(XK_k)) h |= B_R;
         if (K(XK_Return)) h |= B_START; if (K(XK_Tab)) h |= B_SELECT;
     }
-    in.pressed = h & ~prevH; in.held = h; prevH = h; in.touches = 0;
+    in.pressed = h & ~prevH; in.held = h; prevH = h; in.touches = s_touch ? 1 : 0; in.tx = s_tx; in.ty = s_ty;
 }
 void plat_screenshot(const char *path) {
     std::vector<unsigned char> px(SCREEN_W * SCREEN_H * 3);
@@ -135,6 +137,8 @@ void *plat_load(const char *asset, long *size) {
 #endif
 #ifndef __vita__
 static const char *savePath() { const char *p = getenv("SF_SAVE"); return p ? p : "sanferro_save.dat"; }
-bool plat_write_save(const void *d, int n) { FILE *f = fopen(savePath(), "wb"); if (!f) return false; fwrite(d, 1, n, f); fclose(f); return true; }
-int plat_read_save(void *d, int max) { FILE *f = fopen(savePath(), "rb"); if (!f) return 0; int n = (int)fread(d, 1, max, f); fclose(f); return n; }
+static bool putSave(const void *d, int n) { std::string p = savePath(), t = p + ".new", b = p + ".bak"; FILE *f = fopen(t.c_str(), "wb"); if (!f) return false; const bool ok = (int)fwrite(d, 1, n, f) == n; if (fclose(f) || !ok) return false; remove(b.c_str()); rename(p.c_str(), b.c_str()); return !rename(t.c_str(), p.c_str()); }
+bool plat_write_save_later(const void *d, int n) { return putSave(d, n); }
+bool plat_write_save(const void *d, int n) { return putSave(d, n); }
+int plat_read_save(void *d, int max) { const std::string p = savePath(); for (const char *e : {"", ".new", ".bak"}) { FILE *f = fopen((p + e).c_str(), "rb"); if (!f) continue; const int n = (int)fread(d, 1, max, f); fclose(f); if (n >= 4 && !memcmp(d, "SFS", 3)) return n; } return 0; }
 #endif

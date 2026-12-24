@@ -265,3 +265,15 @@ Everything in the city that scored 8 or lower got another go.
 203. **The snap gun is a game again.** All the pins go up together, it goes green, you turn it. Hammering the buttons jams it.
 204. **New moves:** three reloads, pulling a gun out and working the slide, mask off, shouting, the lock biting back, slinging a bag off, shaking it off outside the hospital, an arm and a gun out of the car window (it comes in to reload, and that's where the shots start), and heads nodding to the radio.
 205. **Fixed:** putting the mask on, whistling, picking things up and drawing a gun only moved her head and back. The arms do it now.
+
+## For the road
+
+206. **Pictures on the map.** Every icon on the minimap and the big map is a little picture instead of a letter: a basket for a 25/8, a pump, a diamond, a bank, scissors, a tram. C used to mean both the car lot and a cable car, R a shop and a race, B a bank and a barber.
+207. **The minimap is truer.** Closer in on foot, icons shrink when you're moving fast instead of covering the streets, the nearest one sits on top, and anything off the edge that matters keeps its picture and points the way. Every icon was checked by walking to it.
+208. **Work vehicles are always where the map says.** Somebody else's parked car could be sitting inside the fire engine. You also wake up at the hospital and the police station that are on the map, not a few streets over.
+209. **Drag the big map with a finger.** Flick it, tap an icon to pick it, tap it again to go there.
+210. **It saves itself.** Every couple of quiet minutes, and when you open a menu. Never while you're wanted, on a job or in the middle of a robbery. You wake up at the last place you slept with everything you had. The old save is only replaced once the new one is safely written.
+211. **Sleep mode.** The radio picks up again and the speed is put back if the Vita comes round slow.
+212. **Two new scratchers.** Crabs Again, $10: three crabs in a row. Double Parked, $30: match two fines and win it, times whatever's in the clamp, up to $20,000.
+213. **A boot screen of its own.** The three of them in front of the sunset, the bridge and the fog, from the moment you press the bubble. The same picture carries on into a loading bar, then comes alive as a title screen with music: START, and you're out on the street. The bubble's page got the same art.
+214. **Fixed:** after switching girls, a gun could be drawn at somebody's thigh instead of in her hand. Whoever pulled one out first decided where everybody's hands were.

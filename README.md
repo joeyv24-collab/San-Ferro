@@ -293,7 +293,7 @@ Modelled on GTA 6's free-roam robberies, done Chinatown Wars top-down. Stores ar
 
 **25/8 ("Open an extra day")** is the corner shop, and nearly every district has one. The till holds $40-$180 and the clerk isn't paid enough to argue: one star at most, once somebody's reported it. Stand at the counter and press **△** (don't aim at anybody) to shop instead: snacks that heal, an energy drink that lets you sprint for 45 seconds, a first aid kit, the mask, and **scratchers**. Gas stations sell the same.
 
-**Scratchers:** four cards at $5, $20, $50 and $100, each with its own rules and a top prize of $5,000 to $25,000. Rub the foil off with a finger, or move the coin with the **left stick** while holding **✕**. **△** scratches the lot, **○** has the clerk check it for you. They give back about 70% over time and each shop only gets a few a day.
+**Scratchers:** six cards from $5 to $100, each with its own rules and a top prize of $5,000 to $25,000. Rub the foil off with a finger, or move the coin with the **left stick** while holding **✕**. **△** scratches the lot, **○** has the clerk check it for you. They give back about 70% over time and each shop only gets a few a day.
 
 **How a hold-up goes**
 1. **Mask up (optional).** Buy one at a 25/8 counter ($60, unarmed) and press **○** to wear it. Unmasked, the store camera and anyone who sees you can identify you. Shoot out the camera (it has a blinking red light) to wipe the footage.
@@ -508,6 +508,10 @@ Buttons can be moved around in the PDA, on the CONTROLS tab.
 
 Wheels: point with either stick and press ✕, or hold the button, point and let go. L / R changes sister on the crew wheel.
 
+**Saving:** it saves itself every couple of quiet minutes and whenever you open a menu (START will do), as long as nobody's after you and you're not in the middle of something. A safehouse bed still saves on the spot. The save is `ux0:data/SanFerro/save.dat`, with the one before it next to it as `save.bak`.
+
+**Map:** START. Right stick zooms, or drag it with a finger; tap an icon to pick it, tap it again (or ✕) to set a waypoint.
+
 ## Installing on the Vita
 
 1. Every push to GitHub builds the game. Open the **Actions** tab, pick the
@@ -528,6 +532,8 @@ Wheels: point with either stick and press ✕, or hold the button, point and let
   (see the smoke test in the workflow).
 
 ## Assets
+
+The boot screen is `tools/mkboot.py` (it writes `sce_sys/pic0.png`, `assets/boot.bin` and the bubble's page), the map's pictures are `tools/mapicons.py`.
 
 `assets/neato.mdl` is generated from `neato.fbx`:
 

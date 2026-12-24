@@ -88,7 +88,9 @@ struct Slot { int gen, track, len; float g0, g1; uint8_t d[BB]; }; static Slot s
 static std::atomic<int> wantGen(0); static volatile int wantTrack = -1, wantBlock = 0, nowTrack = -1;
 #ifdef __vita__
 static SceUID rf = -1; static bool rOpen() { rf = sceIoOpen("app0:assets/radio.bin", SCE_O_RDONLY, 0); return rf >= 0; }
-static bool rRead(uint32_t off, void *d, int n) { return sceIoPread(rf, d, n, off) == n; }
+static bool rRead(uint32_t off, void *d, int n) {   // files don't always survive the console going to sleep: open it again and carry on
+    if (rf >= 0 && sceIoPread(rf, d, n, off) == n) return true; static int tries = 0; if (stations.empty() || (++tries & 7) != 1) return false; if (rf >= 0) sceIoClose(rf); if (!rOpen() || sceIoPread(rf, d, n, off) != n) return false; tries = 0; return true;
+}
 #else
 static FILE *rf = 0; static bool rOpen() { char p[512]; const char *root = getenv("SF_ASSETS"); snprintf(p, sizeof p, "%s/radio.bin", root ? root : "assets"); rf = fopen(p, "rb"); return rf != 0; }
 static bool rRead(uint32_t off, void *d, int n) { return !fseek(rf, off, SEEK_SET) && (int)fread(d, 1, n, rf) == n; }
@@ -337,7 +339,7 @@ static float runEngine(Box_ &b, const Car &c, float load, float dt, bool mine, f
 int stationCount() { return (int)stations.size(); }
 const char *stationName(int i) { return i >= 0 && i < (int)stations.size() ? stations[i].name : "RADIO OFF"; }
 int stationNow() { return station; }
-static bool dial = false;   // the radio page is up: hear it properly
+static bool titleOn = false; static bool dial = false;   // the radio page is up: hear it properly
 static void tune(int s) {   // they've all been playing the whole time: you come in wherever the tune's got to
     if (s < 0 || s >= (int)stations.size()) { station = -1; return; } station = s; int total = 0, first = -1; for (int i = 0; i < (int)tracks.size(); i++) if ((int)tracks[i].st == s) { if (first < 0) first = i; total += tracks[i].blocks; } if (first < 0) return;
     int at_ = (int)fmod(clock_ * RATE / BL + s * 977.0, (double)total); for (int i = first; i < (int)tracks.size(); i++) if ((int)tracks[i].st == s) { if (at_ < (int)tracks[i].blocks) { wantTrack = i; wantBlock = at_; break; } at_ -= tracks[i].blocks; }
@@ -345,6 +347,9 @@ static void tune(int s) {   // they've all been playing the whole time: you come
 }
 void radioStep(int d) { if (stations.empty()) return; const int n = (int)stations.size() + 1; int s = station < 0 ? (int)stations.size() : station; s = (s + d + n) % n; picked = s == (int)stations.size() ? -1 : s; tune(picked); if (picked < 0) statT = 0.1f; cardT = 4.2f; cardStation = picked; cardTrack = -2; flat(F_ui_tab, 0.4f); }
 void radioSet(int s) { if (stations.empty()) return; if (s >= (int)stations.size()) s = -1; if (s == station && s == picked) return; picked = s; const bool same = s == station; if (!same) tune(s); if (s < 0) statT = 0.1f; cardStation = s; cardTrack = -2; }
+void title(bool on_) {   // not a station you've picked, just whoever plays the best getaway music
+    titleOn = on_; if (!on_) { station = -1; wantTrack = -1; wantGen.fetch_add(1, std::memory_order_release); return; } const int s = std::min(5, (int)stations.size() - 1); for (int i = 0; i < (int)tracks.size(); i++) if ((int)tracks[i].st == s) { wantTrack = i; wantBlock = std::min(208, (int)tracks[i].blocks - 1); wantGen.fetch_add(1, std::memory_order_release); return; }   // a bar before the drums come in
+}
 void radioShow() { cardT = 3.0f; }
 void radioDial(bool open) { dial = open; }
 void radioAbout(int s, const char *&tag, const char *&title, const char *&by) {   // what they are, and what's playing there this second
@@ -385,7 +390,7 @@ static void traffic_(float dt) {   // somebody's always got something to say abo
 void update() {
     static double lt = -1; const double now = plat_time(); const float dt = plat_fixed_step() || lt < 0 ? 1 / 30.f : clampf((float)(now - lt), 0.f, 0.1f); lt = now; clock_ += dt; if (cardT > 0) cardT -= dt; if (!on) return;
     for (float *t : {&cashCool, &crunchCool, &punchCool, &hitCool, &hoseT, &scrT, &scrapeT, &statT, &starCool, &uiCool, &textCool}) *t -= dt;
-    const bool wheel = wheels::active(), menu = ui::active() || act::modal(), still = menu || wheel; static bool wheelWas = false, menuWas = false; if (wheel && !wheelWas) flat(F_wheel_open, 0.6f); if (ui::active() != menuWas) flat(ui::active() ? F_ui_open : F_ui_close, 0.5f); wheelWas = wheel; menuWas = ui::active();
+    const bool wheel = wheels::active(), menu = ui::active() || act::modal() || titleOn, still = menu || wheel; static bool wheelWas = false, menuWas = false; if (wheel && !wheelWas) flat(F_wheel_open, 0.6f); if (ui::active() != menuWas) flat(ui::active() ? F_ui_open : F_ui_close, 0.5f); wheelWas = wheel; menuWas = ui::active();
     if (lastMoney >= 0 && money > lastMoney && cashCool <= 0) { flat(F_cash, 0.45f); cashCool = 0.3f; } else if (lastMoney >= 0 && money < lastMoney && menu && cashCool <= 0) { flat(F_buy, 0.45f); cashCool = 0.3f; } lastMoney = money;
     if (boomT >= 0 && (boomT -= dt) < 0) { const float a = rnd01() * 0.5f - 0.25f; push(variant(F_thunder), boomV * (0.75f + a), boomV * (0.75f - a), jitter(0.10f), lpA(9000 * (1 - 0.7f * shut)), 0.1f, false, 25); }
     static int starWas = 0; const int st = (int)police::stars(); if (st != starWas && playing()) { if (st > starWas && starCool <= 0) { flat(F_star_up, 0.5f, 0.94f + 0.03f * st, 40); starCool = 1; } else if (!st) flat(F_stars_gone, 0.5f); } starWas = st;
@@ -430,9 +435,9 @@ void update() {
         if (set_ && !setWas) { const int s = picked >= -1 ? picked : (int)((id * 2654435761u) >> 16) % (int)stations.size(); if (s != station || s < 0) tune(s); if (s >= 0) { cardT = 4.2f; cardStation = s; } else statT = 0; }
         float l = 0, r = 0, lp = 1; const float v = 0.74f; if (set_ && station >= 0) { l = r = v * (startT > 0.1f ? 0 : 1); if (menu) { l = r = v * 0.55f; lp = lpA(1500); } else if (wheel && !dial) lp = lpA(900); }
         else if (!inCar && playing() && !still) { for (int k = 1; k < NE; k++) { const uint32_t o = box[k].id; if (!o || (o * 2654435761u >> 27) % 5) continue; for (auto &c : cars) if (c.id == o) { float gl, gr; place(c.x, c.z, 8, 42, gl, gr); if (gl + gr > l + r) { if (station < 0) tune((int)(o % stations.size())), statT = 0; l = gl * 0.75f; r = gr * 0.75f; lp = lpA(430); } break; } } }   // the bass out of somebody else's boot
-        tMusL = l; tMusR = r; tMusLp = lp; setWas = set_; if (cardTrack != nowTrack) { if (set_ && cardTrack >= 0 && nowTrack >= 0 && station >= 0) { cardT = 4.2f; cardStation = station; } cardTrack = nowTrack; }
+        if (titleOn) l = r = 0.92f, lp = 1; tMusL = l; tMusR = r; tMusLp = lp; setWas = set_; if (cardTrack != nowTrack) { if (set_ && cardTrack >= 0 && nowTrack >= 0 && station >= 0) { cardT = 4.2f; cardStation = station; } cardTrack = nowTrack; }
     }
-    tStatic = statT > 0 && set_ ? 0.10f : 0; tFocus = wheel ? lpA(750) : menu ? lpA(1100) : !playing() ? lpA(1800) : 1; { const float a = volS / 8.f, b = volM / 7.f; vSfx = 1.30f * a * a * (menu ? 0.45f : 1); vMus = b * b; } tMusL = tMusL * vMus; tMusR = tMusR * vMus;
+    tStatic = statT > 0 && set_ ? 0.10f : 0; tFocus = wheel ? lpA(750) : menu ? lpA(1100) : !playing() ? lpA(1800) : 1; { const float a = volS / 8.f, b = volM / 7.f; vSfx = 1.30f * a * a * (titleOn ? 0.30f : menu ? 0.45f : 1); vMus = b * b; } tMusL = tMusL * vMus; tMusR = tMusR * vMus;
     backendFrame();
 }
 }

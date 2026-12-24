@@ -2,6 +2,7 @@
 // trace the stencil with your finger on the front touchscreen (desktop/test: right stick moves the needle,
 // hold R to ink). Coverage and neatness decide the pay - and whether they storm out.
 #include "act.h"
+#include "mapicons.h"
 #include "citymap.h"
 #include "hud.h"
 #include "audio.h"
@@ -259,7 +260,7 @@ void drawWorld(float t) {
         act::mesh().obox({p.x, y, p.z}, 0.35f, 0.35f, 0.18f, t * 1.5f, rgb(40, 20, 50));
     }
 }
-void blips(BlipFn f) { for (auto &p : parlors) if (p.ok) act::blipName = p.name, f(p.x, p.z, rgb(255, 60, 170), "I"); }
+void blips(BlipFn f) { for (auto &p : parlors) if (p.ok) act::blipName = p.name, f(p.x, p.z, rgb(255, 60, 170), mi(MI_NEEDLE)); }
 void hud() {}
 void save(ByteW &w) { w.put(inked); w.put(bestShift); }
 void load(ByteR &r) { int a = r.get<int>(), b = r.get<int>(); if (r.ok) { inked = a; bestShift = b; } }

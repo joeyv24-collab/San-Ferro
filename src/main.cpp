@@ -2,6 +2,8 @@
 extern int gpsRuns;
 // San Ferro: main loop, player, camera, HUD.
 #include "platform.h"
+#include "boot.h"
+#include "mapicons.h"
 #include "render.h"
 extern long vboBytes;
 #include "world.h"
@@ -63,7 +65,7 @@ void playerEmote(int e) {
 }
 void bodyClip(Player &p, const char *c, bool whole) { for (int i = 0; i < clip::COUNT; i++) if (!strcmp(clip::NAME[i], c)) { if (whole) { p.oneClip = i; p.oneN++; } else { p.bitClip = i; p.bitN++; } return; } }
 static void poseOf(AnimIn &an, const Player &p) { an.turnN = p.turnN; an.oneN = p.oneN; an.oneClip = p.oneClip; an.bitN = p.bitN; an.bitClip = p.bitClip; an.hold = p.hold; an.look = p.look; an.nod = p.nod; an.lookW = p.lookW; }
-static uint32_t nextCarId = 1; static const char *lSays = ""; /* what L would do right now, in words */ static float doorBack(const Car &c);
+static uint32_t nextCarId = 1; static const char *prompt(); static const char *lSays = ""; /* what L would do right now, in words */ static float doorBack(const Car &c);
 enum { ST_PLAY, ST_BUSTED, ST_WASTED };
 static bool autoDrive = false;
 static uint32_t bustCarId = 0;
@@ -101,7 +103,7 @@ static void spawnCars() {
     auto &sp = world::pendingSpawns();
     for (auto &s : sp) {
         bool dup = false; for (auto &q : spots) if (fabsf(q.s.x - s.x) < 5.5f && fabsf(q.s.z - s.z) < 5.5f) { dup = true; break; }
-        if (!dup) { Spot q; q.s = s; spots.push_back(q); }
+        if (!dup && !jobs::depotSpot(s.x, s.z, 11)) { Spot q; q.s = s; spots.push_back(q); }
     }
     sp.clear();
     const float IN = 150.f, OUT = 210.f;
@@ -314,6 +316,8 @@ static void debugCmd(const char *s) {
     else if (sscanf(s, "order %f %f", &a, &b) == 2) { if (!crew::wheelPick((int)a, (int)b)) printf("ORDER refused %d %d\n", (int)a, (int)b); }
     else if (sscanf(s, "wp %f %f", &a, &b) == 2) { ui::waypoint = true; ui::wpX = a; ui::wpZ = b; }
     else if (sscanf(s, "hurt %f", &a) == 1) hurtPlayer(a, P.x, P.z, 0);
+    else if (!strncmp(s, "maplist", 7)) ui::mapList();
+    else if (!strncmp(s, "promptstat", 10)) { const char *p = prompt(); float cd = 999; int ct = -1; for (auto &c : cars) { const float d = sqrtf((c.x - P.x) * (c.x - P.x) + (c.z - P.z) * (c.z - P.z)); if (d < cd && c.ai != AI_TRAFFIC) { cd = d; ct = c.type; } } printf("PROMPTAT %.1f %.1f cell %d parked %d at %.1f | %s\n", P.x, P.z, world::cellAt(P.x, P.z), ct, cd, p ? p : "-"); }
     else if (!strncmp(s, "fists", 5)) weapons::inv.cur = weapons::W_FISTS;
     else if (sscanf(s, "known %f", &a) == 1) police::setKnown(a);
     else if (!strncmp(s, "padstat", 7)) { float ct, k; const int w = weapons::inv.cur; printf("PADSTAT crouch %d rolls %d gun %d mag %d ammo %d reload %d page %d mask %d station %d L %s car %d\n", P.crouch, P.rollN, w, weapons::inv.mag[w], weapons::inv.ammo[w], weapons::reloading(ct, k), wheels::page(), rob::maskOn, audio::stationNow(), lSays[0] ? lSays : "-", P.car >= 0); }
@@ -915,7 +919,7 @@ static void updatePlayer(const Input &in0, float dt) {
 }
 static void respawn(bool busted) {
     float deathX = P.x, deathZ = P.z;
-    float tx = busted ? 3215.f : 2690.f, tz = busted ? 1420.f : 1500.f;
+    float tx = busted ? 3270.f : 2640.f, tz = busted ? 1388.f : 1718.f;   // where the map says they are
     // nearest sidewalk to the station / hospital
     float bx = tx, bz = tz;
     for (int r = 0; r < 200; r += 4) {
@@ -1072,7 +1076,7 @@ static void setup3D(const M4 &view) {
 }
 // the weapon, in her right hand: along the forearm while it's being drawn, level with her aim once it's up
 static void drawGun(const Animator &A, int w) {
-    static int hb = -1, fb = -1; if (hb < 0) { hb = neato.bone("hand.R"); fb = neato.bone("forearm.R"); }
+    static int HB[NMODELS], FB[NMODELS]; static bool got[NMODELS]; if (!got[curModel]) { got[curModel] = true; HB[curModel] = neato.bone("hand.R"); FB[curModel] = neato.bone("forearm.R"); } const int hb = HB[curModel], fb = FB[curModel];   // each of them has her own skeleton: Nyx's hands aren't where Neato's are
     if (hb < 0 || fb < 0) return;
     V3 wrist = neato.bonePos(hb), arm = norm(wrist - neato.bonePos(fb)), aim = {0, sinf(A.recoil * (w == weapons::W_SMG ? 0.10f : 0.38f)), cosf(A.recoil * 0.38f)};
     float k = smooth((A.aimW - 0.35f) / 0.5f) * smooth(A.drawT / 0.14f); if (A.holsterT < 1) k *= 1 - smooth(A.holsterT / 0.1f);
@@ -1093,7 +1097,7 @@ static void drawGun(const Animator &A, int w) {
     if (smg) { if (!noMag) gm.box(-0.015f, -0.12f, 0.06f, 0.015f, -0.01f, 0.1f, metal); gm.box(-0.012f, 0, -0.14f, 0.012f, 0.03f, -0.02f, metal); if (slide > 0) gm.box(-0.045f, 0.02f, 0.10f - slide, -0.02f, 0.04f, 0.13f - slide, lit); }
     if (sg) { gm.box(-0.03f, -0.04f, -0.22f, 0.03f, 0.04f, -0.02f, grip); const float p = slide > 0 ? slide : A.fireT > 0.2f && A.fireT < 0.5f ? sinf((A.fireT - 0.2f) / 0.3f * PI) * 0.09f : 0; gm.box(-0.032f, -0.035f, 0.18f - p, 0.032f, 0.015f, 0.32f - p, grip); }
     if (inHand && rl > 0.4f) {   // the fresh one, in her other hand
-        static int lb = -1, lf = -1; if (lb < 0) { lb = neato.bone("hand.L"); lf = neato.bone("forearm.L"); } const V3 lw = neato.bonePos(lb), la = norm(lw - neato.bonePos(lf)), q = lw + la * 0.07f; const float hw = 0.026f, hh = sg ? 0.055f : smg ? 0.10f : 0.075f;   // bigger than life, so it reads from up there
+        static int LB[NMODELS], LF[NMODELS]; static bool gotL[NMODELS]; if (!gotL[curModel]) { gotL[curModel] = true; LB[curModel] = neato.bone("hand.L"); LF[curModel] = neato.bone("forearm.L"); } const int lb = LB[curModel], lf = LF[curModel]; const V3 lw = neato.bonePos(lb), la = norm(lw - neato.bonePos(lf)), q = lw + la * 0.07f; const float hw = 0.026f, hh = sg ? 0.055f : smg ? 0.10f : 0.075f;   // bigger than life, so it reads from up there
         MeshBuilder lm; lm.box(q.x - hw, q.y - hh, q.z - hw * 1.4f, q.x + hw, q.y + hh, q.z + hw * 1.4f, sg ? rgb(232, 52, 42) : rgb(150, 158, 176)); lm.box(q.x - hw, sg ? q.y - hh : q.y + hh, q.z - hw * 1.4f, q.x + hw, sg ? q.y - hh + 0.02f : q.y + hh + 0.014f, q.z + hw * 1.4f, rgb(232, 190, 84)); drawArrays(lm.v.data(), (int)lm.v.size());
     }
     glPushMatrix(); glMultMatrixf(m.m); drawArrays(gm.v.data(), (int)gm.v.size()); glPopMatrix();
@@ -1335,6 +1339,7 @@ static void castLights(float night) {   // headlamps, and a soft pool under you 
 }
 // GTA 6 minimap: a rounded rectangle bottom-left, pink GPS line + distance, the search perimeter in red.
 // CTW touches: ink rim that flashes red/blue while the cops have eyes on you, chunky blips with letters.
+static float hudDt;
 static const float MM_X = 18, MM_W = 214, MM_H = 150, MM_RAD = 24;
 static void rrPoly(float cx, float cy, float hw, float hh, float r, std::vector<float> &out) {   // rounded-rect outline, clockwise
     out.clear();
@@ -1352,7 +1357,7 @@ static void fillPoly(VtxVec &B, float cx, float cy, const std::vector<float> &pt
 namespace gps { void line(float px, float pz, float gx, float gz, std::vector<V3> &out, float h = -99); }
 static void drawRadar() {
     const float hw = MM_W / 2, hh = MM_H / 2, cx = MM_X + hw, cy = SCREEN_H - 18 - hh, R = hh;
-    float range = P.car >= 0 ? 300 + fabsf(carSpeed(cars[P.car])) * 4 : 240;
+    static float range = 200; { const float want = P.car >= 0 ? 280 + fabsf(carSpeed(cars[P.car])) * 4 : 190; range += (want - range) * clampf(hudDt * 4, 0, 1); }   // closer in on foot: there's more to tell apart
     bool seen = police::stars() > 0 && police::copSees(P.x, P.z, 70);
     RGB rim = seen ? (fmodf(clock_, 0.5f) < 0.25f ? rgb(230, 40, 40) : rgb(40, 80, 240)) : rgb(32, 26, 23);
     static VtxVec B; B.clear();
@@ -1411,45 +1416,41 @@ static void drawRadar() {
     float dx = sinf(P.h), dz = cosf(P.h);
     float sx = dx * rx + dz * rz, sy = -(dx * fx + dz * fz);
     float px = -sy, py = sx;
-    Vtx t[3] = {{cx + sx * 9, cy + sy * 9, 0, 0, 0, 255, 255, 255, 255},
-                {cx - sx * 6 + px * 6, cy - sy * 6 + py * 6, 0, 0, 0, 255, 255, 255, 255},
-                {cx - sx * 6 - px * 6, cy - sy * 6 - py * 6, 0, 0, 0, 255, 255, 255, 255}};
+    Vtx t[3] = {{cx + sx * 7.6f, cy + sy * 7.6f, 0, 0, 0, 255, 255, 255, 255},
+                {cx - sx * 5 + px * 5, cy - sy * 5 + py * 5, 0, 0, 0, 255, 255, 255, 255},
+                {cx - sx * 5 - px * 5, cy - sy * 5 - py * 5, 0, 0, 0, 255, 255, 255, 255}};
     // blips
-    struct Lab { float x, y; char s[4]; }; static Lab lab[48]; int nLab = 0;
-    auto blip = [&](float wx, float wz, RGB c, const char *ch, bool clampEdge) {
-        float bx, by; toMap(wx, wz, bx, by);
-        float k = edgeK(bx, by, 9);
-        if (k < 1) {   // off the map: a small pointer hugging the edge
-            if (!clampEdge) return;
-            float l = sqrtf(bx * bx + by * by) + 1e-3f, ux = bx / l, uy = by / l, ex = cx + bx * k, ey = cy + by * k;
-            hud::bQuad(B, ex + ux * 10, ey + uy * 10, ex - uy * 9, ey + ux * 9, ex - ux * 3, ey - uy * 3, ex + uy * 9, ey - ux * 9, hud::INK, 255);
-            hud::bQuad(B, ex + ux * 6.5f, ey + uy * 6.5f, ex - uy * 6, ey + ux * 6, ex - ux * 1.5f, ey - uy * 1.5f, ex + uy * 6, ey - ux * 6, c, 255);
-            return;
-        }
-        hud::bCircle(B, cx + bx + 1.5f, cy + by + 2, 8.5f, rgb(0, 0, 0), 110, 12);
-        hud::bCircle(B, cx + bx, cy + by, 8.5f, hud::INK, 255, 12);
-        hud::bCircle(B, cx + bx, cy + by, 6.5f, c, 255, 12);
-        hud::bCircle(B, cx + bx - 1.5f, cy + by - 2, 2.5f, rgb(255, 255, 255), 90, 8);
-        if (ch && nLab < 48) { lab[nLab].x = cx + bx - 3; lab[nLab].y = cy + by - 4; snprintf(lab[nLab].s, 4, "%s", ch); nLab++; }
+    struct Bl { float x, y, ux, uy, d; RGB c; const char *ch; int pri; bool edge; }; static std::vector<Bl> bl; bl.clear();   // gathered first, then drawn with what matters most on top
+    auto put = [&](float wx, float wz, RGB c, const char *ch, bool clampEdge, int pri) {
+        if (pri == 0 && range > 330) return; float bx, by; toMap(wx, wz, bx, by); float k = edgeK(bx, by, 11); if (k < 1 && !clampEdge) return; if (k < 1) k = edgeK(bx, by, 16); const float l = sqrtf(bx * bx + by * by) + 1e-3f;
+        bl.push_back({floorf(cx + bx * k + 0.5f), floorf(cy + by * k + 0.5f), bx / l, by / l, l, c, ch, pri, k < 1});
     };
-    for (auto &d : econ::dealers) if (d.found) blip(d.x, d.z, rgb(110, 255, 120), "$", false);
-    for (auto &s : prop::sprays) blip(s.x, s.z, rgb(40, 170, 170), "P", false);
-    blip(prop::dealershipX, prop::dealershipZ, rgb(90, 220, 255), "C", false);
-    for (auto &h : prop::houses) blip(h.x, h.z, h.owned ? rgb(80, 255, 120) : rgb(170, 170, 170), "H", h.owned);
-    for (auto &v : prop::pvs) if (v.out) if (Car *c = carById(v.carId)) if (P.car < 0 || c != &cars[P.car]) blip(c->x, c->z, rgb(90, 160, 255), 0, false);
+    auto blip = [&](float wx, float wz, RGB c, const char *ch, bool clampEdge) { put(wx, wz, c, ch, clampEdge, clampEdge ? 2 : 1); };
+    for (auto &d : econ::dealers) if (d.found) blip(d.x, d.z, rgb(110, 255, 120), mi(MI_PILL), false);
+    for (auto &s : prop::sprays) blip(s.x, s.z, rgb(60, 206, 206), mi(MI_SPRAY), false);
+    blip(prop::dealershipX, prop::dealershipZ, rgb(90, 220, 255), mi(MI_KEY), false);
+    for (auto &h : prop::houses) put(h.x, h.z, h.owned ? rgb(80, 255, 120) : rgb(170, 170, 170), mi(MI_HOUSE), h.owned, h.owned ? 2 : 0);
+    for (auto &v : prop::pvs) if (v.out) if (Car *c = carById(v.carId)) if (P.car < 0 || c != &cars[P.car]) blip(c->x, c->z, rgb(110, 176, 255), mi(MI_CAR), false);
     { float x, z; RGB c; const char *ch; for (int i = 0; rob::blip(i, x, z, c, ch); i++) blip(x, z, c, ch, false); }
     { float x, z; RGB c; const char *ch; for (int i = 0; jobs::depot(i, x, z, c, ch); i++) blip(x, z, c, ch, false); }
-    { float x, z; RGB c; for (int i = 0; i < econ::CREW; i++) if (crew::blip(i, x, z, c)) { float bx, by; toMap(x, z, bx, by); const float k = edgeK(bx, by, 9), pu = 11 + 1.5f * sinf(clock_ * 5); hud::bCircle(B, cx + bx * k, cy + by * k, pu, rgb(255, 255, 255), 255, 16); blip(x, z, c, crew::initial(i), true); } }
-    { float xz[16]; RGB col[8]; int n = jobs::markers(xz, col, 8); for (int i = 0; i < n; i++) blip(xz[i * 2], xz[i * 2 + 1], col[i], 0, true); }
+    { float x, z; RGB c; for (int i = 0; i < econ::CREW; i++) if (crew::blip(i, x, z, c)) { float bx, by; toMap(x, z, bx, by); const float k0 = edgeK(bx, by, 11), k = k0 < 1 ? edgeK(bx, by, 16) : 1, pu = 11 + 1.5f * sinf(clock_ * 5); hud::bCircle(B, floorf(cx + bx * k + 0.5f), floorf(cy + by * k + 0.5f), pu, rgb(255, 255, 255), 255, 16); put(x, z, c, crew::initial(i), true, 4); } }
+    { float xz[16]; RGB col[8]; int n = jobs::markers(xz, col, 8); for (int i = 0; i < n; i++) put(xz[i * 2], xz[i * 2 + 1], col[i], mi(MI_DROP), true, 5); }
     { radarBlip = blip; act::blips([](float x, float z, RGB c, const char *ch) { radarBlip(x, z, c, ch, false); }); }
-    { float xz[16]; RGB col[8]; int n = act::markers(xz, col, 8); for (int i = 0; i < n; i++) blip(xz[i * 2], xz[i * 2 + 1], col[i], 0, true); }
-    { float hx, hz; if (police::heliBlip(hx, hz)) blip(hx, hz, fmodf(clock_, 0.6f) < 0.3f ? rgb(255, 60, 60) : rgb(80, 120, 255), "X", true); }
-    { float x, z; if (taxi::blip(x, z)) blip(x, z, fmodf(clock_, 0.6f) < 0.42f ? rgb(255, 214, 60) : rgb(255, 255, 255), "T", true); }
-    if (ui::waypoint) blip(ui::wpX, ui::wpZ, hud::ORANGE, "W", true);
-    for (auto &q : peds::list) if (q.state == PED_CALL) blip(q.x, q.z, fmodf(clock_, 0.4f) < 0.2f ? rgb(255, 60, 60) : rgb(255, 230, 230), "!", false);   // witnesses on the phone
-    drawArrays(B.data(), (int)B.size()); B.clear();
-    for (int i = 0; i < nLab; i++) text2D(lab[i].x, lab[i].y, lab[i].s, 1.2f, hud::INK, 255, 0, false);
-    hud::bCircle(B, cx, cy, 12, hud::INK, 255, 16); hud::bCircle(B, cx, cy, 10.5f, rgb(14, 12, 20), 255, 16);
+    { float xz[16]; RGB col[8]; int n = act::markers(xz, col, 8); for (int i = 0; i < n; i++) put(xz[i * 2], xz[i * 2 + 1], col[i], mi(MI_ALERT), true, 5); }
+    { float hx, hz; if (police::heliBlip(hx, hz)) put(hx, hz, fmodf(clock_, 0.6f) < 0.3f ? rgb(255, 60, 60) : rgb(80, 120, 255), mi(MI_HELI), true, 4); }
+    { float x, z; if (taxi::blip(x, z)) put(x, z, fmodf(clock_, 0.6f) < 0.42f ? rgb(255, 214, 60) : rgb(255, 255, 255), mi(MI_TAXI), true, 4); }
+    if (ui::waypoint) put(ui::wpX, ui::wpZ, hud::ORANGE, mi(MI_PIN), true, 6);
+    for (auto &q : peds::list) if (q.state == PED_CALL) put(q.x, q.z, fmodf(clock_, 0.4f) < 0.2f ? rgb(255, 60, 60) : rgb(255, 230, 230), mi(MI_PHONE), false, 3);   // witnesses on the phone
+    std::stable_sort(bl.begin(), bl.end(), [](const Bl &a, const Bl &b) { return a.pri != b.pri ? a.pri < b.pri : a.d > b.d; });
+    if (!B.empty()) drawArrays(B.data(), (int)B.size()); B.clear(); static VtxVec IV; const char *lt[4]; float lx_[4], ly_[4]; int nl = 0;   // discs and pictures share a texture: the whole lot is one draw, in order
+    for (size_t i = 0; i < bl.size(); i++) {   // each on top of the last
+        const Bl &q = bl[i];
+        if (q.edge) { const float ux = q.ux, uy = q.uy; hud::bQuad(B, q.x + ux * 16, q.y + uy * 16, q.x + ux * 4 - uy * 9, q.y + uy * 4 + ux * 9, q.x, q.y, q.x + ux * 4 + uy * 9, q.y + uy * 4 - ux * 9, hud::INK, 255); hud::bQuad(B, q.x + ux * 12.5f, q.y + uy * 12.5f, q.x + ux * 4 - uy * 6, q.y + uy * 4 + ux * 6, q.x, q.y, q.x + ux * 4 + uy * 6, q.y + uy * 4 - ux * 6, q.c, 255); }
+        const float sz = lerpf(1, 0.76f, clampf((range - 230) / 190, 0, 1)), r = q.pri >= 4 ? 9.5f : q.pri == 0 ? 7.5f * sz : 9.5f * sz; /* pulled out at speed, they shrink with the streets */ if (!q.edge) hud::bCircle(B, q.x + 1.5f, q.y + 2, r, rgb(0, 0, 0), 110, 14); hud::bCircle(B, q.x, q.y, r, hud::INK, 255, 16); hud::bCircle(B, q.x, q.y, r - 1.7f, q.c, 255, 16);
+        const int ic = miOf(q.ch); if (ic >= 0) miSolid(B, 0), IV.insert(IV.end(), B.begin(), B.end()), B.clear(), miAdd(IV, ic, q.x, q.y, floorf(r * 1.48f + 0.5f), miInk(q.c), 255); else { miSolid(B, 0); IV.insert(IV.end(), B.begin(), B.end()); B.clear(); if (q.ch && nl < 4) { lt[nl] = q.ch; lx_[nl] = q.x; ly_[nl++] = q.y; } }
+    }
+    miDraw(IV); for (int i = 0; i < nl; i++) text2D(lx_[i] - textWidth(lt[i], 1.35f) / 2 + 0.5f, ly_[i] - 4.8f, lt[i], 1.35f, hud::INK, 255, 0, false);
+    hud::bCircle(B, cx, cy, 10.5f, rgb(255, 255, 255), 255, 16); hud::bCircle(B, cx, cy, 9.2f, rgb(14, 12, 20), 255, 16);
     B.insert(B.end(), t, t + 3);
     // north: a white tab riding the frame (red N is Neato)
     float nx = -rz, ny = fz;   // world north (-z) on the map
@@ -1479,7 +1480,7 @@ void star2D(float cx, float cy, float r, RGB c, uint8_t a) {
     }
     drawArrays(v, n);
 }
-static float hudDt; static bool hudClear = false;   // a menu's up: nothing of the HUD behind it
+ static bool hudClear = false;   // a menu's up: nothing of the HUD behind it
 // right column, top to bottom (GTA 6 order): clock, cash, bank, stars, what they know + takedowns, weapon, bags
 static float HUD_STAR_Y = 118, HUD_ID_Y = 146, HUD_WPN_Y = 176;   // these slide up when the cash is off screen
 static void drawWanted() {
@@ -1552,6 +1553,10 @@ static void drawWanted() {
         text2D(ix - textWidth(t, 1.7f) - 4, HUD_ID_Y - 6, t, 1.7f, rgb(255, 120, 100));
     }
     if (police::probation() && fmodf(clock_, 0.6f) < 0.4f) text2D(SCREEN_W - textWidth("PROBATION", 1.8f) - 22, HUD_ID_Y + 16, "PROBATION", 1.8f, rgb(255, 255, 255));
+}
+static void drawSaved() {   // a little disk for a couple of seconds: next to the minimap, or in the corner of the PDA
+    if (prop::savedT <= 0) return; const float t = prop::savedT, k = std::min(clampf((2.2f - t) * 6, 0, 1), clampf(t * 4, 0, 1)), e = hud::easeOut(k), x = ui::active() ? SCREEN_W - 118 + 130 * (1 - e) : 250, y = ui::active() ? SCREEN_H - 31 : SCREEN_H - 68 + 14 * (1 - e); const uint8_t a = (uint8_t)(255 * k);
+    hud::slant2D(x - 3, y - 3, 126, 28, 6, hud::INK, a); rect2D(x + 8, y + 2, 17, 17, hud::ORANGE, a); rect2D(x + 12, y + 2, 9, 6, rgb(250, 244, 230), a); rect2D(x + 17, y + 3, 2, 4, hud::INK, a); rect2D(x + 11, y + 11, 11, 8, rgb(250, 244, 230), a); text2D(x + 33, y + 5, "SAVED", 1.8f, rgb(255, 255, 255), a, 0, false);
 }
 static const float L_TAB_Y = 78;
 static void drawWeapon() {
@@ -1734,14 +1739,14 @@ int main() {
     par::init();
     glEnableClientState(GL_VERTEX_ARRAY); glEnableClientState(GL_TEXTURE_COORD_ARRAY); glEnableClientState(GL_COLOR_ARRAY);
     glViewport(0, 0, SCREEN_W, SCREEN_H);
-    initFont();
+    initFont(); boot::begin();
     double tb0 = plat_time();
     plat_log("boot: world");
     world::init();
-    double tb1 = plat_time(); plat_log("boot: neato.mdl");
+    double tb1 = plat_time(); boot::step(0.34f); plat_log("boot: neato.mdl");
     cast::load(); if (getenv("SF_LOG")) printf("CAST %d kinds\n", cast::ready() ? cast::recipes() : 0); models[0].load("neato.mdl");
-    plat_log("boot: nyx.mdl"); models[1].load("nyx.mdl");
-    plat_log("boot: nexa.mdl"); models[2].load("nexa.mdl"); plat_log("boot: models done");
+    boot::step(0.44f); plat_log("boot: nyx.mdl"); models[1].load("nyx.mdl");
+    boot::step(0.54f); plat_log("boot: nexa.mdl"); models[2].load("nexa.mdl"); boot::step(0.64f); plat_log("boot: models done");
     double tb2 = plat_time();
     A_IDLE = neato.find("Idle"); A_WALK = neato.find("Walk"); A_PUNCH = neato.find("Punch"); A_DOWN = neato.find("Down");
     A_AIM = neato.find("Aim"); A_SURPRISED = neato.find("Surprised");
@@ -1764,17 +1769,17 @@ int main() {
     selectModel(0); headV = minfo[0].headV; headLo = minfo[0].headLo; headHi = minfo[0].headHi;
     plat_log("boot: fx"); fx::init();
     double tb3 = plat_time();
-    plat_log("boot: audio"); audio::init(); plat_log("boot: audio done");
+    boot::step(0.70f); plat_log("boot: audio"); audio::init(); boot::step(0.80f); plat_log("boot: audio done");
     double tb4 = plat_time();
     econ::init();
     prop::init();
     rob::init();
     crew::init();
-    double tb5 = plat_time();
+    double tb5 = plat_time(); boot::step(0.86f);
     act::init();
-    double tb6 = plat_time();
+    double tb6 = plat_time(); boot::step(0.92f); bool loaded = false;
     {
-        bool loaded = prop::load();
+        loaded = prop::load();
         auto &h = prop::houses[loaded ? prop::lastHouse() : 0];
         P.x = h.x; P.z = h.z + 1.2f;
         showPopup(loaded ? "WELCOME BACK" : "WELCOME TO SAN FERRO");
@@ -1785,6 +1790,7 @@ int main() {
     spawnCars();
     if (getenv("SF_SCRIPT")) comic::autoStart(false);   // test runs start in the street
     if (const char *fq = getenv("SF_FORCEQ")) g_quality = atoi(fq);   // test: pin the quality level
+    boot::step(1.f); if (!getenv("SF_SCRIPT") || getenv("SF_TITLE")) boot::title(loaded);
     double last = plat_time();
     plat_log("San Ferro boot: world %.0fms models %.0fms fx %.0fms audio %.0fms econ..crew %.0fms act %.0fms stream %.0fms total %.0fms", (tb1 - tb0) * 1000, (tb2 - tb1) * 1000, (tb3 - tb2) * 1000, (tb4 - tb3) * 1000, (tb5 - tb4) * 1000, (tb6 - tb5) * 1000, (last - tb6) * 1000, (last - tb0) * 1000);
     for (int mi = 0; mi < NMODELS; mi++) { plat_log("model %d: %d verts %d anims", mi, models[mi].vertexCount(), (int)models[mi].anims.size()); if (models[mi].anims.empty()) plat_log("WARNING: model %d failed to load - that crew member wears Neato's mesh", mi); }
@@ -1835,6 +1841,7 @@ int main() {
         if (!ui::active() && !act::modal() && !wheels::active()) controls::apply(in, dt);   // from here on 'cross' means 'the button for the job cross does'
         if (trMode == 1 || trMode == 2) memset(&in, 0, sizeof in); else if (trMode == 3) { in.pressed &= ~(B_START | B_SQUARE | B_RIGHT); in.held &= ~B_UP; }   // no menus under the wipe
         bool menu = ui::active() || act::modal() || wheels::active(); float realDt = plat_fixed_step() ? 1 / 30.f : clampf((float)lgFrame, 0.001f, 0.05f);
+        prop::autosave(realDt, gameState == ST_PLAY && P.downT <= 0 && !board.kind && !hotCar && police::stars() == 0 && police::suspicion() < 0.3f && !rob::active() && !rob::sneaking() && !sneak::busy() && !moves::holding() && !jobs::active() && !events::active() && !story::active() && !farm::raiding() && !home::active() && trMode == 0 && P.health > 25, menu);
         if (menu) { if (ui::active()) ui::update(in); else if (act::modal()) act::updateModal(in, dt); else wheels::update(in, realDt); memset(&in, 0, sizeof in); dt = 0; animDt = 0; }
         else {
             bool selUsed = gameState == ST_PLAY && jobs::update(in, dt, camYaw);
@@ -1992,7 +1999,7 @@ int main() {
         cull::off();
         hudClear = ui::active() || wheels::active() || act::modal(); ledger::update();
         if (cine::letterbox() > 0.01f && !hudClear && !hideHUD) { begin2D(); cine::hud(); end2D(); texts::draw(dt); } else if (!hideHUD && !hudClear) { drawWords(dt); controls::glyphs(true); drawHUD(dt); town::hud(dt); HP(7); crew::drawHUD(); texts::draw(dt); HP(8); controls::glyphs(false); }
-        ui::draw(); wheels::draw(realDt); drawTransit();
+        ui::draw(); wheels::draw(realDt); drawTransit(); if (prop::savedT > 0) { begin2D(); drawSaved(); end2D(); }
         HP(9);
         act::drawModal();
         GP(8);

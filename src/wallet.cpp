@@ -2,6 +2,7 @@
 // ATMs stand on street corners all over the city. Dealers who take VENMOO (the friendly blue app with the cow)
 // pay straight into the bank - minus a 2% fee, and every payment leaves a paper trail the cops can follow.
 #include "act.h"
+#include "mapicons.h"
 #include "hud.h"
 #include "audio.h"
 #include <stdlib.h>
@@ -151,8 +152,8 @@ void drawWorld(float t) {
 }
 void blips(BlipFn f) {
     float x, z;
-    if (nearestATM(P.x, P.z, x, z)) act::blipName = "CASH MACHINE", f(x, z, rgb(80, 230, 120), "A");
-    for (auto &p : piles) act::blipName = "DROPPED CASH", f(p.x, p.z, rgb(140, 255, 140), "$");
+    if (nearestATM(P.x, P.z, x, z)) act::blipName = "CASH MACHINE", f(x, z, rgb(80, 230, 120), mi(MI_CARD));
+    for (auto &p : piles) act::blipName = "DROPPED CASH", f(p.x, p.z, rgb(140, 255, 140), mi(MI_CASH));
 }
 
 // ---------------------------------------------------------------- VENMOO

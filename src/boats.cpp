@@ -1,6 +1,7 @@
 // Boats + jet skis: marinas along the waterfront keep a couple moored at the pier edge. Drive them like cars
 // (they slide), leave a wake, and get out only where there's somewhere to stand.
 #include "act.h"
+#include "mapicons.h"
 #include <stdlib.h>
 #include <algorithm>
 
@@ -64,7 +65,7 @@ void update(float dt) {
         if (dist(c.x, c.z, P.x, P.z) > 450) removeCar(i);
     }
 }
-void blips(BlipFn f) { for (auto &m : marinas) act::blipName = m.name, f(m.x, m.z, rgb(60, 180, 255), "M"); }
+void blips(BlipFn f) { for (auto &m : marinas) act::blipName = m.name, f(m.x, m.z, rgb(60, 180, 255), mi(MI_ANCHOR)); }
 bool debug(const char *s) {
     if (!strcmp(s, "goto marina")) { if (!marinas.empty()) { Marina &m = marinas[0]; float lx = m.x, lz = m.z; float rx = cosf(m.h), rz = -sinf(m.h);
         for (int k = 1; k < 4; k++) { float x = m.x - rx * 4.f * k, z = m.z - rz * 4.f * k; if (!world::isWater(x, z)) { lx = x; lz = z; break; } x = m.x + rx * 4.f * k; z = m.z + rz * 4.f * k; if (!world::isWater(x, z)) { lx = x; lz = z; break; } }

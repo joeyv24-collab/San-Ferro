@@ -224,6 +224,25 @@ jobs:
           printf '3 tp 2700 1300\n10 lockbots 4\n11 lockbots 6\n12 quit\n' > lock.txt
           SF_SAVE=lock.sav SF_SCRIPT=lock.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee lock.log
           grep "^LOCKBOT" lock.log | sed 's/%//' | awk '{for(i=1;i<=NF;i++) if($i=="in") v=$(i+1); if(/watches/){n++; if(v<90) bad=1} else if(v>5) bad=1} END{exit !(n==6 && !bad)}'
+          # the map: everything on it has a picture, and going to one puts you where it says. Then autosave: START saves, being wanted doesn't, and it's all there next time
+          printf '0 time 13\n5 maplist\n6 quit\n' > pins.txt
+          SF_SAVE=pins.sav SF_SCRIPT=pins.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | grep "^PIN" > pins.log
+          awk '$5<0 && $0 !~ /NYX|NEXA/ {bad=1} END{exit !(NR>120 && !bad)}' pins.log
+          grep -E "FOR SALE|TATTOO|CLOTHES|BARBER|BUSINESS|FARM|CASH MACHINE|FENCE|FERRO MOTORS" pins.log | awk 'BEGIN{print "0 time 13"; f=10} {print f" brawl 0"; print f+1" tp "$2" "$3; print f+24" promptstat"; f+=26} END{print f" quit"}' > spots.txt
+          SF_SAVE=spots.sav SF_SCRIPT=spots.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | grep "^PROMPTAT" > spots.log
+          awk '/TRIANGLE:/{n++} END{print n" of "NR; exit !(NR>35 && n>=NR-1)}' spots.log
+          printf '0 time 13\n3 tp 2700 1300\n4 money 4321\n5 give 2\n700 hold start\n702 release start\n760 hold start\n762 release start\n800 wanted 2\n804 give 3\n2300 quit\n' > auto.txt
+          SF_LOG=1 SF_SAVE=auto.sav SF_SCRIPT=auto.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee auto.log
+          grep -c "^AUTOSAVE" auto.log | grep -qx 1
+          printf '10 padstat\n11 quit\n' > auto2.txt
+          SF_SAVE=auto.sav SF_SCRIPT=auto2.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee auto2.log
+          grep -q "PADSTAT .* gun 2 mag 30 ammo 200" auto2.log
+          # starting up: the splash the console wants (960 x 544, 256 colours), the title waits for a button, and the game's there behind it
+          python3 -c "import struct; d=open('sce_sys/pic0.png','rb').read(); assert struct.unpack('>IIBBBBB', d[16:29]) == (960, 544, 8, 3, 0, 0, 0)"
+          grep -q "FILE sce_sys/pic0.png" CMakeLists.txt && grep -q "FILE assets/boot.bin" CMakeLists.txt
+          printf '100 hold start\n102 release start\n103 shot title.ppm\n160 padstat\n161 quit\n' > title.txt
+          SF_TITLE=1 SF_SAVE=title.sav SF_SCRIPT=title.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee title.log
+          grep -q "^PADSTAT" title.log && test -s title.ppm
           # moves: creep up, grab, empty his pockets, put him to sleep; shove one; shoot past one; over a bonnet; out of a moving car
           cr='20 hold circle\n32 release circle\n'; tr='50 hold triangle\n52 release triangle\n'
           printf "0 time 13\n1 weather 0\n3 tp 2700 1300\n${cr}40 victim 0\n${tr}72 grabstat\n74 hold square\n76 release square\n104 grabstat\n110 hold triangle\n112 release triangle\n190 grabstat\n192 quit\n" > grab.txt

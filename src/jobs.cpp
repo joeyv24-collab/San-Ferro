@@ -2,6 +2,7 @@
 // Get in the right vehicle and press SELECT to start or quit. Each job levels up;
 // hitting the gold mark unlocks a permanent perk.
 #include "game.h"
+#include "mapicons.h"
 #include "world.h"
 #include "audio.h"
 #include <stdio.h>
@@ -487,16 +488,16 @@ bool update(const Input &in, float dt, float camYaw) {
 }
 
 // ---------------------------------------------------------------- depots: a job vehicle always waiting
-struct Depot { int type; float sx, sz, x, z, h; const char *icon; RGB col; bool ok; };
+struct Depot { int type; float sx, sz, x, z, h; RGB col; bool ok; };
 static Depot depots[] = {
-    {CAR_AMBULANCE, 2640, 1720, 0, 0, 0, "+", rgb(255, 255, 255), false},   // San Ferro General
-    {CAR_CRUISER, 3290, 1400, 0, 0, 0, "!", rgb(80, 120, 255), false},      // SFPD HQ
-    {CAR_ENGINE, 2290, 2210, 0, 0, 0, "F", rgb(255, 80, 50), false},        // Station 7
-    {CAR_CABBIE, 3150, 1180, 0, 0, 0, "T", rgb(242, 196, 36), false},       // Lantern cab rank
-    {CAR_CABBIE, 1650, 2700, 0, 0, 0, "T", rgb(242, 196, 36), false},
-    {CAR_ENGINE, 3500, 3150, 0, 0, 0, "F", rgb(255, 80, 50), false},
-    {CAR_PICO, 3230, 1320, 0, 0, 0, "N", rgb(255, 160, 60), false},         // Lucky Bowl Noodles (Lantern)
-    {CAR_BISON, 2450, 1900, 0, 0, 0, "A", rgb(120, 200, 90), false},       // Ammu-Nation
+    {CAR_AMBULANCE, 2640, 1720, 0, 0, 0, rgb(255, 255, 255), false},   // San Ferro General
+    {CAR_CRUISER, 3290, 1400, 0, 0, 0, rgb(80, 120, 255), false},      // SFPD HQ
+    {CAR_ENGINE, 2290, 2210, 0, 0, 0, rgb(255, 80, 50), false},        // Station 7
+    {CAR_CABBIE, 3150, 1180, 0, 0, 0, rgb(242, 196, 36), false},       // Lantern cab rank
+    {CAR_CABBIE, 1650, 2700, 0, 0, 0, rgb(242, 196, 36), false},
+    {CAR_ENGINE, 3500, 3150, 0, 0, 0, rgb(255, 80, 50), false},
+    {CAR_PICO, 3230, 1320, 0, 0, 0, rgb(255, 160, 60), false},         // Lucky Bowl Noodles (Lantern)
+    {CAR_BISON, 2450, 1900, 0, 0, 0, rgb(120, 200, 90), false},       // Ammu-Nation
 };
 static const int NDEPOT = sizeof depots / sizeof depots[0];
 // the curb of the road cell nearest to (x,z), parked with the flow of traffic
@@ -516,10 +517,11 @@ static void initDepots() {
 }
 bool depot(int i, float &x, float &z, RGB &c, const char *&ch) {
     if (i < 0 || i >= NDEPOT) return false;
-    x = depots[i].x; z = depots[i].z; c = depots[i].col; ch = depots[i].icon;
+    x = depots[i].x; z = depots[i].z; c = depots[i].col; { const int t = depots[i].type; ch = mi(t == CAR_AMBULANCE ? MI_CROSS : t == CAR_CRUISER ? MI_BADGE : t == CAR_ENGINE ? MI_FLAME : t == CAR_CABBIE ? MI_TAXI : t == CAR_PICO ? MI_BOWL : MI_GUN); }
     if (!depots[i].ok) { x = z = -99999; }
     return true;
 }
+bool depotSpot(float x, float z, float r) { for (auto &d : depots) if (d.ok && fabsf(d.x - x) < r && fabsf(d.z - z) < r) return true; return false; }
 static void updateDepots(float dt) {
     static float t; if ((t -= dt) > 0) return; t = 1.0f;
     for (auto &d : depots) {

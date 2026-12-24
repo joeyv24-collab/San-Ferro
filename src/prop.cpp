@@ -164,7 +164,7 @@ struct W { std::vector<uint8_t> d; template <class T> void put(const T &v) { con
 struct R { const uint8_t *p, *e; bool ok = true;
            template <class T> T get() { T v{}; if (p + sizeof v > e) { ok = false; return v; } memcpy(&v, p, sizeof v); p += sizeof v; return v; }
            std::vector<Bag> bags() { std::vector<Bag> v; int n = get<int>(); if (n < 0 || n > 64) { ok = false; return v; } for (int i = 0; i < n; i++) { Bag b; for (int g = 0; g < 6; g++) b.goods[g] = get<int>(); b.cash = get<int>(); v.push_back(b); } return v; } };
-bool save(int h) {
+static std::vector<uint8_t> pack(int h) {
     W w; w.d.insert(w.d.end(), {'S', 'F', 'S', '2'});
     w.put(money); w.put(minutes); w.put(day); w.put(P.health); w.put(h);
     uint32_t owned = 0; for (size_t i = 0; i < houses.size() && i < 32; i++) if (houses[i].owned) owned |= 1u << i;
@@ -190,8 +190,17 @@ bool save(int h) {
     w.put((uint32_t)(0x54550000u | (tutorial::mask & 0xffu)));   // first-night tutorial
     w.put((uint32_t)0x32444f47); auto more = [&](const std::vector<Bag> &v) { for (auto &b : v) for (int g = 6; g < econ::NGOODS; g++) w.put(b.goods[g]); };   // "GOD2": the home-made goods of the stash and every bag, in save order
     for (int g = 6; g < econ::NGOODS; g++) w.put(econ::stash[g]); for (auto &v : pvs) more(v.trunk); for (int c = 0; c < econ::CREW; c++) more(econ::carry[c]);
-    lastH = h;
-    return plat_write_save(w.d.data(), (int)w.d.size());
+    return w.d;
+}
+static float sinceSave = 0; float savedT = 0;
+bool save(int h) { const std::vector<uint8_t> d = pack(h); lastH = h; sinceSave = 0; return plat_write_save(d.data(), (int)d.size()); }
+// Autosave. It waits for a quiet minute: nobody after you, no job on, both feet (or wheels) on the ground. Opening a menu is as good a moment as any, since the
+// clock's stopped, so START saves. You wake up at the last place you slept, with everything you had
+void worthSaving(float hurry) { sinceSave += hurry; }
+void autosave(float realDt, bool calm, bool paused) {
+    sinceSave += realDt; if (savedT > 0) savedT -= realDt; if (!calm) return;
+    if (sinceSave < (paused ? 20.f : 150.f)) return; if (!paused && P.car >= 0 && fabsf(carSpeed(cars[P.car])) > 3 && sinceSave < 210) return;
+    const std::vector<uint8_t> d = pack(lastH); if (plat_write_save_later(d.data(), (int)d.size())) { sinceSave = 0; savedT = 2.2f; if (getenv("SF_LOG")) { printf("AUTOSAVE %d bytes\n", (int)d.size()); fflush(stdout); } }
 }
 // phase-3 saves (fixed struct) still load; their holdall becomes bags
 struct SaveV1 {

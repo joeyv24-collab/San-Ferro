@@ -2,6 +2,7 @@
 // text when it's done. The lab: hire somebody, start a batch with a steady hand and four valves, come back tomorrow with a hammer.
 // Either way it's sold round the city's dealers. Rivals sometimes try the door.
 #include "act.h"
+#include "mapicons.h"
 #include "citymap.h"
 #include "hud.h"
 #include "audio.h"
@@ -345,7 +346,7 @@ void drawWorld(float t) {
         if (f.owned && (f.stage == READY || f.stock || raid == i)) act::column(f.x, f.z, 0.9f, 8, c, 150);
     }
 }
-void blips(BlipFn fn) { for (auto &f : F) if (f.ok) act::blipName = f.name, fn(f.x, f.z, !f.owned ? rgb(255, 210, 60) : f.stage == READY || f.stock ? rgb(255, 255, 255) : tone(f.kind), f.kind == WEED ? "F" : "L"); }
+void blips(BlipFn fn) { for (auto &f : F) if (f.ok) act::blipName = f.name, fn(f.x, f.z, !f.owned ? rgb(255, 210, 60) : f.stage == READY || f.stock ? rgb(255, 255, 255) : tone(f.kind), mi(f.kind == WEED ? MI_LEAF : MI_FLASK)); }
 int markers(float *xz, RGB *col, int max) { if (raid < 0 || max < 1) return 0; xz[0] = F[raid].x; xz[1] = F[raid].z; col[0] = rgb(255, 70, 60); return 1; }
 void hud() {
     if (raid < 0) return; char b[72]; int s = (int)std::max(0.f, raidEnd - gm()); if (raidLive) { int n = 0; for (auto &p : peds::list) if (p.post == -4 && p.state != PED_DEAD) n++; snprintf(b, sizeof b, "CLEAR THEM OUT   %d LEFT", n); } else snprintf(b, sizeof b, "DEFEND %s   %d:%02d", F[raid].name, s / 60, s % 60);

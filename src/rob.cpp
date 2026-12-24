@@ -6,6 +6,7 @@
 // Banks: tellers' drawers, the manager's safe, and a vault that only opens while the armoured truck is
 // delivering - step inside and the alarm goes, 30 seconds until the cavalry. Vault cash is marked: fences only.
 #include "game.h"
+#include "mapicons.h"
 #include "world.h"
 #include "mart.h"
 #include "citymap.h"
@@ -819,12 +820,12 @@ int bankCash() {
 bool blip(int i, float &x, float &z, RGB &c, const char *&ch) {
     int n = (int)stores.size();
     if (i < 0 || i >= n + (int)fences.size()) return false;
-    if (i >= n) { x = fences[i - n].x; z = fences[i - n].z; c = rgb(255, 255, 255); ch = "M"; return true; }
+    if (i >= n) { x = fences[i - n].x; z = fences[i - n].z; c = rgb(255, 255, 255); ch = mi(MI_FENCE); return true; }
     Store &s = stores[i];
     x = s.L.x; z = s.L.z;
     bool vault = vaultOpenNow(s);
     c = now() < s.closedUntil ? rgb(120, 120, 120) : (vault && fmodf(minutes, 2.f) < 1 ? rgb(255, 220, 60) : TYPE_COL[s.L.type]);
-    ch = s.L.type == BANK ? "B" : s.L.type == JEWEL ? "J" : "R";
+    static const int IC[NTYPES] = {MI_GAS, MI_BASKET, MI_PAWN, MI_GEM, MI_BANK}; ch = mi(IC[s.L.type]);
     return true;
 }
 bool hostileNear(float x, float z, float r, float &hx, float &hz) {

@@ -280,6 +280,7 @@ int registerCost(int type);
 int sellValue(int type);
 void spawnPV(int i, float x, float z, float h);
 bool save(int house);
+void autosave(float realDt, bool calm, bool paused); void worthSaving(float hurry); extern float savedT;   // savedT: show the little disk
 bool load();
 int lastHouse();
 }
@@ -311,7 +312,7 @@ bool debug(const char *s);
 }
 // ------------------------------------------------ menus + PDA
 namespace ui {
-bool active(); bool covers();
+bool active(); bool covers(); void mapList();
 void openPDA(); void setTab(int t);
 void openHouse(int h);
 void openBuyHouse(int h);
@@ -343,6 +344,7 @@ float maxHealth();
 const char *prompt();
 int markers(float *xz, RGB *col, int max);
 bool depot(int i, float &x, float &z, RGB &c, const char *&ch);
+bool depotSpot(float x, float z, float r);   // a work vehicle parks here: keep everybody else's car out of it
 void drawWorld(float t);
 void drawHUD();
 void addTimeForTest(float s);

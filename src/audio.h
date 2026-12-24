@@ -42,6 +42,7 @@ int stationCount(); const char *stationName(int i); int stationNow();   // -1: o
 void radioStep(int dir);                         // the next station along (off is one of them)
 void radioSet(int s); void radioShow(); void radioDial(bool open);   // straight to one (-1: off); put its name up; the page of them is open
 void radioAbout(int s, const char *&tag, const char *&title, const char *&by);
+void title(bool on);                             // the title screen's tune, from the top
 bool radioCard(const char *&name, const char *&line, const char *&by, float &t);   // what's on, for a few seconds after it changes
 const char *advert(int &station);                // a word from their sponsors
 int volume(int which); void setVolume(int which, int v);   // 0 sound, 1 radio: 0..10, going past the end comes back round

@@ -25,12 +25,18 @@ static const Good GOODS[NGOODS] = {
 
 struct Tier { int prize, per; };   // per million cards
 struct Kind { const char *name, *rule; int price, stock, zx, zy, zw, zh; Tier odds[6]; RGB foil, theme; };
-enum { PELICAN, FOGBANK, LANDLORD, BIGONE, NKIND };
+enum { PELICAN, FOGBANK, LANDLORD, BIGONE, CRABS, PARKED, NKIND };   // new ones go on the end: saves count them in this order
+static const int ORDER[NKIND] = {PELICAN, CRABS, FOGBANK, PARKED, LANDLORD, BIGONE};   // on the rack: cheapest first
+static int placeOf(int k) { for (int i = 0; i < NKIND; i++) if (ORDER[i] == k) return i; return 0; }
 static const Kind KIND[NKIND] = {
     {"LUCKY PELICAN", "Find the pelican, win the prize.", 5, 5, 20, 164, 588, 220, {{5, 170000}, {10, 90000}, {20, 32000}, {50, 8000}, {250, 1000}, {5000, 90}}, {186, 206, 210}, {38, 150, 164}},
     {"FOG BANK", "Match three amounts, win that amount.", 20, 4, 114, 134, 392, 236, {{20, 182000}, {40, 77000}, {100, 17000}, {500, 2500}, {1000, 500}, {10000, 380}}, {190, 196, 206}, {70, 98, 134}},
     {"BEAT THE LANDLORD", "Any number higher than his wins its prize.", 50, 3, 8, 176, 604, 132, {{50, 190000}, {100, 85000}, {250, 20000}, {1000, 2200}, {15000, 640}, {0, 0}}, {214, 190, 134}, {96, 142, 110}},
-    {"THE BIG ONE", "Match a lucky number, win its prize. Find the fault line: jackpot.", 100, 2, 14, 24, 594, 346, {{100, 200000}, {200, 82000}, {500, 20000}, {2500, 2000}, {25000, 800}, {0, 0}}, {212, 150, 108}, {40, 32, 28}}};
+    {"THE BIG ONE", "Match a lucky number, win its prize. Find the fault line: jackpot.", 100, 2, 14, 24, 594, 346, {{100, 200000}, {200, 82000}, {500, 20000}, {2500, 2000}, {25000, 800}, {0, 0}}, {212, 150, 108}, {40, 32, 28}},
+    {"CRABS AGAIN", "Three crabs in a row, any way, wins the prize. See a doctor.", 10, 5, 36, 108, 556, 284, {{10, 170000}, {20, 85000}, {50, 28000}, {100, 8000}, {500, 900}, {7500, 130}}, {204, 186, 160}, {206, 84, 52}},
+    {"DOUBLE PARKED", "Two matching fines and you win it, times whatever's in the clamp.", 30, 3, 30, 146, 560, 212, {{30, 180000}, {60, 80000}, {150, 22000}, {300, 8000}, {1500, 1400}, {20000, 150}}, {178, 190, 200}, {58, 76, 96}}};
+static const int FINES[12] = {10, 15, 20, 30, 50, 60, 75, 100, 150, 300, 500, 2000}, TIMES[5] = {1, 2, 3, 5, 10};
+static const int ROWS[8][3] = {{0, 1, 2}, {3, 4, 5}, {6, 7, 8}, {0, 3, 6}, {1, 4, 7}, {2, 5, 8}, {0, 4, 8}, {2, 4, 6}};   // three in a row
 static int topPrize(int k) { int m = 0; for (auto &t : KIND[k].odds) m = std::max(m, t.prize); return m; }
 
 // how a store's rack stands today. A few of each, then it's tomorrow's problem
@@ -69,6 +75,16 @@ static void print(Card &c, int k, int prize) {   // lay the card out, then make 
     } else if (k == LANDLORD) {
         int his = 12 + rn(20); for (int i = 0; i < 6; i++) add(60 + i * 100, 242, 82, 112, 6);
         c.s[0].val = his; for (int i = 1; i < 6; i++) { bool win = i <= nw; c.s[i].val = win ? his + 1 + rn(39 - his) : 1 + rn(his - 1); c.s[i].amt = win ? w[i - 1] : anyAmount(k); } shuffle(c.s + 1, 5);
+    } else if (k == CRABS) {
+        for (int i = 0; i < 9; i++) add(84 + i % 3 * 96, 156 + i / 3 * 94, 86, 86, 10); add(476, 354, 214, 52, 6); c.s[9].amt = prize ? prize : anyAmount(k);
+        for (;;) {   // a loser is all near misses: plenty of crabs, never three in a line. A winner has one line and only one
+            for (int i = 0; i < 9; i++) { int v; do v = 1 + rn(NSYM - 1); while (v == S_CRAB); c.s[i].val = v; } const int line = prize ? rn(8) : -1; if (prize) for (int i : ROWS[line]) c.s[i].val = S_CRAB; for (int n = prize ? rn(3) : 5 + rn(3); n > 0; n--) c.s[rn(9)].val = S_CRAB;
+            int lines = 0; for (auto &r : ROWS) lines += c.s[r[0]].val == S_CRAB && c.s[r[1]].val == S_CRAB && c.s[r[2]].val == S_CRAB; if (lines == (prize ? 1 : 0)) break;
+        }
+    } else if (k == PARKED) {
+        for (int i = 0; i < 6; i++) add(96 + i % 3 * 136, 198 + i / 3 * 110, 120, 90, 6); add(520, 252, 104, 104, 52); int fine = 0, times = TIMES[rn(5)];
+        if (prize) { int f[60], m[60], n = 0; for (int a : FINES) for (int b : TIMES) if (a * b == prize) { f[n] = a; m[n] = b; n++; } const int q = rn(n); fine = f[q]; times = m[q]; }
+        int bag[12]; for (int i = 0; i < 12; i++) bag[i] = FINES[i]; for (int i = 11; i > 0; i--) std::swap(bag[i], bag[rn(i + 1)]); int at = 0; for (int i = 0; i < 6; i++) { if (prize && i < 2) { c.s[i].amt = fine; continue; } if (prize && bag[at] == fine) at++; c.s[i].amt = bag[at++]; } shuffle(c.s, 6); c.s[6].val = times;
     } else {
         add(464, 82, 66, 66, 33); add(552, 82, 66, 66, 33); for (int i = 0; i < 8; i++) add(86 + i % 4 * 149.3f, 200 + i / 4 * 112, 132, 96, 8);
         int no[10]; for (int i = 0; i < 10; i++) { bool ok; do { no[i] = 1 + rn(49); ok = true; for (int j = 0; j < i; j++) ok = ok && no[j] != no[i]; } while (!ok); c.s[i].val = no[i]; if (i > 1) c.s[i].amt = anyAmount(k); }
@@ -79,6 +95,8 @@ static int judge(Card &c) {   // read it the way anyone would, and mark what won
     int sum = 0; if (c.kind == PELICAN) { for (int i = 0; i < 6; i++) if (c.s[i].val == S_PEL) { c.s[i].key = c.s[6].key = true; sum = c.s[6].amt; } }
     else if (c.kind == FOGBANK) { for (int i = 0; i < 9; i++) { int n = 0; for (int j = 0; j < 9; j++) n += c.s[j].amt == c.s[i].amt; if (n >= 3) { c.s[i].key = true; sum = c.s[i].amt; } } }
     else if (c.kind == LANDLORD) { for (int i = 1; i < 6; i++) if (c.s[i].val > c.s[0].val) { c.s[i].key = true; sum += c.s[i].amt; } }
+    else if (c.kind == CRABS) { for (auto &r : ROWS) if (c.s[r[0]].val == S_CRAB && c.s[r[1]].val == S_CRAB && c.s[r[2]].val == S_CRAB) { for (int i : r) c.s[i].key = true; c.s[9].key = true; sum = c.s[9].amt; } }
+    else if (c.kind == PARKED) { for (int i = 0; i < 6; i++) for (int j = i + 1; j < 6; j++) if (c.s[i].amt == c.s[j].amt) { c.s[i].key = c.s[j].key = c.s[6].key = true; sum = c.s[i].amt * c.s[6].val; } }
     else for (int i = 2; i < 10; i++) for (int j = 0; j < 2; j++) if (c.s[i].val == c.s[j].val || (!j && c.s[i].val == CRACK)) { c.s[i].key = true; if (c.s[i].val != CRACK) c.s[j].key = true; sum += c.s[i].amt; }
     return sum;
 }
@@ -162,6 +180,8 @@ static void under(const Card &c, int i, bool won) {   // one spot, scratched
     if (c.kind == PELICAN) { if (i < 6) symbol(s.val, 1); else { const char *t = mon(s.amt); float z = fit(t, 4.4f, s.w - 16); WC(0, -3.5f * z, t, z, pay); } }
     else if (c.kind == FOGBANK) { const char *t = mon(s.amt); float z = fit(t, 3.6f, s.w - 14); WC(0, -3.5f * z, t, z, won && !s.key ? ink : rgb(28, 62, 104)); }
     else if (c.kind == LANDLORD) { snprintf(b, 16, "%d", s.val); if (!i) { WC(0, -22, b, 6, rgb(176, 40, 24)); } else { WC(0, -40, b, 5.2f, ink); R(-28, 8, 56, 1.6f, rgb(206, 192, 164)); const char *t = mon(s.amt); float z = fit(t, 2.7f, s.w - 10); WC(0, 30 - 3.5f * z, t, z, pay); } }
+    else if (c.kind == CRABS) { if (i < 9) symbol(s.val, 1.04f); else { const char *t = mon(s.amt); float z = fit(t, 4.6f, s.w - 16); WC(0, -3.5f * z, t, z, pay); } }
+    else if (c.kind == PARKED) { if (i < 6) { WC(0, -36, "FINE", 1.5f, won && !s.key ? ink : rgb(176, 40, 24)); R(-44, -20, 88, 1.6f, rgb(206, 192, 164)); const char *t = mon(s.amt); float z = fit(t, 4.0f, s.w - 14); WC(0, 9 - 3.5f * z, t, z, ink); } else { snprintf(b, 16, "x%d", s.val); float z = fit(b, 6.4f, 78); WC(0, -3.5f * z, b, z, won && !s.key ? ink : rgb(176, 40, 24)); } }
     else if (i < 2) { snprintf(b, 16, "%d", s.val); WC(0, -14, b, 4, rgb(176, 40, 24)); }
     else { if (s.val == CRACK) crack(0, -15, 0.74f); else { snprintf(b, 16, "%d", s.val); WC(0, -36, b, 4.6f, ink); } const char *t = mon(s.amt); float z = fit(t, 2.8f, s.w - 14); WC(0, 27 - 3.5f * z, t, z, pay); }
     ox = X; oy = Y; ks = K;
@@ -220,7 +240,35 @@ static void artBig() {
     for (int i = 0; i < 8; i++) { float X = 86 + i % 4 * 149.3f, Y = 200 + i / 4 * 112; D(X - 70, Y - 52, 140, 104, 10, go); D(X - 68, Y - 50, 136, 100, 9, rgb(44, 32, 28)); }
     WC(310, 378, "MATCH A LUCKY NUMBER, WIN ITS PRIZE. FIND THE FAULT LINE: $25,000", 1.52f, rgb(255, 226, 160));
 }
-static void art(int k) { if (k == PELICAN) artPelican(); else if (k == FOGBANK) artFog(); else if (k == LANDLORD) artLandlord(); else artBig(); }
+static void bigCrab(float X, float Y) {   // reclining, thriving, not going anywhere
+    const RGB c = rgb(226, 78, 44), d = rgb(168, 48, 28), l = rgb(255, 136, 88); const float cl = 0.5f + 0.5f * sinf(T * 5);
+    for (int s = -1; s <= 1; s += 2) { for (int i = 0; i < 3; i++) { L(X + s * 60, Y + 16 + i * 10, X + s * (98 + i * 3), Y + 24 + i * 20, 9, INK); L(X + s * (98 + i * 3), Y + 24 + i * 20, X + s * (92 + i * 8), Y + 50 + i * 18, 7, INK); L(X + s * 60, Y + 16 + i * 10, X + s * (98 + i * 3), Y + 24 + i * 20, 5, d); L(X + s * (98 + i * 3), Y + 24 + i * 20, X + s * (92 + i * 8), Y + 50 + i * 18, 4, d); }
+        L(X + s * 58, Y - 4, X + s * 96, Y - 34, 17, INK); L(X + s * 58, Y - 4, X + s * 96, Y - 34, 12, c); C(X + s * 102, Y - 48, 25, INK); C(X + s * 102, Y - 48, 22, c); C(X + s * 98, Y - 54, 9, l); Q(X + s * 102, Y - 48, X + s * (90 - 6 * cl), Y - 84, X + s * 102, Y - 74, X + s * (114 + 6 * cl), Y - 84, rgb(255, 214, 150)); }
+    E(X, Y + 12, 76, 48, INK); E(X, Y + 10, 72, 45, c); E(X, Y - 4, 60, 26, l, 120); E(X, Y + 30, 52, 20, rgb(255, 196, 140));
+    for (int s = -1; s <= 1; s += 2) { L(X + s * 20, Y - 26, X + s * 24, Y - 52, 9, INK); L(X + s * 20, Y - 26, X + s * 24, Y - 52, 5, c); C(X + s * 25, Y - 58, 15, INK); C(X + s * 25, Y - 58, 12.5f, d); E(X + s * 25, Y - 53.5f, 12, 7.6f, rgb(255, 252, 240)); C(X + s * 25 + 3 * sinf(T * 0.9f), Y - 53, 5, INK); L(X + s * 25 - 12, Y - 60, X + s * 25 + 12, Y - 60, 2.4f, INK); }   // bedroom eyes
+    L(X - 20, Y + 20, X - 8, Y + 27, 4, INK); L(X - 8, Y + 27, X + 8, Y + 26, 4, INK); L(X + 8, Y + 26, X + 24, Y + 13, 4, INK); C(X - 46, Y + 4, 4, d); C(X + 48, Y + 8, 5, d); C(X + 38, Y - 8, 3, d);
+}
+static void artCrabs() {
+    stock(rgb(250, 206, 130)); VR(5, 5, 610, 402, 10, rgb(255, 170, 104), rgb(255, 226, 160)); for (int i = 0; i < 16; i++) { const float a = PI + i * PI / 8 + T * 0.03f, b = a + PI / 16; Q(476, 210, 476, 210, clampf(476 + cosf(a) * 520, 6, 614), clampf(210 + sinf(a) * 520, 6, 406), clampf(476 + cosf(b) * 520, 6, 614), clampf(210 + sinf(b) * 520, 6, 406), rgb(255, 214, 140), 150); }
+    // a towel, with sand that's been places
+    VR(5, 300, 610, 107, 10, rgb(244, 210, 146), rgb(224, 178, 108)); Q(346, 268, 600, 268, 610, 398, 338, 398, rgb(72, 164, 172)); for (int i = 0; i < 5; i++) Q(364 + i * 50, 268, 384 + i * 50, 268, 390 + i * 51, 398, 366 + i * 51, 398, rgb(240, 246, 236)); for (int i = 0; i < 40; i++) { const uint32_t h = act::hashi(i, 17, 5); C(12 + h % 596, 316 + (h >> 10) % 84, 1.3f, rgb(180, 132, 78), 170); }
+    bigCrab(476, 212); title(22, 14, "CRABS", 6.6f, rgb(226, 60, 32)); title(22, 66, "AGAIN", 4.2f, rgb(255, 255, 255)); ribbon(330, 18, 268, "ITCHING? THEN SCRATCH.", 1.75f, INK, rgb(255, 226, 132)); 
+    D(28, 104, 300, 292, 12, rgb(0, 0, 0), 60); D(26, 100, 304, 298, 12, INK); D(29, 103, 298, 292, 10, rgb(255, 246, 224)); for (int i = 1; i < 3; i++) { R(35 + i * 96 - 0.5f, 110, 2, 278, rgb(222, 198, 160)); R(36, 109 + i * 94 - 0.5f, 284, 2, rgb(222, 198, 160)); }   // the gap between the cells
+    D(362, 304, 228, 84, 7, rgb(70, 44, 30)); D(364, 304, 224, 80, 7, rgb(196, 142, 90)); WC(476, 310, "PRIZE", 1.6f, INK);
+}
+static void parkedCar(float X, float Y, float s, RGB c) {   // side on, hazards going
+    const RGB d = shade(c, 0.68f); E(X, Y + 23 * s, 66 * s, 7 * s, rgb(0, 0, 0), 80); Q(X - 34 * s, Y - 8 * s, X - 18 * s, Y - 30 * s, X + 20 * s, Y - 30 * s, X + 40 * s, Y - 8 * s, INK); Q(X - 29 * s, Y - 8 * s, X - 16 * s, Y - 26 * s, X + 18 * s, Y - 26 * s, X + 34 * s, Y - 8 * s, rgb(176, 214, 226)); R(X - 1 * s, Y - 27 * s, 4 * s, 20 * s, c); D(X - 63 * s, Y - 11 * s, 126 * s, 32 * s, 9 * s, INK); D(X - 60 * s, Y - 8 * s, 120 * s, 26 * s, 7 * s, c); R(X - 60 * s, Y + 6 * s, 120 * s, 5 * s, d);
+    for (int i = -1; i <= 1; i += 2) { C(X + i * 36 * s, Y + 17 * s, 13 * s, INK); C(X + i * 36 * s, Y + 17 * s, 6 * s, rgb(206, 210, 214)); } const bool on = fmodf(T, 0.9f) < 0.45f; for (int i = -1; i <= 1; i += 2) C(X + i * 57 * s, Y - 1 * s, 4 * s, on ? rgb(255, 190, 60) : rgb(150, 96, 40)); if (on) for (int i = -1; i <= 1; i += 2) C(X + i * 57 * s, Y - 1 * s, 9 * s, rgb(255, 200, 80), 80);
+}
+static void artParked() {
+    stock(rgb(58, 76, 96)); VR(5, 5, 610, 402, 10, rgb(92, 150, 176), rgb(204, 214, 206)); for (int i = 0; i < 11; i++) { const uint32_t h = act::hashi(i, 5, 31); const float x = 5 + i * 56, t = 40 + h % 50; R(x, 122 - t, std::min(55.f, 611 - x), t + 10, rgb(120 + h % 24, 134 + h % 18, 150)); if (i < 10) for (int j = 0; j < 3; j++) for (int q = 0; q < 3; q++) R(x + 8 + q * 15, 130 - t + j * 17, 8, 9, (h >> (j * 3 + q)) & 1 ? rgb(255, 230, 150) : rgb(86, 100, 120)); }
+    VR(5, 126, 610, 281, 10, rgb(74, 74, 80), rgb(52, 50, 56)); R(5, 126, 610, 6, rgb(206, 60, 44)); R(5, 132, 610, 3, rgb(160, 156, 148)); for (int i = 0; i < 9; i++) R(16 + i * 68, 376, 40, 5, rgb(255, 206, 72), 190);
+    parkedCar(438, 58, 0.80f, rgb(236, 170, 60)); parkedCar(470, 96, 1.0f, rgb(206, 66, 52)); title(20, 16, "DOUBLE", 5.0f, rgb(255, 255, 255)); title(20, 62, "PARKED", 6.2f, rgb(255, 206, 72));
+    for (int i = 0; i < 6; i++) { const float x = 96 + i % 3 * 136, y = 198 + i / 3 * 110; Q(x - 60, y - 50, x + 66, y - 47, x + 65, y + 54, x - 62, y + 52, rgb(0, 0, 0), 90); D(x - 64, y - 49, 128, 98, 6, INK); D(x - 62, y - 47, 124, 94, 5, rgb(255, 226, 120)); }   // tickets
+    C(526, 260, 70, rgb(0, 0, 0), 90); C(520, 252, 70, INK); C(520, 252, 66, rgb(248, 196, 44)); for (int i = 0; i < 12; i++) { const float a = i * PI / 6 + 0.1f; C(520 + cosf(a) * 60, 252 + sinf(a) * 60, 3, rgb(150, 100, 20)); } Q(566, 294, 604, 330, 588, 346, 550, 312, INK); Q(566, 299, 598, 330, 588, 340, 555, 312, rgb(248, 196, 44)); WC(520, 164, "TIMES", 1.7f, rgb(255, 226, 120));   // the clamp
+    WC(310, 385, "TWO FINES THE SAME: WIN IT, TIMES THE CLAMP", 1.85f, rgb(255, 255, 255));
+}
+static void art(int k) { if (k == CRABS) artCrabs(); else if (k == PARKED) artParked(); else if (k == PELICAN) artPelican(); else if (k == FOGBANK) artFog(); else if (k == LANDLORD) artLandlord(); else artBig(); }
 static RGB silver(int k, float q) { return shade(KIND[k].foil, q); }
 static void thumb(int k, float x, float y, float s, uint8_t a) {   // the card as it hangs on the rack, foil and all
     static Card c[NKIND]; static bool made = false; if (!made) { made = true; uint64_t keep = seed; seed = 77; for (int i = 0; i < NKIND; i++) print(c[i], i, 0); seed = keep; }
@@ -305,20 +353,20 @@ static void pay(bool quiet) {   // settle up: small wins in the hand, big ones w
     else { nCold++; coldSpent += cost; if (nCold == 6) { cold(); nCold = coldSpent = 0; } }
     plat_log("mart: card %d paid %d", card.kind, won); if (getenv("SF_LOG")) { printf("SCRATCH: %s paid %d of %d\n", KIND[card.kind].name, won, cost); fflush(stdout); }
     if (quiet) { if (won) { char b[72]; snprintf(b, sizeof b, "The clerk checked it for you: %s!", mon(won)); note(b, 1); } else note("The clerk checked it for you. Nothing.", 2); return; }
-    static const char *OWN[NKIND] = {"The pelican has never heard of you.", "The bank regrets to inform you.", "Your rent just went up.", "The ground didn't even tremble."};
+    static const char *OWN[NKIND] = {"The pelican has never heard of you.", "The bank regrets to inform you.", "Your rent just went up.", "The ground didn't even tremble.", "All clear. The clinic will be thrilled.", "And they've towed the car."};
     const char *LOSE[] = {"It's a bookmark now.", "Recyclable, at least.", OWN[card.kind], "Somebody won. Somebody else.", "The house thanks you.", "So close. It really wasn't.", "That's what the bin's for."}, *EVEN[] = {"Your money back. Quit while you're level.", "You broke even. Technically a triumph."}, *WIN[] = {"Told you it was an investment.", "Quit now. You won't.", "Lunch is on 25/8.", "Act normal. Act normal."};
     static int last = -1; int q; do q = rn(7); while (q == last); last = q; quip = won >= 5000 ? "They'll wire it to the bank. The clerk is crying." : won >= 1000 ? "Too much for the till. It's gone to the bank." : won > cost ? WIN[rn(4)] : won ? EVEN[rn(2)] : LOSE[q];
     bool jp = won >= 5000; if (won) { audio::win(jp ? 2 : 1); shake = jp ? 1 : 0.35f; for (int i = 0; i < card.n; i++) if (card.s[i].key) for (int n = 0; n < (jp ? 20 : 9); n++) { float a = rf() * 2 * PI, v = 120 + rf() * 330; drops.push_back({CX + card.s[i].x, CY + card.s[i].y, cosf(a) * v, sinf(a) * v - 260, rf() * 6, 5 + rf() * 9, 8 + rf() * 6, 0, rgb(255, 208, 84)}); } } else audio::ui(2);
 }
-static void toShop() { if (phase != DONE) pay(true); else if (npile < 6) pile[npile++] = card.kind; page = SHOP; openT = 0.2f; by = 1; bx = card.kind; audio::ui(2); if (won >= 5000) say("I need you to know I've never seen that happen."); else if (won > 0) say("A winner! They'll put your photo up. We won't."); else say("Every card's a winner. For somebody. Us."); }
+static void toShop() { if (phase != DONE) pay(true); else if (npile < 6) pile[npile++] = card.kind; page = SHOP; openT = 0.2f; by = 1; bx = placeOf(card.kind); audio::ui(2); if (won >= 5000) say("I need you to know I've never seen that happen."); else if (won > 0) say("A winner! They'll put your photo up. We won't."); else say("Every card's a winner. For somebody. Us."); }
 void updateModal(const Input &in0, float dt) {
     Input in = in0; if (fakeOn) { float dx = fakeTX - fakeX, dy = fakeTY - fakeY, l = sqrtf(dx * dx + dy * dy), m = 900 * dt; if (l > m) { fakeX += dx / l * m; fakeY += dy / l * m; } else { fakeX = fakeTX; fakeY = fakeTY; } in.touches = 1; in.tx = fakeX; in.ty = fakeY; }
     T += dt; openT += dt; pt += dt; if (deny > 0) deny -= dt; if (toastT > 0) toastT -= dt; if (buyT > 0) buyT -= dt; if (shake > 0) shake -= dt * 0.9f; static float rep = 0; rep -= dt;
     if (page == SHOP) {
         float m = std::max(fabsf(in.lx), fabsf(in.ly)); int dx = in.pressed & B_LEFT ? -1 : in.pressed & B_RIGHT ? 1 : 0, dy = in.pressed & B_UP ? -1 : in.pressed & B_DOWN ? 1 : 0;
         if (m < 0.4f) rep = 0; else if (rep <= 0 && m > 0.6f) { if (fabsf(in.lx) > fabsf(in.ly)) dx = in.lx > 0 ? 1 : -1; else dy = in.ly > 0 ? 1 : -1; rep = 0.19f; }
-        if (dy) { by ^= 1; bx = by ? bx / 2 : bx * 2; audio::ui(0); } if (dx) { int n = by ? (int)NKIND : (int)NGOODS; bx = (bx + dx + n) % n; audio::ui(0); }
-        if (in.pressed & (B_CIRCLE | B_START)) { page = OFF; audio::ui(2); return; } if (in.pressed & B_CROSS) { if (by) buyCard(bx); else buyGood(bx); } return;
+        if (dy) { by ^= 1; bx = by ? std::min(NKIND - 1, bx * NKIND / NGOODS) : std::min(NGOODS - 1, (bx * NGOODS + NGOODS / 2) / NKIND); audio::ui(0); } if (dx) { int n = by ? (int)NKIND : (int)NGOODS; bx = (bx + dx + n) % n; audio::ui(0); }
+        if (in.pressed & (B_CIRCLE | B_START)) { page = OFF; audio::ui(2); return; } if (in.pressed & B_CROSS) { if (by) buyCard(ORDER[bx]); else buyGood(bx); } return;
     }
     // ---- the card
     for (size_t i = 0; i < flakes.size();) { Flake &f = flakes[i]; f.t += dt; float d = std::max(0.f, 1 - 6.5f * dt); f.x += f.vx * dt; f.y += f.vy * dt; f.vx *= d; f.vy *= d; f.a += f.va * dt; f.va *= d; if (f.t > 7) { flakes[i] = flakes.back(); flakes.pop_back(); } else i++; }
@@ -363,15 +411,15 @@ static void drawShop() {
     }
     // the rack
     float ry = sy + sh + 34; Rack &rk = rackAt(store); R(X + 14, ry, W0 - 28, 122, rgb(28, 22, 20)); R(X + 14, ry, W0 - 28, 19, ORANGE); W(X + 24, ry + 4, "SCRATCHERS", 1.7f, white); { const char *t = "SOMEBODY HAS TO WIN. STATISTICALLY."; W(X + W0 - 24 - textWidth(t, 1.3f), ry + 5.5f, t, 1.3f, rgb(255, 232, 214)); }
-    float ww = (W0 - 28) / (float)NKIND; for (int i = 0; i < NKIND; i++) {
-        bool s = by && i == bx, none = rk.left[i] <= 0; float cx = X + 14 + ww * (i + 0.5f), sc = s ? 0.232f : 0.216f, w = 620 * sc, h = 412 * sc, yy = ry + 70 - h / 2; if (s) { D(cx - w / 2 - 5, yy - 5, w + 10, h + 10, 6, ORANGE); D(cx - w / 2 - 3, yy - 3, w + 6, h + 6, 5, rgb(255, 226, 150)); }
+    float ww = (W0 - 28) / (float)NKIND; for (int j = 0; j < NKIND; j++) {
+        const int i = ORDER[j]; bool s = by && j == bx, none = rk.left[i] <= 0; float cx = X + 14 + ww * (j + 0.5f), sc = s ? 0.186f : 0.172f, w = 620 * sc, h = 412 * sc, yy = ry + 70 - h / 2; if (s) { D(cx - w / 2 - 5, yy - 5, w + 10, h + 10, 6, ORANGE); D(cx - w / 2 - 3, yy - 3, w + 6, h + 6, 5, rgb(255, 226, 150)); }
         thumb(i, cx - w / 2, yy, sc, a); pen(0, 0, 1, a); if (none) { D(cx - w / 2, yy, w, h, 4, rgb(20, 16, 14), 170); Q(cx - w / 2, yy + h * 0.36f, cx + w / 2, yy + h * 0.30f, cx + w / 2, yy + h * 0.62f, cx - w / 2, yy + h * 0.68f, rgb(206, 52, 30)); WC(cx, yy + h * 0.49f - 6, "SOLD OUT", 1.8f, white); }
         snprintf(b, sizeof b, "$%d", KIND[i].price); float tw = textWidth(b, 1.9f) + 14; float ty = yy + h - 14; D(cx - w / 2 - 7, ty - 1, tw + 2, 21, 4, INK); D(cx - w / 2 - 6, ty, tw, 19, 3, rgb(255, 214, 84)); W(cx - w / 2 + 1, ty + 3, b, 1.9f, INK); if (!none) { snprintf(b, sizeof b, "%d LEFT", rk.left[i]); float lw = textWidth(b, 1.25f) + 10; D(cx + w / 2 - lw + 4, yy + h - 9, lw, 14, 3, INK); W(cx + w / 2 - lw + 9, yy + h - 6.4f, b, 1.25f, CREAM); }
     }
     // what you're looking at
-    float iy = ry + 128, dx = deny > 0 ? sinf(deny * 60) * 5 * deny / 0.3f : 0; R(X + 2, iy, W0 - 4, Y + H - 2 - iy, rgb(58, 46, 40)); R(X + 2, iy, W0 - 4, 2, rgb(92, 74, 62)); R(X + 14, iy + 9, 6, 48, ORANGE); const char *nm = by ? KIND[bx].name : GOODS[bx].name; W(X + 34, iy + 10, nm, 2.7f, CREAM);
-    if (toastT > 0) { float q = clampf(toastT / 0.25f, 0, 1); chat2D(X + 34, iy + 35, toast, 2.1f, mood == 0 ? rgb(255, 170, 120) : mood == 1 ? rgb(170, 230, 130) : CREAM, (uint8_t)(a * q)); } else chat2D(X + 34, iy + 35, by ? KIND[bx].rule : GOODS[bx].line, 2.1f, dim, a);
-    int price = by ? KIND[bx].price : GOODS[bx].price; snprintf(b, sizeof b, "$%d", price); float R1 = X + W0 - 28 + dx; W(R1 - textWidth(b, 3.6f), iy + 9, b, 3.6f, wallet::total() < price ? rgb(255, 120, 90) : white); char c[40]; if (by) snprintf(c, sizeof c, "TOP PRIZE %s", mon(topPrize(bx))); else if (bx == G_TREMOR) snprintf(c, sizeof c, "45 SEC OF SPRINT"); else if (bx == G_MASK) snprintf(c, sizeof c, rob::maskOwned ? "YOURS" : "HIDES YOUR FACE"); else if (bx == G_KIT) snprintf(c, sizeof c, "FULL HEALTH"); else snprintf(c, sizeof c, "+%d HEALTH", GOODS[bx].heal);
+    float iy = ry + 128, dx = deny > 0 ? sinf(deny * 60) * 5 * deny / 0.3f : 0; R(X + 2, iy, W0 - 4, Y + H - 2 - iy, rgb(58, 46, 40)); R(X + 2, iy, W0 - 4, 2, rgb(92, 74, 62)); R(X + 14, iy + 9, 6, 48, ORANGE); const int kd = by ? ORDER[bx] : 0; const char *nm = by ? KIND[kd].name : GOODS[bx].name; W(X + 34, iy + 10, nm, 2.7f, CREAM);
+    if (toastT > 0) { float q = clampf(toastT / 0.25f, 0, 1); chat2D(X + 34, iy + 35, toast, 2.1f, mood == 0 ? rgb(255, 170, 120) : mood == 1 ? rgb(170, 230, 130) : CREAM, (uint8_t)(a * q)); } else chat2D(X + 34, iy + 35, by ? KIND[kd].rule : GOODS[bx].line, 2.1f, dim, a);
+    int price = by ? KIND[kd].price : GOODS[bx].price; snprintf(b, sizeof b, "$%d", price); float R1 = X + W0 - 28 + dx; W(R1 - textWidth(b, 3.6f), iy + 9, b, 3.6f, wallet::total() < price ? rgb(255, 120, 90) : white); char c[40]; if (by) snprintf(c, sizeof c, "TOP PRIZE %s", mon(topPrize(kd))); else if (bx == G_TREMOR) snprintf(c, sizeof c, "45 SEC OF SPRINT"); else if (bx == G_MASK) snprintf(c, sizeof c, rob::maskOwned ? "YOURS" : "HIDES YOUR FACE"); else if (bx == G_KIT) snprintf(c, sizeof c, "FULL HEALTH"); else snprintf(c, sizeof c, "+%d HEALTH", GOODS[bx].heal);
     float cw2 = textWidth(c, 1.5f) + 16; D(R1 - cw2, iy + 39, cw2, 16, 3, by ? rgb(176, 122, 34) : rgb(66, 120, 84)); W(R1 - cw2 + 8, iy + 42, c, 1.5f, white);
     hud::drawPrompt(480, 498, by ? "X: BUY AND SCRATCH   STICK: LOOK AROUND   O: LEAVE" : "X: BUY   STICK: LOOK AROUND   O: LEAVE", 2.0f, a, 1); end2D();
 }

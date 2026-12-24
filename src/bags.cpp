@@ -3,6 +3,7 @@
 // Drop one (hold D-pad down) and pick it up later; die with bags on you and they stay where you fell - go back
 // for them before someone else does. Busted = the cops keep them.
 #include "act.h"
+#include "mapicons.h"
 #include "audio.h"
 #include <stdlib.h>
 #include <algorithm>
@@ -71,7 +72,7 @@ void drawWorld(float t) {
         act::ring(g.x, g.z, 1.0f + 0.1f * sinf(t * 4), rgb(120, 255, 140), 160);
     }
 }
-void blips(BlipFn f) { for (auto &g : ground) act::blipName = "DROPPED BAG", f(g.x, g.z, rgb(120, 255, 140), "$"); }
+void blips(BlipFn f) { for (auto &g : ground) act::blipName = "DROPPED BAG", f(g.x, g.z, rgb(120, 255, 140), mi(MI_BAG)); }
 void hud() {
     if (downT > 0.05f && !dropped && !econ::mine().empty() && P.car < 0) {
         float w = 160, x = SCREEN_W / 2 - w / 2, y = SCREEN_H - 150;

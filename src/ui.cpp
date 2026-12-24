@@ -1,6 +1,7 @@
 // Menus (safehouse, stash, garage, Pay 'n' Spray, trade, dealership) and the
 // PDA (START): map + waypoint, email tip-offs, goods/turf, property, stats.
 #include "citymap.h"
+#include "mapicons.h"
 #include "town.h"
 #include "game.h"
 #include "world.h"

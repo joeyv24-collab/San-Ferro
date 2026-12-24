@@ -2,6 +2,7 @@
 // at stops. Hop on (triangle) anywhere they're slow enough - even mid-chase: you get your breath back, patch
 // up, and if no cop has eyes on you for a while the heat starts to drop. Triangle again to jump off.
 #include "act.h"
+#include "mapicons.h"
 #include "citymap.h"
 #include "audio.h"
 #include <stdlib.h>
@@ -215,7 +216,7 @@ void drawWorld(float t) {
         r.rails.draw();
     }
 }
-void blips(BlipFn f) { for (auto &t : trams) if (Car *c = carById(t.id)) act::blipName = "CABLE CAR", f(c->x, c->z, rgb(190, 40, 60), "C"); }
+void blips(BlipFn f) { for (auto &t : trams) if (Car *c = carById(t.id)) act::blipName = "CABLE CAR", f(c->x, c->z, rgb(190, 40, 60), mi(MI_TRAM)); }
 bool debug(const char *s) {
     if (!strcmp(s, "goto tram")) {
         if (!trams.empty()) if (Car *c = carById(trams[0].id)) debugTeleport(c->x + cosf(c->h) * 3.2f, c->z - sinf(c->h) * 3.2f);
