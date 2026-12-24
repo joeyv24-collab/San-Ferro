@@ -7,7 +7,7 @@ namespace ledger {
 static const char *NAME[NCAT] = {"Dealing", "Robberies", "Side jobs", "Businesses", "Street money", "Product", "Supplies", "Wages", "Property", "Cars", "Clothes + style", "Cops + hospital", "Everything else", "Scratchers"};
 struct Week { int in[NCAT], out[NCAT], day[7][2]; };
 static std::vector<Week> book; static int week0 = 0, last = -1, tagged = -1, look = 0; static float cardT = 0;
-static const int KEEP = 8;
+static const int KEEP = 8; int latest = OTHER;
 static const char *mon(int n) { static char o[8][16]; static int k = 0; char *b = o[k = (k + 1) & 7]; int a = abs(n); if (a >= 1000000) snprintf(b, 16, "%s$%d,%03d,%03d", n < 0 ? "-" : "", a / 1000000, a / 1000 % 1000, a % 1000); else if (a >= 1000) snprintf(b, 16, "%s$%d,%03d", n < 0 ? "-" : "", a / 1000, a % 1000); else snprintf(b, 16, "%s$%d", n < 0 ? "-" : "", a); return b; }
 void tag(int c) { tagged = c; }
 static int worth() { int t = money + wallet::bank; for (int i = 0; i < econ::CREW; i++) if (i != econ::who) t += wallet::pocket[i]; return t; }
@@ -17,6 +17,7 @@ void update() {
     if (wk < week0) { week0 = wk; } while (week0 < wk) { bool any = sum(book.back().in) + sum(book.back().out) > 0; book.push_back(Week()); if ((int)book.size() > KEEP) book.erase(book.begin()); week0++; if (any) { cardT = 9; audio::popup(); } }
     int w = worth(); if (last < 0) last = w; int d = w - last; last = w; if (!d) { tagged = -1; return; }
     int c = tagged; tagged = -1; if (c < 0) { if (!playing()) c = TROUBLE; else if (d > 0) c = rob::active() ? HEISTS : jobs::active() ? JOBS : STREET; else c = jobs::active() ? OTHER : act::modal() || ui::active() ? STYLE : OTHER; }
+    if (d > 0 || c == TROUBLE) latest = c;
     Week &k = book.back(); (d > 0 ? k.in : k.out)[c] += abs(d); k.day[((day % 7) + 7) % 7][d < 0] += abs(d);
 }
 static const Week *at(int back) { int i = (int)book.size() - 1 - back; return i >= 0 ? &book[i] : 0; }

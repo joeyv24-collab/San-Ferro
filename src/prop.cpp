@@ -36,7 +36,7 @@ static const struct { const char *name; float x, z; int price; bool garage; } HO
     {"Financial Penthouse",  3550, 1550, 15000, true},
     {"Park Mercedes Pad",    1061, 3784,     0, true},   // yours from the start. Already a spot on the new map
 };
-static const float SPRAYS[][2] = {{3200, 2150}, {2800, 3300}, {1100, 1900}, {2150, 900}, {3700, 3700}};
+static const float SPRAYS[][2] = {{3200, 2150}, {2800, 3300}, {1100, 1900}, {2150, 900}, {3700, 3700}}, SPRAYS2[][2] = {{860, 2900}, {900, 4060}, {2450, 4000}};   // the second lot are spots on the new map
 
 void init() {
     for (auto &s : HOUSES) {
@@ -46,8 +46,8 @@ void init() {
         if (h.garage) world::nearestCell(h.x, h.z, world::C_ROAD, 60, h.gx, h.gz);
         houses.push_back(h);
     }
-    for (auto &s : SPRAYS) {   // the nearest mid-block spot with a street running through it
-        float x = s[0], z = s[1], best = 1e18f; city::remap(x, z); Spray sp{};
+    for (int i = 0; i < 8; i++) {   // the nearest mid-block spot with a street running through it
+        const float *s = i < 5 ? SPRAYS[i] : SPRAYS2[i - 5]; float x = s[0], z = s[1], best = 1e18f; if (i < 5) city::remap(x, z); Spray sp{};
         for (int bz = 0; bz < 48; bz++) for (int bx = 0; bx < 48; bx++) for (int v = 0; v < 2; v++) {
             if (!(v ? city::v(bx, bz) : city::h(bx, bz))) continue; float mx = bx * 96 + (v ? 8.f : 56.f), mz = bz * 96 + (v ? 56.f : 8.f), d = (mx - x) * (mx - x) + (mz - z) * (mz - z);
             if (d < best && world::cellAt(mx, mz) == world::C_ROAD && city::driveDist(mx, mz, 0, 0, 40) > 30) { best = d; sp.x = mx; sp.z = mz; sp.vertical = v; }
@@ -192,15 +192,35 @@ static std::vector<uint8_t> pack(int h) {
     for (int g = 6; g < econ::NGOODS; g++) w.put(econ::stash[g]); for (auto &v : pvs) more(v.trunk); for (int c = 0; c < econ::CREW; c++) more(econ::carry[c]);
     return w.d;
 }
+// Stuck on the end of every save: what it says on the box, so the save menu needn't open it. Older games just don't look this far.
+struct Label { uint32_t magic, seq; int32_t bank; uint32_t learnt; uint16_t year; uint8_t mon, d, h, m, who, cat, pct, district, pad[2]; };
+static uint32_t seq = 0; int mySlot = 1;
+int progress() {   // how much of San Ferro you've had, out of 100
+    int a = 0, b = 0; for (auto &h : houses) { a += h.owned; b++; } a *= 2; b *= 2; for (int j = 0; j < NJOBS; j++) { a += jobs::gold(j) ? 4 : 0; b += 4; } for (auto &d : econ::dealers) { a += d.found; b++; }
+    a += econ::camerasDestroyed() / 4; b += econ::NCAMS / 4; a += std::min(20, rob::robbed); b += 20; for (int d = 0; d < world::NTURF; d++) { a += gangs::owner(d) == gangs::CREW_TURF ? 2 : 0; b += 2; } for (uint32_t k = guide::done; k; k >>= 1) a += k & 1; b += guide::count();
+    return std::min(100, a * 100 / std::max(1, b));
+}
+static std::vector<uint8_t> boxed(int h) {
+    std::vector<uint8_t> d = pack(h); Label l; memset(&l, 0, sizeof l); l.magic = 0x314c4253; l.seq = ++seq; l.bank = wallet::bank; l.learnt = guide::done | guide::offered << 16; int t[5]; plat_clock(t); l.year = (uint16_t)t[0]; l.mon = (uint8_t)t[1]; l.d = (uint8_t)t[2]; l.h = (uint8_t)t[3]; l.m = (uint8_t)t[4];
+    l.who = (uint8_t)econ::who; l.cat = (uint8_t)ledger::latest; l.pct = (uint8_t)progress(); l.district = (uint8_t)std::max(0, world::districtAt(P.x, P.z)); const uint8_t *q = (const uint8_t *)&l; d.insert(d.end(), q, q + sizeof l); return d;
+}
+static uint8_t file[1 << 16];
+static bool label(const uint8_t *d, int n, Label &l) { if (n < (int)sizeof l + 32) return false; memcpy(&l, d + n - sizeof l, sizeof l); return l.magic == 0x314c4253; }
+bool peek(int slot, Peek &p) {
+    memset(&p, 0, sizeof p); const int n = plat_read_save(slot, file, sizeof file); if (n < 28) return false; p.used = true; p.bytes = n; Label l;
+    if (!memcmp(file, "SFS2", 4)) { memcpy(&p.money, file + 4, 4); memcpy(&p.minutes, file + 8, 4); memcpy(&p.day, file + 12, 4); memcpy(&p.house, file + 20, 4); } if (p.house < 0 || p.house >= (int)houses.size()) p.house = 0;
+    p.district = -1; p.pct = -1; if (label(file, n, l)) { p.seq = l.seq; p.bank = l.bank; p.who = l.who % econ::CREW; p.cat = l.cat; p.pct = l.pct; p.district = l.district; p.learnt = l.learnt; p.when[0] = l.year; p.when[1] = l.mon; p.when[2] = l.d; p.when[3] = l.h; p.when[4] = l.m; } return true;
+}
+int newest() { int b = -1; uint32_t bs = 0, ms = 0; for (int i = 1; i <= SLOTS; i++) { Peek p; const int k = i % SLOTS; if (!peek(k, p)) continue; seq = std::max(seq, p.seq); if (b < 0 || p.seq > bs) { b = k; bs = p.seq; } if (k && p.seq >= ms) { ms = p.seq; mySlot = k; } } return b; }   // whichever was written last, yours or the autosave
 static float sinceSave = 0; float savedT = 0;
-bool save(int h) { const std::vector<uint8_t> d = pack(h); lastH = h; sinceSave = 0; return plat_write_save(d.data(), (int)d.size()); }
+bool save(int h, int slot) { lastH = h; const std::vector<uint8_t> d = boxed(h); if (!plat_write_save(slot, d.data(), (int)d.size())) return false; sinceSave = 0; if (slot) mySlot = slot; else savedT = 2.2f; return true; }
 // Autosave. It waits for a quiet minute: nobody after you, no job on, both feet (or wheels) on the ground. Opening a menu is as good a moment as any, since the
 // clock's stopped, so START saves. You wake up at the last place you slept, with everything you had
 void worthSaving(float hurry) { sinceSave += hurry; }
 void autosave(float realDt, bool calm, bool paused) {
     sinceSave += realDt; if (savedT > 0) savedT -= realDt; if (!calm) return;
     if (sinceSave < (paused ? 20.f : 150.f)) return; if (!paused && P.car >= 0 && fabsf(carSpeed(cars[P.car])) > 3 && sinceSave < 210) return;
-    const std::vector<uint8_t> d = pack(lastH); if (plat_write_save_later(d.data(), (int)d.size())) { sinceSave = 0; savedT = 2.2f; if (getenv("SF_LOG")) { printf("AUTOSAVE %d bytes\n", (int)d.size()); fflush(stdout); } }
+    const std::vector<uint8_t> d = boxed(lastH); if (plat_write_save_later(0, d.data(), (int)d.size())) { sinceSave = 0; savedT = 2.2f; if (getenv("SF_LOG")) { printf("AUTOSAVE %d bytes\n", (int)d.size()); fflush(stdout); } }
 }
 // phase-3 saves (fixed struct) still load; their holdall becomes bags
 struct SaveV1 {
@@ -208,9 +228,8 @@ struct SaveV1 {
     uint32_t owned; int npv; struct { int type, color, house; } pv[32];
     int holdall[6], stash[6], holdallCap; int ammo[4], curW; uint8_t cams[100]; uint8_t found[64]; int soldToday, soldDay;
 };
-bool load() {
-    static uint8_t buf[1 << 16];
-    int n = plat_read_save(buf, sizeof buf);
+bool load(int slot) {
+    uint8_t *buf = file; int n = plat_read_save(slot, file, sizeof file); { Label l; if (label(file, n, l)) { guide::done = l.learnt & 0xffff; guide::offered = l.learnt >> 16; ledger::latest = l.cat < ledger::NCAT ? l.cat : ledger::OTHER; } }
     if (n >= 4 && !memcmp(buf, "SFS1", 4) && n == (int)sizeof(SaveV1)) {
         SaveV1 s; memcpy(&s, buf, sizeof s);
         money = s.money; minutes = s.minutes; day = s.day; P.health = s.health > 0 ? s.health : 100; lastH = s.house;

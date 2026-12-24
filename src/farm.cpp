@@ -353,7 +353,7 @@ void hud() {
     float w = textWidth(b, 2.2f) + 44, x = SCREEN_W / 2 - w / 2; hud::panel2D(x, 14, w, 36, 8, rgb(24, 18, 44), 225); hud::slant2D(x, 14, 8, 36, 8, rgb(255, 70, 60), 255); text2D(x + 24, 24, b, 2.2f, rgb(255, 255, 255), 255, 0, false);
 }
 bool raiding() { return raid >= 0; }
-int count() { return NF; }
+int count() { return NF; } bool mine(int i) { return i >= 0 && i < NF && F[i].owned; }
 // a line for the phone: what each place is up to
 bool line(int i, char *l, int ln, char *r, int rn, RGB &c) {
     if (i < 0 || i >= NF) return false; Front &f = F[i]; snprintf(l, ln, "%s", f.name); c = f.owned ? tone(f.kind) : rgb(186, 170, 146);

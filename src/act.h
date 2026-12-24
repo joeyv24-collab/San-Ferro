@@ -58,7 +58,7 @@ void saveAcc(ByteW &w); void loadAcc(ByteR &r);
 }
 namespace farm {   // the weed farms and the labs
 void init(); bool update(float dt, const Input &in, bool busy); void drawWorld(float t); void hud(); const char *prompt(); void blips(BlipFn f); int markers(float *xz, RGB *col, int max);
-bool active(); void updateModal(const Input &in, float dt); void draw(); bool raiding(); int crewCrop(int front); void release(int front); void claim(int front, int who); int count(); bool line(int i, char *l, int ln, char *r, int rn, RGB &c); bool spot(int i, float &x, float &z);
+bool active(); void updateModal(const Input &in, float dt); void draw(); bool raiding(); bool mine(int front); int crewCrop(int front); void release(int front); void claim(int front, int who); int count(); bool line(int i, char *l, int ln, char *r, int rn, RGB &c); bool spot(int i, float &x, float &z);
 void save(ByteW &w); void load(ByteR &r); bool debug(const char *s); void stats(char out[][48], int &n);
 }
 namespace comic { bool active(); bool seen(int scene); bool once(int scene, void (*then)() = 0); void play(int scene, void (*then)() = 0); void update(const Input &in, float dt); void draw(); void autoStart(bool on); void save(ByteW &w); void load(ByteR &r); bool debug(const char *s); }   // cutscenes. 0 how it starts, 1 first farm, 2 first lab
@@ -66,6 +66,7 @@ namespace ledger { void save(ByteW &w); void load(ByteR &r); }
 namespace wallet { void blips(BlipFn f); void save(ByteW &w); void load(ByteR &r); }
 namespace heists {   // CTW van hijacks (crack them open at a lockup) + GTA 6 tails: gang vans to hideouts, money trucks to banks
 void init(); bool update(float dt, const Input &in); void drawWorld(float t); void hud(); const char *prompt(); void blips(BlipFn f);
+bool jacked();   // you're sitting in one with something in the back
 bool active(); void updateModal(const Input &in, float dt); void draw();   // the crack-it-open stick minigame
 void onCarjack(Car &c);                       // you took one of their vehicles
 bool debug(const char *s); void stats(char out[][48], int &n);

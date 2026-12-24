@@ -24,7 +24,7 @@ set_source_files_properties(src/cast.cpp src/model.cpp src/render.cpp src/weathe
 
 add_executable(${PROJECT_NAME}
   src/main.cpp src/render.cpp src/citymap.cpp src/world.cpp src/model.cpp src/vehicle.cpp
-  src/traffic.cpp src/cast.cpp src/par.cpp src/mapicons.cpp src/boot.cpp src/taxi.cpp
+  src/traffic.cpp src/cast.cpp src/par.cpp src/mapicons.cpp src/boot.cpp src/saves.cpp src/guide.cpp src/taxi.cpp
   src/peds.cpp src/police.cpp src/fx.cpp src/weapons.cpp src/econ.cpp src/prop.cpp src/ui.cpp src/jobs.cpp src/rob.cpp src/crew.cpp src/wheels.cpp src/tutorial.cpp src/act.cpp src/controls.cpp src/flow.cpp src/events.cpp src/story.cpp src/gps.cpp src/farm.cpp src/sets.cpp src/texts.cpp src/errands.cpp src/ledger.cpp src/phone.cpp src/cine.cpp
   src/look.cpp src/sneak.cpp src/moves.cpp src/comic.cpp src/tattoo.cpp src/extras.cpp src/biz.cpp src/cable.cpp src/boats.cpp src/gangs.cpp src/bags.cpp src/home.cpp src/wallet.cpp src/heists.cpp src/gas.cpp src/mart.cpp src/audio.cpp src/radio.cpp src/weather.cpp src/town.cpp src/townart.cpp src/platform_vita.cpp)
 
@@ -33,7 +33,7 @@ target_link_libraries(${PROJECT_NAME}
   vitaGL vitashark SceShaccCgExt mathneon taihen_stub SceShaccCg_stub
   SceKernelDmacMgr_stub SceGxm_stub SceDisplay_stub SceCtrl_stub SceTouch_stub
   SceAppMgr_stub SceAppUtil_stub SceCommonDialog_stub SceIme_stub SceSysmodule_stub
-  SceIofilemgr_stub ScePower_stub SceAudio_stub SceLibKernel_stub SceKernelThreadMgr_stub
+  SceIofilemgr_stub ScePower_stub SceRtc_stub SceAudio_stub SceLibKernel_stub SceKernelThreadMgr_stub
   pthread stdc++ m)
 
 vita_create_self(eboot.bin ${PROJECT_NAME} UNSAFE)
@@ -43,6 +43,7 @@ vita_create_vpk(${PROJECT_NAME}.vpk ${VITA_TITLEID} eboot.bin
   FILE sce_sys/icon0.png sce_sys/icon0.png
   FILE sce_sys/pic0.png sce_sys/pic0.png
   FILE assets/boot.bin assets/boot.bin
+  FILE assets/save.bin assets/save.bin
   FILE sce_sys/livearea/contents/bg.png sce_sys/livearea/contents/bg.png
   FILE sce_sys/livearea/contents/startup.png sce_sys/livearea/contents/startup.png
   FILE sce_sys/livearea/contents/template.xml sce_sys/livearea/contents/template.xml

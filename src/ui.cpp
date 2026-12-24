@@ -16,7 +16,7 @@
 
 namespace ui {
 bool waypoint; float wpX, wpZ;
-enum Mode { NONE, PDA, HOUSE, BUYHOUSE, STASH, GARAGE, SPRAY, TRADE, DEALER_SHOP, TRUNK };
+enum Mode { NONE, PDA, HOUSE, BUYHOUSE, STASH, GARAGE, SPRAY, TRADE, DEALER_SHOP, TRUNK, SAVES };
 static Mode mode = NONE;
 static int cur, target, tab, tradeValue, shopColor;
 }
@@ -26,17 +26,19 @@ static float mapX, mapZ;   // PDA map cursor
 static float mapK = 0.36f, mapWant = 0.36f; static int mapPin = -1;   // zoom, 0 the whole city .. 1 street by street, and the icon you're on
 static void pinsUpdate(); static void mapInput(const Input &in); static float mapPx();
 static char note[64]; static float noteT;
-static const char *TABS[] = {"MAP", "TEXTS", "TRADE", "MONEY", "PROPERTY", "STATS", "CONTROLS"};
+static const char *TABS[] = {"MAP", "TEXTS", "TRADE", "MONEY", "PROPERTY", "STATS", "CONTROLS", "HOW TO"};
 static float animT, openT, selY = -1, selTY, selX, selW, selH = 30; static int selFrame, frameNo;
-static const int NTABS = 7; static const float TABW = 130;
+static const int NTABS = 8; static const float TABW = 114;
 void setTab(int t) { tab = t < 0 ? 0 : t % NTABS; cur = 0; }
 
 bool active() { return mode != NONE; }
-bool covers() { return mode == PDA; }   // the phone fills the screen: nothing behind it needs drawing
+static bool dealt = false; bool wasTrading() { const bool d = dealt; dealt = false; return d; }
+bool covers() { return mode == PDA || mode == SAVES; }   // the phone fills the screen: nothing behind it needs drawing
 static void say(const char *s) { snprintf(note, sizeof note, "%s", s); noteT = 2.5f; }
 static void open(Mode m, int t) { mode = m; target = t; cur = 0; noteT = 0; audio::ui(1); }
 void openPDA() { open(PDA, 0); mapX = P.x; mapZ = P.z; mapPin = -1; }
 void openHouse(int h) { open(HOUSE, h); }
+static int savesFrom = NONE; bool canSave = false; void openSaves(int h) { savesFrom = mode == HOUSE ? HOUSE : NONE; open(SAVES, h); saves::open(true, h); }
 static bool stashOnly = false;
 void openStash() { open(STASH, 0); stashOnly = true; }
 void openBuyHouse(int h) { open(BUYHOUSE, h); }
@@ -71,13 +73,17 @@ void update(const Input &in) {
     uint32_t p = in.pressed;
     bool up = p & B_UP, down = p & B_DOWN, left = p & B_LEFT, right = p & B_RIGHT, ok = p & B_CROSS, back = p & B_CIRCLE;
     int step = (in.held & (B_L | B_R)) ? 5 : 1;
+    if (mode == TRADE || (mode == PDA && tab == 2)) dealt = true;
+    if (mode == SAVES) { if (saves::update(in)) { mode = (Mode)savesFrom; cur = 0; } return; }
     if (mode != NONE && p) audio::ui(ok ? 1 : back || (p & B_START) ? 2 : (p & (B_UP | B_DOWN | B_LEFT | B_RIGHT | B_L | B_R | B_TRIANGLE | B_SQUARE)) ? 0 : -1);
     auto move = [&](int n) { if (up) cur = (cur + n - 1) % n; if (down) cur = (cur + 1) % n; };
     switch (mode) {
-    case NONE: break;
+    case NONE: case SAVES: break;
     case PDA: {
         if (tab == 6 && controls::menu(in)) break;
         controls::leave();
+        if (tab == 7 && guide::menu(in)) { close(); break; }
+        if ((p & B_SELECT) && tab == 0) { if (canSave) { openSaves(prop::lastHouse()); break; } say("NOT NOW. FINISH WHAT YOU'RE DOING AND LOSE THE COPS"); }
         if (p & B_START || back) { close(); break; }
         if (p & (B_R | B_L)) audio::ui(3);
         if (p & B_R) tab = (tab + 1) % NTABS;
@@ -99,7 +105,7 @@ void update(const Input &in) {
         if (back) { close(); break; }
         move(4);
         if (ok) {
-            if (cur == 0) { if (prop::save(target)) say("GAME SAVED"); else say("SAVE FAILED"); }
+            if (cur == 0) openSaves(target);
             else if (cur == 1) { mode = STASH; cur = 0; }
             else if (cur == 2) { minutes += 360; if (minutes >= 1440) { minutes -= 1440; day++; } P.health = jobs::maxHealth(); say("SLEPT 6 HOURS"); }
             else close();
@@ -135,7 +141,7 @@ void update(const Input &in) {
         auto &h = prop::houses[target];
         if (ok) {
             ledger::tag(ledger::PROPERTY); if (!wallet::pay(h.price)) say("NOT ENOUGH MONEY");
-            else { h.owned = true; char b[64]; snprintf(b, sizeof b, "BOUGHT %s", h.name); showPopup(b); playerEmote(EM_CHEER); prop::save(target); close(); }
+            else { h.owned = true; char b[64]; snprintf(b, sizeof b, "BOUGHT %s", h.name); showPopup(b); playerEmote(EM_CHEER); prop::save(target, 0); close(); }
         }
         break;
     }
@@ -308,6 +314,7 @@ static void hint(float x, float y, const char *s) { text2D(x, y, s, 1.8f, DIM, 2
 #include "map.inc"
 void draw() {
     if (mode == NONE) return;
+    if (mode == SAVES) { saves::draw(); return; }
     begin2D();
     static Mode lastMode = NONE; static int lastTab = -1;
     if (mode != lastMode) { openT = 0; selY = -1; lastMode = mode; }
@@ -323,19 +330,19 @@ void draw() {
         static float tabX = -1; float ttx = 28 + tab * TABW; tabX = tabX < 0 ? ttx : lerpf(tabX, ttx, 0.35f);
         for (int i = 0; i < NTABS; i++) {
             float x = 28 + i * TABW;
-            hud::slant2D(x + 3, 24 + 5, 120, 40, 10, rgb(0, 0, 0), 120);
-            hud::slant2D(x - 3, 21, 126, 46, 10, hud::INK, 255);
-            hud::slant2D(x, 24, 120, 40, 10, rgb(56, 46, 40), 255);
+            hud::slant2D(x + 3, 24 + 5, 104, 40, 10, rgb(0, 0, 0), 120);
+            hud::slant2D(x - 3, 21, 110, 46, 10, hud::INK, 255);
+            hud::slant2D(x, 24, 104, 40, 10, rgb(56, 46, 40), 255);
         }
         float pop = 1 - hud::easeBack(openT / 0.2f);
-        hud::slant2D(tabX - 4, 16, 128, 54, 12, hud::INK, 255);
-        hud::slant2D(tabX - 1, 19 + pop * 6, 122, 44, 12, hud::ORANGE, 255);
-        hud::slant2D(tabX - 1, 59, 122, 4, 1, HI, 255);
+        hud::slant2D(tabX - 4, 16, 112, 54, 12, hud::INK, 255);
+        hud::slant2D(tabX - 1, 19 + pop * 6, 106, 44, 12, hud::ORANGE, 255);
+        hud::slant2D(tabX - 1, 59, 106, 4, 1, HI, 255);
         for (int i = 0; i < NTABS; i++) {
             float x = 28 + i * TABW;
-            float ts = std::min(2.2f, 96 / textWidth(TABS[i], 1));
-            if (i == tab) hud::comicText(x + 62 - textWidth(TABS[i], ts + 0.2f) / 2, 31, TABS[i], ts + 0.2f, rgb(255, 255, 255), 255, 0.15f, false);
-            else text2D(x + 62 - textWidth(TABS[i], ts) / 2, 33, TABS[i], ts, DIM, 255, 0.1f, false);
+            float ts = std::min(2.2f, 82 / textWidth(TABS[i], 1));
+            if (i == tab) hud::comicText(x + 54 - textWidth(TABS[i], ts + 0.2f) / 2, 31, TABS[i], ts + 0.2f, rgb(255, 255, 255), 255, 0.15f, false);
+            else text2D(x + 54 - textWidth(TABS[i], ts) / 2, 33, TABS[i], ts, DIM, 255, 0.1f, false);
         }
         selBar();
         hint(40, SCREEN_H - 28, "L/R CHANGE TAB    O OR START CLOSE");
@@ -381,7 +388,8 @@ void draw() {
                 snprintf(a, sizeof a, "%s%s", g ? "GOLD: " : "PERK: ", jobs::perk(j));
                 text2D(500, 362 + j * 23, a, 1.9f, g ? rgb(255, 210, 60) : rgb(163, 150, 128), 255, 0, false);
             }
-        } else controls::drawPage();
+        } else if (tab == 7) guide::drawPage();
+        else controls::drawPage();
     } else {
         float X = 190, Y = 70, W = 580;
         if (mode == HOUSE) {

@@ -271,7 +271,7 @@ static void openDoor() {
     act::openMenu("HEADING OUT", it, doorPick, "X PICK   O STAY IN   (CALL THE REST LATER: MEET UP)");
 }
 static void couchPick(int c) {
-    if (c == 0) { if (prop::save(house)) showPopup("GAME SAVED"); else showPopup("SAVE FAILED"); }
+    if (c == 0) ui::openSaves(house);
     else if (c == 1) {
         minutes += 360; if (minutes >= 1440) { minutes -= 1440; day++; }
         P.health = jobs::maxHealth(); police::reset();

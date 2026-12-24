@@ -279,14 +279,18 @@ bool atDealership(float x, float z);
 int registerCost(int type);
 int sellValue(int type);
 void spawnPV(int i, float x, float z, float h);
-bool save(int house);
+bool save(int house, int slot);   // slot 0: the autosave's, 1 and up: yours
+enum { SLOTS = 9 };
+struct Peek { bool used; int money, bank, day, who, house, district, cat, pct, bytes; float minutes; uint32_t seq; int when[5]; uint32_t learnt; };   // the label on the box
+bool peek(int slot, Peek &p); int newest(); int progress(); extern int mySlot;   // the slot you last used yourself
 void autosave(float realDt, bool calm, bool paused); void worthSaving(float hurry); extern float savedT;   // savedT: show the little disk
-bool load();
+bool load(int slot);
 int lastHouse();
 }
 // ------------------------------------------------ money: pocket cash (lost when wasted/busted) vs the bank (safe)
 namespace ledger {   // where the money comes from and goes: one tag per change, a page a week
 enum { DEALS, HEISTS, JOBS, TAKINGS, STREET, PRODUCT, SUPPLIES, WAGES, PROPERTY, CARS, STYLE, TROUBLE, OTHER, LUCK, NCAT };   // new ones go last: books are saved by number
+extern int latest;   // what the last money was about
 void tag(int cat); void update(); void drawPage(float x, float y, float w, float h); void card(float dt); bool slip(); void flip(int d); bool debug(const char *s);
 }
 namespace wallet {
@@ -322,10 +326,19 @@ void openTrade(int d);
 void openDealership();
 void openTrunk(uint32_t carId);
 void openCrewBags(int member);
+void openSaves(int house); extern bool canSave;   // the save menu; canSave: nothing's going on
 void openStash();                        // straight to the stash box (safehouse rooms)
 void update(const Input &in);
 void draw();
 extern bool waypoint; extern float wpX, wpZ;
+bool wasTrading();   // once, after you've been dealing
+}
+// ------------------------------------------------ the save menu (saves.cpp), the way a handheld used to do it
+namespace saves {
+void open(bool saving, int house);
+bool update(const Input &in);            // true: it's shut
+void draw(); void shut();
+int picked();                            // loading: the slot, -1: start again from nothing, -2: backed out
 }
 // ------------------------------------------------ side jobs
 enum { J_TAXI, J_VIG, J_FIRE, J_MED, J_NOODLE, J_AMMU, NJOBS };
@@ -398,6 +411,9 @@ bool doorPoints(float &ox, float &oz, float &ix, float &iz);
 bool coverSpot(int slot, float &x, float &z, float &h);      // where a partner stands to hold the room
 void debugCode(); void debugStores();
 int count();
+struct Look { bool near, inside, armed, robbing, hostage, safeOpen, cracking, alarmOff, tapes, backOpen, picking, atSafe; int type, till, clicks, clean, drawers; };   // how it's going, for the lessons
+enum { PT_CLERK, PT_HOSTAGE, PT_TILL, PT_ALARM, PT_DESK, PT_BACK, PT_SAFE, PT_DOOR, PT_GUARD, PT_DRAWER };
+void look(Look &o); bool point(int what, int n, V3 &p); bool openNow(int store);   // point: where the n-th of them is
 // armoured truck deliveries (heists.cpp drives the real truck): the vault is open while it's parked out front
 bool crewWaitSpot(float &lx, float &lz);
 bool crewLootSpot(float x, float z, float &lx, float &lz, int &kind, int &idx);   // nearest thing a partner can bag
@@ -435,8 +451,11 @@ int product(int g);                                         // the good a gang m
 // ------------------------------------------------ the crew (phase 5)
 namespace crew { void debugSwap(int t); }
 namespace controls { void apply(Input &in, float dt); uint32_t phys(uint32_t job); const char *label(uint32_t job, bool driving); bool sprintToggles(); void glyphs(bool game); }
+namespace guide {   // HOW TO: every racket in town, a step at a time (guide.cpp)
+extern uint32_t done, offered; int count(); bool on(); void start(int lesson); void watch(); void update(const Input &in, float dt); void draw(); bool menu(const Input &in); void drawPage(); bool debug(const char *s);
+}
 namespace flow { float boost(const Car &c); bool active(); }
-namespace tutorial { extern unsigned mask; bool finished(); void update(const Input &in, float dt); void draw(); }
+namespace tutorial { bool cardUp(); extern unsigned mask; bool finished(); void update(const Input &in, float dt); void draw(); }
 namespace wheels {   // what stops time: SQUARE held = weapons, D-PAD RIGHT = crew, D-PAD DOWN in a car = radio
 bool active();
 int page();   // 0 none, 1 weapons, 2 crew, 3 radio

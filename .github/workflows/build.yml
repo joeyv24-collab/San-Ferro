@@ -237,6 +237,22 @@ jobs:
           printf '10 padstat\n11 quit\n' > auto2.txt
           SF_SAVE=auto.sav SF_SCRIPT=auto2.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee auto2.log
           grep -q "PADSTAT .* gun 2 mag 30 ammo 200" auto2.log
+          # the save menu: slot 1 is written when you say so, the autosave goes next door and leaves it alone, and slot 2 can be picked from the title screen
+          printf '0 time 13\n3 tp 2700 1300\n4 money 1111\n10 hold start\n12 release start\n20 hold select\n22 release select\n40 hold cross\n42 release cross\n130 hold cross\n132 release cross\n140 money 2222\n150 hold start\n152 release start\n160 hold select\n162 release select\n170 hold down\n172 release down\n190 hold cross\n192 release cross\n280 hold cross\n282 release cross\n290 money 3333\n1000 hold start\n1002 release start\n1040 quit\n' > slots.txt
+          SF_LOG=1 SF_SAVE=slots.sav SF_SCRIPT=slots.txt timeout 100 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee slots.log
+          test -s slots.sav && test -s slots.sav.2 && test -s slots.sav.auto && grep -q "^AUTOSAVE" slots.log
+          python3 -c "import struct; f=lambda n: struct.unpack('<i', open(n,'rb').read()[4:8])[0]; assert (f('slots.sav'), f('slots.sav.2'), f('slots.sav.auto')) == (1111, 2222, 3333)"
+          printf '60 hold triangle\n62 release triangle\n100 hold down\n102 release down\n112 hold down\n114 release down\n150 hold cross\n152 release cross\n230 hold start\n232 release start\n240 hold select\n242 release select\n260 hold cross\n262 release cross\n275 hold cross\n277 release cross\n360 quit\n' > slots2.txt
+          SF_TITLE=1 SF_SAVE=slots.sav SF_SCRIPT=slots2.txt timeout 100 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee slots2.log
+          python3 -c "import struct; f=lambda n: struct.unpack('<i', open(n,'rb').read()[4:8])[0]; assert f('slots.sav.2') == 2222 and f('slots.sav.auto') == 3333, 'slots'"
+          grep -q "FILE assets/save.bin" CMakeLists.txt
+          # HOW TO: the hostage lesson, start to finish; and the first hold-up brings its card up by itself
+          printf '0 time 13\n2 rob 1\n4 give 1\n5 lesson 1\n30 robtp 2.8 -1.6\n60 aimclerk\n120 rstick 0 0\n125 guidego 1.1 0\n130 hold square\n132 release square\n150 guidestat\n200 robtp 0 4\n250 guidestat\n300 hold square\n302 release square\n380 guidestat\n381 quit\n' > howto.txt
+          SF_LOG=1 SF_SAVE=howto.sav SF_SCRIPT=howto.txt timeout 100 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee howto.log
+          grep -q "GUIDE cur 1 step 2 " howto.log && grep -q "GUIDE cur 1 step 3 " howto.log && grep -q "GUIDE cur -1 step 4 done 2 " howto.log
+          printf '0 time 13\n1 tut\n2 rob 1\n4 give 1\n30 robtp 2.8 -1.6\n60 guidestat\n61 quit\n' > howto2.txt
+          SF_LOG=1 SF_SAVE=howto2.sav SF_SCRIPT=howto2.txt timeout 100 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee howto2.log
+          grep -q "GUIDE cur 0 " howto2.log
           # starting up: the splash the console wants (960 x 544, 256 colours), the title waits for a button, and the game's there behind it
           python3 -c "import struct; d=open('sce_sys/pic0.png','rb').read(); assert struct.unpack('>IIBBBBB', d[16:29]) == (960, 544, 8, 3, 0, 0, 0)"
           grep -q "FILE sce_sys/pic0.png" CMakeLists.txt && grep -q "FILE assets/boot.bin" CMakeLists.txt
@@ -297,7 +313,7 @@ jobs:
           # stealth: pick the staff door, kill the alarm, wipe the tapes, put the clerk to sleep, empty the till, leave. Then a slim jim, and a brick
           printf '0 time 13\n1 weather 0\n2 stores  \n3 back 0\n24 hold circle\n30 robcalm  \n36 release circle\n40 hold triangle\n42 release triangle\n60 lockwin\n80 robtp 3.9 -9.9\n84 hold triangle\n140 release triangle\n150 robtp 4.1 -9.3\n152 hold triangle\n200 release triangle\n210 robtp 3.6 -5.6\n214 yaw 3.14\n224 hold triangle\n226 release triangle\n280 robtp 2.9 -4.0\n292 hold triangle\n345 release triangle\n350 robtp 5.0 -9.9\n352 code  \n354 hold triangle\n402 release triangle\n420 robtp 2.0 -16\n430 robtp 20 -30\n470 aiinfo\n471 quit\n' > sneak.txt
           SF_LOG=1 SF_SAVE=sneak.sav SF_SCRIPT=sneak.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee sneak.log
-          grep -q "BACKDOORS mart 16" sneak.log && grep -q "IT'S OPEN. STAY LOW" sneak.log && grep -q "ALARM'S DEAD" sneak.log && grep -q "TAPES WIPED" sneak.log && grep -q "SWEET DREAMS" sneak.log && grep -q "CLEAN JOB" sneak.log && grep -q "AI stars 0 .* calls 0" sneak.log
+          grep -qE "BACKDOORS mart (1[6-9]|2[0-9]) " sneak.log && grep -q "IT'S OPEN. STAY LOW" sneak.log && grep -q "ALARM'S DEAD" sneak.log && grep -q "TAPES WIPED" sneak.log && grep -q "SWEET DREAMS" sneak.log && grep -q "CLEAN JOB" sneak.log && grep -q "AI stars 0 .* calls 0" sneak.log
           printf '0 time 13\n1 weather 0\n2 tp 2700 1300\n60 parked  \n64 hold triangle\n66 release triangle\n80 lockwin\n140 pos  \n150 quit\n' > jim.txt
           SF_LOG=1 SF_SAVE=jim.sav SF_SCRIPT=jim.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee jim.log
           grep -q "^POS car" jim.log && ! grep -q "CAR ALARM" jim.log

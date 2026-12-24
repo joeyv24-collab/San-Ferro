@@ -19,7 +19,10 @@ bool plat_quit();
 bool plat_fixed_step();      // test harness runs deterministic 30 fps
 void *plat_load(const char *asset, long *size); // asset path relative to assets/
 void plat_screenshot(const char *path);
-bool plat_write_save(const void *data, int size);
-bool plat_write_save_later(const void *d, int n);   // same, but nobody waits for the memory card. False: it's still busy with the last one
-int plat_read_save(void *data, int max);
+// slot 0 is the autosave's own; 1 and up are yours
+bool plat_write_save(int slot, const void *data, int size);
+bool plat_write_save_later(int slot, const void *d, int n);   // same, but nobody waits for the memory card. False: it's still busy with the last one
+int plat_read_save(int slot, void *data, int max);
+void plat_clock(int ymdhm[5]);   // the real time, on the wall where you are
+int plat_battery();              // percent, -1: plugged in or no idea
 void plat_log(const char *fmt, ...);   // Vita: appends to ux0:data/SanFerro/log.txt (fresh each launch); desktop: only if SF_LOGFILE is set   // bytes read, 0 if none

@@ -21,6 +21,7 @@ enum { N = 8 };
 unsigned mask = 0;                 // steps done; all ones = finished
 static float showT = 0, doneT = 0, skipT = 0, driftT = 0, inT = 0; static int shown = -1, doneStep = -1;
 bool finished() { return (mask & 0xffu) == 0xffu; }
+bool cardUp() { return !finished() && (mask & 0x0f) != 0x0f; }   // still on the very basics
 static int current() { for (int i = 0; i < N; i++) if (!((mask >> i) & 1)) return i; return -1; }
 static void did(int i) {
     if ((mask >> i) & 1) return; mask |= 1u << i; plat_log("tutorial: %s", S[i].title);
@@ -31,6 +32,7 @@ void update(const Input &in, float dt) {
     if (finished() && doneT <= 0) return;
     showT += dt; if (doneT > 0) doneT -= dt;
     if (!playing()) return;
+    if (guide::on()) return;   // one teacher at a time
     if (in.held & B_SELECT) { skipT += dt; if (skipT > 1.f) { mask = 0xff; doneT = 0; shown = -1; showPopup("TUTORIAL SKIPPED - CONTROLS ARE IN THE PDA"); return; } } else skipT = 0;
     if (P.car < 0 && P.speed > 8.6f) did(0);
     if (P.rollT > 0 || P.crouch) did(1);
@@ -44,7 +46,7 @@ void update(const Input &in, float dt) {
 }
 static float kwOf(const char *k) { return textWidth(k, 1.6f) + 12; }
 void draw() {
-    if (shown < 0 || (finished() && doneT <= 0) || showT < 1.5f || !playing() || rob::active()) return;
+    if (shown < 0 || (finished() && doneT <= 0) || showT < 1.5f || !playing() || rob::active() || guide::on()) return;
     Step s = S[shown]; static const uint32_t JOB[N] = {B_CROSS, B_CIRCLE, B_SQUARE, B_TRIANGLE, B_CROSS, 0, 0, 0}; if (JOB[shown]) s.key = controls::label(JOB[shown], shown == 4);
     bool ok = (mask >> shown) & 1; float k = clampf(inT / 0.25f, 0, 1); k = 1 - (1 - k) * (1 - k);
     float x = 22 - 330 * (1 - k), y = 118, w = 286, h = kwOf(s.key) < 60 ? 80 : 102; RGB col = ok ? rgb(96, 224, 128) : rgb(255, 206, 64);

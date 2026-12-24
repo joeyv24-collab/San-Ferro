@@ -275,7 +275,9 @@ static void debugCmd(const char *s) {
     else if (sscanf(s, "goods %f %f", &a, &b) == 2) { for (int k = 0; k < (int)b; k++) econ::addGoods((int)a); }
     else if (!strcmp(s, "copinfo  ")) { printf("COPS P %.0f %.0f stars %d:", P.x, P.z, police::stars()); for (auto &c : cars) if (c.cop && !c.wrecked) printf(" [ai%d %.0f,%.0f v%.0f h%.1f dir%d stuck%.1f]", (int)c.ai, c.x - P.x, c.z - P.z, carSpeed(c), c.h, c.dir, c.stuckT); printf("\n"); }
     else if (!strcmp(s, "drivestat  ")) { int on = 0, civ = 0, still = 0; float v = 0; for (auto &c : cars) if (c.ai == AI_TRAFFIC || c.ai == AI_PURSUIT) { civ++; if (c.rib >= 0) { on++; float sp = fabsf(carSpeed(c)); v += sp; still += sp < 0.5f; } } printf("DRIVES cars %d on drives %d still %d mean %.1f\n", civ, on, still, on ? v / on : 0); }
-    else if (!strcmp(s, "save  ")) prop::save(0);
+    else if (!strcmp(s, "save  ")) prop::save(0, 1);
+    else if (guide::debug(s)) {}
+    else if (!strncmp(s, "aimclerk", 8)) { V3 p; if (rob::point(rob::PT_CLERK, 0, p)) { const float dx = p.x - P.x, dz = p.z - P.z, l = sqrtf(dx * dx + dz * dz) + 1e-3f; aimX = dx / l; aimY = dz / l; } }
     else if (sscanf(s, "job %f", &a) == 1) {   // spawn that job's vehicle, get in, start
         static const int veh[] = {CAR_CABBIE, CAR_CRUISER, CAR_ENGINE, CAR_AMBULANCE, CAR_PICO, CAR_BISON};
         float x, z; if (world::nearestCell(P.x, P.z, world::C_ROAD, 60, x, z)) { P.x = x; P.z = z; }
@@ -1065,7 +1067,7 @@ static M4 viewMatrix(V3 &eyeOut) {
     return m4lookat(eye, at, {0, 1, 0});
 }
 static M4 s_vp;   // the last city view, for putting words over people
-static bool toScreen(V3 p, float &sx, float &sy) { const float *m = s_vp.m, X = m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12], Y = m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13], W = m[3] * p.x + m[7] * p.y + m[11] * p.z + m[15]; if (W < 0.1f) return false; sx = (X / W * 0.5f + 0.5f) * SCREEN_W; sy = (0.5f - Y / W * 0.5f) * SCREEN_H; return true; }
+bool toScreen(V3 p, float &sx, float &sy) { const float *m = s_vp.m, X = m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12], Y = m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13], W = m[3] * p.x + m[7] * p.y + m[11] * p.z + m[15]; if (W < 0.1f) return false; sx = (X / W * 0.5f + 0.5f) * SCREEN_W; sy = (0.5f - Y / W * 0.5f) * SCREEN_H; return true; }
 static void setup3D(const M4 &view) {
     glMatrixMode(GL_PROJECTION);
     M4 p = m4persp(38.f * PI / 180.f, (float)SCREEN_W / SCREEN_H, 2.f, 900.f);
@@ -1688,7 +1690,7 @@ static void drawHUD(float dt) {
     act::drawHUD();
     if (gameState == ST_PLAY) { drawL(dt); const char *say; const float age = rob::shoutAge(say); if (P.car < 0) { bubble(say, age, 2.0f, true); static const char *PS[] = {"PSST. OVER HERE", "HEY. YOU. YEAH.", "PSST. FREE SAMPLES", "OI, HANDSOME"}; static int pk = 0; static float was = 9; const float w = sneak::whistleAge(); if (w < was) pk = (pk + 1) & 3; was = w; bubble(PS[pk], w, 1.6f, false); } }
     rob::drawHUD(); sneak::drawHUD(); if (P.car < 0 && gameState == ST_PLAY) moves::drawHUD();
-    if (!wheels::active() && trMode == 0 && !sneak::busy()) tutorial::draw();
+    if (!wheels::active() && trMode == 0 && !sneak::busy()) tutorial::draw(); if (!wheels::active() && trMode == 0) guide::draw();
     if (P.hide) {   // lying low
         bool ok = police::hidden() || police::stars() == 0; RGB k = rgb(6, 4, 8); float n = clampf((P.hideT - 0.2f) * 4, 0, 1); uint8_t a = (uint8_t)(215 * n); grad2D(0, 0, SCREEN_W, 150, k, a, a, 0, 0); grad2D(0, SCREEN_H - 170, SCREEN_W, 170, k, 0, 0, a, a); grad2D(0, 0, 230, SCREEN_H, k, a, 0, 0, a); grad2D(SCREEN_W - 230, 0, 230, SCREEN_H, k, 0, a, a, 0);
         const char *t = ok ? "ENGINE OFF. NOBODY'S HERE." : "THEY CAN SEE YOU"; float w = textWidth(t, 2.6f); text2D(SCREEN_W / 2 - w / 2, SCREEN_H - 118, t, 2.6f, ok ? hud::CREAM : rgb(255, 110, 80));
@@ -1778,19 +1780,15 @@ int main() {
     double tb5 = plat_time(); boot::step(0.86f);
     act::init();
     double tb6 = plat_time(); boot::step(0.92f); bool loaded = false;
-    {
-        loaded = prop::load();
-        auto &h = prop::houses[loaded ? prop::lastHouse() : 0];
-        P.x = h.x; P.z = h.z + 1.2f;
-        showPopup(loaded ? "WELCOME BACK" : "WELCOME TO SAN FERRO");
-    }
-    P.y = world::height(P.x, P.z);
-    camX = P.x; camZ = P.z; camY = P.y;
-    world::stream(P.x, P.z, true);
-    spawnCars();
+    int slot = prop::newest(); const bool titled = !getenv("SF_SCRIPT") || getenv("SF_TITLE"); if (const char *fs = getenv("SF_SLOT")) slot = atoi(fs);   // test: that one
+    auto wake = [&](int h, bool pop) { auto &q = prop::houses[h]; P.x = q.x; P.z = q.z + 1.2f; P.y = world::height(P.x, P.z); camX = P.x; camZ = P.z; camY = P.y; world::stream(P.x, P.z, true); if (pop) showPopup(loaded ? "WELCOME BACK" : "WELCOME TO SAN FERRO"); };
+    int near_ = 0; { prop::Peek q; if (slot >= 0 && prop::peek(slot, q)) near_ = q.house; }
     if (getenv("SF_SCRIPT")) comic::autoStart(false);   // test runs start in the street
     if (const char *fq = getenv("SF_FORCEQ")) g_quality = atoi(fq);   // test: pin the quality level
-    boot::step(1.f); if (!getenv("SF_SCRIPT") || getenv("SF_TITLE")) boot::title(loaded);
+    if (titled) { wake(near_, false); boot::step(1.f); slot = boot::title(slot); }   // the block round your last bed's built while the bar fills, so CONTINUE is straight in
+    if (slot >= 0) loaded = prop::load(slot);
+    { const int h = loaded ? prop::lastHouse() : 0; wake(h >= 0 && h < (int)prop::houses.size() ? h : 0, true); }
+    spawnCars();
     double last = plat_time();
     plat_log("San Ferro boot: world %.0fms models %.0fms fx %.0fms audio %.0fms econ..crew %.0fms act %.0fms stream %.0fms total %.0fms", (tb1 - tb0) * 1000, (tb2 - tb1) * 1000, (tb3 - tb2) * 1000, (tb4 - tb3) * 1000, (tb5 - tb4) * 1000, (tb6 - tb5) * 1000, (last - tb6) * 1000, (last - tb0) * 1000);
     for (int mi = 0; mi < NMODELS; mi++) { plat_log("model %d: %d verts %d anims", mi, models[mi].vertexCount(), (int)models[mi].anims.size()); if (models[mi].anims.empty()) plat_log("WARNING: model %d failed to load - that crew member wears Neato's mesh", mi); }
@@ -1832,6 +1830,7 @@ int main() {
         }
         if (in.debug[0]) debugCmd(in.debug);
         if (aimX != 0 || aimY != 0) { in.rx = aimX; in.ry = aimY; }
+        guide::watch();
         if (home::active()) {   // inside a safehouse: its own little scene; the city waits
             if (ui::active()) ui::update(in); else if (act::modal()) act::updateModal(in, dt); else home::update(in, dt);
             audio::update(); home::draw(); ui::draw(); act::drawModal(); plat_swap();
@@ -1841,11 +1840,12 @@ int main() {
         if (!ui::active() && !act::modal() && !wheels::active()) controls::apply(in, dt);   // from here on 'cross' means 'the button for the job cross does'
         if (trMode == 1 || trMode == 2) memset(&in, 0, sizeof in); else if (trMode == 3) { in.pressed &= ~(B_START | B_SQUARE | B_RIGHT); in.held &= ~B_UP; }   // no menus under the wipe
         bool menu = ui::active() || act::modal() || wheels::active(); float realDt = plat_fixed_step() ? 1 / 30.f : clampf((float)lgFrame, 0.001f, 0.05f);
-        prop::autosave(realDt, gameState == ST_PLAY && P.downT <= 0 && !board.kind && !hotCar && police::stars() == 0 && police::suspicion() < 0.3f && !rob::active() && !rob::sneaking() && !sneak::busy() && !moves::holding() && !jobs::active() && !events::active() && !story::active() && !farm::raiding() && !home::active() && trMode == 0 && P.health > 25, menu);
+        ui::canSave = gameState == ST_PLAY && P.downT <= 0 && !board.kind && !hotCar && police::stars() == 0 && police::suspicion() < 0.3f && !rob::active() && !rob::sneaking() && !sneak::busy() && !moves::holding() && !jobs::active() && !events::active() && !story::active() && !farm::raiding() && !home::active() && trMode == 0 && P.health > 25;
+        prop::autosave(realDt, ui::canSave, menu);
         if (menu) { if (ui::active()) ui::update(in); else if (act::modal()) act::updateModal(in, dt); else wheels::update(in, realDt); memset(&in, 0, sizeof in); dt = 0; animDt = 0; }
         else {
             bool selUsed = gameState == ST_PLAY && jobs::update(in, dt, camYaw);
-            tutorial::update(in, dt);
+            guide::update(in, dt); tutorial::update(in, dt);
             if ((in.pressed & B_SELECT) && !selUsed) showDebug = !showDebug;
             if ((in.pressed & B_START) && gameState == ST_PLAY) { ui::openPDA(); in.pressed = 0; }
             if (!sneak::busy() && gameState == ST_PLAY) {   // D-PAD UP held: the mask. DOWN in a car: the radio (on foot, held, it drops a bag: bags.cpp)

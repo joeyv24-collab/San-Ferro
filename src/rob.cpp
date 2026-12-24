@@ -96,13 +96,14 @@ void init() {
     stores.clear(); fences.clear();
     uint32_t seed = 0x5F3759DFu;
     int slot[64] = {0};
+    float gx = 0, gz = 0;   // d < 0: anywhere round here, whoever's turf it is
     auto place = [&](int d, int type, int most, float steep) {
-        const world::District &D = world::DISTRICTS[d];
+        const bool any = d < 0; const world::District &D = world::DISTRICTS[any ? 0 : d];
         for (int tries = 0; tries < most; tries++) {
-            float a = rnd(seed) * 2 * PI, r = 50 + rnd(seed) * (tries < 80 ? 260 : 420) + slot[d] * 30;
+            float a = rnd(seed) * 2 * PI, r = any ? rnd(seed) * (40 + tries * 0.7f) : 50 + rnd(seed) * (tries < 80 ? 260 : 420) + slot[d] * 30;
             float wx, wz;
-            if (!world::nearestCell(D.sx + cosf(a) * r, D.sz + sinf(a) * r, world::C_WALK, 60, wx, wz)) continue;
-            if (world::districtAt(wx, wz) != d) continue;
+            if (!world::nearestCell((any ? gx : D.sx) + cosf(a) * r, (any ? gz : D.sz) + sinf(a) * r, world::C_WALK, 60, wx, wz)) continue;
+            if (any) { d = world::districtAt(wx, wz); if (d < 0 || d >= world::NTURF) continue; } else if (world::districtAt(wx, wz) != d) continue;
             // facing: road on one side of this sidewalk cell, lot on the other
             float h = -1;
             for (int k = 0; k < 4; k++) {
@@ -117,7 +118,7 @@ void init() {
             bool ok = true; float gmin = 1e9f, gmax = -1e9f;
             for (float lz = -L.d + 0.5f; lz <= -0.5f && ok; lz += 2) for (float lx = -L.w / 2 + 0.5f; lx <= L.w / 2 - 0.5f; lx += 2) {
                 L.floorY = 0; V3 p = L.at(lx, lz);
-                if (world::cellAt(p.x, p.z) != world::C_LOT) { ok = false; break; }
+                if (world::cellAt(p.x, p.z) != world::C_LOT || (any && city::reserved(p.x, p.z))) { ok = false; break; }
                 float y = world::height(p.x, p.z); gmin = std::min(gmin, y); gmax = std::max(gmax, y);
             }
             if (!ok || gmax - gmin > steep) continue;
@@ -155,6 +156,15 @@ void init() {
     for (int d = 0; d < world::NTURF; d++) {
         bool any = false; for (auto &s : stores) any = any || (s.district == d && s.L.type == MART);
         if (!any && !place(d, MART, 500, 0.6f)) place(d, MART, 900, 1.1f);   // the hills make you look harder
+    }
+    // the map thins out towards the south and the sea: find the street corner that's furthest from anything and put something there, till nowhere's more than a few blocks out
+    static const int FILL[] = {GAS, MART, PAWN, GAS, MART, GAS, MART, PAWN}; std::vector<V3> gaveUp;
+    for (int n = 0; n < 14; n++) {
+        float bd = 0; for (float z = 96; z < world::SIZE; z += 64) for (float x = 96; x < world::SIZE; x += 64) {
+            const uint8_t c = world::cellAt(x, z); if (c != world::C_LOT && c != world::C_WALK && c != world::C_ROAD) continue; const int dd = world::districtAt(x, z); if (dd < 0 || dd >= world::NTURF) continue;
+            float d = 1e18f; for (auto &s : stores) d = std::min(d, (s.L.x - x) * (s.L.x - x) + (s.L.z - z) * (s.L.z - z)); for (auto &g : gaveUp) d = std::min(d, (g.x - x) * (g.x - x) + (g.z - z) * (g.z - z)); if (d > bd) { bd = d; gx = x; gz = z; }
+        }
+        if (bd < 430.f * 430.f) break; if (!place(-1, FILL[n % 8], 260, 0.9f)) gaveUp.push_back({gx, 0, gz});
     }
     for (size_t i = 0; i < stores.size(); i++) {   // which of them have a back door? wherever there's room to walk round
         Layout &L = stores[i].L; if (L.type == GAS || L.type == BANK) continue; float hw = L.w / 2; L.bx = L.type == PAWN ? -1.85f : L.type == JEWEL ? 4.65f : 2.15f;
@@ -834,6 +844,20 @@ bool hostileNear(float x, float z, float r, float &hx, float &hz) {
     for (auto &n : npcs) if (n.state == N_FIGHT) { float d = dist(n.x, n.z, x, z); if (d < best) { best = d; hx = n.x; hz = n.z; f = true; } }
     return f;
 }
+void look(Look &o) {
+    memset(&o, 0, sizeof o); o.type = -1; o.armed = armed(); o.robbing = robbing; o.hostage = hostageHeld(); o.clean = cleanJobs; o.clicks = crackStep; o.cracking = cracking; o.picking = picking; o.till = regState; if (act < 0) return;
+    const Store &s = stores[act]; o.near = true; o.type = s.L.type; o.inside = P.car < 0 && inRoom(s, P.x, P.z); o.safeOpen = s.safeOpen; o.alarmOff = s.alarmOff; o.tapes = s.tapeGone; o.backOpen = s.backOpen; for (int k = 0; k < 3; k++) o.drawers += s.drawerTaken[k]; V3 p; o.atSafe = o.inside && !s.safeOpen && point(PT_SAFE, 0, p) && dist(P.x, P.z, p.x, p.z) < 2.2f;
+}
+bool openNow(int i) { return i >= 0 && i < (int)stores.size() && now() >= stores[i].closedUntil; }
+bool point(int what, int n, V3 &p) {
+    if (act < 0) return false; const Store &s = stores[act]; const Layout &L = s.L; const float hw = L.w / 2; auto one = [&](V3 q, float up) { if (n) return false; p = q; p.y = L.floorY + up; return true; };
+    if (what == PT_CLERK || what == PT_HOSTAGE || what == PT_GUARD) {
+        for (auto &q : npcs) { if (q.role < 0 || q.state == N_KO || q.state == N_DEAD || q.state == N_GONE || q.state == N_FLEE) continue; const bool yes = what == PT_CLERK ? q.role == R_CLERK || (q.role == R_TELLER && L.type == BANK) : what == PT_GUARD ? q.role == R_GUARD : q.role != R_GUARD && (q.state == N_DOWN || q.state == N_HANDSUP); if (yes && n-- == 0) { p = {q.x, L.floorY + (q.state == N_DOWN ? 1.6f : 2.9f), q.z}; return true; } } return false;
+    }
+    if (what == PT_TILL) return one(L.type == PAWN ? L.at(0, -5.9f) : L.type == JEWEL ? L.at(0, -7.7f) : L.at(hw - 4.2f, -3.0f), 1.9f); if (what == PT_ALARM) return !s.alarmOff && one(panelAt(L), 2.2f); if (what == PT_DESK) return !s.tapeGone && one(deskAt(L), 1.8f);
+    if (what == PT_BACK) return L.back && !s.backOpen && one(L.at(L.bx, -L.d - 0.55f), 2.6f); if (what == PT_SAFE) return !s.safeOpen && one(L.type == BANK ? L.at(-10.8f, -19.0f) : L.type == PAWN ? L.at(-hw + 1.2f, -L.d + 1.0f) : L.at(hw - 1.2f, -L.d + 1.0f), 1.9f);
+    if (what == PT_DOOR) return one(L.at(0, 0), 2.6f); if (what == PT_DRAWER) { for (int k = 0; k < 3; k++) if (!s.drawerTaken[k] && n-- == 0) { p = L.at((k - 1) * 5.0f - 0.5f, -8.9f); p.y = L.floorY + 1.8f; return true; } } return false;
+}
 bool inActiveRoom(float x, float z) { return act >= 0 && inRoom(stores[act], x, z, 0.5f); }
 // the way in or out of the active store: a point just outside and just inside the door
 bool doorPoints(float &ox, float &oz, float &ix, float &iz) {
@@ -1055,7 +1079,9 @@ void drawHUD() {
     // gray stars while it's only been reported
     if (report == 1) for (int k = 0; k < reportStars; k++) star2D(x + w - 22 - k * 24, y + 70, 10, rgb(163, 150, 128), (uint8_t)(fmodf(now(), 1.f) < 0.5f ? 255 : 150));
     if (!maskOn && robbing) text2D(x + w - 116, y + 8, "NO MASK", 1.8f, rgb(255, 120, 120));
-    if (hostageHeld()) { const char *h = "HOSTAGE: COPS HOLD FIRE  SQUARE: LET GO"; text2D(SCREEN_W / 2 - textWidth(h, 1.9f) / 2, y + 100, h, 1.9f, rgb(255, 230, 90)); }
-    else if (robbing && regState == 0 && L.type != BANK && L.type != JEWEL) { const char *h = stallT > 0.6f ? "KEEP THEM COVERED - L: SHOUT" : "SQUARE: GRAB A HOSTAGE"; text2D(SCREEN_W / 2 - textWidth(h, 1.9f) / 2, y + 100, h, 1.9f, stallT > 0.6f ? rgb(255, 90, 90) : rgb(255, 230, 90)); }
+    bool reach = false; if (robbing && !hostageHeld() && P.car < 0 && armed()) for (auto &n : npcs) if ((n.state == N_DOWN || n.state == N_HANDSUP || n.state == N_IDLE) && n.role != R_GUARD && n.role >= 0 && dist(n.x, n.z, P.x, P.z) < 1.8f) reach = true;   // only when there's somebody to grab
+    const float hy = y + 104; if (hostageHeld()) hud::drawPrompt(SCREEN_W / 2 + 60, hy, P.car < 0 && inRoom(s, P.x, P.z) ? "COPS HOLD THEIR FIRE. WALK OUT   SQUARE: LET GO" : "COPS HOLD THEIR FIRE   SQUARE: LET GO", 1.9f, 255, 1, rgb(255, 230, 90));
+    else if (robbing && regState == 0 && L.type != BANK && L.type != JEWEL && stallT > 0.6f) hud::drawPrompt(SCREEN_W / 2 + 60, hy, "KEEP THEM COVERED   L: SHOUT", 1.9f, 255, 1, rgb(255, 90, 90));
+    else if (reach) hud::drawPrompt(SCREEN_W / 2 + 60, hy, "SQUARE: TAKE THEM HOSTAGE", 1.9f, 255, 1, rgb(255, 230, 90));
 }
 }

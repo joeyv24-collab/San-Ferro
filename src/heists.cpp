@@ -120,6 +120,7 @@ static void spawning(float dt) {
 // ---------------------------------------------------------------- the crack-it-open minigame (modal)
 static struct { bool on = false; uint32_t car = 0; int kind = 0, phase = 0, pick = 1, tries = 0, stash = -1; float prog = 0, seam = 0, cursor = 0, torch = 0, msgT = 0, swing = 0; bool lit = false, missed = false; char msg[48] = ""; } mg;
 bool active() { return mg.on; }
+bool jacked() { if (P.car < 0) return false; Run *r = runFor(cars[P.car].id); return r && r->state == S_JACKED && r->cargo; }
 static void startCrack(Run &r) {
     mg.on = true; mg.car = r.car; mg.kind = r.kind; mg.phase = 0; mg.prog = 0; mg.seam = 0; mg.cursor = 0; mg.pick = 1; mg.tries = 0;
     mg.swing = 0; mg.msgT = 0; mg.lit = false; mg.missed = false;
