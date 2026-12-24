@@ -331,13 +331,14 @@ inline float buttonGlyph(float x, float cy, int g, float sz, uint8_t a, bool dra
 inline float drawPrompt(float x, float y, const char *s, float sz, uint8_t a = 255, int align = 1, RGB col = {255, 255, 255}, bool outline = true) {
     if (!s || !*s) return 0;
     char buf[256]; snprintf(buf, sizeof buf, "%s", s);
-    struct Seg { int g[3]; int ng; const char *txt; } seg[12]; int ns = 0;
+    struct Seg { int g[3]; int ng; const char *txt; bool hold; } seg[12];   // "HOLD TRIANGLE: OPEN IT" -> HOLD [glyph] OPEN IT
+    const float holdW = textWidth("HOLD", sz) + 5 * sz * 0.8f; int ns = 0;
     char *p = buf;
     while (*p && ns < 12) {
         while (*p == ' ') p++;
         if (!*p) break;
         char *end = strstr(p, "   "); if (end) *end = 0;
-        Seg &sg = seg[ns++]; sg.ng = 0; sg.txt = p;
+        Seg &sg = seg[ns++]; sg.ng = 0; sg.txt = p; sg.hold = false; if (!strncmp(p, "HOLD ", 5)) { int m = 0; while (p[5 + m] && p[5 + m] != ':' && p[5 + m] != ' ') m++; if (p[5 + m] == ':' && buttonWord(p + 5, m) >= 0) { sg.hold = true; p += 5; } }
         int n = 0; while (p[n] && p[n] != ':' && p[n] != ' ') n++;     // the first word: a button (or R/X)?
         int g[3], ng = 0; bool all = n > 0; int st = 0;
         for (int i = 0; i <= n && all; i++) if (i == n || p[i] == '/') { int b = buttonWord(p + st, i - st); if (b < 0 || ng >= 3) all = false; else g[ng++] = glyphMap[b]; st = i + 1; }
@@ -345,9 +346,10 @@ inline float drawPrompt(float x, float y, const char *s, float sz, uint8_t a = 2
         p = end ? end + 3 : p + strlen(p);
     }
     float gap = 5 * sz, sep = 16 * sz, total = 0;
-    for (int i = 0; i < ns; i++) { for (int k = 0; k < seg[i].ng; k++) total += buttonGlyph(0, 0, seg[i].g[k], sz, a, false) + gap * 0.6f; total += textWidth(seg[i].txt, sz) + (i < ns - 1 ? sep : 0); }
+    for (int i = 0; i < ns; i++) { if (seg[i].hold) total += holdW; for (int k = 0; k < seg[i].ng; k++) total += buttonGlyph(0, 0, seg[i].g[k], sz, a, false) + gap * 0.6f; total += textWidth(seg[i].txt, sz) + (i < ns - 1 ? sep : 0); }
     float cx = align == 0 ? x : align == 1 ? x - total / 2 : x - total, cy = y + 3.5f * sz;
     for (int i = 0; i < ns; i++) {
+        if (seg[i].hold) { text2D(cx, y, "HOLD", sz, col, a, 0, outline); cx += holdW; }
         for (int k = 0; k < seg[i].ng; k++) cx += buttonGlyph(cx, cy, seg[i].g[k], sz, a) + gap * 0.6f;
         if (*seg[i].txt) { text2D(cx, y, seg[i].txt, sz, col, a, 0, outline); cx += textWidth(seg[i].txt, sz); }
         cx += sep;

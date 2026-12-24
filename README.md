@@ -508,7 +508,9 @@ Buttons can be moved around in the PDA, on the CONTROLS tab.
 
 Wheels: point with either stick and press ✕, or hold the button, point and let go. L / R changes sister on the crew wheel.
 
-**Saving:** it saves itself every couple of quiet minutes and whenever you open a menu (START will do), as long as nobody's after you and you're not in the middle of something. A safehouse bed still saves on the spot. The save is `ux0:data/SanFerro/save.dat`, with the one before it next to it as `save.bak`.
+**Saving:** eight slots of your own plus one the autosave keeps to itself. START, then SELECT on the map, opens the save menu anywhere quiet; so does a safehouse couch. The autosave writes every couple of quiet minutes and whenever you open a menu, as long as nobody's after you and you're not in the middle of something. The title screen carries on from the newest (START) or lists them all (TRIANGLE), with NEW GAME at the end. Files are in `ux0:data/SanFerro/`: `save.dat` is slot 1, `save2.dat` to `save8.dat` the rest, `auto.dat` the autosave, each with the one before it as `.bak`. The code's in `saves.cpp`.
+
+**How to:** the last page of the phone (START, then L). Twelve lessons; ✕ shows you on the street, a step at a time. They're a table at the top of `guide.cpp`.
 
 **Map:** START. Right stick zooms, or drag it with a finger; tap an icon to pick it, tap it again (or ✕) to set a waypoint.
 

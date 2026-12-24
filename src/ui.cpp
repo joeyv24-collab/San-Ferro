@@ -345,7 +345,7 @@ void draw() {
             else text2D(x + 54 - textWidth(TABS[i], ts) / 2, 33, TABS[i], ts, DIM, 255, 0.1f, false);
         }
         selBar();
-        hint(40, SCREEN_H - 28, "L/R CHANGE TAB    O OR START CLOSE");
+        hint(40, SCREEN_H - 28, "L/R CHANGE TAB    O OR START CLOSE"); if (tab == 0) hud::drawPrompt(936, SCREEN_H - 29, "SELECT: SAVE GAME", 2.1f, canSave ? 255 : 90, 2, rgb(255, 214, 160), false);
         if (tab == 0) drawMap();
         else if (tab == 1) {
             phone::drawTexts(cur);
