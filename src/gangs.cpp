@@ -206,6 +206,8 @@ void onKill(const Ped &p) {
     if (warKills[d] >= 8) { warD = d; warGang = p.gang; wave = 0; warX = P.x; warZ = P.z; waveT = 3; }
 }
 int turfGang(float x, float z) { int d = world::districtAt(x, z); int g = d >= 0 && d < MAXD ? own[d] : 0; return g >= 0 && g < NGANGS ? g : rand() % NGANGS; }
+int angry() { int n = 0; for (int g = 0; g < NGANGS; g++) n += heat[g] > 0.5f; return n; }
+void calm() { for (float &h : heat) h = std::min(h, 0.35f); }
 void provoke(int g) { if (g >= 0 && g < NGANGS) heat[g] = std::max(heat[g], 0.9f); }
 bool hostile(int g, float x, float z) {
     if (g < 0 || g >= NGANGS) return false;

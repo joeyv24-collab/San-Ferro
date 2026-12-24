@@ -4,6 +4,7 @@ Nothing here is a recording: every sound and tune is made by these scripts (pyth
 
 - `gen_engine.py`  the seven engines, five speeds each, on and off the gas
 - `gen_extra.py`   the lock-picking bits
+- `gen_reload.py`   magazines, slides, shells and the pump
 - `sfx/`           guns, fists, crashes, doors, footsteps, the interface
 - `city/`          ambience, weather, animals, sirens, tyres
 - `music/`         the twelve radio tunes and their adverts

@@ -138,7 +138,8 @@ void tickKnown(float dt) {
 void clearUnseen() { if (H >= 1) { probLevel = H; probT = 10; } H = 0; done = 0; escapeT = 0; unseenT = 0; }
 void reset() {
     H = 0; done = 0; escapeT = 0; probT = 0; unseenT = 0; seenD = 1e9f;
-    desc = Desc(); zoneT = carHotT = susp = trackerT = 0; matchAny = true;
+    desc = Desc(); zoneT = carHotT = susp = trackerT = knownT = dispatchT = 0; lostStars = 0; searchAnnounced = false; matchAny = true;   // your face, your clothes, the car, the calls already in: all of it
+    peds::hangUp();
     peds::clearCops(); resetAir();
     for (auto &c : cars) if (c.cop && (c.ai == AI_PURSUIT || c.ai == AI_IDLE)) { c.ai = AI_TRAFFIC; traffic::initLane(c); }
 }

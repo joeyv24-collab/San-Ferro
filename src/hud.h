@@ -107,6 +107,7 @@ inline void drawPopups(float dt, float baseY, float x0, bool left = false) {   /
 }
 
 // ------------------------------------------------------------ money
+inline float ammoT = 0; inline void ammoPoke() { ammoT = 1; }   // tapped reload with nothing to do: the count gives a little jump instead
 inline double moneyShown = -1; inline int moneyLast = 0, moneyDelta = 0; inline float moneyT = 0;
 inline void drawMoney(float dt, int money, float rightX, float y, uint8_t al = 255) {
     if (moneyShown < 0) { moneyShown = money; moneyLast = money; }

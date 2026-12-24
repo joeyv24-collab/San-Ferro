@@ -70,9 +70,10 @@ void drawScorches() {
     glDepthMask(GL_TRUE); glDisable(GL_BLEND); glDisable(GL_TEXTURE_2D);
 }
 // ---- spent brass flicked out of the player's gun
-void casing(V3 p, float h) {
+void casing(V3 p, float h, bool mag) {
     if (parts.size() > 650) return;
     float rx = cosf(h), rz = -sinf(h);
+    if (mag) { parts.push_back({p, {rx * 0.8f + (rnd() - .5f), 0.4f, rz * 0.8f + (rnd() - .5f)}, 2.4f, 2.4f, 0.20f, CASING}); return; }   // an empty magazine
     parts.push_back({p, {rx * (3 + rnd() * 2), 3 + rnd() * 2, rz * (3 + rnd() * 2)}, 1.2f, 1.2f, 0.09f, CASING});
 }
 GLuint texture() { return tex; }

@@ -179,7 +179,14 @@ def mirror(k):
         elif n[-1] in 'LR' and n != 'l2r': n = n[:-1] + ('R' if n[-1] == 'L' else 'L')
         m[n] = v
     return m
-def up(base, **kw): d = dict(base); d.update(kw); return d
+def up(base, **kw):
+    """a pose with some of it changed. Naming a hand's place one way throws out any other way the base had of placing it"""
+    d = dict(base)
+    for s in 'LR':
+        ways = ['a'+s, 'w'+s, 'h'+s] + (['l2r'] if s == 'L' else [])
+        if any(w in kw for w in ways):
+            for w in ways: d.pop(w, None)
+    d.update(kw); return d
 
 # ---------------------------------------------------------------------------------------------------------- locomotion
 def ss(x): x = min(1, max(0, x)); return x*x*(3 - 2*x)
@@ -361,6 +368,36 @@ def clip_list():
     # small things: scooping something up without breaking step, two fingers for a whistle, an arm out for a cab
     C['Pickup'] = one((0, RELAX), (0.12, up(RELAX, root=(0, -0.10, 0), pel=(-6, 12, 0), ch=(-16, 34, 4), hd=(0, 26, 0), wR=(-0.02, -0.90, 0.40), eR=(0.7, -0.2, -0.6), aL=(-26, 22, 30))), (0.19, up(RELAX, root=(0, -0.10, 0), pel=(-4, 12, 0), ch=(-12, 34, 4), hd=(0, 24, 0), wR=(-0.06, -0.88, 0.44), eR=(0.7, -0.2, -0.6), aL=(-26, 22, 30))), (0.32, up(RELAX, ch=(-4, 10, 0), hd=(0, 14, 0), hR=(-0.04, -0.52, 0.40), eR=(0.7, -0.5, -0.5))), (0.46, RELAX))
     C['MaskOn'] = one((0, RELAX), (0.13, up(RELAX, wL=(0.02, 0.62, 0.34), wR=(0.02, 0.62, 0.34), eL=(1, -0.2, 0.2), eR=(1, -0.2, 0.2), hd=(0, 10, 0), ch=(0, 3, 0))), (0.24, up(RELAX, wL=(0.0, 0.66, 0.16), wR=(0.0, 0.66, 0.16), eL=(1, 0, 0.2), eR=(1, 0, 0.2), hd=(0, 16, 0), ch=(0, 5, 0))), (0.40, up(RELAX, wL=(-0.05, 0.22, 0.22), wR=(-0.05, 0.22, 0.22), eL=(1, -0.3, 0.1), eR=(1, -0.3, 0.1), hd=(0, -6, 0), ch=(0, -3, 0))), (0.50, up(RELAX, wL=(-0.05, 0.22, 0.22), wR=(-0.05, 0.22, 0.22), eL=(1, -0.3, 0.1), eR=(1, -0.3, 0.1), hd=(9, 0, 0))), (0.72, RELAX))
+    # taking it off again: thumb under the chin, up and over, and shake the hair out
+    C['MaskOff'] = one((0, RELAX), (0.13, up(RELAX, wR=(-0.06, 0.18, 0.24), eR=(1, -0.4, 0.1), hd=(0, 9, 0), ch=(0, 4, 0))), (0.25, up(RELAX, wR=(0.0, 0.58, 0.36), eR=(1, -0.1, 0.2), hd=(0, -14, 0), ch=(0, -4, 0))), (0.38, up(RELAX, wR=(0.20, 0.04, 0.50), eR=(0.9, -0.6, 0), hd=(16, 4, 8), ch=(3, 1, 0))),
+                       (0.48, up(RELAX, wR=(0.20, -0.30, 0.44), hd=(-15, 3, -7), ch=(-3, 1, 0))), (0.58, up(RELAX, wR=(0.18, -0.62, 0.26), hd=(9, 1, 4))), (0.76, RELAX))
+    # ---- changing the magazine. The times match weapons.cpp: what drops, what clicks and when it's ready to fire. Legs come from whatever she's running from
+    IN = up(READY, ch=(8, 10, 0), pel=(12, 3, 0), hd=(0, 22, -3), wR=(-0.14, -0.14, 0.50), eR=(0.85, -0.5, 0), aL=(10, 24, 62, 20))
+    HIP = dict(hL=(0.34, -0.70, -0.06), eL=(0.8, 0.2, -1)); ARC = dict(wL=(0.46, -0.28, 0.36), eL=(1, -0.5, -0.4))   # out wide on purpose: from up there an arm that stays in front of her is an arm nobody sees
+    C['ReloadP'] = one((0, PISTOL), (0.10, up(IN, l2r=(0.10, -0.08, -0.02))), (0.20, up(IN, wR=(-0.10, -0.06, 0.48), l2r=(0.16, -0.22, -0.06), hd=(0, 18, -3))), (0.36, up(IN, ch=(2, 11, 0), hd=(4, 26, -2), **HIP)), (0.49, up(IN, ch=(0, 9, 0), hd=(6, 20, -2), **ARC)), (0.57, up(IN, l2r=(0.14, -0.26, 0.0), eL=(0.8, -0.7, -0.2))),
+                       (0.62, up(IN, wR=(-0.14, -0.07, 0.50), l2r=(0.01, -0.09, 0.01), eL=(0.6, -0.8, 0), ch=(9, 7, 0))), (0.72, up(IN, l2r=(0.04, 0.10, 0.10), eL=(0.9, 0.1, 0.2), hd=(0, 16, -2))), (0.84, up(IN, wR=(-0.14, -0.10, 0.56), l2r=(0.05, 0.09, -0.14), eL=(1, 0.2, -0.2), hd=(0, 12, 0), ch=(4, 6, 0))),
+                       (0.90, up(PISTOL, wR=(-0.12, -0.04, 0.74), l2r=(0.14, 0.02, -0.18), eL=(1, -0.2, -0.3))), (1.0, PISTOL))
+    INM = up(IN, ch=(18, 9, 0), wR=(-0.10, -0.18, 0.44), hd=(4, 22, -5))
+    C['ReloadM'] = one((0, SMG), (0.12, up(INM, l2r=(0.04, -0.06, 0.20))), (0.24, up(INM, wR=(-0.06, -0.10, 0.42), l2r=(0.10, -0.24, 0.16), ch=(20, 7, 0))), (0.44, up(INM, ch=(8, 12, 0), hd=(8, 26, -3), **HIP)), (0.60, up(INM, ch=(6, 10, 0), hd=(8, 20, -3), **ARC)), (0.70, up(INM, l2r=(0.12, -0.26, 0.14), eL=(0.8, -0.7, -0.2))),
+                       (0.76, up(INM, wR=(-0.10, -0.10, 0.44), l2r=(0.02, -0.10, 0.17), eL=(0.6, -0.8, 0), ch=(19, 6, 0))), (0.90, up(INM, l2r=(0.10, 0.07, 0.10), eL=(1, 0, 0.2), hd=(2, 18, -4))), (1.06, up(INM, wR=(-0.12, -0.15, 0.50), l2r=(0.12, 0.06, -0.12), eL=(1, 0.1, -0.3), ch=(12, 6, 0))),
+                       (1.13, up(SMG, l2r=(0.12, 0.02, 0.0), wR=(-0.16, -0.15, 0.56))), (1.26, SMG))
+    INS = up(IN, ch=(22, 11, 0), pel=(14, 4, 0), wR=(-0.04, -0.34, 0.34), eR=(0.8, -0.2, -0.5), hd=(8, 26, -6)); BELT = up(INS, ch=(16, 12, 0), hL=(0.30, -0.62, 0.10), eL=(1, 0.1, -0.6))
+    C['ReloadS'] = one((0, SHOTGUN), (0.20, BELT), (0.32, up(INS, l2r=(0.05, -0.10, 0.10), eL=(0.8, -0.6, 0))), (0.40, up(INS, wR=(-0.04, -0.30, 0.35), l2r=(0.03, -0.05, 0.22), eL=(0.8, -0.6, 0), ch=(23, 9, 0))), (0.54, BELT),
+                       (0.64, up(SHOTGUN, wR=(-0.12, -0.22, 0.44), l2r=(0.07, 0.0, 0.50), hd=(0, 12, -5))), (0.70, up(SHOTGUN, wR=(-0.14, -0.18, 0.46), l2r=(0.07, -0.01, 0.28), ch=(30, 7, 0))), (0.80, up(SHOTGUN, wR=(-0.16, -0.15, 0.48), l2r=(0.07, 0.0, 0.52))), (0.94, SHOTGUN))
+    # you just chose it: out it comes, work the slide, happy, away again
+    C['GunOut'] = one((0, RELAX), (0.10, hip), (0.24, up(IN, l2r=(0.12, -0.02, 0.0))), (0.33, up(IN, l2r=(0.04, 0.10, 0.10), eL=(0.9, 0.1, 0.2), hd=(0, 18, -2))), (0.43, up(IN, wR=(-0.14, -0.11, 0.55), l2r=(0.05, 0.09, -0.14), eL=(1, 0.2, -0.2))), (0.50, up(IN, wR=(-0.10, -0.08, 0.60), l2r=(0.14, 0.02, -0.14), hd=(0, 10, 0))),
+                      (0.66, up(IN, wR=(0.02, -0.10, 0.62), aL=(6, 18, 40), hd=(0, 6, 0), ch=(0, 4, 0))), (0.82, up(hip, hd=(0, 2, 0))), (1.0, RELAX))
+    # EVERYBODY DOWN: up on the toes for the breath, then the arm says where
+    C['Shout'] = one((0, RELAX), (0.10, up(RELAX, ch=(12, -7, 0), hd=(0, -12, 0), wL=(0.22, 0.26, 0.24), eL=(0.9, -0.2, -0.4))), (0.21, up(RELAX, pel=(-6, 7, 0), ch=(-16, 13, 0), hd=(0, 4, 0), wL=(-0.04, 0.02, 0.96), eL=(0.7, -0.6, 0))), (0.31, up(RELAX, pel=(-6, 7, 0), ch=(-14, 15, 0), hd=(0, 8, 0), wL=(-0.02, -0.38, 0.84), eL=(0.7, -0.6, 0))),
+                     (0.43, up(RELAX, pel=(-6, 6, 0), ch=(-15, 11, 0), hd=(8, 2, 0), wL=(0.02, -0.06, 0.92), eL=(0.7, -0.6, 0))), (0.54, up(RELAX, pel=(-6, 7, 0), ch=(-14, 15, 0), hd=(8, 8, 0), wL=(0.02, -0.40, 0.82), eL=(0.7, -0.6, 0))), (0.68, up(RELAX, ch=(-6, 6, 0), wL=(0.12, -0.60, 0.40))), (0.86, RELAX))
+    # the lock bites back: both hands off it, shake the sore one
+    C['Jam'] = one((0, LOCK), (0.06, up(LOCK, wR=(0.08, 0.02, 0.44), wL=(0.10, -0.10, 0.44), ch=(4, 4, 0), hd=(0, -6, 0))), (0.18, up(LOCK, wR=(0.26, -0.18, 0.34), wL=(-0.02, -0.26, 0.50), hd=(-14, 18, 0), ch=(-4, 10, 0))), (0.25, up(LOCK, wR=(0.12, -0.30, 0.40), wL=(-0.02, -0.28, 0.50), hd=(-14, 20, 0))),
+                   (0.32, up(LOCK, wR=(0.28, -0.18, 0.34), wL=(-0.02, -0.28, 0.50), hd=(-14, 20, 0))), (0.39, up(LOCK, wR=(0.12, -0.30, 0.40), wL=(-0.04, -0.28, 0.52), hd=(-12, 18, 0))), (0.56, up(LOCK, wR=(-0.04, -0.20, 0.56), hd=(2, 10, 0))), (0.75, LOCK))
+    # out of the hospital doors: roll the neck, one shoulder, the other, alright then
+    C['ShakeOff'] = one((0, RELAX), (0.22, up(RELAX, hd=(-22, 12, -16), ch=(-4, 2, -4), aR=(8, 14, 26))), (0.46, up(RELAX, hd=(0, 26, 0), ch=(0, 6, 0), aL=(4, 14, 24), aR=(4, 14, 24))), (0.70, up(RELAX, hd=(24, 10, 16), ch=(5, 2, 5), aL=(10, 14, 28))), (0.92, up(RELAX, hd=(0, -6, 0), ch=(12, -5, 4), aL=(-26, 26, 50), aR=(10, 16, 40))),
+                        (1.14, up(RELAX, hd=(0, -4, 0), ch=(-12, -5, -4), aR=(-26, 26, 50), aL=(10, 16, 40))), (1.34, up(RELAX, ch=(0, 3, 0), aL=(8, 16, 34), aR=(8, 16, 34))), (1.55, RELAX))
+    # strap over the head, swing it off, let go
+    C['DropBag'] = one((0, RELAX), (0.12, up(RELAX, hL=(-0.34, 0.02, 0.22), eL=(0.8, -0.5, 0.3), ch=(-12, 6, -8), hd=(-12, 14, 0))), (0.26, up(RELAX, wL=(0.16, 0.30, 0.34), eL=(1, -0.2, 0), ch=(6, 4, 4), hd=(6, 10, 6))), (0.38, up(RELAX, wL=(0.36, -0.52, 0.36), eL=(0.8, -0.4, -0.4), pel=(6, 8, 0), ch=(10, 14, 6), hd=(16, 20, 0))), (0.56, RELAX))
     C['Whistle'] = one((0, RELAX), (0.14, up(RELAX, wR=(-0.30, 0.34, 0.26), eR=(0.9, -0.6, 0.2), hd=(0, -2, 0))), (0.26, up(RELAX, wR=(-0.32, 0.36, 0.26), eR=(0.9, -0.6, 0.2), hd=(0, -10, 0), ch=(0, -6, 0))), (0.52, up(RELAX, wR=(-0.32, 0.35, 0.27), eR=(0.9, -0.6, 0.2), hd=(0, 4, 0), ch=(0, 5, 0))), (0.74, RELAX))
     C['Hail'] = one((0, RELAX), (0.18, up(RELAX, aL=(150, 26, 24), hd=(16, -8, 0), pel=(0, -2, 4), ch=(0, -4, -6))), (0.34, up(RELAX, aL=(158, 14, 34), hd=(18, -8, 0), pel=(0, -2, 4), ch=(0, -4, -6))), (0.50, up(RELAX, aL=(150, 28, 22), hd=(16, -8, 0), pel=(0, -2, 4), ch=(0, -4, -6))), (0.66, up(RELAX, aL=(156, 16, 32), hd=(14, -6, 0), pel=(0, -2, 3), ch=(0, -3, -5))), (0.92, RELAX))
     for n in ('CarIn', 'CarOut', 'CarJack'): C[n + 'R'] = one(*[(t, mirror(k)) for t, k in C[n]['keys']])

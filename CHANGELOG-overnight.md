@@ -253,3 +253,15 @@ Everything in the city that scored 8 or lower got another go.
 194. **Fast cars drift properly.** The quicker you're going, the shallower and slower the slide, and it opens up as the speed comes off. Let go and she leaves where the nose is pointing instead of swinging back out.
 195. **Masks.** Rubber, whole head, one each: a raccoon, a pigeon and a sea lion. Partners wear theirs when you do.
 196. **Any model on the same skeleton works.** It keeps its own clips, borrows every one it hasn't got, comes out the right height, and the mask fits.
+
+## Controls, reloading, and dying in peace
+
+197. **○ tap rolls, ○ hold crouches.** She stays down, through rolls too, until you hold it again or sprint.
+198. **□ tap reloads, □ hold opens the weapons.** Guns have magazines now: 12 in the pistol, 30 in the SMG, 6 in the shotgun, one shell at a time (pull the trigger to stop early). An empty gun reloads itself. The count shows what's in it and what's in your pockets, with a pip for every round. Works from a car as well.
+199. **L says what it does.** A tab under the trigger at the top left: LOCK ON, NEXT TARGET, START THE ROBBERY, SHOUT, WHISTLE. One job at a time, and it dims while she gets her breath back. Shouts and whistles come out as words over her head, a whistle draws how far it carries, and people on the street stop and look.
+200. **Radio page.** D-pad ↓ in a car. All six stations, what's playing on each, off, and the volume. You hear each one as you go over it; ○ puts back what was on.
+201. **D-pad ↑ held: mask on or off.** Hats and glasses are under OUTFIT on the weapons page. D-pad ↑/↓ don't flick through guns any more.
+202. **Dying or getting arrested clears everything.** Stars, your face, your clothes, the car, the calls still being made, and the gangs calm down. Before, police kept recognizing you for six minutes, starting outside the hospital.
+203. **The snap gun is a game again.** All the pins go up together, it goes green, you turn it. Hammering the buttons jams it.
+204. **New moves:** three reloads, pulling a gun out and working the slide, mask off, shouting, the lock biting back, slinging a bag off, shaking it off outside the hospital, an arm and a gun out of the car window (it comes in to reload, and that's where the shots start), and heads nodding to the radio.
+205. **Fixed:** putting the mask on, whistling, picking things up and drawing a gun only moved her head and back. The arms do it now.

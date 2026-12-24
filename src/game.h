@@ -19,6 +19,8 @@ struct Player {
     int car = -1;
     bool passenger = false;   // riding in a crew-driven car (getaway driver)
     bool crouch = false;       // sneaking: slow, quiet, hard to spot
+    float dialT = 0;           // leaning over to the radio
+    bool dip = false;          // CIRCLE's down and it's not clear yet what for: the knees start to go
     bool hide = false; float hideT = 0;   // ducked down in a parked car, engine and lights off
 };
 extern Player P;
@@ -29,6 +31,9 @@ extern int day;
 void showPopup(const char *s);
 enum { EM_CHEER, EM_LAUGH, EM_SHRUG, EM_SURPRISE, EM_WAVE, EM_CROSS, EM_THINK, EM_FLIP, NEMOTES };
 void playerEmote(int e);
+struct TapHold { float t = -1; bool done = false;   // one button, two jobs. 1: it was a tap (when it's let go). 2: it's a hold (the moment it's been down long enough, once)
+    int step(bool press, bool held, float dt, float need) { if (press) { t = 0; done = false; } if (t < 0) return 0; if (held) { t += dt; if (!done && t >= need) { done = true; return 2; } return 0; } t = -1; return done ? 0 : 1; }
+    bool thinking() const { return t >= 0 && !done; } };
 void bodyClip(Player &p, const char *clip, bool whole = false);   // play one of the clips in animator.h on her: from the waist up while she carries on, or all of her
 bool playing();            // not wasted, not busted
 float cameraHeight();      // world-space height of the camera eye
@@ -67,6 +72,7 @@ struct Ped {
     int gang = -1; int post = -1; float postX = 0, postZ = 0; bool alert = false; uint8_t weapon = 1;
     // civilian life (peds.cpp): witnesses, tough guys, muggings
     bool tough = false, armed = false, mugged = false;
+    float hearT = 0, hearX = 0, hearZ = 0;   // somebody went psst
     float callT = 0, callStars = 0, callAdd = 0, callX = 0, callZ = 0, aimHold = 0;
     uint8_t unit = 0;   // cops: 0 LCPD, 1 NOOSE, 2 FIB, 3 army (CTW's ladder)
     uint8_t ev = 0;     // 1: the purse snatcher (events.cpp): never stops running from you
@@ -77,6 +83,7 @@ struct Ped {
     cast::Memo memo;
 };
 namespace peds {
+int calling(); void hangUp(); void allCall(); int hear(float x, float z, float r);                  // people on the phone to the cops right now; and they all put it down
 extern std::vector<Ped> list;
 void update(float dt);
 void draw();
@@ -132,10 +139,11 @@ float noise();                              // how far off you can be heard righ
 void bang(float r);                         // something louder than footsteps just happened here
 bool busy();                                // a lock has your hands: no walking, no shooting
 int result();                               // once, when a game ends: 1 open, 2 did it the loud way, 3 gave up
-void startLock(int pins, float x, float z);
+void startLock(int pins, float x, float z); void standAt(float x, float z);   // standAt: where to kneel, so she isn't picking it from inside the wall
 void startJim(uint32_t car, float side);
 bool jimming(); void quit();
 const char *clip(float &t);                 // what her body should be doing, or 0
+bool canWhistle(); float whistleAge();
 bool whistled(float &x, float &z);          // true for the frame you whistle
 void drawHUD();
 bool debug(const char *s);
@@ -185,7 +193,14 @@ enum { W_FISTS, W_PISTOL, W_SMG, W_SHOTGUN, NW, PICK_HEALTH = 9 };
 enum { BY_PLAYER, BY_COP };
 struct Def { const char *name; float dmg, rate, spread, range; int pellets, pickupAmmo; bool autoFire; RGB col; };
 extern const Def DEFS[NW];
-struct Inventory { int cur = W_PISTOL; int ammo[NW] = {0, 48, 0, 0}; float cool = 0; };
+// ammo is everything you've got for a gun; mag is how much of that is in it (-1: nobody's looked yet, so it's full). Only ammo goes in the save
+struct Inventory { int cur = W_PISTOL; int ammo[NW] = {0, 48, 0, 0}; float cool = 0; int mag[NW] = {0, -1, -1, -1}, had[NW] = {0, 0, 0, 0}; int reW = 0, reK = 0; float reT = 0, wait = 0, clipT = 0; };
+int magSize(int w);
+bool trigger(bool want);   // the player's finger: true if this one goes off. An empty gun reloads itself
+void spent();              // ...and it did
+bool reload();             // TAP SQUARE. False: nothing to do
+void hands(bool free);     // every frame: rolling, on the floor or half in a car, nobody's changing a magazine
+int reloading(float &clipT, float &k);   // which gun (0: no), where the animation is, 0..1 how far along
 extern Inventory inv;
 // fire weapon w from (x,z) at height y toward angle h; ignoreCar = id of the shooter's own car
 void fire(int w, float x, float z, float y, float h, int by, uint32_t ignoreCar, float extraSpread = 0);
@@ -350,6 +365,7 @@ struct Layout {
 };
 extern int robbed, cleanJobs;   // cleanJobs: in, out, and nobody any the wiser
 void toggleMask();
+int shoutJob(); bool canShout(); float shoutAge(const char *&txt);   // L inside a shop: 0 nothing, 1 starts the robbery, 2 gets them down, 3 just yells; how long ago she last did, and what
 extern bool maskOwned, maskOn;
 void init();
 int layoutCount();
@@ -398,6 +414,7 @@ RGB color(int g);
 const char *name(int g);
 int owner(int district);                      // gang index, or CREW_TURF once you've taken it
 bool hostile(int g, float x, float z);        // will their members open fire on sight here?
+int angry(); void calm();                     // how many crews are after you; and everybody gets over it
 void provoke(int g);                          // you hit one of theirs
 void onKill(const Ped &p);
 bool hostileNear(float x, float z, float r, float &hx, float &hz);
@@ -418,9 +435,10 @@ namespace crew { void debugSwap(int t); }
 namespace controls { void apply(Input &in, float dt); uint32_t phys(uint32_t job); const char *label(uint32_t job, bool driving); bool sprintToggles(); void glyphs(bool game); }
 namespace flow { float boost(const Car &c); bool active(); }
 namespace tutorial { extern unsigned mask; bool finished(); void update(const Input &in, float dt); void draw(); }
-namespace wheels {   // the two time-stopping wheels: SQUARE = weapons, D-PAD RIGHT = crew
+namespace wheels {   // what stops time: SQUARE held = weapons, D-PAD RIGHT = crew, D-PAD DOWN in a car = radio
 bool active();
-void openWeapons(); void openCrew(); extern int used;   // bit 0: picked something on the weapon wheel, bit 1: the crew wheel
+int page();   // 0 none, 1 weapons, 2 crew, 3 radio
+void openWeapons(); void openCrew(); void openRadio(); extern int used;   // bit 0: picked something on the weapon wheel, bit 1: the crew wheel
 void update(const Input &in, float realDt);
 void draw(float realDt);
 void weaponIcon(int w, float x, float y, float s, uint8_t a);
@@ -518,7 +536,7 @@ void water(V3 p, V3 v);
 void steam(V3 p);
 void scorch(float x, float z, float r);
 void drawScorches();
-void casing(V3 p, float h);
+void casing(V3 p, float h, bool mag = false);
 GLuint texture();
 void skid(V3 a0, V3 a1, V3 b0, V3 b1);
 void drawSkids();

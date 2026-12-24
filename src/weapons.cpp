@@ -24,6 +24,44 @@ static float now, shotsCrimeT; float focus = 0;
 static float rnd() { return (rand() & 1023) / 1023.f; }
 
 void reset() { inv = Inventory(); }
+// ---------------------------------------------------------------- magazines
+// the three animations (tools/clips.py) and what happens when: out, in, the slide, ready. The shotgun's middle bit goes round once for every shell
+static const int MAG[NW] = {0, 12, 30, 6}; static const float OUT_[3] = {0, 0.20f, 0.24f}, IN_[3] = {0, 0.62f, 0.76f}, RACK[3] = {0, 0.84f, 1.06f}, END[3] = {0, 1.00f, 1.26f};
+static const float S0 = 0.20f, SH = 0.34f, SPUSH = 0.20f, SEND = 0.40f; static bool handsFree = true;
+int magSize(int w) { return w > 0 && w < NW ? MAG[w] : 0; }
+static void tidy() {   // guns come loaded; and you can't have more in it than you own
+    for (int w = 1; w < NW; w++) { if (inv.mag[w] < 0 || (inv.had[w] <= 0 && inv.ammo[w] > 0)) inv.mag[w] = MAG[w]; inv.had[w] = inv.ammo[w]; inv.mag[w] = std::max(0, std::min(inv.mag[w], std::min(MAG[w], inv.ammo[w]))); }
+}
+bool reload() {
+    tidy(); const int w = inv.cur; if (w == W_FISTS || inv.reW || !handsFree || inv.mag[w] >= MAG[w] || inv.mag[w] >= inv.ammo[w]) return false;
+    inv.reW = w; inv.reK = 0; inv.reT = inv.clipT = 0; inv.wait = 0; return true;
+}
+bool trigger(bool want) {
+    const int w = inv.cur; if (!want || w == W_FISTS || inv.ammo[w] <= 0) return false; tidy();
+    if (inv.reW == w && w == W_SHOTGUN && inv.mag[w] > 0 && inv.reK < 9) { inv.reK = 9; inv.reT = 0.12f; inv.clipT = S0 + SH; inv.cool = std::max(inv.cool, 0.16f); return false; }   // that'll do: shut it and shoot
+    if (inv.reW || inv.cool > 0) return false; if (inv.mag[w] <= 0) { reload(); return false; } return true;
+}
+void spent() {
+    const int w = inv.cur; inv.ammo[w]--; inv.had[w] = inv.ammo[w]; inv.mag[w]--; inv.cool = 1.f / DEFS[w].rate; inv.wait = 0.22f;
+    if (inv.ammo[w] <= 0) { showPopup("OUT OF AMMO"); cycle(1); }
+}
+void hands(bool free) { handsFree = free; }
+static void reloadTick(float dt) {
+    tidy(); int &w = inv.reW; if (inv.wait > 0) inv.wait -= dt;
+    if (w && (w != inv.cur || !handsFree || inv.ammo[w] <= 0)) w = 0;
+    if (!w) { if (inv.cur != W_FISTS && handsFree && inv.mag[inv.cur] <= 0 && inv.ammo[inv.cur] > 0 && inv.wait <= 0) reload(); return; }
+    const float was = inv.reT, t = inv.reT += dt; auto at = [&](float k) { return was < k && t >= k; };
+    if (w != W_SHOTGUN) {
+        inv.clipT = t; if (at(OUT_[w])) { audio::reload(0); if (P.car < 0) fx::casing({P.x + sinf(P.h) * 0.6f, P.y + 1.7f, P.z + cosf(P.h) * 0.6f}, P.h, true); }
+        if (at(IN_[w])) { inv.mag[w] = std::min(MAG[w], inv.ammo[w]); audio::reload(1); } if (at(RACK[w])) audio::reload(2); if (t >= END[w]) w = 0;
+        return;
+    }
+    if (inv.reK == 9) { inv.clipT = S0 + SH + t; if (at(0.14f)) audio::reload(4); if (t >= SEND) w = 0; return; }   // pump it and go
+    if (inv.reK == 0) { inv.clipT = t; if (t >= S0) { inv.reK = 1; inv.reT = 0; } return; }
+    inv.clipT = S0 + std::min(t, SH - 0.001f); if (at(SPUSH)) { inv.mag[w]++; audio::reload(3); }
+    if (t >= SH) { inv.reT = 0; if (inv.mag[w] >= MAG[w] || inv.mag[w] >= inv.ammo[w]) inv.reK = 9; }
+}
+int reloading(float &clipT, float &k) { const int w = inv.reW; if (!w) return 0; clipT = inv.clipT; k = w == W_SHOTGUN ? inv.mag[w] / (float)std::min(MAG[w], std::max(1, inv.ammo[w])) : clampf(inv.reT / END[w], 0, 1); return w; }
 void cycle(int dir) {
     for (int k = 1; k <= NW; k++) {
         int w = ((inv.cur + dir * k) % NW + NW) % NW;
@@ -148,7 +186,7 @@ void spawnPickup(float x, float z, int type, int amount, uint32_t key) {
     pickups.push_back({x, z, type, amount, key});
 }
 void update(float dt) {
-    now += dt; shotsCrimeT -= dt; inv.cool -= dt;
+    now += dt; shotsCrimeT -= dt; inv.cool -= dt; reloadTick(dt);
     for (auto &t : tracers) t.t -= dt;
     tracers.erase(std::remove_if(tracers.begin(), tracers.end(), [](const Tracer &t) { return t.t <= 0; }), tracers.end());
     // world pickups from freshly streamed chunks

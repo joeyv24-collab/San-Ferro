@@ -34,7 +34,7 @@ static uint8_t *file = 0; static const Snd *bank = 0; static int nBank = 0;
 static const int16_t *pcm(const Snd &s) { return (const int16_t *)(file + s.off); }
 static int findSnd(const char *n) { for (int i = 0; i < nBank; i++) if (!strncmp(bank[i].name, n, 24)) return i; return -1; }
 
-#define SFX(X) X(pistol) X(smg) X(shotgun) X(pistol_far) X(shotgun_far) X(gun_empty) X(bullet_hit) X(bullet_metal) X(bullet_glass) X(casing) X(lock_target) X(bullseye) X(punch) X(punch_big) X(whoosh) X(counter) \
+#define SFX(X) X(pistol) X(smg) X(shotgun) X(pistol_far) X(shotgun_far) X(gun_empty) X(mag_out) X(mag_in) X(rack) X(shell_in) X(pump) X(bullet_hit) X(bullet_metal) X(bullet_glass) X(casing) X(lock_target) X(bullseye) X(punch) X(punch_big) X(whoosh) X(counter) \
   X(body_fall) X(clothesline) X(explosion) X(explosion_far) X(crash_light) X(crash_heavy) X(glass_smash) X(prop_break) X(thing_hit) X(door_open) X(door_close) X(car_start) X(handbrake) X(trunk) X(horn) X(car_alarm_chirp) \
   X(nitro_on) X(blowoff) X(gear) X(step_hard) X(step_soft) X(step_wood) X(roll) X(jump_land) X(cash) X(coins) X(pickup) X(item_get) X(buy) X(bag_drop) X(bag_lift) X(phone_buzz) X(phone_send) X(camera_shutter) X(spray) X(keys) \
   X(drill_bite) X(safe_click) X(safe_open) X(ui_move) X(ui_accept) X(ui_back) X(ui_deny) X(ui_tab) X(ui_open) X(ui_close) X(wheel_open) X(wheel_tick) X(map_lock) X(waypoint_set) X(popup) X(arrived) \
@@ -264,6 +264,7 @@ void shot(int w, float x, float z) {
     at(F, x, z, F == F_smg ? 0.50f : F == F_shotgun ? 0.78f : 0.62f, 16, 200, jitter(0.035f), F == F_shotgun ? 60 : 38);
 }
 void emptyGun() { close(F_gun_empty, 0.5f); }
+void reload(int k) { static const int F[5] = {F_mag_out, F_mag_in, F_rack, F_shell_in, F_pump}; static const float V[5] = {0.42f, 0.55f, 0.52f, 0.50f, 0.62f}; if (k >= 0 && k < 5) close(F[k], V[k]); }
 void casing(float x, float z) { static float cool = 0; static double was = 0; if (clock_ - was < 0.05 && cool > 0) return; cool = 1; was = clock_; at(F_casing, x, z, 0.26f, 8, 30, jitter(0.12f)); }
 void bullet(int what, float x, float z) { if (hitCool > 0) return; hitCool = 0.035f; at(what == 1 ? F_bullet_metal : what == 2 ? F_bullet_glass : F_bullet_hit, x, z, what == 1 ? 0.5f : 0.42f, 10, 90, jitter(0.10f)); }
 void bullseye() { flat(F_bullseye, 0.55f); }
@@ -336,12 +337,20 @@ static float runEngine(Box_ &b, const Car &c, float load, float dt, bool mine, f
 int stationCount() { return (int)stations.size(); }
 const char *stationName(int i) { return i >= 0 && i < (int)stations.size() ? stations[i].name : "RADIO OFF"; }
 int stationNow() { return station; }
+static bool dial = false;   // the radio page is up: hear it properly
 static void tune(int s) {   // they've all been playing the whole time: you come in wherever the tune's got to
     if (s < 0 || s >= (int)stations.size()) { station = -1; return; } station = s; int total = 0, first = -1; for (int i = 0; i < (int)tracks.size(); i++) if ((int)tracks[i].st == s) { if (first < 0) first = i; total += tracks[i].blocks; } if (first < 0) return;
     int at_ = (int)fmod(clock_ * RATE / BL + s * 977.0, (double)total); for (int i = first; i < (int)tracks.size(); i++) if ((int)tracks[i].st == s) { if (at_ < (int)tracks[i].blocks) { wantTrack = i; wantBlock = at_; break; } at_ -= tracks[i].blocks; }
     wantGen.fetch_add(1, std::memory_order_release); statT = 0.24f;
 }
 void radioStep(int d) { if (stations.empty()) return; const int n = (int)stations.size() + 1; int s = station < 0 ? (int)stations.size() : station; s = (s + d + n) % n; picked = s == (int)stations.size() ? -1 : s; tune(picked); if (picked < 0) statT = 0.1f; cardT = 4.2f; cardStation = picked; cardTrack = -2; flat(F_ui_tab, 0.4f); }
+void radioSet(int s) { if (stations.empty()) return; if (s >= (int)stations.size()) s = -1; if (s == station && s == picked) return; picked = s; const bool same = s == station; if (!same) tune(s); if (s < 0) statT = 0.1f; cardStation = s; cardTrack = -2; }
+void radioShow() { cardT = 3.0f; }
+void radioDial(bool open) { dial = open; }
+void radioAbout(int s, const char *&tag, const char *&title, const char *&by) {   // what they are, and what's playing there this second
+    tag = title = by = ""; if (s < 0 || s >= (int)stations.size()) return; tag = stations[s].tag; const int k = nowTrack; if (s == station && k >= 0 && k < (int)tracks.size() && (int)tracks[k].st == s) { title = tracks[k].title; by = tracks[k].artist; return; }
+    int total = 0; for (auto &t : tracks) if ((int)t.st == s) total += t.blocks; if (!total) return; int a = (int)fmod(clock_ * RATE / BL + s * 977.0, (double)total); for (auto &t : tracks) if ((int)t.st == s) { if (a < (int)t.blocks) { title = t.title; by = t.artist; return; } a -= t.blocks; }
+}
 bool radioCard(const char *&name, const char *&line, const char *&by, float &t) {
     if (cardT <= 0) return false; t = cardT; if (cardStation < 0) { name = "RADIO OFF"; line = "JUST YOU AND THE ENGINE"; by = ""; return true; } const Station &s = stations[cardStation]; name = s.name; const int k = nowTrack; if (k >= 0 && k < (int)tracks.size() && (int)tracks[k].st == cardStation) { line = tracks[k].title; by = tracks[k].artist; } else { line = s.tag; by = ""; } return true;
 }
@@ -419,7 +428,7 @@ void update() {
     // ---- the radio: every car comes with somebody's taste in music, until you pick your own
     const bool set_ = runs && !boat && playing(); static bool setWas = false; if (!stations.empty()) {
         if (set_ && !setWas) { const int s = picked >= -1 ? picked : (int)((id * 2654435761u) >> 16) % (int)stations.size(); if (s != station || s < 0) tune(s); if (s >= 0) { cardT = 4.2f; cardStation = s; } else statT = 0; }
-        float l = 0, r = 0, lp = 1; const float v = 0.74f; if (set_ && station >= 0) { l = r = v * (startT > 0.1f ? 0 : 1); if (menu) { l = r = v * 0.55f; lp = lpA(1500); } else if (wheel) lp = lpA(900); }
+        float l = 0, r = 0, lp = 1; const float v = 0.74f; if (set_ && station >= 0) { l = r = v * (startT > 0.1f ? 0 : 1); if (menu) { l = r = v * 0.55f; lp = lpA(1500); } else if (wheel && !dial) lp = lpA(900); }
         else if (!inCar && playing() && !still) { for (int k = 1; k < NE; k++) { const uint32_t o = box[k].id; if (!o || (o * 2654435761u >> 27) % 5) continue; for (auto &c : cars) if (c.id == o) { float gl, gr; place(c.x, c.z, 8, 42, gl, gr); if (gl + gr > l + r) { if (station < 0) tune((int)(o % stations.size())), statT = 0; l = gl * 0.75f; r = gr * 0.75f; lp = lpA(430); } break; } } }   // the bass out of somebody else's boot
         tMusL = l; tMusR = r; tMusLp = lp; setWas = set_; if (cardTrack != nowTrack) { if (set_ && cardTrack >= 0 && nowTrack >= 0 && station >= 0) { cardT = 4.2f; cardStation = station; } cardTrack = nowTrack; }
     }

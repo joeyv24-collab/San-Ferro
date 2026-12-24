@@ -61,6 +61,8 @@ void driveTest(int type);   // test harness: prints how each car stops, turns an
 void driftMap(int type);
 void drawCar(const Car &c);
 void swingDoor(Car &c, float side, float hold);   // side 1 is the driver's; it shuts itself when nobody's holding it
+void armPose(bool aiming, float aimH, int gun, bool busy, bool fired, float dt); V3 armRoot(const Car &c, float aimH);   // shooting out of the window of the car you're in
+void radioPose(bool on, float dial, float dt);   // is there music on, is somebody changing it
 void setRiders(int driver, int beside);   // which sisters are in the car you're in (-1: nobody)
 void updateDoors(float dt); void drawDoors(const Car &c);
 void addDent(Car &c, float wx, float wz, float hit);   // world point of the blow, closing speed

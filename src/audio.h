@@ -8,7 +8,7 @@ void init();
 void update();                                   // once per frame, after the game update
 // guns
 void shot(int weapon, float x, float z);         // weapons::W_*
-void emptyGun(); void casing(float x, float z); void bullseye();
+void emptyGun(); void reload(int k); /* 0 magazine out, 1 magazine in, 2 the slide, 3 a shell, 4 the pump */ void casing(float x, float z); void bullseye();
 void bullet(int what, float x, float z);         // what it hit: 0 a wall, 1 a car, 2 glass
 // fists
 void punch(bool hit, float x, float z);          // somebody else's
@@ -40,6 +40,8 @@ void pass(); void wasted(); void busted();
 // radio
 int stationCount(); const char *stationName(int i); int stationNow();   // -1: off
 void radioStep(int dir);                         // the next station along (off is one of them)
+void radioSet(int s); void radioShow(); void radioDial(bool open);   // straight to one (-1: off); put its name up; the page of them is open
+void radioAbout(int s, const char *&tag, const char *&title, const char *&by);
 bool radioCard(const char *&name, const char *&line, const char *&by, float &t);   // what's on, for a few seconds after it changes
 const char *advert(int &station);                // a word from their sponsors
 int volume(int which); void setVolume(int which, int v);   // 0 sound, 1 radio: 0..10, going past the end comes back round

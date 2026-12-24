@@ -10,8 +10,8 @@ namespace tutorial {
 struct Step { const char *title, *key, *l1, *l2; };
 static const Step S[] = {
     {"STRETCH YOUR LEGS", "X", "USE IT WHILE YOU RUN", "TO SPRINT"},
-    {"STAY LOW", "O", "TAP TO CROUCH AND SNEAK.", "TAP TWICE TO ROLL"},
-    {"TOOL UP", "SQUARE", "OPEN YOUR WEAPONS,", "CHOOSE, THEN PRESS X"},
+    {"STAY LOW", "O", "A TAP ROLLS. HOLD IT TO", "GET DOWN AND SNEAK"},
+    {"TOOL UP", "SQUARE", "HOLD IT FOR YOUR GUNS.", "A TAP RELOADS"},
     {"BORROW A CAR", "TRIANGLE", "STAND BY ANY CAR AND", "PRESS IT"},
     {"GET SIDEWAYS", "X", "GAS, STEER, THEN TAP", "THIS TO DRIFT"},
     {"CALL YOUR SISTER", "D-PAD RIGHT", "OPEN THE CREW WHEEL", "AND PICK HANG OUT"},

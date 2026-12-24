@@ -722,20 +722,43 @@ void drawCar(const Car &c) {
 }
 // Who's in it: a head and shoulders behind each window, dark against the glass, with whatever hair they've got
 static RGB s_hair[4] = {rgb(206, 26, 62), rgb(40, 38, 60), rgb(196, 160, 236), rgb(60, 44, 36)}; static int8_t riders[4];
-static void seated(MeshBuilder &m, const Cab &q, float x, RGB hair, RGB top, bool drives, float lean) {
+static void seated(MeshBuilder &m, const Cab &q, float x, RGB hair, RGB top, bool drives, float lean, float nod = 0) {
     const float yb = q.yb, h = q.yt - q.yb; x += lean; auto shape = [&](auto &&at, float w, bool left, RGB hr, RGB tp) {   // on a window: shoulders, then a round head
         V3 s[4] = {at(-w * 0.30f, 0.05f), at(w * 0.30f, 0.05f), at(w * 0.22f, 0.36f), at(-w * 0.22f, 0.36f)}; auto put = [&](V3 a, V3 b, V3 c, RGB k) { if (left) m.tri(b, a, c, k); else m.tri(a, b, c, k); }; put(s[0], s[1], s[2], tp); put(s[0], s[2], s[3], tp);
-        const V3 c = at(0, 0.60f); for (int i = 0; i < 8; i++) { const float a = i * PI / 4, b = (i + 1) * PI / 4; put(c, at(cosf(a) * w * 0.165f, 0.60f + sinf(a) * 0.30f), at(cosf(b) * w * 0.165f, 0.60f + sinf(b) * 0.30f), hr); } };
+        const float hy = 0.60f + nod; const V3 c = at(0, hy); for (int i = 0; i < 8; i++) { const float a = i * PI / 4, b = (i + 1) * PI / 4; put(c, at(cosf(a) * w * 0.165f, hy + sinf(a) * 0.30f), at(cosf(b) * w * 0.165f, hy + sinf(b) * 0.30f), hr); } };
     const RGB g = rgb(58, 76, 108), hr = mix(hair, g, 0.42f), tp = mix(top, g, 0.55f), hb = mix(hair, g, 0.30f); const float e = 0.018f; (void)drives; (void)h; (void)yb;
     shape([&](float u, float v) { const float X = x * lerpf(1, q.wt / q.wb, v) + u; return V3{X, lerpf(q.yb, q.yt, v) + e, lerpf(q.b1, q.t1, v) + e}; }, 1.35f, true, hr, tp);   // windscreen
     if (q.b0 < 0) shape([&](float u, float v) { const float X = x * lerpf(1, q.wt / q.wb, v) + u; return V3{X, lerpf(q.yb, q.yt, v) + e, lerpf(q.b0, q.t0, v) - e}; }, 1.35f, false, hb, tp);     // back window
     { const float sd = x > 0 ? 1.f : -1.f, z0 = (q.mid + q.b1) / 2 - 0.10f; shape([&](float u, float v) { return V3{sd * (lerpf(q.wb, q.wt, v) + e), lerpf(q.yb, q.yt, v), z0 - 0.10f * v + u}; }, 1.15f, sd > 0, hr, tp); }   // their own side
 }
 void setRiders(int driver, int beside) { riders[0] = (int8_t)driver; riders[1] = (int8_t)beside; }   // which sisters are in your car: -1 nobody
+// Shooting out of the window: a sleeve, a hand and whatever's in it, on whichever side you're pointing. It comes back in to reload
+static struct { float out = 0, h = 0, side = 1, kick = 0; int gun = 0; } arm; static float grooveT = 0, groove = 0, dialK = 0;
+void armPose(bool aiming, float aimH, int gun, bool busy, bool fired, float dt) {
+    if (aiming) { arm.gun = gun; arm.h = arm.out < 0.05f ? aimH : arm.h + wrapAngle(aimH - arm.h) * clampf(18 * dt, 0, 1); } const float want = aiming ? busy ? 0.30f : 1.f : 0.f; arm.out += (want - arm.out) * clampf((want > arm.out ? 13 : 10) * dt, 0, 1); arm.kick = fired ? 1 : std::max(0.f, arm.kick - dt * 9);
+}
+void radioPose(bool on, float dial, float dt) { groove = approach(groove, on ? 1.f : 0.f, 2 * dt); dialK = approach(dialK, dial > 0 ? 1.f : 0.f, 6 * dt); grooveT += dt * 2 * PI * 1.9f; }
+V3 armRoot(const Car &c, float aimH) {   // where that window is: shots start there
+    const Cab &q = CAB[c.type]; if (q.wb <= 0) return {c.x, c.y + 1.9f, c.z}; const float a = wrapAngle(aimH - c.h), s = fabsf(sinf(a)) < 0.12f ? arm.side : sinf(a) > 0 ? 1.f : -1.f, z = (q.mid + q.b1) / 2 - 0.1f, x = s * q.wb; return {c.x + cosf(c.h) * x + sinf(c.h) * z, c.y + 1.9f, c.z - sinf(c.h) * x + cosf(c.h) * z};
+}
+static void limb(MeshBuilder &m, V3 a, V3 b, float r, RGB c) {   // a square bar from one point to another
+    const V3 f = norm(b - a), s = norm(cross(fabsf(f.y) > 0.9f ? v3(1, 0, 0) : v3(0, 1, 0), f)), u = cross(f, s); V3 p[8]; for (int i = 0; i < 4; i++) { const float x = i == 0 || i == 3 ? -r : r, y = i < 2 ? -r : r; p[i] = a + s * x + u * y; p[i + 4] = b + s * x + u * y; }
+    auto q = [&](int i, int j, int k, int l, RGB t) { m.tri(p[i], p[j], p[k], t); m.tri(p[i], p[k], p[l], t); }; const RGB d = mix(c, rgb(0, 0, 0), 0.28f), e = mix(c, rgb(0, 0, 0), 0.14f); q(3, 2, 6, 7, c); q(0, 4, 5, 1, d); q(1, 5, 6, 2, e); q(0, 3, 7, 4, e); q(4, 7, 6, 5, e); q(0, 1, 2, 3, e);
+}
+static void drawArm(const Car &c, const Cab &q, RGB sleeve) {
+    if (arm.out < 0.04f || arm.gun <= 0) return; const float a = wrapAngle(arm.h - c.h), sn = sinf(a), cs = cosf(a); if (fabsf(sn) > 0.12f) arm.side = sn > 0 ? 1.f : -1.f; const float s = arm.side, k = arm.out;
+    const V3 w = {s * (q.wb - 0.10f), lerpf(q.yb, q.yt, 0.30f), (q.mid + q.b1) / 2 - 0.1f}, el = w + v3(s * 0.34f * k, 0.06f, 0.05f * cs), dir = norm(v3(sn, 0.10f * arm.kick + (1 - k) * 0.9f, cs)), hd = el + dir * ((0.52f - 0.10f * arm.kick) * k); if (k < 0.12f) return;
+    const float gl = arm.gun == 3 ? 0.95f : arm.gun == 2 ? 0.62f : 0.42f; for (int pass = 0; pass < 2; pass++) { MeshBuilder m; const float o = pass ? 0 : 0.045f; const RGB ink = rgb(14, 10, 20); limb(m, w, el, 0.105f + o, pass ? sleeve : ink); limb(m, el, hd, 0.09f + o, pass ? sleeve : ink); limb(m, hd - dir * (0.02f + o), hd + dir * (0.10f + o), 0.075f + o, pass ? rgb(250, 226, 208) : ink); limb(m, hd + dir * 0.04f + v3(0, 0.05f, 0), hd + dir * (0.04f + gl + o) + v3(0, 0.05f, 0), 0.05f + o, pass ? rgb(58, 60, 70) : ink); if (!pass) glDepthMask(GL_FALSE); drawArrays(m.v.data(), (int)m.v.size()); if (!pass) glDepthMask(GL_TRUE); }
+}
 static void drawRiders(const Car &c) {
     const Cab &q = CAB[c.type]; if (q.wb <= 0 || c.wrecked || P.hide) return; const bool mine = P.car >= 0 && P.car < (int)cars.size() && &cars[P.car] == &c; if (!c.hasDriver && !c.driven && !mine) return; MeshBuilder m; const float x = q.wb * 0.46f, lat = clampf(c.lean * 0.9f, -0.10f, 0.10f);
     const uint32_t k = hash32(c.id * 77u + 5u); static const RGB HR[8] = {rgb(38, 28, 22), rgb(92, 58, 34), rgb(214, 176, 96), rgb(30, 26, 30), rgb(150, 74, 40), rgb(150, 146, 150), rgb(62, 42, 30), rgb(222, 96, 160)}, TP[6] = {rgb(196, 66, 60), rgb(66, 110, 190), rgb(228, 220, 206), rgb(70, 150, 100), rgb(60, 56, 70), rgb(236, 170, 60)};
-    if (mine) { if (riders[0] >= 0) seated(m, q, x, s_hair[riders[0] & 3], rgb(240, 200, 60), true, lat); if (riders[1] >= 0) seated(m, q, -x, s_hair[riders[1] & 3], rgb(240, 200, 60), false, lat); }
+    static const RGB SL[3] = {rgb(246, 206, 48), rgb(52, 48, 62), rgb(206, 178, 236)};
+    if (mine) {   // yours nod along to whatever's on, and whoever's driving leans over to change it
+        auto nod = [&](float ph) { const float b = sinf(grooveT + ph); return groove * (0.075f * b * fabsf(b) - 0.03f); };
+        if (riders[0] >= 0) seated(m, q, x, s_hair[riders[0] & 3], SL[riders[0] % 3], true, lat - 0.30f * smooth(dialK) * x, nod(0)); if (riders[1] >= 0) seated(m, q, -x, s_hair[riders[1] & 3], SL[riders[1] % 3], false, lat, nod(0.9f));
+        drawArm(c, q, SL[std::max<int>(0, riders[P.passenger && riders[1] >= 0 ? 1 : 0]) % 3]);
+    }
     else if (c.cop && !c.unit) { seated(m, q, x, rgb(26, 30, 54), rgb(38, 46, 84), true, lat); if (c.crewOut < 1 && k & 1) seated(m, q, -x, rgb(26, 30, 54), rgb(38, 46, 84), false, lat); }
     else { seated(m, q, x, HR[k & 7], TP[(k >> 4) % 6], true, lat); if ((k >> 8) % 3 == 0) seated(m, q, -x, HR[(k >> 11) & 7], TP[(k >> 15) % 6], false, lat); }
     drawArrays(m.v.data(), (int)m.v.size());

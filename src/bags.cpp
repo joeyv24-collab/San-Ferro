@@ -37,7 +37,7 @@ void update(float dt, const Input &in, bool &used) {
         downT += dt;
         if (downT > 0.6f && !dropped && !mine.empty()) {
             ground.push_back({P.x + sinf(P.h) * 0.9f, P.z + cosf(P.h) * 0.9f, gm() + 3 * 1440, mine.back(), false});
-            mine.pop_back(); dropped = true; showPopup("BAG DROPPED"); audio::bag(false);
+            mine.pop_back(); dropped = true; bodyClip(P, "DropBag"); showPopup("BAG DROPPED"); audio::bag(false);
         }
     } else { downT = 0; dropped = false; }
     // pick one up

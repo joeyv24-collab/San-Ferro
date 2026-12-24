@@ -184,7 +184,7 @@ static int act = -1;                     // store whose people are spawned
 // robbery state for the active store
 static bool robbing = false;
 static float regProg = 0, regCash = 0; static int regState = 0;   // 0 filling, 1 bag on the counter, 2 taken, 3 smashable (clerk down)
-static float stallT = 0, shoutT = 0, shoutCool = 0, warnT = 0;
+static const char *shoutTxt = ""; static float stallT = 0, sayT = 0, shoutT = 0, shoutCool = 0, warnT = 0;
 static int report = 0;                   // 0 nobody knows, 1 cops on the way, 2 they're here
 static float etaT = 0; static int reportStars = 2;
 static bool sawFace = false, camSaw = false, maskedRobbery = false, incognitoUsed = false;
@@ -257,9 +257,13 @@ static void spawnPeople(int si) {
 bool active() { return robbing; }
 bool hostageHeld() { return hostage >= 0 && hostage < (int)npcs.size() && npcs[hostage].state == N_HOSTAGE; }
 bool consumedTriangle() { return triUsed; }
-void toggleMask() {   // from the weapon wheel
+int shoutJob() { if (P.car >= 0 || act < 0 || hostageHeld() || !(robbing || (inRoom(stores[act], P.x, P.z) && !P.crouch))) return 0; return robbing ? 2 : armed() ? 1 : 3; }   // what L would do right now: start it, get them down, just yell
+bool canShout() { return shoutCool <= 0; }
+float shoutAge(const char *&t) { t = shoutTxt; return sayT > 0 ? 2.2f - sayT : 9.f; }
+void toggleMask() {   // D-PAD UP held, or from the weapons page
     if (!maskOwned) { showPopup("NO MASK - BUY ONE AT A 25/8"); return; }
-    maskOn = !maskOn; bodyClip(P, "MaskOn"); audio::bag(maskOn);
+    if (P.car >= 0) { showPopup("NOT WHILE YOU'RE SITTING IN A CAR"); return; }
+    maskOn = !maskOn; bodyClip(P, maskOn ? "MaskOn" : "MaskOff"); audio::bag(maskOn);
     if (maskOn) { static const char *N[3] = {"MASK ON. TRASH PANDA", "MASK ON. STREET PIGEON", "MASK ON. PIER LOUDMOUTH"}; showPopup(N[econ::who % 3]); return; }
     if (police::stars() > 0 && police::copSees(P.x, P.z, 40)) { showPopup("THEY SAW YOUR FACE"); police::setKnown(360); }
     else if (police::stars() > 0 && maskedRobbery && !incognitoUsed) { incognitoUsed = true; police::incognito(); showPopup("INCOGNITO - THEY'RE LOOKING FOR A MASK"); }
@@ -562,7 +566,7 @@ static void openFence(int fi) {
 void update(float dt, const Input &in0) {
     Input in = in0;
     triUsed = false; promptTxt = 0;
-    if (shoutT > 0) shoutT -= dt; if (shoutCool > 0) shoutCool -= dt; if (warnT > 0) warnT -= dt;
+    if (sayT > 0) sayT -= dt; if (shoutT > 0) shoutT -= dt; if (shoutCool > 0) shoutCool -= dt; if (warnT > 0) warnT -= dt;
     // fences work anywhere: like GTA 6 each buyer has their own price per kind of loot, and it moves day to day
     for (int fi = 0; fi < (int)fences.size(); fi++) {
         Fence &f = fences[fi];
@@ -598,11 +602,12 @@ void update(float dt, const Input &in0) {
     if (!robbing && inside && armed() && P.aimT > 0) for (auto &n : npcs)
         if ((n.role == R_CLERK || n.role == R_TELLER) && aimedAt(n, 10, 0.5f)) { static const char *L1[] = {"EVERYBODY STAY COOL!", "THE TILL. NOW.", "NOBODY BE A HERO", "FILL THE BAG!"}; startRobbery(L1[rand() % 4]); break; }
     // shout: L on foot
-    if ((in.pressed & B_L) && P.car < 0 && (inside || robbing) && shoutCool <= 0 && !(P.crouch && !robbing)) {
+    if ((in.pressed & B_L) && shoutJob() && canShout()) {
         static const char *SH[] = {"GET ON THE FLOOR!", "HANDS WHERE I CAN SEE 'EM!", "MOVE IT, MOVE IT!", "NOBODY TOUCHES A PHONE!"};
-        showPopup(SH[rand() % 4]); shoutT = 2.5f; shoutCool = 2.0f;
-        if (!robbing && armed()) startRobbery("THIS IS A ROBBERY!");
-        for (auto &n : npcs) if ((n.state == N_FLEE || n.state == N_IDLE) && n.role == R_CUSTOMER && dist(n.x, n.z, P.x, P.z) < 14 && inRoom(s, n.x, n.z, 0.5f)) { n.state = N_DOWN; n.t = 0; }
+        static const char *MILD[] = {"HELLO? ANYBODY?", "SHOP!", "I WANT TO SPEAK TO THE MANAGER", "ARE THESE FRESH?"}; const bool gun = robbing || armed();
+        shoutTxt = gun ? SH[rand() % 4] : MILD[rand() % 4]; sayT = 2.2f; if (gun) shoutT = 2.5f; shoutCool = 2.0f; bodyClip(P, "Shout");
+        if (!robbing && armed()) { shoutTxt = "THIS IS A ROBBERY!"; startRobbery("IT'S A ROBBERY. FILL THE BAG"); }
+        if (gun) for (auto &n : npcs) if ((n.state == N_FLEE || n.state == N_IDLE) && n.role == R_CUSTOMER && dist(n.x, n.z, P.x, P.z) < 14 && inRoom(s, n.x, n.z, 0.5f)) { n.state = N_DOWN; n.t = 0; }
     }
     // hostage: square next to someone cowering
     if ((in.pressed & B_SQUARE) && P.car < 0) {
@@ -1050,6 +1055,6 @@ void drawHUD() {
     if (report == 1) for (int k = 0; k < reportStars; k++) star2D(x + w - 22 - k * 24, y + 70, 10, rgb(163, 150, 128), (uint8_t)(fmodf(now(), 1.f) < 0.5f ? 255 : 150));
     if (!maskOn && robbing) text2D(x + w - 116, y + 8, "NO MASK", 1.8f, rgb(255, 120, 120));
     if (hostageHeld()) { const char *h = "HOSTAGE: COPS HOLD FIRE  SQUARE: LET GO"; text2D(SCREEN_W / 2 - textWidth(h, 1.9f) / 2, y + 100, h, 1.9f, rgb(255, 230, 90)); }
-    else if (robbing && regState == 0 && L.type != BANK && L.type != JEWEL) { const char *h = stallT > 0.6f ? "KEEP THEM COVERED - L: SHOUT" : "L: SHOUT   SQUARE: GRAB A HOSTAGE"; text2D(SCREEN_W / 2 - textWidth(h, 1.9f) / 2, y + 100, h, 1.9f, stallT > 0.6f ? rgb(255, 90, 90) : rgb(255, 230, 90)); }
+    else if (robbing && regState == 0 && L.type != BANK && L.type != JEWEL) { const char *h = stallT > 0.6f ? "KEEP THEM COVERED - L: SHOUT" : "SQUARE: GRAB A HOSTAGE"; text2D(SCREEN_W / 2 - textWidth(h, 1.9f) / 2, y + 100, h, 1.9f, stallT > 0.6f ? rgb(255, 90, 90) : rgb(255, 230, 90)); }
 }
 }

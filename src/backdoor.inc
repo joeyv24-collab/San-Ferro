@@ -60,7 +60,7 @@ static bool backdoor(float dt, const Input &in, bool inside) {
         return true;
     }
     if (L.back && !s.backOpen && P.car < 0 && !hostageHeld() && now() >= s.closedUntil && dist(P.x, P.z, dr.x, dr.z) < 1.5f && !inside) {
-        promptTxt = "TRIANGLE: PICK THE LOCK"; if (in.pressed & B_TRIANGLE) { triUsed = true; picking = true; seenPick = 0; V3 k = L.at(L.bx, -L.d); sneak::startLock(L.type == JEWEL ? 6 : L.type == PAWN ? 5 : 4, k.x, k.z); return true; }
+        promptTxt = "TRIANGLE: PICK THE LOCK"; if (in.pressed & B_TRIANGLE) { triUsed = true; picking = true; seenPick = 0; V3 k = L.at(L.bx, -L.d); sneak::startLock(L.type == JEWEL ? 6 : L.type == PAWN ? 5 : 4, k.x, k.z); { V3 o = L.at(L.bx, -L.d - 1.15f); sneak::standAt(o.x, o.z); } return true; }
     }
     // ---- after hours the box starts counting the moment you're in
     if (nightShut(s) && inside && !s.alarmOff && !report && s.armT < 0) { s.armT = 24; showPopup("ALARM'S COUNTING. THE BOX IS IN THE BACK"); }

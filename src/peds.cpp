@@ -244,6 +244,13 @@ bool subdue(float x, float z) {
     }
     return false;
 }
+int calling() { int n = 0; for (auto &p : list) n += p.state == PED_CALL; return n; }
+int hear(float x, float z, float r) {   // somebody went psst: whoever's near stops and turns round. How many did
+    int n = 0; for (auto &p : list) { const float dx = x - p.x, dz = z - p.z; if (dx * dx + dz * dz > r * r || !(p.state == PED_WALK || p.state == PED_IDLE || p.state == PED_WANDER_OFF) || p.downT > 0) continue; if (p.state == PED_WALK) { p.state = PED_IDLE; p.act = ACT_NONE; } if (p.state == PED_IDLE) p.stateT = std::max(p.stateT, 2.4f); p.hearT = 2.2f; p.hearX = x; p.hearZ = z; n++; }
+    return n;
+}
+void hangUp() { for (auto &p : list) if (p.state == PED_CALL) { p.state = PED_WALK; p.act = ACT_NONE; p.callT = 0; p.stateT = 0; } }
+void allCall() { int k = 0; for (auto &p : list) if (!p.cop && p.gang < 0 && !p.tough) { p.state = PED_CALL; p.act = ACT_PHONE; p.callT = 6 + k++ * 0.7f; p.callStars = 2; p.callAdd = 0; p.callX = P.x; p.callZ = P.z; p.stateT = 30; } }   // test harness
 void clearCops() {
     list.erase(std::remove_if(list.begin(), list.end(), [](const Ped &p) { return p.cop && p.state != PED_DEAD; }), list.end());
     for (auto &c : cars) c.crewOut = 0;
@@ -606,11 +613,13 @@ void update(float dt) {
             break;
         }
         case PED_WANDER_OFF: {
+            if (p.hearT > 0) { p.speed = 0; break; }
             p.speed = 2.5f;
             move(p, DX[p.dir] * p.speed, DZ[p.dir] * p.speed, dt, true);
             break;
         }
         }
+        if (p.hearT > 0) { p.hearT -= dt; if (p.state == PED_IDLE || p.state == PED_WANDER_OFF) { if (p.hearT < 1.95f) p.h = wrapAngle(p.h + wrapAngle(atan2f(p.hearX - p.x, p.hearZ - p.z) - p.h) * clampf(6 * dt, 0, 1)); } else p.hearT = 0; }
         p.punchT += dt; p.animT += dt * (p.speed > 0.05f ? 5.4f + 1.36f * p.speed : 1.f);   // stride phase (radians)
         if (p.dog) dogUpdate(p, dt);
         // getting hit by cars
@@ -812,6 +821,9 @@ void build() {   // before the city's drawn, so the second core can be bending l
             float bob = 3.9f + 0.15f * sinf(s_clock * 8), k = 0.9f + 0.25f * (1 - clampf(p.callT / 4.5f, 0, 1));
             mb.obox({p.x, p.y + bob, p.z}, 0.22f * k, 0.36f * k, 0.08f, s_clock * 2, rgb(230, 40, 50));
             mb.obox({p.x, p.y + bob + 0.12f * k, p.z}, 0.15f * k, 0.12f * k, 0.1f, s_clock * 2, rgb(255, 235, 235));
+        }
+        if (p.hearT > 0.25f && p.hearT < 2.05f) {   // heard that: a little !
+            const float k = std::min(1.f, (2.05f - p.hearT) * 8), y = p.y + 3.6f + 0.5f * k; mb.obox({p.x, y + 0.34f, p.z}, 0.11f * k, 0.30f * k, 0.11f, 0, rgb(120, 214, 255)); mb.obox({p.x, y - 0.12f, p.z}, 0.11f * k, 0.09f * k, 0.11f, 0, rgb(120, 214, 255));
         }
         if (p.dog && d2 < 110 * 110) { s_inkOn = d2 < inkD * inkD; drawDog(p, p.state == PED_DOWN || p.state == PED_DEAD ? v3(p.x, p.y + 0.3f, p.z) : hd); s_inkOn = false; }
     }

@@ -63,7 +63,7 @@ void playerEmote(int e) {
 }
 void bodyClip(Player &p, const char *c, bool whole) { for (int i = 0; i < clip::COUNT; i++) if (!strcmp(clip::NAME[i], c)) { if (whole) { p.oneClip = i; p.oneN++; } else { p.bitClip = i; p.bitN++; } return; } }
 static void poseOf(AnimIn &an, const Player &p) { an.turnN = p.turnN; an.oneN = p.oneN; an.oneClip = p.oneClip; an.bitN = p.bitN; an.bitClip = p.bitClip; an.hold = p.hold; an.look = p.look; an.nod = p.nod; an.lookW = p.lookW; }
-static uint32_t nextCarId = 1; static float doorBack(const Car &c);
+static uint32_t nextCarId = 1; static const char *lSays = ""; /* what L would do right now, in words */ static float doorBack(const Car &c);
 enum { ST_PLAY, ST_BUSTED, ST_WASTED };
 static bool autoDrive = false;
 static uint32_t bustCarId = 0;
@@ -314,6 +314,11 @@ static void debugCmd(const char *s) {
     else if (sscanf(s, "order %f %f", &a, &b) == 2) { if (!crew::wheelPick((int)a, (int)b)) printf("ORDER refused %d %d\n", (int)a, (int)b); }
     else if (sscanf(s, "wp %f %f", &a, &b) == 2) { ui::waypoint = true; ui::wpX = a; ui::wpZ = b; }
     else if (sscanf(s, "hurt %f", &a) == 1) hurtPlayer(a, P.x, P.z, 0);
+    else if (!strncmp(s, "fists", 5)) weapons::inv.cur = weapons::W_FISTS;
+    else if (sscanf(s, "known %f", &a) == 1) police::setKnown(a);
+    else if (!strncmp(s, "padstat", 7)) { float ct, k; const int w = weapons::inv.cur; printf("PADSTAT crouch %d rolls %d gun %d mag %d ammo %d reload %d page %d mask %d station %d L %s car %d\n", P.crouch, P.rollN, w, weapons::inv.mag[w], weapons::inv.ammo[w], weapons::reloading(ct, k), wheels::page(), rob::maskOn, audio::stationNow(), lSays[0] ? lSays : "-", P.car >= 0); }
+    else if (!strncmp(s, "heatlog", 7)) printf("HEATLOG stars %d known %.0f gang %d calls %d at %.0f %.0f\n", police::stars(), police::known(), gangs::angry(), peds::calling(), P.x, P.z);
+    else if (!strncmp(s, "tellall", 7)) peds::allCall();
     else if (sscanf(s, "wreck %f", &a) == 1) { if (P.car >= 0) damageCar(cars[P.car], a * 10); }
     else if (!strcmp(s, "smash  ")) { int k = 0; for (auto &c : cars) if (fabsf(c.x - P.x) < 14 && fabsf(c.z - P.z) < 14) { float fx = sinf(c.h), fz = cosf(c.h); int m = k++ % 4;   // test harness: a different crash for each car around
         if (m == 0) addDent(c, c.x + fz * 2, c.z - fx * 2, 14); else if (m == 1) addDent(c, c.x + fx * 4 + fz * 0.5f, c.z + fz * 4 - fx * 0.5f, 16); else if (m == 2) addDent(c, c.x - fx * 4, c.z - fz * 4, 10); else { addDent(c, c.x - fz * 2 + fx * 1.2f, c.z + fx * 2 + fz * 1.2f, 8); addDent(c, c.x + fx * 4, c.z + fz * 4, 20); } } }
@@ -505,6 +510,8 @@ static void cycleHard(float aimH, float range) {
     }
     if (best >= 0) { hard.on = true; hard.idx = best; hard.x = L[best].x; hard.z = L[best].z; hard.idle = 0; audio::ui(0); }
 }
+// L does one thing at a time, and the corner of the screen says what (drawL): a shout in a shop, a whistle when you're crouched, a lock when there's a gun in your hand
+enum { LJ_NONE, LJ_SHOUT, LJ_WHISTLE, LJ_LOCK }; static int lJobNow = LJ_NONE; static bool lLive = false; static float lHit = 0;
 static float doorBack(const Car &c) { return CAR_TYPES[c.type].hgt > 1.7f && c.type != CAR_BISON ? CAR_TYPES[c.type].len * 0.5f - 2.15f : -0.52f; }   // just behind where the door swings
 static void doorSpot(const Car &c, float side, float &x, float &z) {
     float o = side * (CAR_TYPES[c.type].wid / 2 + 0.85f), f = doorBack(c);
@@ -579,7 +586,16 @@ static bool carGame(float dt) {
 static bool camSnapped = false;   // D-PAD LEFT was tapped: the stick is read afresh
 // Shooting from a car: the right stick only points (a ring on whoever that is, a line where there's nobody), a trigger does the rest.
 // Best target: pursuing cop cars and their crews, gang shooters, armed civilians; with the stick you pick the side, and at the wheel anybody at all
-static bool carAim = false; static float carAimH = 0;
+static void lJob(float dt) {
+    static float look = 0; static bool any = false; look -= dt; lJobNow = LJ_NONE; lSays = ""; lLive = false; const int w = weapons::inv.cur;
+    if (P.car >= 0 || P.downT > 0 || board.kind || hotCar || smashT > 0 || gameState != ST_PLAY || sneak::busy() || moves::holding() || act::riding() || act::frozen()) return;
+    if (const int k = rob::shoutJob()) { lJobNow = LJ_SHOUT; lLive = rob::canShout(); lSays = k == 1 ? "START THE ROBBERY" : k == 2 ? "SHOUT: GET DOWN" : "SHOUT AT THEM"; return; }
+    if (P.crouch && P.aimT <= 0) { lJobNow = LJ_WHISTLE; lLive = sneak::canWhistle(); lSays = "WHISTLE"; return; }
+    if (w == weapons::W_FISTS || rob::active() || rob::inActiveRoom(P.x, P.z)) return;
+    if (look <= 0) { look = 0.2f; any = false; const float r = weapons::DEFS[w].range * 0.9f; for (auto &p : peds::list) if (lockable(p) && (p.x - P.x) * (p.x - P.x) + (p.z - P.z) * (p.z - P.z) < r * r) { any = true; break; } }
+    lJobNow = LJ_LOCK; lLive = any; lSays = hard.on ? "NEXT TARGET" : any ? "LOCK ON" : "";
+}
+static bool carAim = false, carShot = false; static float carAimH = 0, rideAimT = 0;
 static void aimFromCar(Car &c, bool stick, float stickH, bool anyone) {
     static uint32_t was = 0; uint32_t now = 0; float best = 1e9f; rideLock = false;
     auto consider = [&](float tx, float tz, float r, bool car, uint32_t key, float extra) {
@@ -660,13 +676,18 @@ static void updatePlayer(const Input &in0, float dt) {
         float target = mag < 0.15f ? 0 : mag < 0.72f ? 2.0f + mag * 2.0f : ((in.held & B_CROSS) && act::canSprint() ? 10.4f * act::sprintMul() : 7.2f);   // half a push walks, a full one jogs, X sprints
         if (P.crouch) target = mag < 0.15f ? 0 : mag < 0.72f ? 1.2f + mag * 1.6f : 3.6f;
         if (P.punchT > 0) target = std::min(target, 1.f);
-        static float rollCool = 0, tapT = 9; static bool wasLow = false; if (rollCool > 0) rollCool -= dt; tapT += dt;
+        static float rollCool = 0, rollWant = 0; static TapHold cir; if (rollCool > 0) rollCool -= dt; if (rollWant > 0) rollWant -= dt;
         const bool grabbing = P.hold != 0; if (grabbing) { P.crouch = false; const float side = fabsf(wrapAngle(atan2f(mx, mz) - P.h)); target = mag < 0.15f ? 0 : side > 2.f ? 2.1f : 1.4f + mag * 1.5f; }
-        const bool tap = !grabbing && (in.pressed & B_CIRCLE) && !busyWas && !still && !board.kind && P.rollT <= 0 && !rob::hostageHeld() && !act::frozen(); bool twice = tap && tapT < 0.34f && rollCool <= 0;
-        if (tap && !twice) { wasLow = P.crouch; P.crouch = !P.crouch; tapT = 0; emote = -1; }   // once: get down, or up. Twice, quickly: roll, and end up the way you started
-        if (P.crouch && (down || ((in.held & B_CROSS) && mag > 0.7f && tapT > 0.34f))) P.crouch = false;   // nobody sprints on their knees
-        if (twice) {
-            P.crouch = wasLow; tapT = 9; P.rollH = mag > 0.15f ? atan2f(mx, mz) : P.h; P.rollT = 0.52f; P.rollN++; P.punchT = 0; rollCool = 0.68f; emote = -1; audio::punch(false, P.x, P.z);
+        // CIRCLE: a tap rolls, holding it gets her down. She stays down until it's held again, or she sprints
+        if (grabbing || down || still || board.kind || rob::hostageHeld() || act::frozen()) cir = TapHold(), rollWant = 0;
+        else {
+            const int c = cir.step((in.pressed & B_CIRCLE) && !busyWas, (in.held & B_CIRCLE) != 0, dt, 0.24f);
+            if (c == 2 && P.rollT <= 0) { P.crouch = !P.crouch; emote = -1; audio::step(9, false); } else if (c == 1) rollWant = 0.30f;   // still finishing the last one? it goes as soon as she's up
+        }
+        P.dip = cir.thinking() && !P.crouch && P.rollT <= 0;   // the knees go the moment you press, whichever it turns out to be
+        if (P.crouch && (down || ((in.held & B_CROSS) && mag > 0.7f && P.rollT <= 0))) P.crouch = false;   // nobody sprints on their knees
+        if (rollWant > 0 && P.rollT <= 0 && rollCool <= 0) {
+            rollWant = 0; P.rollH = mag > 0.15f ? atan2f(mx, mz) : P.h; P.rollT = 0.52f; P.rollN++; P.punchT = 0; rollCool = 0.68f; emote = -1; audio::punch(false, P.x, P.z);
         }
         bool rolling = P.rollT > 0 && !down; if (P.rollT > 0) P.rollT -= dt;
         if (rolling) target = 0;
@@ -740,7 +761,7 @@ static void updatePlayer(const Input &in0, float dt) {
         } else if (!down) {
             bool stick = aimMag > 0.3f;
             float aimH = stick ? want : P.h;
-            if ((in.pressed & B_L) && !rob::active() && !rob::inActiveRoom(P.x, P.z)) cycleHard(aimH, wd.range * 0.9f);
+            if ((in.pressed & B_L) && lJobNow == LJ_LOCK) cycleHard(aimH, wd.range * 0.9f);
             if (resolveHard()) {
                 float dx = hard.x - P.x, dz = hard.z - P.z, th = atan2f(dx, dz);
                 hard.idle += dt; if (stick || (in.held & B_R)) hard.idle = 0;
@@ -764,14 +785,13 @@ static void updatePlayer(const Input &in0, float dt) {
             if (lockPed >= 0 && (stick || hard.on)) peds::aimedAt(lockPed);   // a gun on someone: hands up (GTA 6 muggings)
             bool trig = !rolling && (wd.autoFire ? (in.held & B_R) != 0 : (in.pressed & B_R) != 0);
             if (trig && weapons::inv.cool <= 0) {
-                if (weapons::inv.ammo[w] > 0) {
+                if (weapons::inv.ammo[w] > 0) { if (!weapons::trigger(true)) P.aimT = std::max(P.aimT, 0.3f); else {
                     P.h = aimH; P.aimT = 0.6f;
                     weapons::fire(w, P.x, P.z, P.y + 2.1f, aimH, weapons::BY_PLAYER, 0); weapons::focus *= w == weapons::W_SMG ? 0.8f : 0.15f;
                     rob::onShot();
-                    weapons::inv.ammo[w]--; weapons::inv.cool = 1.f / wd.rate;
                     shakeCamera(w == weapons::W_SHOTGUN ? 0.15f : 0.04f);
-                    if (weapons::inv.ammo[w] == 0) { showPopup("OUT OF AMMO"); weapons::cycle(1); }
-                }
+                    weapons::spent();
+                } }
             }
         }
         int dealer = econ::nearDealer(P.x, P.z, 3.f), house = prop::atHouse(P.x, P.z), garage = prop::atGarage(P.x, P.z);
@@ -830,12 +850,11 @@ static void updatePlayer(const Input &in0, float dt) {
         int w = weapons::inv.cur;
         if (w == weapons::W_FISTS) { for (int k = 1; k < weapons::NW; k++) if (weapons::inv.ammo[k] > 0) { weapons::inv.cur = k; w = k; break; } }   // pull the gun out
         float stickH = rmag > 0.4f ? atan2f(rx * in.rx - fx * in.ry, rz * in.rx - fz * in.ry) : 0; aimFromCar(c, rmag > 0.4f, stickH, false);
-        bool trig = weapons::DEFS[w].autoFire ? (in.held & B_R) != 0 : (in.pressed & B_R) != 0;
-        if (trig && w != weapons::W_FISTS && weapons::inv.ammo[w] > 0 && weapons::inv.cool <= 0) {
+        bool trig = weapons::DEFS[w].autoFire ? (in.held & B_R) != 0 : (in.pressed & B_R) != 0; rideAimT = trig || rmag > 0.4f ? 1.2f : rideAimT - dt; if (rideAimT > 0) carAimH = rideLock ? atan2f(rideX - c.x, rideZ - c.z) : rmag > 0.4f ? stickH : c.h;
+        if (weapons::trigger(trig)) {
             float aimH = rideLock ? atan2f(rideX - c.x, rideZ - c.z) : rmag > 0.4f ? stickH : c.h;
-            weapons::fire(w, c.x, c.z, c.y + 1.9f, aimH, weapons::BY_PLAYER, c.id, rideLock ? 0.02f : 0.05f);
-            weapons::inv.ammo[w]--; weapons::inv.cool = 1.f / weapons::DEFS[w].rate;
-            if (weapons::inv.ammo[w] == 0) { showPopup("OUT OF AMMO"); weapons::cycle(1); }
+            const V3 win = armRoot(c, aimH); weapons::fire(w, win.x, win.z, c.y + 1.9f, rideLock ? atan2f(rideX - win.x, rideZ - win.z) : aimH, weapons::BY_PLAYER, c.id, rideLock ? 0.02f : 0.05f); carShot = true;
+            weapons::spent();
         }
         P.x = c.x; P.z = c.z; P.y = c.y; P.h = c.h;
         if (c.wrecked || !c.hasDriver) exitCar();
@@ -859,9 +878,9 @@ static void updatePlayer(const Input &in0, float dt) {
             if (!was && w == weapons::W_FISTS) { for (int k = 1; k < weapons::NW; k++) if (weapons::inv.ammo[k] > 0) { weapons::inv.cur = k; w = k; break; } }   // pull the gun out
             if (rmag > 0.35f) carAimH = atan2f(rx * in.rx - fx * in.ry, rz * in.rx - fz * in.ry); aimFromCar(c, true, carAimH, true); ci.brake = 0;
             bool trig = weapons::DEFS[w].autoFire ? (in.held & B_L) != 0 : (in.pressed & B_L) != 0;
-            if (trig && w != weapons::W_FISTS && weapons::inv.ammo[w] > 0 && weapons::inv.cool <= 0) {
-                weapons::fire(w, c.x, c.z, c.y + 1.9f, rideLock ? atan2f(rideX - c.x, rideZ - c.z) : carAimH, weapons::BY_PLAYER, c.id, rideLock ? 0.02f : 0.04f); shakeCamera(0.03f);
-                weapons::inv.ammo[w]--; weapons::inv.cool = 1.f / weapons::DEFS[w].rate; if (weapons::inv.ammo[w] == 0) { showPopup("OUT OF AMMO"); weapons::cycle(1); }
+            if (weapons::trigger(trig)) {
+                const V3 win = armRoot(c, rideLock ? atan2f(rideX - c.x, rideZ - c.z) : carAimH); weapons::fire(w, win.x, win.z, c.y + 1.9f, rideLock ? atan2f(rideX - win.x, rideZ - win.z) : carAimH, weapons::BY_PLAYER, c.id, rideLock ? 0.02f : 0.04f); carShot = true; shakeCamera(0.03f);
+                weapons::spent();
             }
         }
         { static float ph = 0; float w = wrapAngle(c.h - ph) / std::max(dt, 1e-3f), v = carSpeed(c); ph = c.h; static float hold = 0; int8_t b = v > 2 && v < 15 && fabsf(w) > 0.30f && !ci.handbrake && c.drift <= 0 ? (w > 0 ? 1 : -1) : 0; c.blinkT += dt; if (b) { if (!c.blink) c.blinkT = 0; c.blink = b; hold = 0.7f; } else if ((hold -= dt) <= 0) c.blink = 0; }   // yours come on as you turn in
@@ -908,8 +927,8 @@ static void respawn(bool busted) {
         if (found) break;
     }
     if (P.car >= 0) { cars[P.car].driven = false; P.car = -1; }
-    moves::cancel(); jobs::cancel(); rob::cancel(); hotCar = 0; sneak::quit(); smashT = 0; jimId = 0; P.crouch = false; crew::onRespawn();
-    police::reset();
+    weapons::hands(false); moves::cancel(); jobs::cancel(); rob::cancel(); hotCar = 0; sneak::quit(); smashT = 0; jimId = 0; P.crouch = false; crew::onRespawn();
+    police::reset(); gangs::calm();                                                  // dying or getting nicked settles it. With everybody
     P = Player(); P.x = bx; P.z = bz; P.y = world::height(bx, bz); P.health = jobs::maxHealth();
     int fee, seized = 0; bool impounded = false;
     int pocket = money; money = 0;   // GTA 6: whatever cash was on you is gone - the bank's what's safe
@@ -944,7 +963,7 @@ static void respawn(bool busted) {
     if (pocket > 0) { snprintf(b, sizeof b, busted ? "THEY TOOK THE $%d IN YOUR POCKETS" : "THE $%d IN YOUR POCKETS IS GONE", pocket); showPopup(b); }
     camX = P.x; camZ = P.z; camY = P.y;
     world::stream(P.x, P.z, true);
-    gameState = ST_PLAY; for (auto &a : animr) a.respawn(); board = Board(); P.stagger = false;
+    gameState = ST_PLAY; for (auto &a : animr) a.respawn(); board = Board(); P.stagger = false; bodyClip(P, "ShakeOff");
 }
 static float lookX, lookZ;   // smoothed look-ahead offset
 // switching to someone across town (GTA V): pull up and away, wipe to her colour while her block gets built, drop in on her.
@@ -1041,13 +1060,15 @@ static M4 viewMatrix(V3 &eyeOut) {
     eyeOut = eye;
     return m4lookat(eye, at, {0, 1, 0});
 }
+static M4 s_vp;   // the last city view, for putting words over people
+static bool toScreen(V3 p, float &sx, float &sy) { const float *m = s_vp.m, X = m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12], Y = m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13], W = m[3] * p.x + m[7] * p.y + m[11] * p.z + m[15]; if (W < 0.1f) return false; sx = (X / W * 0.5f + 0.5f) * SCREEN_W; sy = (0.5f - Y / W * 0.5f) * SCREEN_H; return true; }
 static void setup3D(const M4 &view) {
     glMatrixMode(GL_PROJECTION);
     M4 p = m4persp(38.f * PI / 180.f, (float)SCREEN_W / SCREEN_H, 2.f, 900.f);
     glLoadMatrixf(p.m);
     glMatrixMode(GL_MODELVIEW); glLoadMatrixf(view.m);
     glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL);
-    cull::set(p, view);   // city view only; switched off again before the HUD
+    s_vp = p * view; cull::set(p, view);   // city view only; switched off again before the HUD
 }
 // the weapon, in her right hand: along the forearm while it's being drawn, level with her aim once it's up
 static void drawGun(const Animator &A, int w) {
@@ -1055,14 +1076,26 @@ static void drawGun(const Animator &A, int w) {
     if (hb < 0 || fb < 0) return;
     V3 wrist = neato.bonePos(hb), arm = norm(wrist - neato.bonePos(fb)), aim = {0, sinf(A.recoil * (w == weapons::W_SMG ? 0.10f : 0.38f)), cosf(A.recoil * 0.38f)};
     float k = smooth((A.aimW - 0.35f) / 0.5f) * smooth(A.drawT / 0.14f); if (A.holsterT < 1) k *= 1 - smooth(A.holsterT / 0.1f);
-    V3 f = norm(arm * (1 - k) + aim * k), r = norm(cross(v3(0, 1, 0), f)), u = cross(f, r), h = wrist + arm * 0.045f;
+    const bool sg = w == weapons::W_SHOTGUN, smg = w == weapons::W_SMG; const float rl = smooth(A.reW), rt = A.reT; float slide = 0; bool noMag = false, inHand = false;   // see weapons.cpp for the times
+    V3 f = norm(arm * (1 - k) + aim * k);
+    if (rl > 0) {   // tipped up and in towards the other hand while she's busy with it
+        const float in_ = smg ? 0.76f : 0.62f, rk = smg ? 1.06f : 0.84f, up = sg ? clampf(rt / 0.18f, 0, 1) * (1 - clampf((rt - 0.54f) / 0.1f, 0, 1)) : clampf(rt / 0.14f, 0, 1) * (1 - clampf((rt - rk - 0.03f) / 0.1f, 0, 1));
+        f = norm(f * (1 - up * rl) + (sg ? norm(v3(0.62f, 0.10f, 0.78f)) : norm(v3(0.40f, 0.42f, 0.82f))) * (up * rl)); if (sg) { const float t = rt - 0.20f; inHand = rt > 0.10f && t < 0.20f; if (t > 0.42f) slide = sinf(clampf((t - 0.44f) / 0.16f, 0, 1) * PI) * 0.09f; }
+        else { noMag = rt > (smg ? 0.24f : 0.20f) && rt < in_; inHand = noMag && rt > in_ - 0.30f; slide = rt < rk + 0.05f ? clampf((rt - rk + 0.09f) / 0.09f, 0, 1) * 0.05f : 0; }
+    }
+    V3 r = norm(cross(v3(0, 1, 0), f)), u = cross(f, r), h = wrist + arm * 0.045f;
     M4 m = {{r.x, r.y, r.z, 0, u.x, u.y, u.z, 0, f.x, f.y, f.z, 0, h.x, h.y, h.z, 1}};
-    MeshBuilder gm; RGB metal = rgb(40, 42, 48), grip = rgb(70, 50, 35);
-    float len = w == weapons::W_SHOTGUN ? 0.46f : w == weapons::W_SMG ? 0.30f : 0.15f;
-    gm.box(-0.025f, -0.01f, -0.02f, 0.025f, 0.05f, len, metal);
-    gm.box(-0.02f, -0.09f, -0.03f, 0.02f, 0, 0.02f, w == weapons::W_SHOTGUN ? grip : metal);
-    if (w == weapons::W_SMG) { gm.box(-0.015f, -0.12f, 0.06f, 0.015f, -0.01f, 0.1f, metal); gm.box(-0.012f, 0, -0.14f, 0.012f, 0.03f, -0.02f, metal); }
-    if (w == weapons::W_SHOTGUN) { gm.box(-0.03f, -0.04f, -0.22f, 0.03f, 0.04f, -0.02f, grip); float p = A.fireT > 0.2f && A.fireT < 0.5f ? sinf((A.fireT - 0.2f) / 0.3f * PI) * 0.09f : 0; gm.box(-0.032f, -0.035f, 0.18f - p, 0.032f, 0.015f, 0.32f - p, grip); }
+    MeshBuilder gm; const RGB metal = rgb(40, 42, 48), grip = rgb(70, 50, 35), lit = rgb(92, 96, 108);
+    const float len = sg ? 0.46f : smg ? 0.30f : 0.15f;
+    if (w == weapons::W_PISTOL) { gm.box(-0.024f, -0.012f, -0.02f, 0.024f, 0.022f, len, metal); gm.box(-0.026f, 0.02f, -0.025f - slide, 0.026f, 0.052f, len - slide, slide > 0 ? lit : metal); }
+    else gm.box(-0.025f, -0.01f, -0.02f, 0.025f, 0.05f, len, metal);
+    gm.box(-0.02f, -0.09f, -0.03f, 0.02f, 0, 0.02f, sg ? grip : metal);
+    if (smg) { if (!noMag) gm.box(-0.015f, -0.12f, 0.06f, 0.015f, -0.01f, 0.1f, metal); gm.box(-0.012f, 0, -0.14f, 0.012f, 0.03f, -0.02f, metal); if (slide > 0) gm.box(-0.045f, 0.02f, 0.10f - slide, -0.02f, 0.04f, 0.13f - slide, lit); }
+    if (sg) { gm.box(-0.03f, -0.04f, -0.22f, 0.03f, 0.04f, -0.02f, grip); const float p = slide > 0 ? slide : A.fireT > 0.2f && A.fireT < 0.5f ? sinf((A.fireT - 0.2f) / 0.3f * PI) * 0.09f : 0; gm.box(-0.032f, -0.035f, 0.18f - p, 0.032f, 0.015f, 0.32f - p, grip); }
+    if (inHand && rl > 0.4f) {   // the fresh one, in her other hand
+        static int lb = -1, lf = -1; if (lb < 0) { lb = neato.bone("hand.L"); lf = neato.bone("forearm.L"); } const V3 lw = neato.bonePos(lb), la = norm(lw - neato.bonePos(lf)), q = lw + la * 0.07f; const float hw = 0.026f, hh = sg ? 0.055f : smg ? 0.10f : 0.075f;   // bigger than life, so it reads from up there
+        MeshBuilder lm; lm.box(q.x - hw, q.y - hh, q.z - hw * 1.4f, q.x + hw, q.y + hh, q.z + hw * 1.4f, sg ? rgb(232, 52, 42) : rgb(150, 158, 176)); lm.box(q.x - hw, sg ? q.y - hh : q.y + hh, q.z - hw * 1.4f, q.x + hw, sg ? q.y - hh + 0.02f : q.y + hh + 0.014f, q.z + hw * 1.4f, rgb(232, 190, 84)); drawArrays(lm.v.data(), (int)lm.v.size());
+    }
     glPushMatrix(); glMultMatrixf(m.m); drawArrays(gm.v.data(), (int)gm.v.size()); glPopMatrix();
 }
 // a crew member who isn't the one you're playing: same model, own tint, simpler animation
@@ -1171,7 +1204,7 @@ static void animatePlayer() {   // once a frame, before she's drawn
     poseOf(an, P); an.weapon = weapons::inv.cur; an.aiming = P.aimT > 0 && weapons::inv.cur != weapons::W_FISTS && P.downT <= 0 && !board.kind && !P.hold; an.cool = weapons::inv.cool;
     an.dead = gameState == ST_WASTED; an.down = P.downT > 0; an.downLeft = P.downT; an.stagger = P.stagger;
     an.busted = gameState == ST_BUSTED || P.bustT > 0.2f;
-    an.crouch = P.crouch; an.rollN = P.rollN; an.punchN = P.punchN; an.punchKind = std::min(P.punchKind, 2); an.hitN = P.hitN; an.hitDir = P.hitDir;
+    an.crouch = P.crouch || P.dip; { float ct = 0, k; an.reW = P.car < 0 ? weapons::reloading(ct, k) : 0; an.reT = ct; } an.rollN = P.rollN; an.punchN = P.punchN; an.punchKind = std::min(P.punchKind, 2); an.hitN = P.hitN; an.hitDir = P.hitDir;
     if (emote >= 0) { an.extra = emA[emote]; an.extraT = emoteT; }
     { float ct; const char *cl = sneak::clip(ct); if (!cl) cl = rob::clip(ct); if (cl) { an.extra = neato.find(cl); an.extraT = ct; } if (smashT > 0) { an.extra = clip::id[clip::SMASH]; an.extraT = smashT; } }
     boardScale = 1; boardOff = {0, 0, 0};
@@ -1520,18 +1553,42 @@ static void drawWanted() {
     }
     if (police::probation() && fmodf(clock_, 0.6f) < 0.4f) text2D(SCREEN_W - textWidth("PROBATION", 1.8f) - 22, HUD_ID_Y + 16, "PROBATION", 1.8f, rgb(255, 255, 255));
 }
+static const float L_TAB_Y = 78;
 static void drawWeapon() {
     // GTA 6: a bare count over a white silhouette. Gone a few seconds after you stop using it
-    static int lastW = -1, lastA = 0; static float show = 0, wf = 0; int w = weapons::inv.cur, am = weapons::inv.ammo[w];
+    static int lastW = -1, lastA = 0; static float show = 0, wf = 0, bump = 0; static int lastM = 0; int w = weapons::inv.cur, am = weapons::inv.ammo[w]; const int mg = std::max(0, std::min(weapons::inv.mag[w], am)), cap = weapons::magSize(w); float ct, rk = 0; const bool rel = weapons::reloading(ct, rk) != 0;
+    if (rel || hud::ammoT > 0) show = std::max(show, 2.5f); if (mg > lastM && w == lastW) bump = 1; lastM = mg; bump = std::max(0.f, bump - hudDt * 4); hud::ammoT = std::max(0.f, hud::ammoT - hudDt * 3);
     if (w != lastW || am != lastA) { if (lastW >= 0) show = 5; lastW = w; lastA = am; }
     if (P.aimT > 0) show = std::max(show, 2.5f);
     show -= hudDt;
     float a01 = hud::fadeTo(wf, w != weapons::W_FISTS && (show > 0 || police::stars() > 0 || hud::hitT > 0), hudDt, 7, 1.6f);
     if (a01 < 0.01f) return;
-    uint8_t a = (uint8_t)(255 * a01); char b[16]; snprintf(b, sizeof b, "%d", am);
-    float R = SCREEN_W - 20, y = HUD_WPN_Y; RGB c = am == 0 ? rgb(255, 90, 80) : am < 15 ? rgb(255, 200, 70) : rgb(255, 255, 255);
-    text2D(R - textWidth(b, 3), y, b, 3, c, a);
+    uint8_t a = (uint8_t)(255 * a01); char b[16]; const float R = SCREEN_W - 20 + sinf(hud::ammoT * 30) * 5 * hud::ammoT, y = HUD_WPN_Y;   // what's in it, big; what's left in your pockets, small
+    snprintf(b, sizeof b, "%d", am - mg); const float rw = textWidth(b, 1.9f); text2D(R - rw, y + 7, b, 1.9f, am - mg == 0 ? rgb(255, 120, 100) : rgb(206, 189, 161), a);
+    snprintf(b, sizeof b, "%d", mg); const float ms = 3 + 0.7f * bump, mw = textWidth(b, ms); const bool low = mg * 4 <= cap; RGB c = mg == 0 ? rgb(255, 90, 80) : low ? rgb(255, 200, 70) : rgb(255, 255, 255);
+    text2D(R - rw - 12 - mw, y - (ms - 3) * 4, b, ms, c, mg == 0 && !rel && fmodf(clock_, 0.4f) < 0.2f ? (uint8_t)(a / 3) : a); rect2D(R - rw - 8, y + 4, 2, 17, hud::INK, a);
+    if (w && cap) {   // the magazine itself: a pip for every round (two for an SMG), filling back up while she's at it
+        const int n = w == weapons::W_SMG ? 15 : cap; const float W = 96, g = 2, pw = (W - g * (n - 1)) / n, x0 = R - W, y0 = y + 62; rect2D(x0 - 2, y0 - 2, W + 4, 9, hud::INK, a); const float full = rel && w != weapons::W_SHOTGUN && mg == 0 ? rk * n : mg * n / (float)cap;
+        for (int i = 0; i < n; i++) rect2D(x0 + i * (pw + g), y0, pw, 5, i < full ? (rel ? hud::ORANGE : c) : rgb(70, 58, 50), a);
+    }
     wheels::weaponIcon(w, R - 32, y + 40, 1.25f, a);
+}
+// what L is for, this second: a tab hanging off the top left, under the trigger itself. It kicks when you use it and dims while she gets her breath back
+static void drawL(float dt) {
+    static float in_ = 0; static char txt[32] = ""; static int job = 0; const bool want = lSays[0] && !wheels::active() && !ui::active(); if (lHit > 0) lHit -= dt;
+    if (want) { snprintf(txt, sizeof txt, "%s", lSays); if (job != lJobNow) { job = lJobNow; if (in_ > 0.9f) in_ = 0.55f; } } in_ = clampf(in_ + (want ? dt * 7 : -dt * 5), 0, 1); if (in_ < 0.01f) return;
+    const char *key = controls::label(B_L, false); const float k = hud::easeOut(in_), hit = std::max(0.f, lHit / 0.35f), s = 1.9f, tw = textWidth(txt, s), kw = textWidth(key, 2.4f) + 24, w = tw + kw + 28, h = 30, x = -w * (1 - k) + 5 * hit, y = L_TAB_Y; const bool live = lLive || lHit > 0; const uint8_t a = live ? 255 : 130;
+    const RGB c = lJobNow == LJ_SHOUT || job == LJ_SHOUT ? rgb(255, 98, 74) : job == LJ_WHISTLE ? rgb(120, 214, 255) : rgb(255, 206, 64);
+    hud::slant2D(x - 14, y - 3, w + 20, h + 6, 10, hud::INK, a); hud::slant2D(x - 14, y, w + 14, h, 9, hit > 0 ? rgb(255, 255, 255) : rgb(43, 35, 31), a); rect2D(x, y, kw, h, c, a); text2D(x + 13, y + 6, key, 2.4f, rgb(29, 23, 21), a, 0, false);
+    text2D(x + kw + 10, y + 8, txt, s, hit > 0 ? rgb(29, 23, 21) : rgb(255, 255, 255), a, 0, false);
+}
+// words over somebody's head. The game doesn't do voices, so this is the shouting
+static void bubble(const char *t, float age, float life, bool loud) {
+    if (age > life) return; V3 w = {P.x, P.y + 2.9f, P.z}; float sx, sy; if (!toScreen(w, sx, sy)) return; sy -= 26; const float k = hud::easeBack(clampf(age / 0.16f, 0, 1)), out = clampf((life - age) / 0.25f, 0, 1), s = (loud ? 2.3f : 1.8f) * (0.6f + 0.4f * k), tw = textWidth(t, s); const uint8_t a = (uint8_t)(255 * out);
+    const float W = tw + 26, H = 12 + 9 * s, x = clampf(sx - W / 2, 8, SCREEN_W - W - 8), y = std::max(60.f, sy - H - 16) + (loud ? sinf(age * 55) * 3 * clampf(1 - age * 3, 0, 1) : 0);
+    if (loud) for (int i = 0; i < 14; i++) { const float a0 = i / 14.f * 2 * PI, cx = x + W / 2, cy = y + H / 2, r = 1.18f + 0.13f * (i & 1); hud::quad2D(cx, cy, cx + cosf(a0 - 0.2f) * W * 0.55f, cy + sinf(a0 - 0.2f) * H * 0.62f, cx + cosf(a0) * W * 0.55f * r, cy + sinf(a0) * H * 0.75f * r, cx + cosf(a0 + 0.2f) * W * 0.55f, cy + sinf(a0 + 0.2f) * H * 0.62f, hud::INK, a); }
+    hud::quad2D(sx - 9, y + H - 1, sx + 9, y + H - 1, sx + 1, y + H + 15, sx - 1, y + H + 15, hud::INK, a); hud::slant2D(x - 3, y - 3, W + 6, H + 6, 6, hud::INK, a); hud::slant2D(x, y, W, H, 5, rgb(255, 250, 238), a); hud::quad2D(sx - 5, y + H - 1, sx + 5, y + H - 1, sx + 1, y + H + 9, sx - 1, y + H + 9, rgb(255, 250, 238), a);
+    text2D(x + 14, y + 6 + s, t, s, loud ? rgb(214, 44, 30) : rgb(29, 23, 21), a, 0, false);
 }
 static const char *prompt() {
     static char b[64];
@@ -1580,7 +1637,7 @@ static void drawHUD(float dt) {
     { static float wy = 0; float want = police::stars() > 0 || police::suspicion() > 0.02f ? HUD_ID_Y + 26 : HUD_STAR_Y - 6; wy = wy ? wy + (want - wy) * clampf(8 * dt, 0, 1) : want; HUD_WPN_Y = wy; }
     drawWeapon();
     if (!econ::mine().empty()) {   // duffel icons + what you stand to lose
-        float bx = SCREEN_W - 172, by = HUD_WPN_Y + 72;
+        float bx = SCREEN_W - 172, by = HUD_WPN_Y + 82;
         for (size_t i = 0; i < econ::mine().size(); i++) {
             float fill = econ::units(econ::mine()[i]) / (float)econ::bagCap;
             rect2D(bx + i * 34, by, 28, 18, rgb(20, 16, 14), 230);
@@ -1624,6 +1681,7 @@ static void drawHUD(float dt) {
     HP(5);
     jobs::drawHUD();
     act::drawHUD();
+    if (gameState == ST_PLAY) { drawL(dt); const char *say; const float age = rob::shoutAge(say); if (P.car < 0) { bubble(say, age, 2.0f, true); static const char *PS[] = {"PSST. OVER HERE", "HEY. YOU. YEAH.", "PSST. FREE SAMPLES", "OI, HANDSOME"}; static int pk = 0; static float was = 9; const float w = sneak::whistleAge(); if (w < was) pk = (pk + 1) & 3; was = w; bubble(PS[pk], w, 1.6f, false); } }
     rob::drawHUD(); sneak::drawHUD(); if (P.car < 0 && gameState == ST_PLAY) moves::drawHUD();
     if (!wheels::active() && trMode == 0 && !sneak::busy()) tutorial::draw();
     if (P.hide) {   // lying low
@@ -1651,7 +1709,7 @@ static void drawHUD(float dt) {
         text2D(x + 14, y + 74, "O: GIVE UP", 1.6f, rgb(192, 176, 150));
     }
     if (hintT > 0 && !ledger::slip() && !jobs::active() && !rob::active() && !rob::sneaking() && !sneak::busy() && !hotCar && !events::active() && !story::active() && !farm::raiding()) {
-        const char *h1 = P.car < 0 ? "SQUARE: WEAPONS   O: CROUCH (TWICE: ROLL)   DPAD: CREW" : "R: GAS   L: BRAKE   X: DRIFT   O: NITRO";
+        const char *h1 = P.car < 0 ? "O: ROLL (HOLD: CROUCH)   SQUARE: RELOAD (HOLD: WEAPONS)" : "R: GAS   L: BRAKE   X: DRIFT   O: NITRO   DOWN: RADIO";
         uint8_t a = (uint8_t)(255 * clampf(hintT, 0, 1));
         hud::drawPrompt(SCREEN_W / 2, 22, h1, 2.f, a);
         hintT -= dt;
@@ -1783,13 +1841,11 @@ int main() {
             tutorial::update(in, dt);
             if ((in.pressed & B_SELECT) && !selUsed) showDebug = !showDebug;
             if ((in.pressed & B_START) && gameState == ST_PLAY) { ui::openPDA(); in.pressed = 0; }
-            if (!sneak::busy()) {   // d-pad up/down still cycle weapons
-                static float upHold = 0;     // tap: next weapon; hold: swap hats + glasses on the spot (GTA 6)
-                if (in.held & B_UP) { upHold += dt; if (upHold >= 0.4f && upHold - dt < 0.4f && gameState == ST_PLAY && P.car < 0) biz::openQuickLook(); }
-                else { if (upHold > 0 && upHold < 0.4f) weapons::cycle(1); upHold = 0; }
+            if (!sneak::busy() && gameState == ST_PLAY) {   // D-PAD UP held: the mask. DOWN in a car: the radio (on foot, held, it drops a bag: bags.cpp)
+                static TapHold up; const int u = up.step((in.pressed & B_UP) != 0, (in.held & B_UP) != 0, dt, 0.38f);
+                if (P.car >= 0) {} else if (u == 2) rob::toggleMask(); else if (u == 1) showPopup(!rob::maskOwned ? "NO MASK YET. 25/8 SELLS THEM" : rob::maskOn ? "HOLD UP TO TAKE YOUR MASK OFF" : "HOLD UP TO PUT YOUR MASK ON");
+                if ((in.pressed & B_DOWN) && radio::riding() && !wheels::active()) { wheels::openRadio(); in.pressed = 0; }
                 radio::update(in, dt);
-                static float downHold = 0;   // tap: previous weapon; hold: drop a bag (bags.cpp)
-                if (in.held & B_DOWN) downHold += dt; else { if (downHold > 0 && downHold < 0.35f) weapons::cycle(-1); downHold = 0; }
             }
         }
         if (!menu && transit(realDt)) { menu = true; memset(&in, 0, sizeof in); dt = 0; animDt = 0; }
@@ -1803,6 +1859,7 @@ int main() {
         weather::update(dt, P.x, P.z);
         const Input raw = in; const bool hands = sneak::busy(); if (hands) memset(&in, 0, sizeof in);   // both hands on a lock: only the lock gets the buttons
         if (!menu && gameState == ST_PLAY) {
+            lJob(dt); if ((in.pressed & B_L) && lJobNow && lLive) lHit = 0.35f;
             bool wasLocked = rob::controlsLocked();
             { PROF_SCOPE(P_ROB); rob::update(dt, in); }
             if (wasLocked) in.pressed &= ~B_CIRCLE;   // that press gave up on the safe: don't roll as well
@@ -1813,7 +1870,9 @@ int main() {
             { PROF_SCOPE(P_CREW); crew::update(dt, in, !rob::consumedTriangle()); }
             if (crew::downedNear(P.x, P.z)) { in.pressed &= ~B_TRIANGLE; in.held &= ~B_TRIANGLE; }
             if (!hands && !wheels::active() && (board.kind == BD_NONE || board.kind == BD_OUT) && !rob::controlsLocked() && !act::frozen() && !act::modal() && !ui::active() && !act::riding()) {   // stop time
-                if (in.pressed & B_RIGHT) { wheels::openCrew(); in.pressed = 0; } else if (in.pressed & B_SQUARE) { wheels::openWeapons(); in.pressed = 0; }
+                static TapHold sq; const int q = sq.step((in.pressed & B_SQUARE) != 0, (in.held & B_SQUARE) != 0, dt, 0.24f);   // SQUARE: a tap reloads, holding it stops time for the weapons
+                if (in.pressed & B_RIGHT) { wheels::openCrew(); in.pressed = 0; } else if (q == 2) { wheels::openWeapons(); in.pressed = 0; }
+                else if (q == 1 && !weapons::reload()) { const int w = weapons::inv.cur; hud::ammoPoke(); if (w != weapons::W_FISTS && !weapons::inv.reW) audio::ui(4); }
             }
             bool actUsed; { PROF_SCOPE(P_ACT); actUsed = act::update(dt, in); town::update(dt); }
             if (actUsed) { in.pressed &= ~B_TRIANGLE; in.held &= ~B_TRIANGLE; }
@@ -1824,6 +1883,7 @@ int main() {
         { PROF_SCOPE(P_PEDS); peds::update(dt); }
         { PROF_SCOPE(P_POLICE); police::update(dt); }
         { PROF_SCOPE(P_FX); fx::update(dt); gas::update(dt); }
+        weapons::hands(P.downT <= 0 && P.rollT <= 0 && !board.kind && !P.hold && !hotCar && smashT <= 0 && !sneak::busy() && gameState == ST_PLAY && !P.hide);
         { PROF_SCOPE(P_WEAPONS); weapons::update(dt); }
         if (!menu) { texts::update(dt); PROF_SCOPE(P_ECON); econ::update(dt); prop::update(dt); police::updateAir(dt); }
         if (ui::waypoint && fabsf(P.x - ui::wpX) < 18 && fabsf(P.z - ui::wpZ) < 18) { ui::waypoint = false; showPopup("ARRIVED"); audio::waypoint(2); }
@@ -1832,7 +1892,7 @@ int main() {
             else if (P.bustT > 1.3f) { gameState = ST_BUSTED; stateT = 0; if (P.car >= 0) { bustCarId = cars[P.car].id; exitCar(); } }
         }
         { static int sndState = ST_PLAY; if (gameState != sndState) { if (gameState == ST_WASTED) audio::wasted(); else if (gameState == ST_BUSTED) audio::busted(); sndState = gameState; } }
-        cine::update(dt, in, menu || P.aimT > 0 || rob::active()); if (P.car < 0) P.hide = false;
+        cine::update(dt, in, menu || P.aimT > 0 || rob::active()); if (P.car < 0) P.hide = false; else P.crouch = P.dip = false;
         updateCamera(dt);
         audio::update();
         { PROF_SCOPE(P_STREAM); double ts0 = plat_time(); if (trMode != 1) world::stream(camX, camZ, false); double ts1 = plat_time(); spawnCars(); double ts2 = plat_time(); lgStream = (ts1 - ts0) * 1000; lgSpawn = (ts2 - ts1) * 1000; }
@@ -1860,9 +1920,14 @@ int main() {
         world::draw(eye, night);
         GP(0);
         glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(GL_FALSE);
-        hudView = view; rob::maskT = approach(rob::maskT, rob::maskOn ? 1.f : 0.f, animDt * 3.2f); updateDoors(animDt); { int beside = -1; if (P.car >= 0) for (int i = 0; i < econ::CREW; i++) if (i != econ::who && crew::partner(i) && crew::ridingIn(i) == cars[P.car].id) { beside = i; break; } if (P.passenger) setRiders(beside, econ::who); else setRiders(P.car >= 0 ? econ::who : -1, beside); } updateWheels(animDt, camX, camZ); world::shadowMark(1); beginBatch();   // every car's and everybody's shadow in one draw. Where the city already casts one, nothing's added
+        hudView = view; rob::maskT = approach(rob::maskT, rob::maskOn ? 1.f : 0.f, animDt * 3.2f); updateDoors(animDt); if (P.dialT > 0) P.dialT -= animDt; if (P.car >= 0) { float ct, k; armPose((carAim || (P.passenger && rideAimT > 0)) && weapons::inv.cur != weapons::W_FISTS, rideLock ? atan2f(rideX - cars[P.car].x, rideZ - cars[P.car].z) : carAimH, weapons::inv.cur, weapons::reloading(ct, k) != 0, carShot, animDt); radioPose(audio::stationNow() >= 0 && radio::riding(), P.dialT, animDt); } else armPose(false, 0, 0, false, false, 1); carShot = false; { int beside = -1; if (P.car >= 0) for (int i = 0; i < econ::CREW; i++) if (i != econ::who && crew::partner(i) && crew::ridingIn(i) == cars[P.car].id) { beside = i; break; } if (P.passenger) setRiders(beside, econ::who); else setRiders(P.car >= 0 ? econ::who : -1, beside); } updateWheels(animDt, camX, camZ); world::shadowMark(1); beginBatch();   // every car's and everybody's shadow in one draw. Where the city already casts one, nothing's added
         for (auto &c : cars) { float dx = c.x - camX, dz = c.z - camZ; if (dx * dx + dz * dz < 260 * 260 && cull::sphere(c.x - 1.5f, c.y, c.z - 1.3f, 6.5f)) drawCarShadow(c); }
         if (P.car < 0) { VtxVec sv; peds::personShadow(sv, P.x, P.z, P.h, P.crouch ? 2.3f : 3.5f, false, 118); drawArrays(sv.data(), (int)sv.size()); }
+        if (const float wa = sneak::whistleAge(); wa < 0.75f && P.car < 0) {   // how far that carried
+            VtxVec rv; const float k = hud::easeOut(wa / 0.75f), r = 1 + 10 * k, r2 = r + 0.45f; const uint8_t a = (uint8_t)(190 * (1 - k)); auto pt = [&](float ang, float q) { const float x = P.x + sinf(ang) * q, z = P.z + cosf(ang) * q; return Vtx{x, world::height(x, z) + 0.14f, z, 0, 0, 120, 214, 255, a}; };
+            for (int n = 0; n < 40; n++) { const float a0 = n * PI / 20, a1 = (n + 0.7f) * PI / 20; Vtx A = pt(a0, r), B = pt(a1, r), C = pt(a1, r2), E = pt(a0, r2); for (const Vtx &v : {A, B, C, A, C, E}) rv.push_back(v); }
+            drawArrays(rv.data(), (int)rv.size());
+        }
         peds::drawShadows();
         endBatch(); world::shadowMark(-1); beginBatch();
         gas::draw(); fx::drawSkids(); fx::drawScorches();

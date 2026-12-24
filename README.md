@@ -5,11 +5,11 @@ A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
 
 ## Sneaking about
 
-- **Tap ○** to crouch, **tap twice** to roll. Crouched you're quieter and harder to spot.
+- **Tap ○** to roll, **hold ○** to crouch. She stays down, through rolls too, until you hold it again or sprint. Crouched you're quieter and harder to spot.
 - **Grab somebody:** crouch, come up behind them (or behind anybody with their hands up), △. Then △ puts them to sleep, □ empties their pockets, R shoves (gun out: R shoots, L shoves), ○ lets go. Left stick back drags them. While you've got them nobody shoots, for about 16 seconds. The bar is your grip.
 - **Sprinting (✕)** at a parked car's bonnet or boot slides over it; into people shoulders through them. **△ in a moving car** jumps out.
-- **Back doors:** 25/8s, pawn shops and jewellers have a staff door in the alley behind. △ starts the **snap gun**: R snaps the pins up, L turns while they're above the line, □ kicks it in, ○ gives up.
-- **Inside:** hold △ at the alarm box, then at the desk for the tapes. L whistles to move the clerk. △ behind somebody while crouched puts them to sleep. Leave unseen for a clean-job bonus.
+- **Back doors:** 25/8s, pawn shops and jewellers have a staff door in the alley behind. △ starts the **snap gun**: R snaps the pins up, and for a moment they're all above the line and it goes green: L turns it then, and two of them stay up. Turn early or late, or snap again before they've settled, and it jams and drops one. Hammering the buttons won't open it. □ kicks it in, ○ gives up.
+- **Inside:** hold △ at the alarm box, then at the desk for the tapes. L whistles: the clerk comes to look, and out on the street people stop and turn round. △ behind somebody while crouched puts them to sleep. Leave unseen for a clean-job bonus.
 - **Locked cars:** △ at the door. Feel along with the left stick, push up when it catches. □ breaks the window and sets the alarm off.
 
 ## Visual pass: people, streets, HUD
@@ -103,7 +103,7 @@ a police setup more likely for a few days. Memos are public. Don't write "NOT DR
 
 **Hats + glasses, and what the cops know.** Threadz sells hats (ball cap, beanie, bucket, trucker, cowboy, top
 hat, fisherman, gold crown) and glasses (shades, aviators, nerd specs, star shades, ski visor, 3D glasses). Hold
-D-pad UP anywhere to swap them; a tap still changes weapon. Icons left of the stars show what the police have:
+□ and pick OUTFIT anywhere to swap them on the spot, which is how you stop matching the description. Icons left of the stars show what the police have:
 your look, your car, your partner, your face. Lit means you still match; struck through means you've shaken it.
 - Change your look or car while they can't see you and passing cops have to get much closer to pick you out,
   and the stars cool off faster.
@@ -492,13 +492,14 @@ Goods now travel in **bags**, not in your pockets.
 | Left stick | move | steer |
 | Right stick | aim (soft lock-on) | aim, and **L** shoots (fire engine: water cannon) |
 | ✕ | sprint (hold, or tap: PDA > CONTROLS) | handbrake |
-| ○ | crouch / stand; twice = dodge roll (nothing hits you mid-roll) | nitro (hold); refills by itself in about 16 seconds |
+| ○ | tap: dodge roll (nothing hits you mid-roll). Hold: crouch, until you hold it again or sprint | nitro (hold); refills by itself in about 16 seconds |
 | R | fire / punch | gas |
-| L | lock on / next target; shout in a robbery | brake / reverse |
+| L | whatever the tab at the top left says: lock on / next target, start a robbery, shout, whistle (crouched) | brake / reverse |
 | △ | steal car, use, enter, pick up | get out / Spray & Pray / garage |
-| □ | weapons page (time stops): weapons, mask, outfit. In a robbery next to someone cowering: hostage | weapons page |
+| □ | tap: reload. Hold: weapons page (time stops): weapons, mask, outfit. In a robbery next to someone cowering: hostage | tap: reload. Hold: weapons page |
 | D-pad → | crew wheel (time stops): switch, follow, drive, loot, attack, bags | same |
-| D-pad ↑/↓ | next / previous weapon; hold: outfit / drop bag | next / previous weapon; hold ↓: next radio station |
+| D-pad ↑ | hold: mask on / off | film camera, when somebody else drives |
+| D-pad ↓ | hold: drop a bag | radio page (time stops): point at a station to hear it, ✕ keeps it, ○ puts the old one back |
 | D-pad ← | tap: center the camera behind you; hold: look at a nearby landmark | same |
 | START | PDA | PDA |
 | SELECT | debug overlay | start / quit a side job |

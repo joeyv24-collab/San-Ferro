@@ -7,10 +7,10 @@
 namespace clip {
 enum { IDLE, WALK, JOG, RUN, AIMF, AIMB, AIML, AIMR, RUNSTART, RUNSTOP, PISTOL, SMG, SHOTGUN, PISTOLFIRE, SMGFIRE, SHOTGUNFIRE, DRAW, HOLSTER, GUARD,
        PUNCHL, PUNCHR, PUNCHX, HITF, HITB, FALLB, FALLF, GETUPB, GETUPF, DEATH, CARIN, CAROUT, CARJACK, CARINR, CAROUTR, CARJACKR, SURPRISED, ROLL, CROUCH, SNEAK, PICK, JIM, SMASH, CHOKE,
-       JOGSTOP, PIVOT, STEPTURN, WINDED, GRAB, HOLD, HOLDGUN, SHOVE, FRISK, BARGE, SLIDE, PICKUP, WHISTLE, HAIL, SLEEPER, MASKON, COUNT };
+       JOGSTOP, PIVOT, STEPTURN, WINDED, GRAB, HOLD, HOLDGUN, SHOVE, FRISK, BARGE, SLIDE, PICKUP, WHISTLE, HAIL, SLEEPER, MASKON, MASKOFF, RELOADP, RELOADM, RELOADS, GUNOUT, SHOUT, JAM, SHAKEOFF, DROPBAG, COUNT };
 static const char *NAME[COUNT] = {"Idle", "Walk", "Jog", "Run", "AimF", "AimB", "AimL", "AimR", "RunStart", "RunStop", "Pistol", "Smg", "Shotgun", "PistolFire", "SmgFire",
        "ShotgunFire", "Draw", "Holster", "Guard", "PunchL", "PunchR", "PunchX", "HitF", "HitB", "FallB", "FallF", "GetUpB", "GetUpF", "Death", "CarIn", "CarOut", "CarJack",
-       "CarInR", "CarOutR", "CarJackR", "Surprised", "Roll", "Crouch", "Sneak", "Pick", "Jim", "Smash", "Choke", "JogStop", "Pivot", "StepTurn", "Winded", "Grab", "Hold", "HoldGun", "Shove", "Frisk", "Barge", "Slide", "Pickup", "Whistle", "Hail", "Sleeper", "MaskOn"};
+       "CarInR", "CarOutR", "CarJackR", "Surprised", "Roll", "Crouch", "Sneak", "Pick", "Jim", "Smash", "Choke", "JogStop", "Pivot", "StepTurn", "Winded", "Grab", "Hold", "HoldGun", "Shove", "Frisk", "Barge", "Slide", "Pickup", "Whistle", "Hail", "Sleeper", "MaskOn", "MaskOff", "ReloadP", "ReloadM", "ReloadS", "GunOut", "Shout", "Jam", "ShakeOff", "DropBag"};
 static int id[COUNT];
 static void init(const Model &m) { for (int i = 0; i < COUNT; i++) id[i] = m.find(NAME[i]); }
 }
@@ -27,6 +27,7 @@ struct AnimIn {
     int oneN = 0, oneClip = 0; int bitN = 0, bitClip = 0;         // the game wants a clip played: with the whole body, or just from the waist up while she carries on
     int hold = 0;                                                 // got somebody by the neck: 1 bare hands, 2 with a gun out past their ear
     float look = 0, nod = 0, lookW = 0;                           // where her eyes are: turn and dip from straight ahead, and how much she cares
+    int reW = 0; float reT = 0;                                   // changing the magazine: which gun (0: no) and how far into its clip
     int extra = -1; float extraT = 0;                             // a clip the game drives directly (emotes, car doors)
 };
 
@@ -36,7 +37,7 @@ struct Animator {
     int part = -1; float partT = 0;                                                    // flinch on the move: chest and arms only
     int wasExtra = -1; bool wasAim = false, wasBusted = false;
     float phase = 0, crouchW = 0, sneakPh = 0, moveW = 0, aimW = 0, sprintT = 0, stillT = 1, fireT = 9, drawT = 9, holsterT = 9, guardT = 0, dir = 0, lastCool = 0, lx = 0, lz = 0;
-    int gun = 1, lastRoll = 0, lastPunch = 0, lastHit = 0, lastTurn = 0, lastOne = 0, lastBit = 0; float gunShow = 0, recoil = 0;
+    int gun = 1, lastRoll = 0, lastPunch = 0, lastHit = 0, lastTurn = 0, lastOne = 0, lastBit = 0; float gunShow = 0, recoil = 0; float reW = 0, reT = 0; int reGun = 1;   // reW: how much of her is busy with a magazine
     float jogT = 0, tired = 0, yawR = 0, lastYaw = 0, stepW = 0, stepPh = 0, holdW = 0, headY = 0, headP = 0; bool wasStill = true; int gunHold = 1;
     V3 vel = {0, 0, 0}, lean = {0, 0, 0}, leanV = {0, 0, 0};   // lean: x to her left, z forward, y shoulders ahead of the hips
 
@@ -152,9 +153,13 @@ struct Animator {
         float hl = M.len(id[HOLSTER]) / 1.2f;
         if (!in.aiming && holsterT < hl) { BonePose d; M.sample(d, id[HOLSTER], holsterT * 1.2f); M.mix(p, d, 1 - smooth((holsterT / hl - 0.55f) / 0.45f), true); }
         gunShow = in.hold == 2 ? 1.f : in.aiming ? (drawT < 0.07f ? 0.f : 1.f) : holsterT < 0.22f ? 1.f : 0.f;
+        // ---- changing the magazine: both hands, whatever the legs are up to
+        if (in.reW) { reGun = in.reW; reT = in.reT; } else if (reW > 0) reT += dt;
+        reW = clampf(reW + dt * (in.reW ? 11.f : -7.f), 0, 1);
+        if (reW > 0.001f) { BonePose r; const int c = id[RELOADP + reGun - 1]; M.sample(r, c, std::min(reT, M.len(c) - 0.002f)); M.mix(p, r, smooth(reW), true); if (reW > 0.3f) { gunShow = 1; gun = reGun; } }
         // ---- whole-body clips
         if (part >= 0) {
-            float L = M.len(id[part]); partT += dt;
+            float L = M.len(id[part]); partT += dt; if (part == GUNOUT && partT > 0.11f && partT < 0.80f) gunShow = 1;
             if (partT < L) { BonePose d; M.sample(d, id[part], partT); M.mix(p, d, part == HITF || part == HITB ? (1 - smooth(partT / L)) * 0.85f : smooth(partT / 0.07f) * smooth((L - partT) / std::min(0.22f, L * 0.4f)), true); } else part = -1;
         }
         if (full >= 0) {

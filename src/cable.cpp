@@ -155,9 +155,9 @@ void ride(const Input &in, float dt) {
         float ah = atan2f(crx * in.rx - cfx * in.ry, crz * in.rx - cfz * in.ry);
         P.h = ah; P.aimT = 0.3f;
         int w = weapons::inv.cur;
-        if (w != weapons::W_FISTS && weapons::inv.ammo[w] > 0 && weapons::inv.cool <= 0 && (in.held & B_R)) {
+        if (weapons::trigger((in.held & B_R) != 0)) {
             weapons::fire(w, P.x, P.z, P.y + 2.0f, ah, weapons::BY_PLAYER, c->id, 0.05f);
-            weapons::inv.ammo[w]--; weapons::inv.cool = 1.f / weapons::DEFS[w].rate;
+            weapons::spent();
         }
     } else P.h = wrapAngle(c->h + PI / 2 * rideSide);
     P.speed = 0; P.walkW = 0; P.idleT += dt; P.vx = c->vx; P.vz = c->vz;

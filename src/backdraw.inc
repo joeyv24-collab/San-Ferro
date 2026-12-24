@@ -36,5 +36,4 @@ static void drawStealthHUD() {
     rect2D(x + 60, y + 13, w - 84, 13, rgb(20, 16, 20)); rect2D(x + 62, y + 15, (w - 88) * clampf(top, 0, 1), 9, c); if (top < 0.02f) text2D(x + 68, y + 14, npcs.empty() ? "NOBODY HOME" : "UNSEEN", 1.5f, rgb(170, 200, 176), 255, 0, false);
     char b[48]; if (s.armT > 0 && !s.alarmOff) snprintf(b, sizeof b, "ALARM IN %d", (int)ceilf(s.armT)); else snprintf(b, sizeof b, s.alarmOff ? "ALARM DEAD" : s.L.back ? "ALARM ON" : "SILENT ALARM"); bool hot = s.armT > 0 && !s.alarmOff && fmodf(s.armT, 0.6f) < 0.3f;
     text2D(x + 18, y + 36, b, 1.6f, s.alarmOff ? rgb(110, 226, 140) : hot ? rgb(255, 80, 60) : rgb(255, 214, 120), 255, 0, false); const char *t = s.tapeGone ? "TAPES WIPED" : maskOn ? "MASKED" : "CAMERA ROLLING"; text2D(x + w - 14 - textWidth(t, 1.6f), y + 36, t, 1.6f, s.tapeGone || maskOn ? rgb(110, 226, 140) : rgb(255, 214, 120), 255, 0, false);
-    if (P.crouch && !npcs.empty()) hud::drawPrompt(SCREEN_W / 2, y + 74, "L: WHISTLE", 1.6f, 200);
 }

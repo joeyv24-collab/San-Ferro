@@ -1,23 +1,27 @@
-// Time-stopping pickers: a page of weapons and a wheel of crew orders. SQUARE: weapons, mask, hats. D-PAD RIGHT: the crew.
+// Time-stopping pickers: a page of weapons, a page of radio stations and a wheel of crew orders. SQUARE held: weapons, mask, hats. D-PAD RIGHT: the
+// crew. D-PAD DOWN in a car: the radio, and you hear each one as you go over it.
 // Two ways to use them, both work everywhere: tap to open, point with a stick, CROSS to pick, CIRCLE to close;
 // or hold the button, point, and let go.
 #include "game.h"
 #include "hud.h"
 #include "audio.h"
+#include "radio.h"
 namespace biz { void openQuickLook(); }
 #include <stdio.h>
 #include <string.h>
 
 namespace wheels {
 using namespace crew;
-enum { OFF, WEAPONS, CREWW };
+enum { OFF, WEAPONS, CREWW, RADIOP };
 static int mode = OFF, sel = -1, tab = 0, opener = 0;
 static float openT = 0, animT = 0, denyT = 0, hot[8]; static bool pointed = false, held = false, stale = false; static float staleA = 0;
 static WheelSlot S[8]; static int nS = 0;
 static const float PIE = 3.14159265f;
 
-static const int COLS = 3;   // the weapon page is a 3 x 2 grid
+static int cols() { return mode == RADIOP ? 4 : 3; }   // weapons: 3 x 2. Radio: 4 x 2
+static int radioWas = -1;
 bool active() { return mode != OFF; }
+int page() { return mode; }
 int used = 0;
 static void fillWeapons() {
     static char ammo[weapons::NW][32]; static const int IC[] = {IC_FIST, IC_PISTOL, IC_SMG, IC_SHOTGUN}; static const char *NAMES[] = {"FISTS", "PISTOL", "SMG", "SHOTGUN"};
@@ -32,20 +36,27 @@ static void fillWeapons() {
     S[5] = {"OUTFIT", "SWAP HATS AND GLASSES", 0, IC_HAT, true};
 }
 static int who() { int k = 0; if (tab >= 2) return econ::CREW; for (int i = 0; i < econ::CREW; i++) if (i != econ::who) { if (k == tab) return i; k++; } return econ::CREW; }
-static void fill() { if (mode == WEAPONS) fillWeapons(); else { nS = 8; wheelSlots(who(), S); } }
+static void fillRadio() {
+    static char vol[24]; const int n = std::min(audio::stationCount(), 6); nS = n + 2; for (int i = 0; i < n; i++) { const char *tag, *ti, *by; audio::radioAbout(i, tag, ti, by); S[i] = {audio::stationName(i), tag, i, 0, true}; }
+    snprintf(vol, sizeof vol, "RADIO VOLUME: %d OF 10", audio::volume(1)); S[n] = {"OFF", "JUST YOU AND THE ENGINE", 0, 0, true}; S[n + 1] = {"VOLUME", vol, 0, 0, true};
+}
+static void fill() { if (mode == RADIOP) fillRadio(); else if (mode == WEAPONS) fillWeapons(); else { nS = 8; wheelSlots(who(), S); } }
 static void open(int m, int btn) { mode = m; opener = btn; openT = animT = denyT = 0; pointed = false; held = stale = true; staleA = 99; sel = -1; for (float &h : hot) h = 0; fill(); audio::ui(0); }
+void openRadio() { if (!audio::stationCount()) return; open(RADIOP, B_DOWN); radioWas = audio::stationNow(); sel = radioWas < 0 ? nS - 2 : radioWas; audio::radioDial(true); }
 void openWeapons() { open(WEAPONS, controls::phys(B_SQUARE)); sel = weapons::inv.cur; }
 void openCrew() {
     int f = defaultFocus(), k = 0; tab = 0;
     for (int i = 0; i < econ::CREW; i++) if (i != econ::who) { if (i == f) tab = k; k++; }
     open(CREWW, B_RIGHT); sel = 1;
 }
-static void close(int snd) { mode = OFF; audio::ui(snd); }
+static void close(int snd) { if (mode == RADIOP) { audio::radioDial(false); if (snd == 2) audio::radioSet(radioWas); audio::radioShow(); } mode = OFF; audio::ui(snd); }
+static void listen() { if (sel <= nS - 2) audio::radioSet(sel == nS - 2 ? -1 : sel); }   // you hear it as you go over it
 static void pick() {
     if (sel < 0 || sel >= nS || !S[sel].ok) { denyT = 0.35f; audio::ui(2); return; }
-    int m = mode, i = sel, f = who(); close(1); used |= m == WEAPONS ? 1 : 2;
+    if (mode == RADIOP && sel == nS - 1) { audio::setVolume(1, audio::volume(1) + 1); audio::ui(0); return; }
+    int m = mode, i = sel, f = who(); if (m == RADIOP) listen(); close(1); used |= m == WEAPONS ? 1 : m == RADIOP ? 4 : 2; if (m == RADIOP) { P.dialT = 0.5f; return; }
     if (m == CREWW) { wheelPick(f, i); return; }
-    if (i < weapons::NW) { weapons::inv.cur = i; showPopup(S[i].name); }
+    if (i < weapons::NW) { const bool swap = weapons::inv.cur != i; weapons::inv.cur = i; showPopup(S[i].name); if (swap && i && P.car < 0 && P.downT <= 0 && P.speed < 9) bodyClip(P, "GunOut"), audio::reload(2); }
     else if (i == 4) rob::toggleMask(); else biz::openQuickLook();
 }
 void update(const Input &in, float dt) {
@@ -56,11 +67,11 @@ void update(const Input &in, float dt) {
     if (stale) {   // already running when you opened it: that direction isn't a choice until the stick moves
         if (!push) stale = false; else { float a = atan2f(x, -y); if (staleA > 9) staleA = a; if (fabsf(wrapAngle(a - staleA)) > 0.6f) stale = false; else push = false; }
     }
-    if (mode == WEAPONS) {   // Chinatown Wars on PSP: a page of what you're carrying, stick or d-pad to move, CROSS to pick
+    if (mode == WEAPONS || mode == RADIOP) {   // Chinatown Wars on PSP: a page of what you're carrying, stick or d-pad to move, CROSS to pick
         static float rep = 0; int dx = 0, dy = 0; if (sel < 0) sel = 0; rep -= dt;
         if (in.pressed & B_LEFT) dx = -1; else if (in.pressed & B_RIGHT) dx = 1; else if (in.pressed & B_UP) dy = -1; else if (in.pressed & B_DOWN) dy = 1;
         else if (!push) rep = 0; else if (rep <= 0) { if (fabsf(x) > fabsf(y)) dx = x > 0 ? 1 : -1; else dy = y > 0 ? 1 : -1; rep = 0.24f; }
-        if (dx || dy) { int c = sel % COLS, r = sel / COLS, rowsN = (nS + COLS - 1) / COLS; c = (c + dx + COLS) % COLS; r = (r + dy + rowsN) % rowsN; sel = std::min(r * COLS + c, nS - 1); pointed = true; }
+        if (dx || dy) { const int C = cols(), rowsN = (nS + C - 1) / C; int c = sel % C, r = sel / C; c = (c + dx + C) % C; r = (r + dy + rowsN) % rowsN; sel = std::min(r * C + c, nS - 1); pointed = true; }
     } else if (push) {
         float a = atan2f(x, -y); if (a < 0) a += 2 * PIE;   // clockwise from the top; a little stickiness round the current slice
         float st = 2 * PIE / nS; int n = (int)floorf(a / st + 0.5f) % nS;
@@ -69,10 +80,10 @@ void update(const Input &in, float dt) {
     } else if (!(in.pressed & B_RIGHT)) {
         if (in.pressed & B_DOWN) sel = (sel + 1) % nS; else if (in.pressed & (B_UP | B_LEFT)) sel = (sel + nS - 1) % nS;
     }
-    if (sel != was) audio::ui(5);
+    if (sel != was) { audio::ui(5); if (mode == RADIOP) listen(); }
     if (mode == CREWW && (in.pressed & (B_L | B_R))) { tab = (tab + ((in.pressed & B_R) ? 1 : 2)) % 3; fill(); audio::ui(0); }
     if (in.pressed & B_CROSS) { pick(); return; }
-    if ((in.pressed & (B_CIRCLE | B_START)) || (openT > 0.05f && (in.pressed & opener))) { close(2); return; }
+    if ((in.pressed & (B_CIRCLE | B_START)) || (openT > 0.05f && mode != RADIOP && (in.pressed & opener))) { close(2); return; }
     if (held && !(in.held & opener)) { held = false; if (openT > 0.25f && pointed && sel >= 0 && S[sel].ok) pick(); }   // held, pointed, let go
 }
 
@@ -128,7 +139,7 @@ static void drawWeaponPage(float dt) {
     hud::frame2D(X, Y, W, H, A); hud::plate2D(X - 12, Y - 24, "WEAPONS", A, 3.2f);
     for (int i = 0; i < nS; i++) {
         hot[i] = approach(hot[i], i == sel ? 1.f : 0.f, 14 * dt); bool ok = S[i].ok, s = i == sel, gun = i < weapons::NW, cur = gun && weapons::inv.cur == i;
-        float x = X + 18 + (i % COLS) * (TW + G) + (s && denyT > 0 ? sinf(denyT * 60) * 5 * denyT / 0.35f : 0), y = Y + 36 + (i / COLS) * (TH + G), e = 3 + 3 * hot[i];
+        float x = X + 18 + (i % 3) * (TW + G) + (s && denyT > 0 ? sinf(denyT * 60) * 5 * denyT / 0.35f : 0), y = Y + 36 + (i / 3) * (TH + G), e = 3 + 3 * hot[i];
         RGB bg = s ? (ok ? col : rgb(134, 123, 105)) : ok ? rgb(80, 65, 57) : rgb(48, 39, 34), fg = s ? rgb(29, 23, 21) : ok ? rgb(255, 255, 255) : rgb(125, 114, 98);
         rect2D(x - e, y - e, TW + 2 * e, TH + 2 * e, s ? rgb(255, 255, 255) : hud::INK, A); if (s) rect2D(x - 3, y - 3, TW + 6, TH + 6, hud::INK, A);
         rect2D(x, y, TW, TH, bg, A); hud::quad2D(x, y, x + TW * 0.45f, y, x + TW * 0.2f, y + TH, x, y + TH, mix(bg, rgb(255, 255, 255), 0.1f), A);   // a comic slash of light
@@ -144,8 +155,29 @@ static void drawWeaponPage(float dt) {
     }
     hud::drawPrompt(480, 500, "X: CHOOSE   O: CLOSE", 2.1f, A, 1); end2D();
 }
+static void fitted(float x, float y, const char *t, float size, float w, RGB c, uint8_t a) { const float s = std::min(size, w / std::max(1.f, textWidth(t, 1))); text2D(x, y + (size - s) * 3.5f, t, s, c, a, 0, false); }
+static void drawRadioPage(float dt) {   // a dashboard's worth of buttons, each in its station's colours, and what's on along the bottom
+    animT += dt; const float k = hud::easeOut(animT / 0.16f); const uint8_t A = (uint8_t)(255 * k); begin2D(); rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(21, 17, 15), (uint8_t)(120 * k));
+    const float TW = 190, TH = 116, G = 12, W = TW * 4 + G * 3 + 36, X = 480 - W / 2, Y = 74 + (1 - k) * 40, H = 398; hud::frame2D(X, Y, W, H, A); hud::plate2D(X - 12, Y - 24, "RADIO", A, 3.2f); const int on = audio::stationNow(), n = nS - 2;
+    for (int i = 0; i < nS; i++) {
+        hot[i] = approach(hot[i], i == sel ? 1.f : 0.f, 14 * dt); const bool s = i == sel, st = i < n; const RGB c = st ? radio::tint(i) : rgb(206, 189, 161); const float x = X + 18 + (i % 4) * (TW + G), y = Y + 36 + (i / 4) * (TH + G), e = 3 + 3 * hot[i];
+        const RGB bg = s ? c : mix(rgb(62, 51, 45), c, 0.10f), fg = s ? rgb(29, 23, 21) : rgb(255, 255, 255), ic = s ? rgb(29, 23, 21) : c;
+        rect2D(x - e, y - e, TW + 2 * e, TH + 2 * e, s ? rgb(255, 255, 255) : hud::INK, A); if (s) rect2D(x - 3, y - 3, TW + 6, TH + 6, hud::INK, A); rect2D(x, y, TW, TH, bg, A); hud::quad2D(x, y, x + TW * 0.45f, y, x + TW * 0.2f, y + TH, x, y + TH, mix(bg, rgb(255, 255, 255), 0.1f), A);
+        if (!s) rect2D(x, y, 6, TH, c, A);
+        if (st) for (int b = 0; b < 9; b++) { const bool live = i == on; const float h = live ? 8 + 40 * radio::beat(b + i * 3) : 6 + 4 * ((b * 7 + i * 5) % 5); rect2D(x + TW / 2 - 60 + b * 13.5f, y + 68 - h, 9, h, ic, live || s ? A : (uint8_t)(A * 0.55f)); }
+        else if (i == n) { circle2D(x + TW / 2, y + 42, 23, ic, A, 28); circle2D(x + TW / 2, y + 42, 16, bg, A, 28); rect2D(x + TW / 2 - 9, y + 14, 18, 18, bg, A); rect2D(x + TW / 2 - 3.5f, y + 14, 7, 26, ic, A); }
+        else for (int b = 0; b < 10; b++) { const float h = 8 + b * 4.2f; rect2D(x + TW / 2 - 66 + b * 13.5f, y + 66 - h, 9, h, ic, b < audio::volume(1) ? A : (uint8_t)(A * 0.28f)); }
+        fitted(x + 12, y + TH - 32, S[i].name, 2.0f, TW - 22, fg, A);
+        if (i == (on < 0 ? n : on)) { hud::slant2D(x + TW - 46, y + 7, 40, 17, 4, hud::INK, A); text2D(x + TW - 36, y + 11, "ON", 1.2f, c, A, 0, false); }
+    }
+    const float y = Y + 296; const bool st = sel >= 0 && sel < n; const RGB c = st ? radio::tint(sel) : rgb(206, 189, 161); rect2D(X, y, W, H - 296, rgb(26, 21, 18), A); rect2D(X, y, W, 4, c, A);
+    if (sel >= 0) { fitted(X + 20, y + 16, S[sel].name, 3.2f, W / 2 - 30, c, A); fitted(X + 20, y + 52, S[sel].text, 1.8f, W / 2 - 30, rgb(226, 207, 176), A); }
+    if (st) { const char *tag, *ti, *by; audio::radioAbout(sel, tag, ti, by); text2D(X + W / 2 + 18, y + 18, "PLAYING NOW", 1.4f, rgb(166, 150, 126), A, 0, false); fitted(X + W / 2 + 18, y + 36, ti, 2.2f, W / 2 - 40, rgb(255, 255, 255), A); fitted(X + W / 2 + 18, y + 62, by, 1.7f, W / 2 - 40, c, A); }
+    hud::drawPrompt(480, 500, sel == nS - 1 ? "X: TURN IT UP   O: CLOSE" : "X: KEEP THIS ONE   O: NEVER MIND", 2.1f, A, 1); end2D();
+}
 void draw(float dt) {
     if (mode == OFF) return;
+    if (mode == RADIOP) { drawRadioPage(dt); return; }
     if (mode == WEAPONS) { drawWeaponPage(dt); return; }
     animT += dt; float k = clampf(animT / 0.14f, 0, 1); k = 1 - (1 - k) * (1 - k);
     uint8_t A = (uint8_t)(255 * k); const float cx = 480, cy = 256; float grow = 0.86f + 0.14f * k;

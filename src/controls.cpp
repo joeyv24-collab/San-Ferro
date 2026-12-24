@@ -8,7 +8,7 @@ namespace controls {
 static const uint32_t BIT[6] = {B_CROSS, B_CIRCLE, B_SQUARE, B_TRIANGLE, B_L, B_R};
 static const int GLYPH[6] = {hud::BG_CROSS, hud::BG_CIRC, hud::BG_SQ, hud::BG_TRI, hud::BG_L, hud::BG_R};
 static const char *BNAME[6] = {"X", "CIRCLE", "SQUARE", "TRIANGLE", "L", "R"};
-static const char *JOB[2][6] = {{"SPRINT", "CROUCH / TWICE: ROLL", "WEAPONS", "USE / STEAL A CAR", "LOCK ON", "SHOOT / PUNCH"}, {"HANDBRAKE", "NITRO", "WEAPONS", "GET OUT", "BRAKE / REVERSE", "GAS"}};
+static const char *JOB[2][6] = {{"SPRINT", "ROLL / HOLD: CROUCH", "RELOAD / HOLD: WEAPONS", "USE / STEAL A CAR", "LOCK ON / SHOUT / WHISTLE", "SHOOT / PUNCH"}, {"HANDBRAKE", "NITRO", "RELOAD / HOLD: WEAPONS", "GET OUT", "BRAKE / REVERSE", "GAS"}};
 static uint8_t map_[2][6] = {{0, 1, 2, 3, 4, 5}, {0, 1, 2, 3, 4, 5}};   // job -> real button
 static bool toggleSprint = false, running = false; static float idle = 0;
 static int col = 0, row = 0; static bool waiting = false; static float blink = 0;
@@ -63,8 +63,8 @@ void drawPage() {
             else text2D(x + 16, y + 3, "RESET EVERYTHING", 2.1f, t, 255, 0, false);
         }
     }
-    static const char *FIX[] = {"L STICK: MOVE / STEER", "R STICK: AIM", "D-PAD RIGHT: CREW WHEEL", "D-PAD LEFT: CENTER CAMERA", "D-PAD UP, HOLD: OUTFIT", "D-PAD DOWN, HOLD: DROP BAG", "SELECT: SIDE JOB IN A WORK VEHICLE"};
-    for (int i = 0; i < 7; i++) text2D(56 + (i % 3) * 300, 386 + (i / 3) * 22, FIX[i], 1.6f, INK, 255, 0, false);
+    static const char *FIX[] = {"L STICK: MOVE / STEER", "R STICK: AIM", "D-PAD RIGHT: CREW WHEEL", "D-PAD LEFT: CENTER CAMERA", "D-PAD UP, HOLD: MASK", "D-PAD DOWN: RADIO IN A CAR", "D-PAD DOWN, HOLD: DROP BAG", "SELECT: SIDE JOB IN A WORK VEHICLE"};
+    for (int i = 0; i < 8; i++) text2D(56 + (i % 3) * 300, 386 + (i / 3) * 22, FIX[i], 1.6f, INK, 255, 0, false);
     text2D(56, 454, "MENUS ALWAYS USE X TO PICK AND CIRCLE TO GO BACK", 1.5f, DIM, 255, 0, false);
     hud::drawPrompt(904, 452, waiting ? "START: CANCEL" : "X: CHANGE", 1.8f, 255, 2, DIM, false);
 }
