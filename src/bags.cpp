@@ -48,7 +48,7 @@ void update(float dt, const Input &in, bool &used) {
             if ((int)mine.size() >= econ::MAX_CARRY) showPopup("HANDS FULL - 2 BAGS MAX");
             else {
                 mine.push_back(ground[i].b);
-                audio::bag(true); char b[48]; snprintf(b, sizeof b, ground[i].fromDeath ? "GOT YOUR BAG BACK ($%d)" : "PICKED UP BAG ($%d)", econ::value(ground[i].b)); showPopup(b);
+                audio::bag(true); bodyClip(P, "Pickup"); char b[48]; snprintf(b, sizeof b, ground[i].fromDeath ? "GOT YOUR BAG BACK ($%d)" : "PICKED UP BAG ($%d)", econ::value(ground[i].b)); showPopup(b);
                 ground.erase(ground.begin() + i);
             }
         }

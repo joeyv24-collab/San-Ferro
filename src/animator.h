@@ -6,10 +6,11 @@
 
 namespace clip {
 enum { IDLE, WALK, JOG, RUN, AIMF, AIMB, AIML, AIMR, RUNSTART, RUNSTOP, PISTOL, SMG, SHOTGUN, PISTOLFIRE, SMGFIRE, SHOTGUNFIRE, DRAW, HOLSTER, GUARD,
-       PUNCHL, PUNCHR, PUNCHX, HITF, HITB, FALLB, FALLF, GETUPB, GETUPF, DEATH, CARIN, CAROUT, CARJACK, CARINR, CAROUTR, CARJACKR, SURPRISED, ROLL, CROUCH, SNEAK, PICK, JIM, SMASH, CHOKE, COUNT };
+       PUNCHL, PUNCHR, PUNCHX, HITF, HITB, FALLB, FALLF, GETUPB, GETUPF, DEATH, CARIN, CAROUT, CARJACK, CARINR, CAROUTR, CARJACKR, SURPRISED, ROLL, CROUCH, SNEAK, PICK, JIM, SMASH, CHOKE,
+       JOGSTOP, PIVOT, STEPTURN, WINDED, GRAB, HOLD, HOLDGUN, SHOVE, FRISK, BARGE, SLIDE, PICKUP, WHISTLE, HAIL, SLEEPER, MASKON, COUNT };
 static const char *NAME[COUNT] = {"Idle", "Walk", "Jog", "Run", "AimF", "AimB", "AimL", "AimR", "RunStart", "RunStop", "Pistol", "Smg", "Shotgun", "PistolFire", "SmgFire",
        "ShotgunFire", "Draw", "Holster", "Guard", "PunchL", "PunchR", "PunchX", "HitF", "HitB", "FallB", "FallF", "GetUpB", "GetUpF", "Death", "CarIn", "CarOut", "CarJack",
-       "CarInR", "CarOutR", "CarJackR", "Surprised", "Roll", "Crouch", "Sneak", "Pick", "Jim", "Smash", "Choke"};
+       "CarInR", "CarOutR", "CarJackR", "Surprised", "Roll", "Crouch", "Sneak", "Pick", "Jim", "Smash", "Choke", "JogStop", "Pivot", "StepTurn", "Winded", "Grab", "Hold", "HoldGun", "Shove", "Frisk", "Barge", "Slide", "Pickup", "Whistle", "Hail", "Sleeper", "MaskOn"};
 static int id[COUNT];
 static void init(const Model &m) { for (int i = 0; i < COUNT; i++) id[i] = m.find(NAME[i]); }
 }
@@ -22,19 +23,25 @@ struct AnimIn {
     float downLeft = 0;        // seconds until she's back in control
     float cool = 0;            // weapon cooldown: a jump upward means she just fired
     int punchN = 0, punchKind = 0, hitN = 0, rollN = 0; float hitDir = 0;   // counters tick when it happens; hitDir = where it came from, relative to her facing
+    int turnN = 0;                                                // doubled back at a run
+    int oneN = 0, oneClip = 0; int bitN = 0, bitClip = 0;         // the game wants a clip played: with the whole body, or just from the waist up while she carries on
+    int hold = 0;                                                 // got somebody by the neck: 1 bare hands, 2 with a gun out past their ear
+    float look = 0, nod = 0, lookW = 0;                           // where her eyes are: turn and dip from straight ahead, and how much she cares
     int extra = -1; float extraT = 0;                             // a clip the game drives directly (emotes, car doors)
 };
 
 struct Animator {
-    BonePose cur, from; float fade = 1, fadeLen = 0.1f; bool started = false;
+    BonePose cur, prev; float pend = 0, dt0 = 0; Carry<MAXBONES> carry; bool started = false;
     int full = -1; float fullT = 0, fullRate = 1; bool lying = false, onBack = true;   // one-shot clip that takes the whole body
     int part = -1; float partT = 0;                                                    // flinch on the move: chest and arms only
     int wasExtra = -1; bool wasAim = false, wasBusted = false;
     float phase = 0, crouchW = 0, sneakPh = 0, moveW = 0, aimW = 0, sprintT = 0, stillT = 1, fireT = 9, drawT = 9, holsterT = 9, guardT = 0, dir = 0, lastCool = 0, lx = 0, lz = 0;
-    int gun = 1, lastRoll = 0, lastPunch = 0, lastHit = 0; float gunShow = 0, recoil = 0;
+    int gun = 1, lastRoll = 0, lastPunch = 0, lastHit = 0, lastTurn = 0, lastOne = 0, lastBit = 0; float gunShow = 0, recoil = 0;
+    float jogT = 0, tired = 0, yawR = 0, lastYaw = 0, stepW = 0, stepPh = 0, holdW = 0, headY = 0, headP = 0; bool wasStill = true; int gunHold = 1;
+    V3 vel = {0, 0, 0}, lean = {0, 0, 0}, leanV = {0, 0, 0};   // lean: x to her left, z forward, y shoulders ahead of the hips
 
     float blinkT = 2, hurtT = 9, talkT = 0; V3 hairP = {0, 0, 0}, hairV = {0, 0, 0}; float lastH = 0;
-    void cross(float len) { from = cur; fade = 0; fadeLen = len; }
+    void cross(float len) { pend = len; }   // from here the old movement only carries over (Carry, model.h)
     void play(int c, float rate, float blend) { cross(blend); full = c; fullT = 0; fullRate = rate; part = -1; }
     // a cycle's phase is driven by the ground covered, so feet don't skate whatever the speed or leg length
     static void add(const Model &M, BonePose &p, float &sum, int c, float ph, float w) {
@@ -45,13 +52,19 @@ struct Animator {
     void update(Model &M, const AnimIn &in, float dt) {
         using namespace clip;
         if (M.anims.empty()) return;
-        if (!started) { started = true; lx = in.x; lz = in.z; lastPunch = in.punchN; lastRoll = in.rollN; lastHit = in.hitN; M.sample(cur, id[IDLE], in.idleT); }
+        if (!started) { started = true; lx = in.x; lz = in.z; lastPunch = in.punchN; lastRoll = in.rollN; lastHit = in.hitN; lastTurn = in.turnN; lastOne = in.oneN; lastBit = in.bitN; lastYaw = in.h; M.sample(cur, id[IDLE], in.idleT); prev = cur; }
         float sp = in.speed / in.unit;                                   // model units a second
         // which way is she going, relative to where she's facing
         float mx = in.x - lx, mz = in.z - lz; lx = in.x; lz = in.z; float md = mx * mx + mz * mz;
         if (dt > 0 && md > 1e-5f && md < 4 && in.speed > 0.5f) dir += wrapAngle(wrapAngle(atan2f(mx, mz) - in.h) - dir) * clampf(14 * dt, 0, 1);
         else if (in.speed < 0.5f) dir = 0;
         dir = wrapAngle(dir);
+        if (dt > 1e-4f) {   // how hard she's being thrown about: speeding up, stopping, cornering. She leans against it
+            const bool jump = md > 16; const V3 v = {jump ? 0.f : mx / dt, 0, jump ? 0.f : mz / dt}, a = (v - vel) * std::min(12.f, 1 / dt); if (jump) vel = v; else vel = vel + (v - vel) * clampf(12 * dt, 0, 1);
+            const float w = clampf(wrapAngle(in.h - lastYaw) / dt, -14, 14), c = cosf(in.h), s = sinf(in.h); lastYaw = in.h; yawR += (w - yawR) * clampf(14 * dt, 0, 1); const bool free = !in.down && !in.dead && in.extra < 0 && !in.busted && !jump;
+            const float g = free ? 0.0062f * clampf(in.speed / 4, 0.25f, 1) : 0; const V3 want = {clampf((a.x * c - a.z * s) * g, -0.20f, 0.20f), free ? clampf(yawR * 0.05f, -0.30f, 0.30f) : 0, clampf((a.x * s + a.z * c) * g, -0.15f, 0.17f)};
+            float left = std::min(dt, 0.06f); while (left > 0) { const float h = std::min(left, 0.0125f); left -= h; leanV = leanV + ((want - lean) * 120.f - leanV * 15.f) * h; lean = lean + leanV * h; }
+        }
         moveW = approach(moveW, in.speed > 0.35f ? 1.f : 0.f, (in.speed > 0.35f ? 9 : 7) * dt);
 
         // ---- events
@@ -74,26 +87,36 @@ struct Animator {
             if (fullT > L || (fullT > L * 0.72f && in.speed > 0.5f)) { cross(0.14f); full = -1; lying = false; }   // run out of it if she's already moving
         }
         if (in.punchN != lastPunch) { lastPunch = in.punchN; play(in.punchKind == 2 ? PUNCHX : in.punchKind == 1 ? PUNCHR : PUNCHL, 1.f, 0.05f); guardT = 1.1f; }
-        if (in.rollN != lastRoll) { lastRoll = in.rollN; if (id[ROLL] >= 0) play(ROLL, 1.05f, 0.04f); }
+        if (in.rollN != lastRoll) { lastRoll = in.rollN; play(ROLL, 1.05f, 0.05f); }
+        if (in.oneN != lastOne) { lastOne = in.oneN; play(in.oneClip, 1.f, 0.07f); }
+        if (in.bitN != lastBit) { lastBit = in.bitN; part = in.bitClip; partT = 0; }
+        if (in.turnN != lastTurn) { lastTurn = in.turnN; if (!lost && !in.aiming && !in.hold && !in.crouch && in.extra < 0 && (full < 0 || full == RUNSTART || full == PIVOT)) { play(PIVOT, 1.f, 0.07f); sprintT = jogT = 0; } }
         if (in.speed > 8.6f) sprintT += dt; else if (in.speed > 6.6f) sprintT = std::max(0.f, sprintT - 2 * dt);
-        if (!lost && !in.aiming && full < 0 && in.extra < 0) {
-            if (sprintT > 0.25f && in.speed < 6.4f) { play(RUNSTOP, 1.f, 0.05f); sprintT = 0; }
-            else if (stillT > 0.15f && in.speed > 4.f) { play(RUNSTART, 1.f, 0.05f); phase = 0.02f; }
+        if (in.speed > 5.f) jogT += dt;
+        tired = clampf(tired + (in.speed > 8.6f ? dt / 7 : -dt / (in.speed < 0.5f ? 5.5f : 9.f)), 0, 1);
+        const bool plain = !lost && !in.aiming && !in.hold && !in.crouch && full < 0 && in.extra < 0;
+        if (plain) {
+            if (sprintT > 0.25f && in.speed < 5.4f) { play(RUNSTOP, 1.f, 0.08f); sprintT = jogT = 0; }
+            else if (jogT > 0.25f && in.speed < 1.7f) { play(JOGSTOP, 1.f, 0.08f); jogT = 0; }
+            else if (stillT > 0.15f && in.speed > 4.f) { play(RUNSTART, 1.f, 0.07f); phase = 0.02f; }
         }
+        if (wasStill && in.speed > 0.4f && full != RUNSTART) phase = dir > PI / 2 || dir < -PI / 2 ? 0.72f : 0.22f;   // first step: feet together, one coming through
+        wasStill = in.speed < 0.4f; if (in.speed < 1.7f) jogT = 0;
         stillT = in.speed < 0.4f ? stillT + dt : 0;
-        if (in.speed < 6.4f) sprintT = 0;
+        if (in.speed < 5.4f) sprintT = 0;
         if (in.aiming) { if (!wasAim && aimW < 0.3f) drawT = 0; gun = in.weapon < 1 ? 1 : in.weapon; holsterT = 9; }
         else if (wasAim) holsterT = 0;
         wasAim = in.aiming;
         if (in.cool > lastCool + 0.02f && in.aiming) { fireT = 0; drawT = 9; aimW = std::max(aimW, 0.7f); }
         lastCool = in.cool;
-        if (in.extra != wasExtra) { cross(in.extra >= 0 && wasExtra >= 0 ? 0.08f : 0.12f); wasExtra = in.extra; }
+        if (in.extra != wasExtra) { cross(in.extra >= 0 && wasExtra >= 0 ? 0.09f : 0.13f); wasExtra = in.extra; }
         if (in.busted != wasBusted) { cross(0.18f); wasBusted = in.busted; }
 
         // ---- legs (and everything, when nothing else is going on)
         BonePose p; float sum = 0;
         aimW = approach(aimW, in.aiming ? 1.f : 0.f, (in.aiming ? 9 : 5) * dt); guardT = std::max(0.f, guardT - dt);
-        float turnW = std::max(aimW, in.speed > 0.5f && fabsf(dir) > 0.9f ? 1.f : 0.f), stride = 1;
+        holdW = approach(holdW, in.hold && !lost ? 1.f : 0.f, 7 * dt); if (in.hold) gunHold = in.hold;
+        float turnW = std::max(std::max(aimW, holdW), in.speed > 0.5f && fabsf(dir) > 0.9f ? 1.f : 0.f), stride = 1;
         {
             BonePose loco; float c = cosf(dir), s = sinf(dir), s2 = 0;
             float wRun = smooth((in.speed - 7.8f) / 1.8f), wJog = smooth((in.speed - 3.7f) / 1.8f) * (1 - wRun), wWalk = 1 - wJog - wRun;
@@ -104,6 +127,10 @@ struct Animator {
             BonePose idle; M.sample(idle, id[IDLE], in.idleT);
             if (guardT > 0 && aimW < 0.5f) { BonePose g; M.sample(g, id[GUARD], in.idleT); M.mix(idle, g, clampf(guardT * 3, 0, 1)); }
             if (aimW > 0) { BonePose st; M.sample(st, id[PISTOL + gun - 1], in.idleT); M.mix(idle, st, aimW); }
+            stepW = approach(stepW, in.speed < 0.5f && fabsf(yawR) > 1.1f && in.extra < 0 && !in.crouch ? 1.f : 0.f, (fabsf(yawR) > 1.1f ? 11 : 6) * dt);
+            if (stepW > 0.001f) { stepPh += fabsf(yawR) * dt / 1.7f + 0.8f * dt; stepPh -= floorf(stepPh); BonePose st; M.sample(st, id[STEPTURN], stepPh * M.len(id[STEPTURN])); if (aimW > 0.5f || holdW > 0.5f) { BonePose keep = idle; M.mix(st, keep, 1, true); } M.mix(idle, st, smooth(stepW)); }   // feet follow round in little steps
+            if (tired > 0.38f && stillT > 0.35f && aimW < 0.1f && holdW < 0.1f && !in.crouch) { BonePose w; M.sample(w, id[WINDED], in.idleT); M.mix(idle, w, smooth((tired - 0.38f) / 0.22f) * smooth((stillT - 0.35f) / 0.4f)); }
+            if (holdW > 0) { BonePose h; M.sample(h, id[gunHold == 2 ? HOLDGUN : HOLD], in.idleT); M.mix(idle, h, holdW); }
             p = idle; M.mix(p, loco, smooth(moveW)); (void)sum;
             crouchW = approach(crouchW, in.crouch && !lost ? 1.f : 0.f, 6.5f * dt);
             if (crouchW > 0.001f && id[CROUCH] > 0) {   // down low: the same blend again with the sneaking clips, eased in over the standing ones
@@ -111,6 +138,7 @@ struct Animator {
                 M.sample(step, id[SNEAK], sneakPh * M.len(id[SNEAK])); M.mix(low, step, smooth(moveW)); M.mix(p, low, smooth(crouchW));
             }
         }
+        if (holdW > 0.001f) { BonePose h; M.sample(h, id[gunHold == 2 ? HOLDGUN : HOLD], in.idleT); M.mix(p, h, smooth(holdW), true); }
         // ---- the gun arm(s) on top
         fireT += dt; drawT += dt; holsterT += dt; gunShow = 0; recoil = 0;
         if (aimW > 0.001f) {
@@ -123,16 +151,16 @@ struct Animator {
         }
         float hl = M.len(id[HOLSTER]) / 1.2f;
         if (!in.aiming && holsterT < hl) { BonePose d; M.sample(d, id[HOLSTER], holsterT * 1.2f); M.mix(p, d, 1 - smooth((holsterT / hl - 0.55f) / 0.45f), true); }
-        gunShow = in.aiming ? (drawT < 0.07f ? 0.f : 1.f) : holsterT < 0.22f ? 1.f : 0.f;
+        gunShow = in.hold == 2 ? 1.f : in.aiming ? (drawT < 0.07f ? 0.f : 1.f) : holsterT < 0.22f ? 1.f : 0.f;
         // ---- whole-body clips
         if (part >= 0) {
             float L = M.len(id[part]); partT += dt;
-            if (partT < L) { BonePose d; M.sample(d, id[part], partT); M.mix(p, d, (1 - smooth(partT / L)) * 0.85f, true); } else part = -1;
+            if (partT < L) { BonePose d; M.sample(d, id[part], partT); M.mix(p, d, part == HITF || part == HITB ? (1 - smooth(partT / L)) * 0.85f : smooth(partT / 0.07f) * smooth((L - partT) / std::min(0.22f, L * 0.4f)), true); } else part = -1;
         }
         if (full >= 0) {
             fullT += dt * fullRate; int a = id[full]; float L = M.len(a);
-            bool hold = lying || floored; bool roll = full == ROLL, run = !roll && (full == RUNSTOP || full == HITF || full == HITB || full >= PUNCHL);
-            if (!hold && (fullT >= L || (run && in.speed > 1.5f && fullT > L * 0.5f) || (in.aiming && !roll && fullT > 0.1f) || in.extra >= 0 || in.busted)) { cross(full == RUNSTART ? 0.10f : 0.14f); full = -1; }
+            bool hold = lying || floored; bool roll = full == ROLL || full == SLIDE || full == GRAB || full == SHOVE || full == FRISK || full == SLEEPER, run = full == RUNSTOP || full == HITF || full == HITB || full == PUNCHL || full == PUNCHR || full == PUNCHX, stop = full == JOGSTOP && in.speed > 2.6f;
+            if (!hold && (fullT >= L || (run && in.speed > 1.5f && fullT > L * 0.5f) || stop || (in.aiming && !roll && fullT > 0.1f) || in.extra >= 0 || in.busted)) { if (full == RUNSTART || full == PIVOT || full == SLIDE) phase = 0.04f; else if (full == ROLL) phase = 0.0f; cross(full == RUNSTART || full == PIVOT ? 0.08f : 0.13f); full = -1; }
             else M.sample(p, a, fullT);
             if (hold || roll) gunShow = 0;
         }
@@ -140,10 +168,23 @@ struct Animator {
             if (in.busted) { M.sample(p, id[SURPRISED], 0.9f); gunShow = 0; }
             else if (in.extra >= 0) { M.sample(p, in.extra, in.extraT); gunShow = 0; }
         }
-        fade += dt;
-        if (fade < fadeLen) M.mix(p, from, 1 - smooth(fade / fadeLen));
-        cur = p; expression(M, in, dt, floored); hairSway(M, in, dt, sp); M.set(cur);
+        body(M, in, p, dt);
+        const int nb = (int)M.bones.size(); if (pend > 0) { carry.start(nb, cur.q, cur.o, prev.q, prev.o, dt0, p.q, p.o, pend); pend = 0; }
+        carry.apply(nb, p.q, p.o, dt); if (dt > 1e-4f) { prev = cur; cur = p; dt0 = dt; } expression(M, in, dt, floored); hairSway(M, in, dt, sp); M.set(cur);
     }
+    // on top of whatever clip is playing: her weight going into a turn or a stop, her chest working when she's out of breath, and her eyes.
+    // None of it knows anything about the model but which bones are legs, back, neck and head
+    void body(Model &M, const AnimIn &in, BonePose &p, float dt) {
+        const bool off = in.down || in.dead || in.extra >= 0 || full == clip::ROLL || full == clip::SLIDE || lying; const float w = lookOn = approach(lookOn, off ? 0.f : 1.f, 6 * dt);
+        const float ahead = clampf(yawR * 0.085f, -0.42f, 0.42f), ly = in.lookW > 0 ? clampf(in.look, -1.15f, 1.15f) * in.lookW + ahead * (1 - in.lookW) : ahead, lp = in.nod * in.lookW, k = clampf(8.5f * dt, 0, 1);
+        headY += (ly - headY) * k; headP += (lp - headP) * k; const float puff = tired * (0.030f + 0.016f * moveW) * sinf(in.idleT * lerpf(5.5f, 9.5f, tired)) * (1 - moveW * 0.4f);
+        const V3 L = lean * w; const float hy = headY * w, hp = headP * w; if (fabsf(L.x) + fabsf(L.y) + fabsf(L.z) + fabsf(hy) + fabsf(hp) + fabsf(puff) < 0.002f) return;
+        //                          legs  low back  back   chest  neck   head
+        static const float RL[6] = {0.55f, 0.75f, 1.05f, 1.25f, 0.80f, 0.35f}, PT[6] = {0.50f, 0.80f, 1.10f, 1.35f, 0.75f, 0.25f}, YW[6] = {-0.10f, 0.20f, 0.60f, 1.00f, 0.80f, 0.60f}, LK[6] = {0, 0.03f, 0.08f, 0.16f, 0.55f, 0.92f}, PF[6] = {0, -0.3f, 0.5f, 1, 0.4f, -0.2f};
+        Quat q[6]; for (int i = 0; i < 6; i++) q[i] = qmul(qexp({0, L.y * YW[i] + hy * LK[i], 0}), qexp({L.z * PT[i] + hp * LK[i] + puff * PF[i], 0, -L.x * RL[i]}));
+        const V3 h = M.bones[0].head; p.o[0] = qrot(q[0], h + p.o[0]) - h; for (size_t i = 0; i < M.bones.size(); i++) p.q[i] = qmul(q[M.bones[i].part], p.q[i]);
+    }
+    float lookOn = 1;
     // which cells of the face strips to show. eyes: 0 open 2 shut 3 smiling 4 wide 5 angry 6 soft 7 wince   mouth: 0 flat 1 smile 2 open 3 "o" 4/5 grin 6 frown 7 smirk 9 wobble 10 line 12 teeth
     void expression(Model &M, const AnimIn &in, float dt, bool floored) {
         using namespace clip;
@@ -188,5 +229,5 @@ struct Animator {
         hairP.z = clampf(hairP.z, -0.34f, 0.05f); hairP.x = clampf(hairP.x, -0.26f, 0.26f);
         M.sway = hairP;
     }
-    void respawn() { full = -1; part = -1; lying = false; fade = 1; aimW = 0; sprintT = 0; stillT = 1; }
+    void respawn() { full = -1; part = -1; lying = false; pend = 0; carry.left = 0; tired = 0; aimW = 0; sprintT = 0; stillT = 1; }
 };

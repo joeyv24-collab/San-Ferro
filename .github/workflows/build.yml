@@ -203,6 +203,27 @@ jobs:
           printf '0 time 13\n1 weather 0\n3 tp 2700 1300\n5 car 2\n7 enter\n20 drivetest\n24 quit\n' > drive.txt
           SF_LOG=1 SF_SAVE=drive.sav SF_SCRIPT=drive.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee drive.log
           test $(grep "^DRIVE .*flick" drive.log | awk '{for(i=1;i<=NF;i++){if($i=="angle"){a=$(i+1);i=NF}} o=0; for(i=1;i<=NF;i++) if($i=="out") {split($(i+2),q,"s"); o=q[1]} if(a>=10&&a<=60&&o>0&&o<1.5&&$NF==0&&!(/Vela|Feroce/&&a<38)&&!(/Mule|Engine|Ambulance/&&a>28))n++} END{print n+0}') -eq 9
+          # moves: creep up, grab, empty his pockets, put him to sleep; shove one; shoot past one; over a bonnet; out of a moving car
+          cr='20 hold circle\n22 release circle\n'; tr='50 hold triangle\n52 release triangle\n'
+          printf "0 time 13\n1 weather 0\n3 tp 2700 1300\n${cr}40 victim 0\n${tr}72 grabstat\n74 hold square\n76 release square\n104 grabstat\n110 hold triangle\n112 release triangle\n190 grabstat\n192 quit\n" > grab.txt
+          SF_LOG=1 SF_SAVE=grab.sav SF_SCRIPT=grab.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee grab.log
+          grep -q "GRAB st 2 .* held 1 " grab.log && grep -q "GRAB st 0 .* held 0 asleep 1 .* stars 0 " grab.log && test $(grep "^GRAB" grab.log | sed 's/.*money \([0-9]*\).*/\1/' | sed -n '2p') -gt $(grep "^GRAB" grab.log | sed 's/.*money \([0-9]*\).*/\1/' | sed -n '1p')
+          printf "0 time 13\n1 weather 0\n3 tp 2700 1300\n${cr}40 victim 0\n${tr}80 hold l\n82 release l\n96 grabstat\n98 quit\n" > shove.txt
+          SF_LOG=1 SF_SAVE=shove.sav SF_SCRIPT=shove.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee shove.log
+          grep -q "GRAB st 0 .* held 0 asleep 0 down 1 " shove.log
+          printf "0 time 13\n1 weather 0\n3 tp 2700 1300\n${cr}40 victim 3\n${tr}460 grabstat\n462 quit\n" > loose.txt   # a hard nut doesn't stay put for ever
+          SF_LOG=1 SF_SAVE=loose.sav SF_SCRIPT=loose.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee loose.log
+          grep -q "THEY GOT LOOSE" loose.log
+          printf '0 time 13\n1 weather 0\n3 tp 2700 1300\n6 car 0\n8 victim 0\n9 tp 2705.4 1294.2\n10 stick 0 -1\n11 stick -1 0\n11 hold cross\n22 grabstat\n26 grabstat\n30 grabstat\n34 grabstat\n60 grabstat\n62 quit\n' > slide.txt
+          SF_LOG=1 SF_SAVE=slide.sav SF_SCRIPT=slide.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee slide.log
+          grep -q "GRAB .* slide 1 " slide.log && tail -1 slide.log | grep -q "slide 0 "
+          printf '0 time 13\n1 weather 0\n3 tp 2700 1300\n5 car 2\n7 enter  \n10 hold r\n70 hold triangle\n72 release triangle\n72 release r\n74 grabstat\n130 grabstat\n132 quit\n' > bail.txt
+          SF_LOG=1 SF_SAVE=bail.sav SF_SCRIPT=bail.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee bail.log
+          grep -q "GHOST RIDING THE WHIP" bail.log && grep -q "GRAB .* car -1 .* doors 1" bail.log && ! tail -1 bail.log | grep -q "hp 0 "
+          # a different body in Nexa's slot, with next to no clips of its own, still knows every move
+          printf '0 time 13\n4 swapto 2\n40 quit\n' > bare.txt
+          SF_BARE=1 SF_LOG=1 SF_SAVE=bare.sav SF_SCRIPT=bare.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee bare.log
+          test $(grep "^ADOPT 2" bare.log | awk '{print $4}') -gt 60
           # fists: two jabs and a big one floors him; the rest keep coming
           printf '0 time 13\n1 weather 0\n3 tp 2700 1300\n10 hold down\n12 release down\n30 brawl 3\n60 hold r\n61 release r\n72 hold r\n73 release r\n84 hold r\n85 release r\n96 hold r\n97 release r\n108 hold r\n109 release r\n120 hold r\n121 release r\n150 brawlstat  \n152 quit\n' > fists.txt
           SF_LOG=1 SF_SAVE=fists.sav SF_SCRIPT=fists.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee fists.log

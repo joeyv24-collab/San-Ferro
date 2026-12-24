@@ -23,7 +23,7 @@ def panic(p):   # both arms in the air like they just don't care, except they do
     k['aL'] = (158 + 16*math.sin(w), 24 + 10*math.cos(w), 34 + 22*math.sin(w + 1)); k['aR'] = (158 + 16*math.sin(w + 2.4), 24 + 10*math.cos(w + 2), 34 + 22*math.sin(w + 3.4)); return k
 def clip_list():
     H = clips.clip_list(); C = {}
-    for n in ('Jog', 'Run', 'Pistol', 'Guard', 'PunchL', 'PunchR', 'HitF', 'HitB', 'FallB', 'FallF', 'GetUpB', 'GetUpF', 'Death', 'Crouch'): C[n] = H[n]
+    for n in ('Jog', 'Run', 'Pistol', 'Guard', 'PunchL', 'PunchR', 'HitF', 'HitB', 'FallB', 'FallF', 'GetUpB', 'GetUpF', 'Death', 'Crouch', 'StepTurn', 'JogStop', 'CarIn', 'CarOut', 'CarInR', 'CarOutR'): C[n] = H[n]
     C['WalkM'] = cyc(lambda p: walk(p), 1.34)
     C['WalkF'] = cyc(lambda p: walk(p, stride=1.24, roll=6.5, shift=0.022, twist=8, arm=21, elbow=24, spread=12, width=-0.042, bounce=0.015, turnout=2), 1.24)
     C['WalkS'] = cyc(lambda p: walk(p, stride=1.26, roll=4, shift=0.028, twist=9, arm=25, elbow=34, spread=19, lean=-3, bounce=0.026, dip=6, width=0.018, turnout=12, head=2), 1.26)
@@ -68,6 +68,16 @@ def clip_list():
     C['Wave'] = loop((0, up(RELAX, aR=(160, 24, 20), hd=(0, -6, 0))), (0.22, up(RELAX, aR=(158, 6, 40), hd=(0, -6, 0))), (0.44, up(RELAX, aR=(160, 24, 20), hd=(0, -6, 0))))
     st = dict(root=(0, -0.50, -0.02), pel=(0, -4, 0), ch=(0, 8, 0), hd=(0, 2, 0), lL=(82, 7, 80, -2), lR=(84, 9, 84, -2), hR=(-0.02, -0.62, 0.46), hL=(-0.02, -0.62, 0.46), eR=(0.8, -0.3, -0.6), eL=(0.8, -0.3, -0.6))
     C['Sit'] = loop((0, st), (1.6, up(st, ch=(0, 10, 0), hd=(16, 6, 0))), (3.4, up(st, hd=(-14, 0, 0))), (4.8, st))
+    # somebody's arm is round their throat: bent back on their heels, both hands pulling at it
+    hd = dict(root=(0, -0.06, 0.04), pel=(0, -9, 0), ch=(0, -13, 0), hd=(8, -16, 5), fL=(0.10, 0, 0.36, -10, 16), fR=(0.10, 0, 0.12, -4, 18), hR=(-0.20, 0.06, 0.30), hL=(-0.26, 0.10, 0.28), eR=(1.2, 0.15, 0.0), eL=(1.2, 0.15, 0.0))
+    C['Held'] = loop((0, hd), (0.22, up(hd, ch=(5, -11, 3), hd=(-6, -18, -4), root=(0.012, -0.07, 0.04), fL=(0.12, 0.10, 0.48, -18, 16))), (0.46, up(hd, root=(0, -0.075, 0.05), ch=(-3, -14, -2), hd=(10, -14, 6))), (0.72, up(hd, ch=(-6, -11, -3), hd=(2, -19, 0), root=(-0.012, -0.065, 0.04), fR=(0.12, 0.10, 0.34, -16, 18))), (1.0, hd))
+    C['Grabbed'] = one((0, RELAX), (0.07, up(RELAX, root=(0, -0.05, -0.05), pel=(0, -10, 0), ch=(0, -20, 0), hd=(0, -20, 0), aL=(96, 62, 24), aR=(104, 58, 20), fL=(0.06, 0.14, 0.34, -20, 10))), (0.18, up(hd, root=(0, -0.05, -0.02), aL=(80, 40, 90), hR=(-0.10, 0.10, 0.40), eR=(0.9, -0.5, 0.2), ch=(0, -18, 0))), (0.34, hd))
+    # out like a light: the hands slip, the knees go, and they're let down onto their back
+    lay = dict(floor=1, root=(0, -0.86, -0.34), pel=(0, -88, 0), ch=(0, -2, 0), hr=(34, 8, 0), lL=(30, 10, 54, 30), lR=(6, 14, 12, 30), aL=(14, 58, 34), aR=(-4, 34, 20))
+    C['Limp'] = one((0, hd), (0.30, up(hd, ch=(4, -12, 3), hd=(-6, -18, -5), fL=(0.03, 0.06, 0.22, -10, 10))), (0.55, up(hd, hR=(-0.16, -0.10, 0.34), hL=(-0.20, -0.04, 0.32), hd=(6, -8, 8), root=(0, -0.10, 0.02))), (0.82, up(hd, root=(0, -0.18, -0.04), pel=(0, -6, 0), ch=(0, 2, 5), hd=(12, 22, 14), aL=(10, 16, 22), aR=(8, 14, 18), fL=(0.03, 0, 0.30, 0, 10), fR=(0.04, 0, 0.22, 0, 12))),
+                    (1.10, dict(root=(0, -0.62, -0.26), pel=(0, -34, 0), ch=(0, 14, 5), hr=(14, 30, 14), lL=(78, 12, 74, 10), lR=(66, 16, 58, 10), aL=(12, 30, 20), aR=(8, 30, 20))), (1.32, up(lay, root=(0, -0.80, -0.32), pel=(0, -66, 0), ch=(0, 8, 0), hr=(26, 22, 6))), (1.55, lay), (1.62, lay))
+    # shouldered out of the way: one foot over the other, arms going
+    C['Stagger'] = one((0, RELAX), (0.08, up(RELAX, root=(0.06, -0.06, 0), pel=(16, 4, 14), ch=(22, 0, 20), hd=(-20, -4, 4), fL=(0.10, 0.06, 0.06, 0, 8), fR=(0.02, 0, 0, 10, 10), aL=(40, 76, 40), aR=(-20, 50, 50))), (0.24, up(RELAX, root=(0.05, -0.10, 0.03), pel=(10, 10, -6), ch=(6, 10, -10), hd=(-24, 0, -4), fL=(0.16, 0, 0.08, 0, 14), fR=(-0.10, 0.05, 0.04, 20, 6), aL=(10, 60, 44), aR=(46, 60, 40))), (0.42, up(RELAX, root=(0.02, -0.05, 0), pel=(2, 4, 2), ch=(-6, 4, 3), hd=(-30, 0, 0), aL=(20, 26, 40), aR=(6, 26, 36))), (0.62, RELAX))
     return C
 
 def skeleton(J):

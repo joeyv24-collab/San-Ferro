@@ -238,3 +238,18 @@ Everything in the city that scored 8 or lower got another go.
 182. **Six radio stations, twelve original tunes,** no voices. Every car comes tuned to something. Hold D-PAD DOWN for the next station. Now and then a sponsor's message slides in, as text. Some cars thump past with it on.
 183. **SOUND VOLUME and RADIO VOLUME** on the phone's CONTROLS page.
 184. **Time stopping** (the wheels) puts the whole world behind a door.
+
+## The way everybody moves
+
+185. **No more joins.** One movement used to fade into the next, so people stopped and slid. Now what's left of the last one carries over and dies away, for the three of you and everybody on the street.
+186. **In-between moves:** pulling up out of a jog, doubling back at a run, little steps when turning on the spot, bending double when out of breath, scooping things up without stopping, a whistle, an arm out for a cab.
+187. **Weight.** Everybody leans into corners, and against speeding up and stopping. Heads turn into the bend first, and she looks at people walking by, or over her shoulder at the police. Arms swing wider, because from up there that's what you see.
+188. **Stealth grab.** Crouch, come up behind somebody, △. Then △ puts them to sleep, □ goes through their pockets, R shoves (with a gun out, R shoots past them and L shoves), ○ lets go. Pull back on the stick to drag them. Nobody shoots at you through a person, for a while. Coppers, gangsters and hard nuts work your arm loose: watch the bar. Works on anybody with their hands up, too.
+189. **Sprint at the bonnet or boot of a parked car** and she goes over it. **Sprint into people** and she puts a shoulder through them.
+190. **△ in a moving car** bails out. It rolls on without you.
+191. **Real car doors.** Hinges, weight, a bounce, a slam that rocks the car, seats and trim inside. The Vela's go up. Partners and police climb in and out instead of appearing, and partners head for their door when you head for yours.
+192. **People in cars.** You can see who's in them through the glass, your own lot included.
+193. **Car touch-ups:** stripes and a ducktail on the Feroce, aerials, lamp and gold stars on the Cruiser, sunroof on the Pico, toolbox and mud flaps on the Bison, ladder and rack on the Mule, exhausts all round.
+194. **Fast cars drift properly.** The quicker you're going, the shallower and slower the slide, and it opens up as the speed comes off. Let go and she leaves where the nose is pointing instead of swinging back out.
+195. **Masks.** Rubber, whole head, one each: a raccoon, a pigeon and a sea lion. Partners wear theirs when you do.
+196. **Any model on the same skeleton works.** It keeps its own clips, borrows every one it hasn't got, comes out the right height, and the mask fits.

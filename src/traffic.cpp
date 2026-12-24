@@ -628,7 +628,7 @@ void update(float dt) {
     for (size_t i = 0; i < cars.size(); i++) {
         if ((int)i == P.car && !P.passenger) continue;
         Car &c = cars[i];
-        CarInput in = {0, 0, 0, true};
+        CarInput in = {0, 0, 0, true}; if (c.ghostT > 0 && !c.hasDriver) { c.ghostT -= dt; in = {0.35f, 0, 0.05f * sinf(c.ghostT * 3), false}; }
         bool moving = c.vx * c.vx + c.vz * c.vz > 0.01f || c.air;
         if (!c.wrecked && c.health > 0 && c.hasDriver) {
             if (c.ai == AI_TRAFFIC) in = laneDrive(c, dt, false, 0, 0, c.cop ? 13.f : 11.5f);

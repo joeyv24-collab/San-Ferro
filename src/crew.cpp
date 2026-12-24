@@ -63,6 +63,7 @@ void init() {
 }
 static int me() { return econ::who; }
 bool partner(int i) { return i != me() && M[i].inWorld; }
+uint32_t ridingIn(int i) { return partner(i) && M[i].inCar ? M[i].carId : 0; }
 
 // someone armed of ours standing within r of (x,z) - lets the robbery code treat the room as covered
 bool armedPartnerNear(float x, float z, float r) {
@@ -115,13 +116,23 @@ void onRespawn() {   // you went down: the others scatter and lie low at home, b
 }
 
 // ---------------------------------------------------------------- cars
+static uint32_t together = 0;
+void boarding(uint32_t id) {   // you've got hold of the door handle: they go for theirs. 0: you changed your mind
+    for (int i = 0; i < econ::CREW; i++) {
+        Member &m = M[i]; if (!partner(i) || m.downT > 0) continue; Car *c = carById(id ? id : together);
+        if (id) { if (c && m.mode == M_FOLLOW && !m.inCar && dist(m.p.x, m.p.z, c->x, c->z) < 14) { m.mode = M_BOARD; m.boardId = id; } }
+        else if (together && m.mode == M_BOARD && m.boardId == together) m.mode = M_FOLLOW; else if (together && c && P.car < 0 && m.inCar && !m.driving && m.carId == together) m.inCar = false;
+    }
+    together = id;
+}
 void onEnterCar(int carIdx) {
     Car &c = cars[carIdx];
     int free = seats(c.type) - 1;
     for (int i = 0; i < econ::CREW && free > 0; i++) {
         Member &m = M[i];
-        if (!partner(i) || m.downT > 0 || m.mode != M_FOLLOW || m.inCar || dist(m.p.x, m.p.z, c.x, c.z) > 25) continue;
-        m.inCar = true; m.carId = c.id; free--;
+        if (partner(i) && m.inCar && m.carId == c.id) { free--; continue; }   // she beat you to it
+        if (!partner(i) || m.downT > 0 || (m.mode != M_FOLLOW && !(m.mode == M_BOARD && m.boardId == c.id)) || m.inCar || dist(m.p.x, m.p.z, c.x, c.z) > 25) continue;
+        m.mode = M_FOLLOW; m.inCar = true; m.carId = c.id; free--;
     }
 }
 void onExitCar() {
@@ -130,7 +141,7 @@ void onExitCar() {
         if (!partner(i) || !m.inCar) continue;
         Car *c = carById(m.carId); m.inCar = false;
         if (!c) continue;
-        float s = (m.slot % 2) ? 1.f : -1.f, W = CAR_TYPES[c->type].wid / 2 + 1.0f;
+        float s = 1.f, W = CAR_TYPES[c->type].wid / 2 + 1.0f; for (int k = 0; k < i; k++) if (partner(k) && dist(M[k].p.x, M[k].p.z, c->x, c->z) < 4) s = P.car < 0 ? 1.f : -1.f;
         m.p.x = c->x - cosf(c->h) * W * s + sinf(c->h) * (m.slot - 1) * 1.2f; m.p.z = c->z + sinf(c->h) * W * s + cosf(c->h) * (m.slot - 1) * 1.2f;
         m.p.y = world::height(m.p.x, m.p.z); m.p.h = c->h;
     }
@@ -435,8 +446,9 @@ static void updatePartner(int i, float dt) {
         Car *c = carById(m.boardId);
         if (!c || c->wrecked) { m.mode = M_FOLLOW; }
         else {
-            moveTo(m, c->x, c->z, dt, 1.5f);
-            if (dist(p.x, p.z, c->x, c->z) < 3.4f) {
+            const float W = CAR_TYPES[c->type].wid / 2 + 0.9f, sd = m.boardId == together ? -1.f : (p.x - c->x) * cosf(c->h) - (p.z - c->z) * sinf(c->h) > 0 ? 1.f : -1.f, gx = c->x + cosf(c->h) * W * sd, gz = c->z - sinf(c->h) * W * sd;   // her door, not the middle of the bonnet
+            moveTo(m, gx, gz, dt, 0.5f);
+            if (dist(p.x, p.z, gx, gz) < 1.7f || (sd < 0 && dist(p.x, p.z, c->x, c->z) < 3.2f && (p.x - c->x) * cosf(c->h) - (p.z - c->z) * sinf(c->h) < 0)) {
                 int used = (P.car >= 0 && &cars[P.car] == c) ? 1 : 0;
                 for (int k = 0; k < econ::CREW; k++) if (partner(k) && M[k].inCar && M[k].carId == c->id) used++;
                 if (used < seats(c->type)) { m.inCar = true; m.carId = c->id; }
@@ -760,7 +772,9 @@ static int nearestPartner(float r) {
 }
 // ---------------------------------------------------------------- input
 static float reviveT = 0;
-bool update(float dt, const Input &in, bool squareFree) {
+static void steps(float dt); static bool update_(float dt, const Input &in, bool squareFree);
+bool update(float dt, const Input &in, bool squareFree) { const bool r = update_(dt, in, squareFree); steps(dt); return r; }
+static bool update_(float dt, const Input &in, bool squareFree) {
     (void)squareFree;
     bool used = false;
     if (switchT > 0) switchT -= dt;
@@ -812,11 +826,31 @@ const char *prompt() {
 }
 bool downedNear(float x, float z) { for (int i = 0; i < econ::CREW; i++) if (partner(i) && M[i].downT > 0 && dist(M[i].p.x, M[i].p.z, x, z) < 1.8f) return true; return false; }
 
+// ---------------------------------------------------------------- in and out of cars: a door, a leg, the rest of her, the door
+static struct Step { bool was = false; int kind = 0; float t = 0, side = -1, back = 0; uint32_t car = 0; } stp[econ::CREW];   // kind: 1 getting in, 2 getting out
+static void steps(float dt) {
+    for (int i = 0; i < econ::CREW; i++) {
+        Member &m = M[i]; Step &s = stp[i]; m.p.extra = -1; m.p.shrink = 0; const bool in = partner(i) && m.inCar; if (!partner(i)) { s.was = false; s.kind = 0; continue; }
+        if (in != s.was) {
+            s.was = in; if (in) s.car = m.carId; Car *c = carById(s.car); s.kind = 0; const float dx = c ? m.p.x - c->x : 99, dz = c ? m.p.z - c->z : 99;
+            if (c && !c->wrecked && !isBoat(c->type) && c->type != CAR_TRAM && dist(c->x, c->z, P.x, P.z) < 45 && dx * dx + dz * dz < 50 && fabsf(carSpeed(*c)) < 5) {
+                s.kind = in ? 1 : 2; s.t = 0; s.side = m.driving ? 1.f : -1.f; s.back = 0; if (!in && !m.driving) s.side = dx * cosf(c->h) - dz * sinf(c->h) > 0 ? 1.f : -1.f;
+                for (int k = 0; k < econ::CREW; k++) if (k != i && stp[k].kind && stp[k].car == s.car && stp[k].side == s.side && stp[k].back == 0) s.back = 1.1f; if (P.car < 0 || s.side > 0) for (int k = 0; k < 1; k++) if (dist(P.x, P.z, m.p.x, m.p.z) < 1.0f) s.back = 1.1f;   // the back door, then
+            }
+        }
+        if (!s.kind) continue; Car *c = carById(s.car); if (!c || c->wrecked || m.downT > 0 || fabsf(carSpeed(*c)) > 7) { s.kind = 0; continue; }
+        s.t += dt * (s.kind == 1 ? 1.35f : 1.45f); const float L = s.kind == 1 ? 0.84f : 0.76f; if (s.t >= L) { s.kind = 0; continue; }
+        const CarType &ct = CAR_TYPES[c->type]; const float W = s.side * (ct.wid / 2 + 0.85f), f = (ct.hgt > 1.7f && c->type != CAR_BISON ? ct.len * 0.5f - 2.15f : -0.52f) - s.back, k = cosf(c->h), n = sinf(c->h); m.p.x = c->x + k * W + n * f; m.p.z = c->z - n * W + k * f; m.p.y = world::height(m.p.x, m.p.z); m.p.h = c->h; m.p.speed = 0;
+        if (s.back == 0 && (s.kind == 1 ? s.t > 0.12f && s.t < 0.62f : s.t < 0.44f)) swingDoor(*c, s.side, 0.05f);
+        auto ramp = [](float t, float a, float b) { return smooth(clampf((t - a) / (b - a), 0, 1)); }; const float q = s.kind == 1 ? ramp(s.t, 0.27f, 0.60f) : 1 - ramp(s.t, 0.08f, 0.42f);
+        m.p.extra = s.kind == 1 ? (s.side < 0 ? 6 : 5) : (s.side < 0 ? 8 : 7); m.p.extraT = s.t; m.p.shrink = q; const float o = -s.side * 0.50f * q, g = 0.42f * q; m.p.offX = k * o + n * g; m.p.offZ = -n * o + k * g;
+    }
+}
 // ---------------------------------------------------------------- drawing
 void draw(bool poseOnly) {
     for (int i = 0; i < econ::CREW; i++) {
         Member &m = M[i];
-        if (!partner(i) || m.inCar) continue;
+        if (!partner(i) || (m.inCar && stp[i].kind != 1)) continue;
         if (dist(m.p.x, m.p.z, P.x, P.z) > 120) continue;
         m.p.cool = m.inv.cool;
         { static float hpWas[econ::CREW]; if (m.p.health < hpWas[i] - 0.5f && m.downT <= 0) m.p.hitN++; hpWas[i] = m.p.health; }   // flinch when hit

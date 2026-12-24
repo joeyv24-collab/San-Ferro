@@ -259,8 +259,8 @@ bool hostageHeld() { return hostage >= 0 && hostage < (int)npcs.size() && npcs[h
 bool consumedTriangle() { return triUsed; }
 void toggleMask() {   // from the weapon wheel
     if (!maskOwned) { showPopup("NO MASK - BUY ONE AT A 25/8"); return; }
-    maskOn = !maskOn;
-    if (maskOn) { showPopup("MASK ON"); return; }
+    maskOn = !maskOn; bodyClip(P, "MaskOn"); audio::bag(maskOn);
+    if (maskOn) { static const char *N[3] = {"MASK ON. TRASH PANDA", "MASK ON. STREET PIGEON", "MASK ON. PIER LOUDMOUTH"}; showPopup(N[econ::who % 3]); return; }
     if (police::stars() > 0 && police::copSees(P.x, P.z, 40)) { showPopup("THEY SAW YOUR FACE"); police::setKnown(360); }
     else if (police::stars() > 0 && maskedRobbery && !incognitoUsed) { incognitoUsed = true; police::incognito(); showPopup("INCOGNITO - THEY'RE LOOKING FOR A MASK"); }
     else showPopup("MASK OFF");
@@ -968,23 +968,7 @@ void drawWorld(float tm) {
     glDepthMask(GL_TRUE); glDisable(GL_BLEND); glDisable(GL_TEXTURE_2D);
 }
 #include "backdraw.inc"
-// a bold red bandana over Neato's lower face (model space)
-void drawPlayerMask(V3 lo, V3 hi) {   // head bounds, model space
-    if (!maskOn) return;
-    MeshBuilder m; RGB red = rgb(200, 30, 40), deep = rgb(150, 20, 32);
-    // a red knit cap (that's what you see from above) and a bandana from the nose down. Her eyes stay out
-    float cx = (lo.x + hi.x) / 2, W = (hi.x - lo.x) * 0.94f, cz = (lo.z + hi.z) / 2 - 0.01f, top = hi.y + 0.015f, ey = hi.y - 0.155f, front = hi.z - 0.03f;
-    m.cylinder({cx, top - 0.085f, cz}, W * 0.55f, W * 0.40f, 0.12f, 10, red);
-    m.cylinder({cx, top - 0.095f, cz}, W * 0.585f, W * 0.585f, 0.045f, 10, deep);
-    m.box(cx - 0.035f, top + 0.03f, cz - 0.035f, cx + 0.035f, top + 0.09f, cz + 0.035f, rgb(240, 240, 240));
-    const int N = 6; float r = 0.098f, y1 = ey - 0.036f, y0 = ey - 0.125f, zc = front - r + 0.012f;   // wrapped round the face, tapering to the chin
-    for (int i = 0; i < N; i++) {
-        float a0 = -1.45f + 2.9f * i / N, a1 = -1.45f + 2.9f * (i + 1) / N; RGB k = i % 2 ? red : shade(red, 0.9f);
-        V3 A = {cx + sinf(a0) * r, y1, zc + cosf(a0) * r}, B = {cx + sinf(a1) * r, y1, zc + cosf(a1) * r}, C = {cx + sinf(a1) * r * 0.72f, y0, zc + cosf(a1) * r * 0.86f}, D = {cx + sinf(a0) * r * 0.72f, y0, zc + cosf(a0) * r * 0.86f};
-        for (V3 q : {A, B, C, A, C, D}) { Vtx o = {}; o.x = q.x; o.y = q.y; o.z = q.z; o.r = k.r; o.g = k.g; o.b = k.b; o.a = 255; m.v.push_back(o); }
-    }
-    drawArrays(m.v.data(), (int)m.v.size());
-}
+#include "masks.inc"
 void drawHUD() {
     if (holdWhat >= 0 && holdT > 0.05f) {   // hold-triangle progress
         static const float NEED[10] = {1, 2.5f, 1.5f, 1.8f, 3, 1, 1.5f, 1.3f, 1.4f, 1.4f}; float need = NEED[holdWhat];

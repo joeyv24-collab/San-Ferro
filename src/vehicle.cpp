@@ -3,6 +3,7 @@
 #include "vehicle.h"
 #include "citymap.h"
 #include "world.h"
+#include "audio.h"
 #include "game.h"
 #include <map>
 #include <algorithm>
@@ -71,10 +72,10 @@ static void loft(MeshBuilder &m, const Sect *S, int n, RGB col) {
         for (int k = 0; k + 1 < SP; k++) { if (e) face(m, X(a[k]), a[k], a[k + 1], X(a[k + 1]), col, K[k], K[k], 0.95f, 0.95f); else face(m, a[k], X(a[k]), X(a[k + 1]), a[k + 1], col, K[k], K[k], 0.95f, 0.95f); }
     }
 }
-struct Cab { float wb, wt, yb, yt, mid, t1, b1; }; static Cab s_cab = {}, CAB[NCARTYPES] = {};   // where each kind of car keeps its side windows
+struct Cab { float wb, wt, yb, yt, mid, t1, b1, b0, t0; }; static Cab s_cab = {}, CAB[NCARTYPES] = {};   // where each kind of car keeps its side windows
 // the cabin: glass all round, leaning in; painted roof and pillars. b0..b1 = base, t0..t1 = roof (z)
 static void cabin(MeshBuilder &m, float wb, float wt, float yb, float yt, float b0, float t0, float t1, float b1, RGB col, float mid, bool solidRear = false) {
-    s_cab = {wb, wt, yb, yt, mid, t1, b1};
+    s_cab = {wb, wt, yb, yt, mid, t1, b1, solidRear ? 1.f : b0, t0};
     RGB g = rgb(44, 58, 86), gh = rgb(118, 148, 190); auto X = [](V3 v) { return V3{-v.x, v.y, v.z}; };
     V3 A = {wb, yb, b1}, B = {wb, yb, b0}, C = {wt, yt, t0}, D = {wt, yt, t1};
     if (s_plain) { face(m, A, B, C, D, g); face(m, X(B), X(A), X(D), X(C), g); face(m, X(A), A, D, X(D), g); face(m, B, X(B), X(C), C, g); face(m, X(D), D, C, X(C), col); return; }
@@ -179,6 +180,17 @@ static void buildCar(MeshBuilder &m, int type, RGB body) {
     if (type == CAR_FEROCE) m.box(-tw * 0.5f, ty - 0.18f, -L - 0.02f, tw * 0.5f, ty - 0.12f, -L + 0.03f, shade(tail, 0.6f));
     if (!vela) m.box(-tw * 1.03f, 0.26f, -L - 0.10f, tw * 1.03f, 0.42f, -L + 0.12f, cab || type == CAR_FEROCE ? chrome : rgb(58, 56, 66));
     m.box(-0.26f, 0.46f, -L - 0.02f, 0.26f, 0.60f, -L + 0.03f, rgb(244, 242, 230)); m.box(-0.24f, 0.27f, L + 0.10f, 0.24f, 0.38f, L + 0.115f, rgb(244, 242, 230));
+    // the bits you only notice when they're missing: pipes, an aerial, a lip on the boot, something on the bonnet
+    if (!vela) { m.box(tw * 0.42f, 0.20f, -L - 0.15f, tw * 0.60f, 0.29f, -L + 0.10f, chrome); if (type == CAR_FEROCE) m.box(-tw * 0.60f, 0.20f, -L - 0.15f, -tw * 0.42f, 0.29f, -L + 0.10f, chrome); }
+    if (type == CAR_FEROCE) {   // two stripes, nose to tail, and a ducktail
+        const RGB st = (int)body.r + body.g + body.b > 560 ? rgb(40, 40, 48) : rgb(246, 242, 230); for (int k = -1; k <= 1; k += 2) { const float x = k * 0.40f; float z0 = b1 + 0.12f; for (int i = 0; i < 4; i++) { const float z1 = lerpf(b1 + 0.12f, L * 0.90f, (i + 1) / 4.f); seam(m, x, z0, Y(z0, 0.42f), x, z1, Y(z1, 0.42f), 0.12f, st); z0 = z1; } seam(m, x, t0, yt + 0.040f, x, t1, yt + 0.040f, 0.12f, st); seam(m, x, -L + 0.14f, Y(-L + 0.14f, 0.42f), x, b0 - 0.06f, Y(b0 - 0.06f, 0.42f), 0.12f, st); }
+        m.box(-tw * 0.96f, ty + 0.03f, -L - 0.02f, tw * 0.96f, ty + 0.11f, -L + 0.16f, body);
+    }
+    if (type == CAR_PICO) { m.box(-tw * 0.80f, yt - 0.02f, t0 - 0.14f, tw * 0.80f, yt + 0.05f, t0 + 0.02f, body); seam(m, -wt * 0.5f, t0 + 0.30f, yt + 0.058f, wt * 0.5f, t0 + 0.30f, yt + 0.058f, 0.34f, rgb(58, 74, 104)); }   // a lip over the back window, a sunroof
+    if (cop) {   // a lamp on the pillar, whip aerials, a gold star on each door
+        m.box(wb + 0.02f, yb + 0.16f, b1 - 0.02f, wb + 0.20f, yb + 0.32f, b1 + 0.12f, chrome); for (int k = -1; k <= 1; k += 2) m.box(k * W * 0.5f - 0.012f, ty + 0.05f, -L + 0.34f, k * W * 0.5f + 0.012f, ty + 0.95f, -L + 0.364f, ink);
+        for (int sd = -1; sd <= 1; sd += 2) { const float x = sd * (W + 0.010f), cy = 0.62f, cz = (mid + b1) / 2 - 0.02f; V3 c0 = {x, cy, cz}; for (int k = 0; k < 10; k++) { auto pt = [&](int j) { const float r = j & 1 ? 0.065f : 0.155f, q = j * PI / 5; return V3{x, cy + cosf(q) * r, cz + sinf(q) * r}; }; if (sd > 0) m.tri(c0, pt(k + 1), pt(k), rgb(236, 186, 60)); else m.tri(c0, pt(k), pt(k + 1), rgb(236, 186, 60)); } }
+    }
     if (type == CAR_FEROCE) { m.box(-0.30f, Y(L * 0.55f, 0.1f) - 0.02f, L * 0.46f, 0.30f, Y(L * 0.50f, 0.1f) + 0.06f, L * 0.62f, body); m.box(-0.24f, Y(L * 0.60f, 0.1f), L * 0.62f, 0.24f, Y(L * 0.60f, 0.1f) + 0.05f, L * 0.63f, ink); }   // bonnet scoop
     if (pico) for (int sd = -1; sd <= 1; sd += 2) m.box(sd * wt * 0.82f - 0.03f, yt + 0.03f, t0 + 0.1f, sd * wt * 0.82f + 0.03f, yt + 0.09f, t1 - 0.1f, ink);   // roof rails
     if (cab) {
@@ -199,6 +211,8 @@ static void buildTruck(MeshBuilder &m, int type, RGB body) {
         cabin(m, W * 0.88f, W * 0.72f, 1.06f, H - 0.06f, cz + 0.06f, cz + 0.22f, L * 0.18f, L * 0.42f, body, cz + 0.62f);
         m.box(-W, 0.42f, -L, W, 0.62f, cz, s_plain ? ink : shade(body, 0.7f)); m.box(-W * 0.99f, 0.60f, -L, -W * 0.88f, 1.06f, cz, body); m.box(W * 0.88f, 0.60f, -L, W * 0.99f, 1.06f, cz, body); m.box(-W * 0.99f, 0.60f, -L, W * 0.99f, 1.06f, -L + 0.09f, body);
         arches(m, W, wz, wr, body); if (s_plain) return;
+        m.box(-W * 0.84f, 0.62f, cz - 0.52f, W * 0.84f, 1.02f, cz - 0.14f, rgb(150, 154, 166)); m.box(-W * 0.86f, 0.98f, cz - 0.54f, W * 0.86f, 1.05f, cz - 0.12f, rgb(196, 200, 210)); m.box(-0.05f, 0.90f, cz - 0.555f, 0.05f, 1.0f, cz - 0.53f, ink);   // the toolbox every one of these has and nobody has ever opened
+        for (int sd = -1; sd <= 1; sd += 2) m.box(sd * W * 0.80f - 0.15f, 0.12f, -wz - wr * 1.5f, sd * W * 0.80f + 0.15f, 0.46f, -wz - wr * 1.42f, ink);   // mud flaps
         for (int i = 0; i < 7; i++) seam(m, -W * 0.8f + i * W * 0.267f, -L + 0.14f, 0.62f, -W * 0.8f + i * W * 0.267f, cz - 0.05f, 0.62f, 0.05f, rgb(40, 38, 46));   // ribbed bed
         for (int sd = -1; sd <= 1; sd += 2) { m.box(sd * W * 0.6f - 0.04f, 1.0f, cz - 0.10f, sd * W * 0.6f + 0.04f, H + 0.02f, cz - 0.02f, ink); float x0 = sd * W * 0.52f, x1 = sd * W * 0.86f; m.box(std::min(x0, x1), 0.68f, L - 0.06f, std::max(x0, x1), 0.86f, L + 0.03f, lampIn); m.box(sd > 0 ? W * 0.86f : -W, 0.66f, -L - 0.03f, sd > 0 ? W : -W * 0.86f, 1.0f, -L + 0.05f, tail);
             m.box(sd > 0 ? W * 0.9f : -W - 0.12f, 1.08f, L * 0.24f, sd > 0 ? W + 0.12f : -W * 0.9f, 1.26f, L * 0.30f, ink); seam(m, sd * W * 0.62f, L * 0.46f, 1.075f, sd * W * 0.58f, L * 0.88f, 1.02f, 0.03f, line); seam(m, sd * W * 0.3f, L * 0.48f, 1.095f, sd * W * 0.26f, L * 0.86f, 1.05f, 0.05f, lit(body, 1.22f)); }
@@ -227,7 +241,10 @@ static void buildTruck(MeshBuilder &m, int type, RGB body) {
     if (amb) {
         seam(m, -0.62f, -L * 0.30f, H + 0.005f, 0.62f, -L * 0.30f, H + 0.005f, 0.44f, rgb(226, 40, 44)); seam(m, 0, -L * 0.30f - 0.62f, H + 0.005f, 0, -L * 0.30f + 0.62f, H + 0.005f, 0.44f, rgb(226, 40, 44));
         m.box(-W * 0.8f, H, bz - 0.35f, -0.1f, H + 0.2f, bz - 0.1f, rgb(255, 40, 44)); m.box(0.1f, H, bz - 0.35f, W * 0.8f, H + 0.2f, bz - 0.1f, rgb(48, 104, 255));
-    } else { m.box(-0.42f, H, -L * 0.35f, 0.42f, H + 0.10f, -L * 0.35f + 0.6f, shade(body, 0.8f)); m.box(-0.34f, H + 0.10f, -L * 0.35f + 0.08f, 0.34f, H + 0.11f, -L * 0.35f + 0.52f, ink); }   // roof vent
+    } else {
+        for (int sd = -1; sd <= 1; sd += 2) { m.box(sd * W * 0.62f - 0.03f, H + 0.10f, -L + 0.3f, sd * W * 0.62f + 0.03f, H + 0.15f, bz - 0.25f, ink); for (int k = 0; k < 3; k++) { const float z = lerpf(-L + 0.4f, bz - 0.35f, k / 2.f); m.box(sd * W * 0.62f - 0.03f, H, z - 0.03f, sd * W * 0.62f + 0.03f, H + 0.10f, z + 0.03f, ink); } }   // roof rack, and a ladder on one side of it
+        for (int k = 0; k < 2; k++) m.box(W * 0.30f + k * 0.34f, H + 0.15f, -L + 0.1f, W * 0.30f + k * 0.34f + 0.05f, H + 0.20f, bz - 0.1f, rgb(214, 160, 66)); for (int k = 0; k < 8; k++) { const float z = lerpf(-L + 0.25f, bz - 0.25f, k / 7.f); m.box(W * 0.30f, H + 0.15f, z - 0.02f, W * 0.30f + 0.38f, H + 0.18f, z + 0.02f, rgb(236, 186, 90)); }
+        m.box(-0.42f, H, -L * 0.35f, 0.42f, H + 0.10f, -L * 0.35f + 0.6f, shade(body, 0.8f)); m.box(-0.34f, H + 0.10f, -L * 0.35f + 0.08f, 0.34f, H + 0.11f, -L * 0.35f + 0.52f, ink); }   // roof vent
 }
 static int s_nWheel = 0;   // build() emits the wheels first; this is how many vertices they took
 static float wheelR(int type) { return type == CAR_ENGINE ? 0.55f : type == CAR_BISON ? 0.45f : type == CAR_PICO ? 0.33f : 0.38f; }
@@ -384,6 +401,8 @@ static void updateBoat(Car &c, const CarInput &in0, float dt) {
 // straightens itself. How far it goes depends on what you're driving: a low quick one hangs right out, a van steps out a bit and leans, a fire engine won't
 static const float SLIDE[] = {0.92f, 0.62f, 1.00f, 0.34f, 0.86f, 0.14f, 0.32f, 0.70f, 0.46f, 0, 0, 0};
 static bool noWalls = false;
+// The faster she's going the less she'll hang out: all the way round at 60 km/h, a long shallow slide at 160 that opens up as the speed comes off
+static float calm(float v) { const float q = std::max(0.f, v - 17.f) / 24.f; return 1 / (1 + 0.95f * q * sqrtf(q)); }
 static void drive(Car &c, const CarInput &in, const CarType &t, float slope, float dt, float &vf, float &vr) {
     const float m = t.mass, top = t.top * (c.health < 50 ? 0.7f + 0.3f * c.health / 50 : 1.f) * (c.flat ? 0.6f : 1.f), wet = 1 - 0.20f * weather::wetness(), tyre = (c.flat ? 0.6f : 1.f) * wet;
     const float vf0 = vf, sp = sqrtf(vf * vf + vr * vr), nitro = flow::boost(c), gas = nitro > 0 ? 1.f : in.throttle, topN = top * (nitro > 0 ? 1.34f : 1.f);
@@ -392,19 +411,20 @@ static void drive(Car &c, const CarInput &in, const CarType &t, float slope, flo
     const float loose_ = SLIDE[c.type], need = 12.5f + 4.f * (1 - loose_), ang = sp > 3 ? atan2f(-vr, vf) : 0;   // nose minus travel; steering right swings it negative
     if (c.drift <= 0 && vf > need) {
         const bool pull = in.handbrake && fabsf(in.steer) > 0.22f, power = t.accel >= 13.5f && gas > 0.9f && fabsf(in.steer) > 0.85f && vf < 21 && wet < 0.9f, loose = fabsf(ang) > 0.30f && gas > 0.5f;
-        if (pull || power || loose) { c.side = loose && !pull ? (ang < 0 ? 1 : -1) : in.steer > 0 ? 1 : -1; c.drift = 1; c.driftT = 0; c.slip = -ang * c.side; c.slipV = pull ? 3.4f * (0.35f + 0.65f * loose_) / sqrtf(m) : 0.5f; }
+        if (pull || power || loose) { c.side = loose && !pull ? (ang < 0 ? 1 : -1) : in.steer > 0 ? 1 : -1; c.drift = 1; c.driftT = 0; c.slip = -ang * c.side; c.slipV = pull ? 3.4f * (0.35f + 0.65f * loose_) / sqrtf(m) * calm(sp) : 0.4f; }
     }
     if (c.drift > 0) {
-        c.driftT += dt; float s = in.steer * c.side, v = sp, want;   // s: 1 into the corner, -1 opposite lock
+        c.driftT += dt; const float fast = calm(sp); float s = in.steer * c.side, v = sp, want;   // s: 1 into the corner, -1 opposite lock
         if (in.handbrake) want = s > 0 ? lerpf(0.48f, 1.02f, s) : lerpf(0.48f, 0.05f, -s); else if (gas > 0.3f) want = s > 0 ? lerpf(0.05f, 0.92f, sqrtf(s)) : lerpf(0.05f, -0.16f, -s); else want = s > 0 ? 0.24f * s : -0.10f;
-        want *= (1 - 0.18f * clampf(v / t.top, 0, 1)) * (0.18f + 0.82f * loose_) * clampf((v - 5.f) / 9.f, 0, 1); const float slip0 = c.slip;
-        const float k = (in.handbrake ? 42.f : 26.f) / (0.45f + 0.55f * m), d = 2 * 0.70f * sqrtf(k); c.slipV += ((want - c.slip) * k - c.slipV * d) * dt; c.slip += (c.slipV + -c.spin * c.side) * dt;
-        const float hold = (in.handbrake ? 24.f : 27.f) * (t.grip / 9.f) * tyre, turn = std::min((0.30f + 1.75f * clampf(c.slip, 0, 0.95f) + 0.50f * s) * (0.55f + 0.2f * t.steer), hold / std::max(v, 4.f));   // a fast one runs wide
-        const float hv = atan2f(c.vx, c.vz) - c.side * std::max(0.f, turn) * dt;
+        want *= (want > 0 ? fast : 1.f) * (0.18f + 0.82f * loose_) * clampf((v - 5.f) / 9.f, 0, 1); const float slip0 = c.slip;
+        const float k = (in.handbrake ? 42.f : 26.f) * (0.42f + 0.58f * fast) * (want < c.slip ? 0.72f : 1.f) / (0.45f + 0.55f * m), d = 2 * (0.74f + 0.16f * (1 - fast)) * sqrtf(k); c.slipV += ((want - c.slip) * k - c.slipV * d) * dt; c.slip += (c.slipV + -c.spin * c.side) * dt;
+        const float hold = (in.handbrake ? 24.f : 27.f) * (t.grip / 9.f) * tyre, turn = std::min((0.30f + 1.75f * clampf(c.slip, 0, 0.95f) + 0.50f * s) * (0.55f + 0.2f * t.steer), hold / std::max(v, 4.f)),   // a fast one runs wide
+            bite_ = in.handbrake || c.slipV >= 0 ? 0.f : std::min(-c.slipV * 0.62f, std::max(0.f, hold * 1.15f / std::max(v, 4.f) - std::max(0.f, turn)));   // the tail coming back in: the tyres bite, and she goes off where she's pointing instead of swinging back out
+        const float hv = atan2f(c.vx, c.vz) - c.side * (std::max(0.f, turn) + bite_) * dt;
         const float r = clampf(v / topN, 0, 1), a = std::max(0.f, cosf(c.slip));
         v += t.accel * 1.05f * c.eng * (1 - r * r) * a * dt; if (nitro > 0) v += 13.f * (1 - r) * dt;
-        v -= (0.8f + 11.5f * c.slip * std::min(fabsf(c.slip), 0.8f) + (in.handbrake ? 3.6f : 0) + 15.f * c.brk + (gas > 0.3f ? 0 : 2.6f)) * dt; v -= 9.8f * slope * 0.7f * cosf(c.slip) * dt; v = std::max(0.f, v);
-        c.h = wrapAngle(hv - c.side * c.slip); c.yawV = c.side * (std::max(0.f, turn) + c.slipV); vf = v * cosf(c.slip); vr = v * sinf(c.slip) * c.side; c.vx = sinf(hv) * v; c.vz = cosf(hv) * v;
+        v -= (0.8f + 11.5f * c.slip * std::min(fabsf(c.slip), 0.8f) + (in.handbrake ? 3.6f : 0) + 15.f * c.brk + (gas > 0.3f ? 0 : 2.6f) + 1.45f * std::max(0.f, v - 23.f) * std::min(fabsf(c.slip), 0.8f)) * dt; v -= 9.8f * slope * 0.7f * cosf(c.slip) * dt; v = std::max(0.f, v);
+        c.h = wrapAngle(hv - c.side * c.slip); c.yawV = c.side * (std::max(0.f, turn) + bite_ + c.slipV); vf = v * cosf(c.slip); vr = v * sinf(c.slip) * c.side; c.vx = sinf(hv) * v; c.vz = cosf(hv) * v;
         { const float nose = CAR_TYPES[c.type].len * 0.34f, was = c.h + c.side * (c.slip - slip0); if (!noWalls) { c.x += (sinf(was) - sinf(c.h)) * nose; c.z += (cosf(was) - cosf(c.h)) * nose; } }   // about the nose: the tail does the travelling
         c.gripK = 0.62f; c.skid = clampf(fabsf(vr) / 5.f, 0, 1);
         if (v < need * 0.58f || (!in.handbrake && c.driftT > 0.25f && (c.slip < 0.10f || (gas < 0.3f && c.slip < 0.2f)))) { c.drift = 0; }   // back on its feet: what's left of the slide is caught by the tyres
@@ -542,6 +562,15 @@ void driveTest(int type) {
     printf(" out in %.1fs", exitT); c = fresh(22); maxA = turned = 0; for (int i = 0; i < 60; i++) { h0 = c.h; updateCar(c, {0, 0, 1, true}, dt); turned += wrapAngle(c.h - h0); pin(c); maxA = std::max(maxA, fabsf(wrapAngle(c.h - atan2f(c.vx, c.vz)))); } printf(" | held no gas: max %.0f turned %.0f speed %.0f", maxA * 57.3f, turned * 57.3f, sqrtf(c.vx * c.vx + c.vz * c.vz));
     c = fresh(20); turned = 0; maxA = 0; for (int i = 0; i < 30; i++) { h0 = c.h; updateCar(c, {0.6f, 0, 1, false}, dt); turned += wrapAngle(c.h - h0); pin(c); maxA = std::max(maxA, fabsf(wrapAngle(c.h - atan2f(c.vx, c.vz)))); } printf(" | plain turn 1s: %.0f slip %.0f drift %d\n", turned * 57.3f, maxA * 57.3f, c.drift > 0); noWalls = false;
 }
+#ifndef __vita__
+void driftMap(int type) {   // test harness: where a slide goes and which way she's pointing, for plotting
+    const Car keep = cars[P.car]; noWalls = true; const float dt = 1 / 60.f;
+    for (int sc = 0; sc < 4; sc++) for (int v0 : {15, 22, 30, 38, 46}) { if (v0 > CAR_TYPES[type].top) continue; Car c; c.type = type; c.driven = c.hasDriver = true; c.x = keep.x; c.z = keep.z; c.y = keep.y; c.vz = (float)v0; float X = 0, Z = 0;
+        for (int i = 0; i < 240; i++) { const float t = i * dt; CarInput in = {1, 0, 0, false}; if (sc == 0) { in.steer = t < 2 ? 1 : 0; in.handbrake = t < 0.33f; } else if (sc == 1) { in.steer = t < 2 ? 1 : 0; } else if (sc == 2) { in.steer = t < 2 ? 0.45f : 0; in.handbrake = t < 0.33f; } else { in.steer = t < 0.5f ? 1 : t < 1.5f ? -0.5f : 0; in.handbrake = t < 0.25f; in.throttle = 0.7f; }
+            updateCar(c, in, dt); X += c.x - keep.x; Z += c.z - keep.z; c.x = keep.x; c.z = keep.z; c.y = keep.y; c.air = false; const float sp = sqrtf(c.vx * c.vx + c.vz * c.vz); if (i % 6 == 0) printf("DM %d %d %d %.2f %.2f %.2f %.3f %.3f %.2f %d\n", type, sc, v0, t, X, Z, c.h, sp > 1 ? wrapAngle(c.h - atan2f(c.vx, c.vz)) : 0.f, sp, c.drift > 0); } }
+    noWalls = false;
+}
+#endif
 // CTW-style ink outline: a black copy of the body, a touch wider and longer, drawn first (depth writes off).
 // Outline and body share one VBO per type/colour: the outline's scale is baked in, so a car is one bind + two ranges.
 struct CarMesh { Mesh m; int nOut = 0, nWheel = 0; VtxVec src; };   // src: kept so a damaged copy can be bent out of it
@@ -618,6 +647,59 @@ static const CarMesh &damagedMesh(const Car &c, const CarMesh &whole) {   // a p
     b->cm.m.upload(o.data(), (int)o.size());
     return b->cm;
 }
+// ---------------------------------------------------------------- doors. Each is a slab on a hinge with some weight: it's thrown open, bounces off its stop,
+// and swings shut on its own when whoever had hold of it lets go. The Vela's go up instead of out, because of course they do
+void swingDoor(Car &c, float side, float hold) { if (isBoat(c.type) || c.type == CAR_TRAM || c.wrecked) return; const int i = side > 0 ? 0 : 1; if (c.doorA[i] < 0.02f && c.doorHold[i] <= 0) audio::door(false, c.x, c.z); c.doorHold[i] = std::max(c.doorHold[i], hold); }
+void updateDoors(float dt) {
+    if (dt <= 0) return;
+    for (auto &c : cars) for (int i = 0; i < 2; i++) {
+        float &a = c.doorA[i], &v = c.doorV[i]; if (a <= 0 && c.doorHold[i] <= 0) continue; const float sd = i ? -1.f : 1.f; if (c.doorHold[i] > 0) c.doorHold[i] -= dt; if (fabsf(carSpeed(c)) > 9 && c.doorHold[i] < 0.8f) c.doorHold[i] = 0;
+        float left = std::min(dt, 0.06f); while (left > 0) {
+            const float h = std::min(left, 0.0125f); left -= h; const bool open = c.doorHold[i] > 0; v += (open ? (1.0f - a) * 210.f - v * 15.f : -(26.f + 60.f * (1 - a)) - v * 4.f) * h; a += v * h;
+            if (a > 1.07f) { a = 1.07f; v *= -0.35f; } if (a <= 0) { a = 0; if (v < -1.2f) { audio::door(true, c.x, c.z); c.leanV += sd * 0.30f; } v = 0; if (!open) break; }
+        }
+    }
+}
+static void panel(MeshBuilder &m, V3 a, V3 b, V3 c, V3 d, RGB q, float s) { if (s > 0) m.quad(a, b, c, d, q); else m.quad(b, a, d, c, q); }
+void drawDoors(const Car &c) {
+    if (c.doorA[0] < 0.01f && c.doorA[1] < 0.01f) return; const CarType &t = CAR_TYPES[c.type]; Cab q = CAB[c.type]; const float L = t.len / 2, W = t.wid / 2;
+    if (q.wb <= 0) { q.wb = q.wt = W; q.yb = t.hgt * 0.50f; q.yt = t.hgt * 0.86f; q.b1 = L - 0.55f; q.t1 = q.b1; q.mid = q.b1 - 1.25f; }
+    RGB col = c.type == CAR_CRUISER && c.cop && !c.unit ? carColor(c) : carColor(c); const RGB dark = rgb(20, 17, 25), trim = rgb(58, 52, 62), seat = rgb(112, 74, 58), seatL = rgb(150, 104, 80), glass = rgb(92, 122, 158), sky = rgb(150, 182, 214), chrome = rgb(214, 216, 224);
+    glDisable(GL_TEXTURE_2D);
+    for (int i = 0; i < 2; i++) {
+        const float a = c.doorA[i], s = i ? -1.f : 1.f; if (a < 0.01f) continue; const float z1 = q.b1 - 0.04f, z0 = std::min(q.mid, z1 - 0.8f), D = z1 - z0, y0 = c.type == CAR_ENGINE ? 0.75f : 0.31f, ym = y0 + (q.yb - y0) * 0.45f;
+        const float px[4] = {W * 0.91f, W, W * 0.985f, q.wb}, py[4] = {y0, ym, q.yb - 0.10f, q.yb};   // the shape of the flank, sill to window
+        MeshBuilder h; auto O = [&](float x, float y, float z) { return V3{s * x, y, z}; };
+        // the hole it leaves: a dark cabin, a seat, a steering wheel, and the light that comes on when you open a door
+        for (int k = 0; k < 3; k++) panel(h, O(px[k] + 0.014f, py[k], z1), O(px[k] + 0.014f, py[k], z0), O(px[k + 1] + 0.014f, py[k + 1], z0), O(px[k + 1] + 0.014f, py[k + 1], z1), k ? dark : trim, s);
+        const float tz1 = q.t1 - 0.06f, tz0 = lerpf(z0, tz1, 0.12f); panel(h, O(q.wb + 0.014f, q.yb, z1), O(q.wb + 0.014f, q.yb, z0), O(q.wt + 0.014f, q.yt - 0.03f, tz0), O(q.wt + 0.014f, q.yt - 0.03f, tz1), rgb(46, 38, 44), s);
+        { const float sx = W + 0.020f, b0 = z0 + D * 0.06f, b1 = z0 + D * 0.62f, cy = lerpf(y0, q.yb, 0.62f); panel(h, O(sx, y0 + 0.10f, b1), O(sx, y0 + 0.10f, b0), O(sx, cy, b0), O(sx, cy, b1), seat, s); panel(h, O(sx + 0.003f, cy - 0.09f, b1), O(sx + 0.003f, cy - 0.09f, b0), O(sx, cy, b0), O(sx, cy, b1), seatL, s);   // cushion
+          panel(h, O(sx + 0.002f, cy - 0.02f, b0 + D * 0.20f), O(sx + 0.002f, cy - 0.02f, b0), O(q.wb + 0.020f, q.yb + 0.16f, b0 - 0.02f), O(q.wb + 0.020f, q.yb + 0.16f, b0 + D * 0.13f), seatL, s);                                   // back
+          if (s > 0) { const float wz = z0 + D * 0.80f, wy = q.yb - 0.02f; panel(h, O(sx + 0.004f, wy - 0.16f, wz + 0.03f), O(sx + 0.004f, wy - 0.16f, wz - 0.02f), O(sx + 0.004f, wy + 0.08f, wz - 0.09f), O(sx + 0.004f, wy + 0.08f, wz - 0.04f), rgb(18, 16, 20), s); } }
+        glPushMatrix(); drawArrays(h.v.data(), (int)h.v.size());
+        // the door itself, about its hinge at the front edge
+        M4 m = c.type == CAR_VELA ? m4trans(s * W, q.yb - 0.18f, z1) * m4rotz(-s * a * 0.16f) * m4rotx(a * 1.02f) * m4trans(0, -(q.yb - 0.18f), 0) : m4trans(s * W, 0, z1) * m4roty(-s * a * 1.18f); glMultMatrixf(m.m);
+        MeshBuilder d; auto P = [&](float x, float y, float z) { return V3{s * (x - W), y, z}; }; const float in = 0.085f;
+        for (int k = 0; k < 3; k++) {   // outside, shaded like the flank it came off; inside, a trim panel
+            const float K0 = k == 0 ? 0.66f : k == 1 ? 0.92f : 1.10f, K1 = k == 0 ? 0.92f : k == 1 ? 1.10f : 1.02f; V3 A = P(px[k] + 0.012f, py[k], -0.01f), B = P(px[k] + 0.012f, py[k], -D), C = P(px[k + 1] + 0.012f, py[k + 1], -D), E = P(px[k + 1] + 0.012f, py[k + 1], -0.01f);
+            if (s > 0) face(d, A, B, C, E, col, K0, K0, K1, K1); else face(d, B, A, E, C, col, K0, K0, K1, K1);
+            panel(d, P(px[k] - in, py[k], -D), P(px[k] - in, py[k], -0.01f), P(px[k + 1] - in, py[k + 1], -0.01f), P(px[k + 1] - in, py[k + 1], -D), k == 1 ? trim : rgb(40, 36, 46), s);
+            for (int e = 0; e < 2; e++) { const float z = e ? -D : -0.01f; V3 a1 = P(px[k] + 0.012f, py[k], z), b1 = P(px[k] - in, py[k], z), c1 = P(px[k + 1] - in, py[k + 1], z), d1 = P(px[k + 1] + 0.012f, py[k + 1], z); d.quad(a1, b1, c1, d1, dark); d.quad(b1, a1, d1, c1, dark); }
+        }
+        panel(d, P(px[3] + 0.012f, q.yb, -0.01f), P(px[3] + 0.012f, q.yb, -D), P(px[3] - in, q.yb, -D), P(px[3] - in, q.yb, -0.01f), shade(col, 0.8f), s);   // its top edge, which is what you see from up there
+        auto box_ = [&](float x0, float y0_, float z0_, float x1, float y1, float z1_, RGB k) { d.box(std::min(s * (x0 - W), s * (x1 - W)), y0_, z0_, std::max(s * (x0 - W), s * (x1 - W)), y1, z1_, k); };
+        box_(px[1] - in - 0.09f, ym + 0.02f, -D * 0.78f, px[1] - in, ym + 0.09f, -D * 0.30f, seat); box_(px[2] - in - 0.03f, q.yb - 0.16f, -D * 0.42f, px[2] - in, q.yb - 0.12f, -D * 0.28f, chrome);   // arm rest, handle inside
+        box_(px[1] + 0.01f, q.yb - 0.23f, -D + 0.06f, px[1] + 0.035f, q.yb - 0.18f, -D + 0.26f, chrome);   // handle outside
+        {   // window: a thin frame leaning in with the cabin, and the glass, unless somebody's been at it
+            const float T1 = tz1 - z1, T0 = tz0 - z1, yt = q.yt - 0.03f; const bool gone = c.glass & (s > 0 ? 1 : 2); auto bar = [&](V3 p0, V3 p1, float w) { V3 o = {s * 0.02f, 0, 0}, z = {0, 0, w}, u = {0, w, 0}; const bool up = fabsf(p1.y - p0.y) > fabsf(p1.z - p0.z); V3 n = up ? z : u; for (int k = -1; k <= 1; k += 2) { V3 e = o * (float)k; d.quad(p0 + e - n, p0 + e + n, p1 + e + n, p1 + e - n, col); d.quad(p0 + e + n, p0 + e - n, p1 + e - n, p1 + e + n, col); } };
+            bar(P(q.wb, q.yb, -0.03f), P(q.wt, yt, T1), 0.026f); bar(P(q.wb, q.yb, -D + 0.02f), P(q.wt, yt, T0), 0.026f); bar(P(q.wt, yt, T1), P(q.wt, yt, T0), 0.026f);
+            if (!gone) for (int k = 0; k < 2; k++) { V3 A = P(q.wb, q.yb, -0.04f), B = P(q.wb, q.yb, -D + 0.03f), C = P(q.wt, yt, T0), E = P(q.wt, yt, T1); Vtx v[4]; V3 pp[4] = {A, B, C, E}; for (int j = 0; j < 4; j++) { const RGB g = j < 2 ? glass : sky; v[j] = {pp[j].x, pp[j].y, pp[j].z, 0, 0, g.r, g.g, g.b, 255}; } static const int I[2][6] = {{0, 1, 2, 0, 2, 3}, {0, 2, 1, 0, 3, 2}}; for (int j : I[k]) d.v.push_back(v[j]); }
+        }
+        { MeshBuilder o; o.v = d.v; for (auto &v : o.v) { v.r = 12; v.g = 8; v.b = 20; } M4 g = m4trans(0, y0 + (q.yb - y0) * 0.5f, -D / 2) * m4scale3(1.5f, 1.05f, 1.06f) * m4trans(0, -(y0 + (q.yb - y0) * 0.5f), D / 2); glPushMatrix(); glMultMatrixf(g.m); glDepthMask(GL_FALSE); drawArrays(o.v.data(), (int)o.v.size()); glDepthMask(GL_TRUE); glPopMatrix(); }   // ink round it
+        drawArrays(d.v.data(), (int)d.v.size()); glPopMatrix();
+    }
+}
+static void drawRiders(const Car &c);
 void drawCar(const Car &c) {
     M4 m = m4trans(c.x, c.y, c.z) * m4roty(c.h) * m4rotx(c.pitch) * m4rotz(c.roll);
     glPushMatrix(); glMultMatrixf(m.m);
@@ -635,7 +717,28 @@ void drawCar(const Car &c) {
             for (auto &t : T) { bool top = t[2] < 0; float v0 = top ? 1.f : 0.f; two(P(t[0], v0, e * 2), P(t[1], v0, e * 2), P((t[0] + t[1]) / 2 + 0.03f, top ? 1 + t[2] : t[2], e * 2), rgb(176, 214, 236)); } }
         drawArrays(h.v.data(), (int)h.v.size());
     }
-    glPopMatrix();
+    if (c.wheelsLive) drawRiders(c);
+    drawDoors(c); glPopMatrix();
+}
+// Who's in it: a head and shoulders behind each window, dark against the glass, with whatever hair they've got
+static RGB s_hair[4] = {rgb(206, 26, 62), rgb(40, 38, 60), rgb(196, 160, 236), rgb(60, 44, 36)}; static int8_t riders[4];
+static void seated(MeshBuilder &m, const Cab &q, float x, RGB hair, RGB top, bool drives, float lean) {
+    const float yb = q.yb, h = q.yt - q.yb; x += lean; auto shape = [&](auto &&at, float w, bool left, RGB hr, RGB tp) {   // on a window: shoulders, then a round head
+        V3 s[4] = {at(-w * 0.30f, 0.05f), at(w * 0.30f, 0.05f), at(w * 0.22f, 0.36f), at(-w * 0.22f, 0.36f)}; auto put = [&](V3 a, V3 b, V3 c, RGB k) { if (left) m.tri(b, a, c, k); else m.tri(a, b, c, k); }; put(s[0], s[1], s[2], tp); put(s[0], s[2], s[3], tp);
+        const V3 c = at(0, 0.60f); for (int i = 0; i < 8; i++) { const float a = i * PI / 4, b = (i + 1) * PI / 4; put(c, at(cosf(a) * w * 0.165f, 0.60f + sinf(a) * 0.30f), at(cosf(b) * w * 0.165f, 0.60f + sinf(b) * 0.30f), hr); } };
+    const RGB g = rgb(58, 76, 108), hr = mix(hair, g, 0.42f), tp = mix(top, g, 0.55f), hb = mix(hair, g, 0.30f); const float e = 0.018f; (void)drives; (void)h; (void)yb;
+    shape([&](float u, float v) { const float X = x * lerpf(1, q.wt / q.wb, v) + u; return V3{X, lerpf(q.yb, q.yt, v) + e, lerpf(q.b1, q.t1, v) + e}; }, 1.35f, true, hr, tp);   // windscreen
+    if (q.b0 < 0) shape([&](float u, float v) { const float X = x * lerpf(1, q.wt / q.wb, v) + u; return V3{X, lerpf(q.yb, q.yt, v) + e, lerpf(q.b0, q.t0, v) - e}; }, 1.35f, false, hb, tp);     // back window
+    { const float sd = x > 0 ? 1.f : -1.f, z0 = (q.mid + q.b1) / 2 - 0.10f; shape([&](float u, float v) { return V3{sd * (lerpf(q.wb, q.wt, v) + e), lerpf(q.yb, q.yt, v), z0 - 0.10f * v + u}; }, 1.15f, sd > 0, hr, tp); }   // their own side
+}
+void setRiders(int driver, int beside) { riders[0] = (int8_t)driver; riders[1] = (int8_t)beside; }   // which sisters are in your car: -1 nobody
+static void drawRiders(const Car &c) {
+    const Cab &q = CAB[c.type]; if (q.wb <= 0 || c.wrecked || P.hide) return; const bool mine = P.car >= 0 && P.car < (int)cars.size() && &cars[P.car] == &c; if (!c.hasDriver && !c.driven && !mine) return; MeshBuilder m; const float x = q.wb * 0.46f, lat = clampf(c.lean * 0.9f, -0.10f, 0.10f);
+    const uint32_t k = hash32(c.id * 77u + 5u); static const RGB HR[8] = {rgb(38, 28, 22), rgb(92, 58, 34), rgb(214, 176, 96), rgb(30, 26, 30), rgb(150, 74, 40), rgb(150, 146, 150), rgb(62, 42, 30), rgb(222, 96, 160)}, TP[6] = {rgb(196, 66, 60), rgb(66, 110, 190), rgb(228, 220, 206), rgb(70, 150, 100), rgb(60, 56, 70), rgb(236, 170, 60)};
+    if (mine) { if (riders[0] >= 0) seated(m, q, x, s_hair[riders[0] & 3], rgb(240, 200, 60), true, lat); if (riders[1] >= 0) seated(m, q, -x, s_hair[riders[1] & 3], rgb(240, 200, 60), false, lat); }
+    else if (c.cop && !c.unit) { seated(m, q, x, rgb(26, 30, 54), rgb(38, 46, 84), true, lat); if (c.crewOut < 1 && k & 1) seated(m, q, -x, rgb(26, 30, 54), rgb(38, 46, 84), false, lat); }
+    else { seated(m, q, x, HR[k & 7], TP[(k >> 4) % 6], true, lat); if ((k >> 8) % 3 == 0) seated(m, q, -x, HR[(k >> 11) & 7], TP[(k >> 15) % 6], false, lat); }
+    drawArrays(m.v.data(), (int)m.v.size());
 }
 static MeshBuilder wheelMB;
 void updateWheels(float dt, float cx, float cz) {

@@ -39,7 +39,7 @@ bool whistled(float &x, float &z) { x = whX; z = whZ; return whNow; }
 void update(float dt, const Input &in) {
     if (bangT > 0) bangT -= dt; whNow = false; if (whT > 0) whT -= dt;
     if (mode == OFF) {
-        if (P.crouch && P.car < 0 && (in.pressed & B_L) && whT <= 0 && P.aimT <= 0 && P.downT <= 0) { whT = 2.2f; whNow = true; whX = P.x; whZ = P.z; audio::lock(6); }   // psst
+        if (P.crouch && P.car < 0 && (in.pressed & B_L) && whT <= 0 && P.aimT <= 0 && P.downT <= 0) { whT = 2.2f; whNow = true; whX = P.x; whZ = P.z; audio::lock(6); bodyClip(P, "Whistle"); }   // psst
         return;
     }
     T += dt;

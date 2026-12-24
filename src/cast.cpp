@@ -18,7 +18,8 @@ struct Piece { char name[16]; uint8_t body, use; std::vector<SV> v; std::vector<
 struct ClipD { int frames; bool loop; float fps, stride; std::vector<int16_t> key; };
 struct Recipe { char name[12]; int weight, body, flags; bool match; float t0, t1; int walk, idle; std::vector<int> bots, tops, heads; std::vector<std::pair<int, int>> ex; std::vector<RGB> pal[NSLOT]; };
 static const char *CN[NCLIP] = {"WalkM", "WalkF", "WalkS", "WalkH", "WalkO", "WalkD", "Jog", "Run", "Panic", "IdleM", "IdleF", "IdleO", "IdleHip", "IdlePhoto", "Phone", "Text", "TalkA", "TalkB", "Listen", "Laugh", "Brolly", "Carry", "Hold", "Tuck",
-    "Cower", "HandsUp", "Duck", "Dance", "Wave", "Sit", "Pistol", "Guard", "PunchL", "PunchR", "HitF", "HitB", "FallB", "FallF", "GetUpB", "GetUpF", "Death", "Crouch"};
+    "Cower", "HandsUp", "Duck", "Dance", "Wave", "Sit", "Pistol", "Guard", "PunchL", "PunchR", "HitF", "HitB", "FallB", "FallF", "GetUpB", "GetUpF", "Death", "Crouch",
+    "StepTurn", "JogStop", "CarIn", "CarOut", "CarInR", "CarOutR", "Held", "Grabbed", "Limp", "Stagger"};
 static int parent[NB]; static float upper[NB]; static V3 J[4][NB]; static std::vector<Piece> pieces; static std::vector<Recipe> rec; static ClipD clip[NCLIP]; static int totalW = 0; static bool ok = false;
 static const float LEG = 0.817f;
 static int findPiece(const char *n) { for (size_t i = 0; i < pieces.size(); i++) if (!strcmp(pieces[i].name, n)) return (int)i; return -1; }
@@ -97,7 +98,6 @@ static inline Quat qmix(const Quat &a, const Quat &b, float t) {
     float s = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0 ? -t : t, r = 1 - t; Quat q = {a.x * r + b.x * s, a.y * r + b.y * s, a.z * r + b.z * s, a.w * r + b.w * s};
     float l = 1.f / sqrtf(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w + 1e-12f); q.x *= l; q.y *= l; q.z *= l; q.w *= l; return q;
 }
-static inline Quat qmul(const Quat &a, const Quat &b) { return {a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x, a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z}; }
 static void at(Pose &out, int ci, float t) {
     const ClipD &a = clip[ci]; int i0, i1; float f = t * a.fps, k;
     if (a.loop) { f = fmodf(f, (float)a.frames); if (f < 0) f += a.frames; i0 = std::min((int)f, a.frames - 1); i1 = (i0 + 1) % a.frames; } else { f = clampf(f, 0, (float)(a.frames - 1)); i0 = (int)f; i1 = std::min(i0 + 1, a.frames - 1); }
@@ -172,16 +172,24 @@ static void umbrella(const Act &a, float tall, float ink) {   // open canopy ove
 }
 void add(const Who &w, const Act &a, Memo *m, bool detail, float ink) {
     if (!ok) return;
-    float S = a.scale * w.tall, unit = LEG * S; Pose p; bool moving = a.full < 0 && a.speed > 0.25f;
+    float S = a.scale * w.tall, unit = LEG * S; Pose p; float sp_ = a.speed; int full = a.full; float fullT = a.fullT;
+    if (m && a.dt > 1e-4f) {   // speed, turn and lean, all a moment behind, the way weight is
+        if (!m->has) { m->sp = a.speed; m->h = a.h; } const float yaw = clampf(wrapAngle(a.h - m->h) / a.dt, -9, 9), was = m->sp; m->h = a.h; m->yaw += (yaw - m->yaw) * clampf(12 * a.dt, 0, 1); m->sp = approach(m->sp, a.speed, (a.speed > m->sp ? 16 : 24) * a.dt);
+        const float acc = (m->sp - was) / a.dt, k = clampf(9 * a.dt, 0, 1), on = full < 0 ? 1.f : 0.f; m->roll += (clampf(m->yaw * m->sp * 0.012f, -0.17f, 0.17f) * on - m->roll) * k; m->tilt += (clampf(acc * 0.009f, -0.13f, 0.14f) * on - m->tilt) * k;
+        m->ranT = a.speed > 3.6f ? std::min(1.f, m->ranT + a.dt) : a.speed > 1 ? 0 : m->ranT; m->stopT += a.dt; if (a.speed < 0.3f && m->ranT > 0.4f) { if (full < 0) m->stopT = 0; m->ranT = 0; }
+        const bool turning = a.speed < 0.3f && fabsf(m->yaw) > 1.0f && full < 0; m->stepW = approach(m->stepW, turning ? 1.f : 0.f, 7 * a.dt);
+    }
+    if (m) sp_ = std::max(m->sp, a.speed > 0.25f ? 0.3f : 0.f); if (full < 0 && m && m->stopT < len(C_JOGSTOP) && a.speed < 0.3f && a.up < 0) { full = C_JOGSTOP; fullT = m->stopT; }
+    const bool moving = full < 0 && a.speed > 0.25f;
     // ---- the base: walking about, or one thing the whole body's doing
-    int want = a.full >= 0 ? a.full : moving ? -2 : w.idle;
+    int want = full >= 0 ? full : moving ? -2 : w.idle;
     if (moving) {
-        float sp = a.speed, wR = smooth((sp - 4.4f) / 1.2f), wJ = smooth((sp - 2.6f) / 0.9f) * (1 - wR), wW = 1 - wR - wJ; int run = a.panic ? C_PANIC : C_RUN;
+        const float sp = sp_; float wR = smooth((sp - 4.4f) / 1.2f), wJ = smooth((sp - 2.6f) / 0.9f) * (1 - wR), wW = 1 - wR - wJ; int run = a.panic ? C_PANIC : C_RUN;
         float st = (clip[w.walk].stride * wW + clip[C_JOG].stride * wJ + clip[run].stride * wR) * unit; float ph = m ? m->ph : a.t * sp / st;
-        if (m) { m->ph += a.dt * sp / st; if (m->ph > 64) m->ph -= 64; }
+        if (m) { m->ph += a.dt * a.speed / st * (a.back ? -1 : 1); m->ph -= floorf(m->ph); }
         float sum = 0; int C[3] = {w.walk, C_JOG, run}; float W_[3] = {wW, wJ, wR}; for (int i = 0; i < 3; i++) if (W_[i] > 0.01f) { Pose q; at(q, C[i], ph * len(C[i])); sum += W_[i]; if (sum == W_[i]) p = q; else mix(p, q, W_[i] / sum); }
         if (wW > 0.5f && sp < 1.0f) { Pose q; at(q, w.idle, a.t); mix(p, q, 1 - sp); }
-    } else at(p, want, a.full >= 0 ? a.fullT : a.t);
+    } else { at(p, want, full >= 0 ? fullT : a.t); if (m && m->stepW > 0.01f && full < 0) { m->ph += fabsf(m->yaw) * a.dt * 0.6f; m->ph -= floorf(m->ph); Pose q; at(q, C_STEPTURN, m->ph * len(C_STEPTURN)); mix(p, q, smooth(m->stepW)); } }
     // ---- arms with something in them
     if (a.full < 0 || a.full == w.idle) {
         Pose q; float run = clampf((a.speed - 2.4f) / 2.f, 0, 1);
@@ -191,11 +199,14 @@ void add(const Who &w, const Act &a, Memo *m, bool detail, float ink) {
     }
     if (a.up >= 0) { Pose q; at(q, a.up, a.upT); float k = a.upW; if (m) { m->upW = m->up == a.up ? std::min(1.f, m->upW + a.dt * 5) : 0; m->up = a.up; k *= smooth(m->upW); } mix(p, q, k, a.mask); } else if (m) { m->up = -1; m->upW = 0; }
     if (a.hit >= 0 && a.hitW > 0) { Pose q; at(q, a.hit, a.hitT); mix(p, q, a.hitW, M_UPPER); }
-    // ---- one thing flows into the next
+    // ---- one thing flows into the next (Carry, model.h): what's left of the last movement swings on over the new one
     if (m) {
-        if (!m->has) { m->has = true; m->fade = 1; } else if (want != m->clip && !a.freeze) { m->from = m->last; m->fade = 0; }
-        m->clip = want; if (m->fade < 1) { m->fade = std::min(1.f, m->fade + a.dt / 0.16f); Pose q = m->from; mix(q, p, smooth(m->fade)); p = q; }
-        m->last = p;
+        const int up_ = a.up; if (!m->has) { m->has = true; m->carry.left = 0; m->last = m->prev = p; } else if ((want != m->clip || up_ != m->upWas) && !a.freeze) m->carry.start(NB, m->last.q, m->last.o, m->prev.q, m->prev.o, m->dt0, p.q, p.o, want == C_PUNCHL || want == C_PUNCHR || want == C_HITF || want == C_HITB ? 0.07f : 0.15f);
+        m->clip = want; m->upWas = up_; m->carry.apply(NB, p.q, p.o, a.dt); if (a.dt > 1e-4f) { m->prev = m->last; m->last = p; m->dt0 = a.dt; }
+        if (fabsf(m->roll) + fabsf(m->tilt) > 0.004f) {   // into the corner, off the line
+            static const float K[NB] = {0.55f, 1.2f, 0.4f, 1.2f, 1.2f, 1.2f, 1.2f, 1.2f, 1.2f, 0.55f, 0.55f, 0.55f, 0.55f, 0.55f, 0.55f}; const V3 h0 = J[w.body][HIPS]; Quat q[3]; for (int i = 0; i < 3; i++) { const float k = i == 0 ? 0.55f : i == 1 ? 1.2f : 0.4f; q[i] = qexp({m->tilt * k, 0, -m->roll * k}); }
+            p.o[HIPS] = qrot(q[0], h0 + p.o[HIPS]) - h0; for (int i = 0; i < NB; i++) p.q[i] = qmul(q[K[i] < 0.5f ? 2 : K[i] > 1 ? 1 : 0], p.q[i]);
+        }
     }
     // ---- small adjustments: where they're looking, shoulders up against the rain
     auto turn = [&](int b, float yaw, float pitch) { float cy = cosf(yaw / 2), sy = sinf(yaw / 2), cx = cosf(pitch / 2), sx = sinf(pitch / 2); p.q[b] = qmul(Quat{0, sy, 0, cy}, qmul(Quat{sx, 0, 0, cx}, p.q[b])); };
@@ -216,7 +227,7 @@ void add(const Who &w, const Act &a, Memo *m, bool detail, float ink) {
     for (int s = 0; s < 2; s++) { int b = s ? HAR : HAL; V3 e = H[b] + (H[b] - H[b - 1]) * 0.33f; const Mx &q = M[b]; handW[s] = {q.r[0] * e.x + q.r[1] * e.y + q.r[2] * e.z + q.t.x, q.r[3] * e.x + q.r[4] * e.y + q.r[5] * e.z + q.t.y, q.r[6] * e.x + q.r[7] * e.y + q.r[8] * e.z + q.t.z}; }
     // ---- colours: lit warm, shaded cool, two clear tones with a soft edge like a comic panel
     const float inv = 1.f / (127.f * (sx * 2 + sy) / 3); strike(w.ramp);
-    for (int i = 0; i < w.n; i++) { const Piece &q = pieces[w.piece[i]]; if ((q.use & 1) && (a.gun || a.phone || a.brolly)) continue; if ((q.use & 3) && a.full >= 0 && a.full != w.idle && a.full != C_SIT) continue; put(q, detail, ink, inv); }   // hands empty themselves in an emergency
+    for (int i = 0; i < w.n; i++) { const Piece &q = pieces[w.piece[i]]; if ((q.use & 1) && (a.gun || a.phone || a.brolly)) continue; if ((q.use & 3) && full >= 0 && full != w.idle && full != C_SIT && full != C_JOGSTOP) continue; put(q, detail, ink, inv); }   // hands empty themselves in an emergency
     if (a.phone) put(pieces[pPhone[w.body]], detail, ink, inv); if (a.gun) put(pieces[a.gun > 1 ? pSmg : pPistol], detail, ink, inv); if (a.brolly) umbrella(a, w.tall, ink);
 }
 // ---------------------------------------------------------------- dogs: same kit, four legs. Breeds: hound, sausage, fluff, the one with the face

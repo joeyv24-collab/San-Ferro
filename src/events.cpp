@@ -86,7 +86,7 @@ void update(float dt, bool busy) {
             if (p->state == PED_DOWN || p->state == PED_DEAD || p->state == PED_HANDSUP) { phase = 1; timer = 45; p->ev = 0; showPopup("HE DROPPED THE PURSE"); break; }
             if (dist(x, z, P.x, P.z) > 105 || timer <= 0) finish("THE THIEF GOT AWAY");
         } else if (phase == 1) {
-            snprintf(line, sizeof line, "GRAB THE PURSE"); if (P.car < 0 && dist(x, z, P.x, P.z) < 2.4f) { phase = 2; timer = 60; audio::pickup(); stake = 80 + rand() % 200; showPopup("TAKE IT BACK TO HER... OR DON'T"); } else if (timer <= 0) finish("SOMEONE ELSE PICKED IT UP");
+            snprintf(line, sizeof line, "GRAB THE PURSE"); if (P.car < 0 && dist(x, z, P.x, P.z) < 2.4f) { phase = 2; timer = 60; audio::pickup(); bodyClip(P, "Pickup"); stake = 80 + rand() % 200; showPopup("TAKE IT BACK TO HER... OR DON'T"); } else if (timer <= 0) finish("SOMEONE ELSE PICKED IT UP");
         } else {
             snprintf(line, sizeof line, "RETURN IT, OR WALK AWAY WITH $%d", stake);
             if (P.car < 0 && dist(bx, bz, P.x, P.z) < 3) win(150 + stake, "\"YOU'RE AN ANGEL!\""); else if (dist(bx, bz, P.x, P.z) > 120 || timer <= 0) win(stake, "FINDERS KEEPERS");

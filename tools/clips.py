@@ -220,8 +220,8 @@ def one(*keys): return dict(keys=keys)
 def clip_list():
     C = {}
     # ---- running
-    C['Jog'] = dict(cycle=lambda p: gait(p, 1.50, 0.40, 0.20, lean=8, arm=34, elbow=88, bounce=0.028, crouch=0.045, kick=52), stride=1.50, n=20)
-    C['Run'] = dict(cycle=lambda p: gait(p, 2.05, 0.30, 0.34, lean=17, arm=55, elbow=100, bounce=0.036, crouch=0.06, twist=10, kick=78), stride=2.05, n=20)
+    C['Jog'] = dict(cycle=lambda p: gait(p, 1.50, 0.40, 0.20, lean=9, arm=40, elbow=86, bounce=0.028, crouch=0.045, kick=52, spread=19, twist=11), stride=1.50, n=20)
+    C['Run'] = dict(cycle=lambda p: gait(p, 2.05, 0.30, 0.34, lean=21, arm=66, elbow=96, bounce=0.036, crouch=0.06, twist=15, kick=78, spread=24), stride=2.05, n=20)
     C['AimF'] = dict(cycle=lambda p: gait(p, 1.40, 0.44, 0.15, lean=5, arm=0, elbow=80, bounce=0.016, crouch=0.09, twist=5, kick=40), stride=1.40, n=20)
     C['AimB'] = dict(cycle=lambda p: gait(p, 1.15, 0.48, 0.13, heading=180, lean=2, arm=0, elbow=80, bounce=0.015, crouch=0.09, twist=4, kick=30), stride=1.15, n=20)
     C['AimL'] = dict(cycle=lambda p: gait(p, 1.05, 0.46, 0.13, heading=90, lean=4, arm=0, elbow=80, bounce=0.016, crouch=0.10, twist=3, turn=38, width=0.0, kick=30), stride=1.05, n=20)
@@ -292,8 +292,10 @@ def clip_list():
     duck = dict(root=(-0.34, -0.34, 0.02), pel=(-14, 18, 10), ch=(-10, 22, 10), hd=(-16, 16, 6), fL=(-0.02, 0, 0.02, 14, 6), fR=(0.56, 0.16, 0.26, 0, 8), wR=(0.40, -0.30, 0.52), wL=(0.10, 0.10, 0.55), eL=(0.7, -0.4, -0.3))
     seat = dict(root=(-0.92, -0.44, -0.06), pel=(-2, -14, 0), ch=(0, 6, 0), hd=(0, 4, 0), lL=(84, 6, 74, 6), lR=(82, 8, 66, 6), wR=(-0.02, -0.18, 0.66), wL=(-0.02, -0.18, 0.66), eL=(0.6, -0.8, 0), eR=(0.6, -0.8, 0))
     into = up(seat, root=(-0.66, -0.42, -0.02), pel=(-6, -6, 6), lL=(40, 2, 62, 10), lR=(80, 8, 66, 6), wL=(0.22, 0.02, 0.50))
-    C['CarIn'] = one((0, RELAX), (0.12, door), (0.24, pull), (0.42, duck), (0.56, into), (0.70, seat))
-    C['CarOut'] = one((0, seat), (0.14, into), (0.28, up(duck, wR=(0.30, -0.4, 0.3))), (0.42, up(door, root=(-0.04, -0.12, 0.04), pel=(6, 10, 0), ch=(4, 6, 0), hd=(0, 4, 0), wR=(0.46, -0.34, 0.10))), (0.60, RELAX))
+    shut = up(seat, pel=(6, -8, -4), ch=(10, 10, -6), hd=(20, 6, 0), wL=(0.52, -0.06, 0.62), eL=(0.8, -0.5, 0.2)); yank = up(seat, pel=(0, -12, 2), ch=(-4, 6, 2), hd=(6, 5, 0), wL=(0.10, -0.12, 0.40), eL=(0.9, -0.5, -0.2))
+    C['CarIn'] = one((0, RELAX), (0.11, door), (0.23, pull), (0.40, duck), (0.53, into), (0.63, shut), (0.74, yank), (0.84, seat))
+    C['CarOut'] = one((0, seat), (0.09, up(shut, wL=(0.44, -0.04, 0.60))), (0.19, up(into, pel=(18, 2, 0), hd=(30, 8, 0), lL=(66, 26, 60, 6), wL=(0.50, -0.02, 0.50))), (0.32, up(duck, wR=(0.30, -0.4, 0.3), pel=(10, 26, 4), hd=(14, 4, 0))), (0.46, up(door, root=(0.0, -0.10, 0.10), pel=(-10, 8, 0), ch=(-12, 6, 0), hd=(6, 4, 0), wR=(0.50, -0.26, 0.24), fL=(0.02, 0, 0.18, 0, 4))),
+                      (0.56, up(door, root=(0.0, -0.09, 0.08), pel=(-24, 6, 0), ch=(-22, 6, 0), hd=(-6, 6, 0), wR=(0.62, -0.34, 0.02), eR=(0.5, -0.5, -0.6), fL=(0.02, 0, 0.18, 0, 4))), (0.76, RELAX))
     # carjack: rip the door open, grab a collar with both hands, haul them out past her, climb in
     grab = dict(root=(-0.16, -0.22, 0.04), pel=(-48, 18, 0), ch=(-20, 16, 0), hd=(-66, 14, 0), fL=(0.0, 0, 0.18, 0, -20), fR=(0.06, 0, -0.16, 0, 50), wR=(0.80, -0.16, 0.30), wL=(-0.66, -0.20, 0.42), eR=(0.2, -1, 0), eL=(0.3, -1, 0))
     haul = dict(root=(0.16, -0.20, -0.16), pel=(30, -4, 0), ch=(34, 2, 0), hd=(26, 10, 0), fL=(0.22, 0, 0.12, 0, 30), fR=(0.02, 0, -0.14, 12, 10), wR=(-0.50, -0.40, 0.30), wL=(0.62, -0.40, -0.04), eR=(0.4, -0.8, 0.2), eL=(0.4, -0.6, -0.6))
@@ -324,6 +326,43 @@ def clip_list():
     HOLD = dict(root=(0, -0.08, -0.06), pel=(-10, 2, 0), ch=(-6, -4, 0), hd=(6, 14, 8), fL=(0.05, 0, 0.18, 0, 8), fR=(0.07, 0, -0.24, 10, 22), wR=(-0.50, 0.10, 0.44), eR=(0.5, -0.4, 0.8), wL=(-0.10, 0.12, 0.30), eL=(0.9, -0.4, 0))
     C['Choke'] = one((0, LOW), (0.14, up(HOLD, root=(0, -0.10, 0.06), wR=(-0.10, 0.20, 0.80), wL=(-0.06, 0.06, 0.60))), (0.26, HOLD), (0.62, up(HOLD, root=(0, -0.12, -0.12), pel=(-14, -6, 0), hd=(2, 10, 4))), (0.95, up(HOLD, root=(0, -0.14, -0.10))),
                      (1.25, dict(root=(0, -0.46, -0.04), pel=(-6, 40, 0), ch=(0, 20, 0), hd=(0, 24, 0), fL=(0.05, 0, 0.24, 0, 8), fR=(0.07, 0, -0.26, 34, 18), toeR=26, wR=(-0.10, -0.74, 0.40), wL=(-0.10, -0.74, 0.40))), (1.5, LOW))
+    # ---- the bits in between
+    # pulling up out of a jog: one long step to catch herself, a dip, and the weight comes back
+    C['JogStop'] = one((0, gait(0.0, 1.5, 0.40, 0.20, lean=6, arm=30, elbow=80)), (0.09, dict(root=(0, -0.11, -0.05), pel=(-10, -5, 0), ch=(9, 4, 0), hd=(0, 5, 0), fL=(0.02, 0, 0.32, -8, 8), fR=(0.02, 0.02, -0.16, 34, 8), toeR=20, aL=(-12, 18, 62), aR=(34, 16, 70))),
+                       (0.21, dict(root=(0, -0.09, 0.05), pel=(-3, 10, 0), ch=(2, 9, 0), hd=(0, 4, 0), fL=(0.01, 0, 0.14, 0, 8), fR=(0.02, 0.05, -0.02, 14, 10), aL=(20, 17, 38), aR=(-4, 18, 40))), (0.33, up(RELAX, root=(0.012, -0.03, 0.0), pel=(0, -2, 0), ch=(0, 2, 0), aL=(-3, 10, 20), aR=(8, 11, 24))), (0.46, RELAX))
+    # doubling back at a run: the old speed carries her backwards onto one leg, down she goes, and off the other way
+    low = dict(root=(0, -0.24, -0.10), pel=(18, 26, -6), ch=(16, 16, -4), hd=(0, 2, 0), fL=(0.02, 0.06, 0.16, 10, 6), fR=(0.10, 0, -0.52, 24, 38), toeR=20, aL=(-30, 34, 58), aR=(44, 40, 46))
+    C['Pivot'] = one((0, up(low, root=(0, -0.15, -0.04), pel=(34, 8, -10), ch=(28, 8, -6))), (0.07, low), (0.15, up(low, root=(0, -0.25, 0.0), pel=(8, 34, -2), ch=(4, 18, 0), fL=(0.02, 0.05, 0.30, 0, 4), fR=(0.08, 0, -0.50, 44, 24), toeR=36, aL=(40, 20, 80), aR=(-46, 24, 70))), (0.27, up(gait(0.05, 2.05, 0.30, 0.34, lean=24, arm=55, elbow=100))))
+    # turning round on the spot: little steps, not a turntable
+    C['StepTurn'] = dict(cycle=lambda p: gait(p, 0.10, 0.56, 0.085, lean=3, arm=5, elbow=24, bounce=0.010, crouch=0.035, twist=3, kick=16, spread=11), stride=0.10, n=20)
+    # out of puff: hands on her knees, back going up and down
+    PUFF = dict(root=(0, -0.13, -0.13), pel=(0, 44, 0), ch=(0, 14, 0), hd=(0, 26, 0), fL=(0.09, 0, 0.03, 0, 12), fR=(0.09, 0, 0.03, 0, 12), wL=(-0.05, -0.76, 0.30), wR=(-0.05, -0.76, 0.30), eL=(0.9, 0.1, 0.1), eR=(0.9, 0.1, 0.1))
+    C['Winded'] = dict(keys=((0, PUFF), (0.34, up(PUFF, root=(0, -0.105, -0.12), ch=(0, 6, 0), hd=(0, 16, 0))), (0.80, PUFF), (1.14, up(PUFF, root=(0, -0.105, -0.12), ch=(0, 5, 0), hd=(8, 8, 0))), (1.6, PUFF)), loop=True)
+    # ---- somebody grabbed from behind. Spring, arm across the throat, pull them in close
+    SHIELD = up(HOLD, root=(0, -0.07, -0.08), pel=(-14, -4, 0), ch=(-10, -5, 0), hd=(16, 4, 7), wL=(-0.36, 0.14, 0.72), eL=(1.0, -0.1, 0.2), wR=(0.12, -0.26, 0.62), eR=(1.0, -0.1, -0.2), fL=(0.05, 0, 0.16, 0, 8), fR=(0.08, 0, -0.24, 10, 24))
+    C['Grab'] = one((0, LOW), (0.08, up(LOW, root=(0, -0.44, -0.10), pel=(-4, 24, 0), aL=(-24, 26, 70), aR=(-18, 28, 70))), (0.18, dict(root=(0, -0.10, 0.18), pel=(-6, 16, 0), ch=(-4, 8, 0), hd=(0, -6, 0), fL=(0.03, 0, 0.36, 0, 6), fR=(0.05, 0, -0.30, 46, 8), toeR=34, wL=(0.06, 0.22, 0.86), wR=(0.04, 0.02, 0.84), eL=(0.8, -0.3, 0.2), eR=(0.8, -0.3, 0))),
+                    (0.27, up(SHIELD, root=(0, -0.08, 0.08), wL=(-0.30, 0.16, 0.80), wR=(0.02, -0.08, 0.76))), (0.36, up(SHIELD, root=(0, -0.10, -0.12), pel=(-14, -7, 0), ch=(-8, -6, 0))), (0.46, SHIELD))
+    C['Hold'] = dict(keys=((0, SHIELD), (0.55, up(SHIELD, root=(0.01, -0.08, -0.045), ch=(-6, -2, 0), hd=(24, 3, 5))), (1.1, up(SHIELD, root=(0, -0.075, -0.035), hd=(-6, 4, 7))), (1.6, SHIELD)), loop=True)
+    ARMED = up(SHIELD, pel=(-6, 2, 0), ch=(4, 0, 0), hd=(2, 2, -4), wR=(0.10, 0.04, 0.92), eR=(0.7, -0.7, 0))
+    C['HoldGun'] = dict(keys=((0, ARMED), (0.7, up(ARMED, ch=(5, 1, 0), root=(0, -0.076, -0.04))), (1.4, ARMED)), loop=True)
+    # squeeze until they stop arguing, step back as the weight comes on, and set them down like shopping
+    C['Sleeper'] = one((0, SHIELD), (0.16, up(SHIELD, root=(0, -0.09, -0.08), pel=(-14, -6, 0), wR=(-0.20, 0.26, 0.60), eR=(1, -0.1, 0.1), wL=(-0.42, 0.12, 0.66))), (0.44, up(SHIELD, root=(0.01, -0.11, -0.10), pel=(-10, -8, 0), hd=(20, 8, 9), wR=(-0.20, 0.25, 0.56), eR=(1, -0.1, 0.1), wL=(-0.42, 0.11, 0.62))), (0.78, up(SHIELD, root=(0, -0.12, -0.10), pel=(-12, -4, 0), hd=(6, 14, 6), wR=(-0.18, 0.18, 0.60), eR=(1, -0.1, 0.1), wL=(-0.40, 0.06, 0.66))),
+                       (1.12, dict(root=(0, -0.34, -0.14), pel=(-6, 34, 0), ch=(0, 16, 0), hd=(0, 24, 0), fL=(0.10, 0, 0.12, 0, 10), fR=(0.08, 0, -0.34, 26, 20), toeR=22, wL=(-0.04, -0.56, 0.50), wR=(-0.04, -0.56, 0.50), eL=(0.9, -0.3, -0.2), eR=(0.9, -0.3, -0.2))), (1.38, dict(root=(0, -0.46, -0.10), pel=(-6, 42, 0), ch=(0, 22, 0), hd=(0, 28, 0), fL=(0.10, 0, 0.16, 0, 10), fR=(0.08, 0, -0.32, 34, 20), toeR=26, wL=(-0.02, -0.78, 0.46), wR=(-0.02, -0.78, 0.46), eL=(0.9, -0.3, -0.2), eR=(0.9, -0.3, -0.2))), (1.62, LOW))
+    # both hands in the back
+    C['Shove'] = one((0, SHIELD), (0.10, up(SHIELD, root=(0, -0.13, -0.16), pel=(-4, -6, 0), ch=(0, -2, 0), wL=(-0.04, -0.06, 0.40), wR=(-0.04, -0.06, 0.40), eL=(0.9, -0.4, -0.3), eR=(0.9, -0.4, -0.3))),
+                     (0.20, dict(root=(0, -0.13, 0.18), pel=(0, 20, 0), ch=(0, 10, 0), hd=(0, 0, 0), fL=(0.03, 0, 0.36, 0, 6), fR=(0.05, 0, -0.26, 40, 10), toeR=30, wL=(0.0, 0.04, 0.96), wR=(0.0, 0.04, 0.96), eL=(0.9, -0.3, 0), eR=(0.9, -0.3, 0))), (0.30, dict(root=(0, -0.12, 0.17), pel=(0, 18, 0), ch=(0, 8, 0), hd=(0, 2, 0), fL=(0.03, 0, 0.36, 0, 6), fR=(0.05, 0, -0.26, 38, 10), toeR=28, wL=(0.02, 0.0, 0.92), wR=(0.02, 0.0, 0.92), eL=(0.9, -0.3, 0), eR=(0.9, -0.3, 0))), (0.52, RELAX))
+    # one arm keeps hold, the other goes through their pockets
+    C['Frisk'] = one((0, SHIELD), (0.14, up(SHIELD, wR=(-0.10, -0.62, 0.42), ch=(-4, 8, 6), hd=(-14, 22, 0))), (0.26, up(SHIELD, wR=(-0.18, -0.70, 0.46), ch=(-4, 10, 7), hd=(-14, 24, 0))), (0.36, up(SHIELD, wR=(-0.06, -0.60, 0.40), ch=(-4, 8, 6), hd=(-14, 22, 0))), (0.50, up(SHIELD, wR=(0.18, -0.34, 0.34), hd=(-20, 16, 0))), (0.68, SHIELD))
+    # ---- flat out: a shoulder into whoever's in the way, over a bonnet, out of a moving car
+    C['Barge'] = one((0, RELAX), (0.06, up(RELAX, pel=(-10, 14, 0), ch=(-34, 18, -10), hd=(16, 4, 0), aR=(34, 16, 104), aL=(-24, 22, 80))), (0.15, up(RELAX, pel=(10, 10, 0), ch=(26, 14, 8), hd=(-8, 4, 0), aR=(48, 34, 112), aL=(-34, 26, 60))), (0.34, RELAX))
+    hood = dict(floor=0, root=(0.0, -0.34, 0.0), pel=(-28, -34, 14), ch=(10, 26, -8), hd=(6, 6, 0), lL=(70, 14, 10, 20), lR=(46, 10, 40, 24), wR=(0.40, -0.62, -0.42), eR=(0.5, 0.2, -0.9), aL=(66, 44, 30))
+    C['Slide'] = one((0, gait(0.05, 2.05, 0.30, 0.34, lean=18, arm=55, elbow=100)), (0.08, dict(root=(0, -0.20, 0.0), pel=(-6, 22, 0), ch=(-6, 10, 0), hd=(0, -4, 0), fL=(0, 0, 0.22, 0, 6), fR=(0.02, 0.10, -0.20, 40, 6), aL=(46, 20, 60), aR=(60, 20, 40))),
+                     (0.18, up(hood, root=(0, -0.24, 0.0), lR=(70, 10, 70, 24))), (0.30, hood), (0.42, up(hood, root=(0, -0.32, 0.04), pel=(-14, -16, 6), lL=(48, 8, 20, 6), lR=(56, 10, 60, 10))), (0.54, dict(root=(0, -0.20, 0.06), pel=(0, 26, 0), ch=(0, 12, 0), hd=(0, 2, 0), fL=(0.02, 0, 0.18, 0, 6), fR=(0.03, 0, -0.26, 36, 8), toeR=24, aL=(-20, 26, 60), aR=(34, 26, 60))), (0.64, gait(0.05, 2.05, 0.30, 0.34, lean=18, arm=55, elbow=100)))
+    # small things: scooping something up without breaking step, two fingers for a whistle, an arm out for a cab
+    C['Pickup'] = one((0, RELAX), (0.12, up(RELAX, root=(0, -0.10, 0), pel=(-6, 12, 0), ch=(-16, 34, 4), hd=(0, 26, 0), wR=(-0.02, -0.90, 0.40), eR=(0.7, -0.2, -0.6), aL=(-26, 22, 30))), (0.19, up(RELAX, root=(0, -0.10, 0), pel=(-4, 12, 0), ch=(-12, 34, 4), hd=(0, 24, 0), wR=(-0.06, -0.88, 0.44), eR=(0.7, -0.2, -0.6), aL=(-26, 22, 30))), (0.32, up(RELAX, ch=(-4, 10, 0), hd=(0, 14, 0), hR=(-0.04, -0.52, 0.40), eR=(0.7, -0.5, -0.5))), (0.46, RELAX))
+    C['MaskOn'] = one((0, RELAX), (0.13, up(RELAX, wL=(0.02, 0.62, 0.34), wR=(0.02, 0.62, 0.34), eL=(1, -0.2, 0.2), eR=(1, -0.2, 0.2), hd=(0, 10, 0), ch=(0, 3, 0))), (0.24, up(RELAX, wL=(0.0, 0.66, 0.16), wR=(0.0, 0.66, 0.16), eL=(1, 0, 0.2), eR=(1, 0, 0.2), hd=(0, 16, 0), ch=(0, 5, 0))), (0.40, up(RELAX, wL=(-0.05, 0.22, 0.22), wR=(-0.05, 0.22, 0.22), eL=(1, -0.3, 0.1), eR=(1, -0.3, 0.1), hd=(0, -6, 0), ch=(0, -3, 0))), (0.50, up(RELAX, wL=(-0.05, 0.22, 0.22), wR=(-0.05, 0.22, 0.22), eL=(1, -0.3, 0.1), eR=(1, -0.3, 0.1), hd=(9, 0, 0))), (0.72, RELAX))
+    C['Whistle'] = one((0, RELAX), (0.14, up(RELAX, wR=(-0.30, 0.34, 0.26), eR=(0.9, -0.6, 0.2), hd=(0, -2, 0))), (0.26, up(RELAX, wR=(-0.32, 0.36, 0.26), eR=(0.9, -0.6, 0.2), hd=(0, -10, 0), ch=(0, -6, 0))), (0.52, up(RELAX, wR=(-0.32, 0.35, 0.27), eR=(0.9, -0.6, 0.2), hd=(0, 4, 0), ch=(0, 5, 0))), (0.74, RELAX))
+    C['Hail'] = one((0, RELAX), (0.18, up(RELAX, aL=(150, 26, 24), hd=(16, -8, 0), pel=(0, -2, 4), ch=(0, -4, -6))), (0.34, up(RELAX, aL=(158, 14, 34), hd=(18, -8, 0), pel=(0, -2, 4), ch=(0, -4, -6))), (0.50, up(RELAX, aL=(150, 28, 22), hd=(16, -8, 0), pel=(0, -2, 4), ch=(0, -4, -6))), (0.66, up(RELAX, aL=(156, 16, 32), hd=(14, -6, 0), pel=(0, -2, 3), ch=(0, -3, -5))), (0.92, RELAX))
     for n in ('CarIn', 'CarOut', 'CarJack'): C[n + 'R'] = one(*[(t, mirror(k)) for t, k in C[n]['keys']])
     return C
 

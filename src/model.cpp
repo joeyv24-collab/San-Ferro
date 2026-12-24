@@ -5,7 +5,9 @@
 #include <string.h>
 #include <stdlib.h>
 #include <math.h>
+#include <algorithm>
 
+static float len_(V3 v) { return sqrtf(v.x * v.x + v.y * v.y + v.z * v.z); }
 bool Model::load(const char *asset) {
     long n; uint8_t *d = (uint8_t *)plat_load(asset, &n);
     if (!d || memcmp(d, "SFM4", 4)) { if (d) ::free(d); return false; }
@@ -34,6 +36,7 @@ bool Model::load(const char *asset) {
     uint32_t nb = u32(); if (nb > (uint32_t)MAXBONES) { ::free(d); subs.clear(); idx.clear(); return false; }
     for (uint32_t i = 0; i < nb; i++) {
         Bone b; memcpy(b.name, p, 16); b.name[15] = 0; p += 16; b.parent = (int32_t)u32(); b.upper = f32(); b.head.x = f32(); b.head.y = f32(); b.head.z = f32();
+        { const char *n = b.name; b.part = !strncmp(n, "eye", 3) || !strcmp(n, "spine.006") ? 5 : !strcmp(n, "spine.005") || !strcmp(n, "spine.004") ? 4 : b.upper > 0.9f ? 3 : b.upper > 0.6f ? 2 : b.upper > 0.1f ? 1 : 0; }
         bones.push_back(b);
     }
     uint32_t na = u32();
@@ -58,6 +61,11 @@ bool Model::load(const char *asset) {
         for (int i = 0; i < subs[f.sub].n; i++) { V3 v = vp[idx[o + i]]; lo = {std::min(lo.x, v.x), std::min(lo.y, v.y), std::min(lo.z, v.z)}; hi = {std::max(hi.x, v.x), std::max(hi.y, v.y), std::max(hi.z, v.z)}; }
         eyes = {(lo.x + hi.x) / 2, (lo.y + hi.y) / 2, hi.z};
     }
+    if (headBone >= 0 && faces.empty()) eyes = bones[headBone].head + V3{0, 0.06f, 0.12f};   // no painted face to go by
+    if (headBone >= 0) {
+        std::vector<float> xs, ys, zs; for (size_t i = 0; i < vp.size(); i++) if (vb[i * 4] == headBone && vw[i * 4] > 200 && vp[i].y > eyes.y - 0.02f) { xs.push_back(fabsf(vp[i].x - eyes.x)); ys.push_back(vp[i].y - eyes.y); zs.push_back(eyes.z - vp[i].z); }
+        auto pc = [](std::vector<float> &v, float q) { if (v.empty()) return 0.2f; const size_t k = std::min(v.size() - 1, (size_t)(v.size() * q)); std::nth_element(v.begin(), v.begin() + k, v.end()); return v[k]; }; fit = {pc(xs, 0.985f) + 0.030f, (pc(ys, 0.985f) + 0.03f) / 1.10f, (pc(zs, 0.985f) + 0.095f) / 2};
+    }
     if (headBone >= 0) {   // hair hanging well below the chin sways; the further down, the more
         float chin = eyes.y - 0.12f;
         for (size_t i = 0; i < vp.size(); i++) if (vb[i * 4] == headBone && vw[i * 4] > 200 && vp[i].y < chin) { float k = clampf((chin - vp[i].y) / 0.62f, 0, 1.1f); hair.push_back({(uint16_t)i, k * sqrtf(k)}); }
@@ -71,6 +79,36 @@ bool Model::load(const char *asset) {
         off += s.n; std::vector<float>().swap(s.uv);
     }
     return true;
+}
+// Any model on the same skeleton (same bone names) can be dropped into the game, however tall it is and whatever clips came with it. The ones it
+// already has are kept. The ones it's missing are borrowed: each bone gets the other body's turn, corrected for the two bodies not resting in quite
+// the same pose, and the hips are raised or lowered so the feet are as far off the ground as they were on the body it was made for.
+int Model::adopt(const Model &S) {
+    const int nb = (int)bones.size(), sb = (int)S.bones.size(); if (this == &S || !nb || S.anims.empty()) return 0;
+    std::vector<int> map(nb); std::vector<Quat> fix(nb); auto child = [](const Model &m, int b) { char n[20]; snprintf(n, sizeof n, "%s", m.bones[b].name); static const char *C[][2] = {{"shoulder.", "upper_arm."}, {"upper_arm.", "forearm."}, {"forearm.", "hand."}, {"thigh.", "shin."}, {"shin.", "foot."}};
+        for (auto &c : C) { const size_t l = strlen(c[0]); if (!strncmp(n, c[0], l)) { char a[20], k[20]; snprintf(a, sizeof a, "%s%c", c[0], n[l]); snprintf(k, sizeof k, "%s%c", c[1], n[l]); const int i = m.bone(a), j = m.bone(k); if (i >= 0 && j >= 0) return norm(m.bones[j].head - m.bones[i].head); } }
+        return V3{0, 0, 0}; };
+    int known = 0; for (int b = 0; b < nb; b++) { map[b] = S.bone(bones[b].name); known += map[b] >= 0; fix[b] = {0, 0, 0, 1}; if (map[b] < 0) continue;
+        const char *n = bones[b].name; const int from = !strncmp(n, "hand.", 5) ? bones[b].parent : b, sfrom = !strncmp(n, "hand.", 5) ? S.bones[map[b]].parent : map[b]; if (from < 0 || sfrom < 0) continue;
+        const V3 d = child(*this, from), s = child(S, sfrom); if (dot(d, d) < 0.5f || dot(s, s) < 0.5f) continue;
+        const V3 ax = cross(d, s); Quat q = {ax.x, ax.y, ax.z, 1 + dot(d, s)}; const float l = sqrtf(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w); if (l > 1e-3f) fix[b] = {q.x / l, q.y / l, q.z / l, q.w / l}; }
+    if (known < nb * 2 / 3) return -1;   // some other skeleton altogether
+    auto leg = [](const Model &m) { const int t = m.bone("thigh.L"), k = m.bone("shin.L"), f = m.bone("foot.L"); return t < 0 || k < 0 || f < 0 ? 0.8f : len_(m.bones[k].head - m.bones[t].head) + len_(m.bones[f].head - m.bones[k].head); };
+    auto feet = [](const Model &m, const BonePose &p) { V3 at[MAXBONES]; float lo = 9; for (size_t i = 0; i < m.bones.size(); i++) { const int pa = m.bones[i].parent; at[i] = pa < 0 ? m.bones[i].head + p.o[i] : at[pa] + qrot(p.q[pa], m.bones[i].head - m.bones[pa].head + p.o[i]); if (!strncmp(m.bones[i].name, "foot.", 5)) lo = std::min(lo, at[i].y - m.bones[i].head.y); } return lo; };
+    const float ls = leg(S), ld = leg(*this), K = ld / ls; std::vector<Anim> all; all.reserve(S.anims.size()); int lent = 0;
+    for (const Anim &a : S.anims) {
+        int has = -1; for (size_t i = 0; i < anims.size(); i++) if (anims[i].name == a.name && !anims[i].key.empty()) has = (int)i;
+        if (has >= 0) { all.push_back(std::move(anims[has])); anims[has].key.clear(); anims[has].name = a.name; continue; }
+        Anim n; n.name = a.name; n.fps = a.fps; n.frames = a.frames; n.loop = a.loop; n.stride = a.stride * K; n.key.resize((size_t)a.frames * nb * 7); lent++;
+        for (int f = 0; f < a.frames; f++) {
+            const int16_t *k = &a.key[(size_t)f * sb * 7]; BonePose s, d; for (int b = 0; b < sb; b++, k += 7) { s.q[b] = {k[0] / 32767.f, k[1] / 32767.f, k[2] / 32767.f, k[3] / 32767.f}; s.o[b] = {k[4] / 8192.f, k[5] / 8192.f, k[6] / 8192.f}; }
+            for (int b = 0; b < nb; b++) { const int m = map[b], pa = bones[b].parent; if (m >= 0) { d.q[b] = qmul(s.q[m], fix[b]); d.o[b] = s.o[m] * K; } else { d.q[b] = pa < 0 ? Quat{0, 0, 0, 1} : d.q[pa]; d.o[b] = {0, 0, 0}; } }
+            if (s.o[0].y > -0.45f * ls) d.o[0].y += feet(S, s) * K - feet(*this, d);
+            int16_t *o = &n.key[(size_t)f * nb * 7]; for (int b = 0; b < nb; b++, o += 7) { const float v[4] = {d.q[b].x, d.q[b].y, d.q[b].z, d.q[b].w}; for (int j = 0; j < 4; j++) o[j] = (int16_t)lroundf(clampf(v[j], -1, 1) * 32767); const float w[3] = {d.o[b].x, d.o[b].y, d.o[b].z}; for (int j = 0; j < 3; j++) o[4 + j] = (int16_t)lroundf(clampf(w[j] * 8192, -32767, 32767)); }
+        }
+        all.push_back(std::move(n));
+    }
+    anims.swap(all); isSet = false; return lent;
 }
 int Model::find(const char *name) const {
     for (size_t i = 0; i < anims.size(); i++) if (anims[i].name == name) return (int)i;

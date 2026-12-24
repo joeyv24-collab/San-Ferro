@@ -280,6 +280,8 @@ void carBumps() {
     if (crunchCool > 0 || !bc || best < 0.22f) return; const float v = clampf(best / 1.6f, 0.15f, 1.f);
     if (best > 0.85f) { at(F_crash_heavy, bc->x, bc->z, 0.45f + 0.5f * v, 16, 170, (1.08f - 0.16f * v) * jitter(0.05f), (int)(60 * v)); if (best > 1.5f) at(F_glass_smash, bc->x, bc->z, 0.4f, 12, 90, jitter(0.08f)); } else at(F_crash_light, bc->x, bc->z, 0.30f + 0.6f * v, 13, 130, (1.1f - 0.1f * v) * jitter(0.07f), 20); crunchCool = 0.13f;
 }
+static float myDoor = 9;   // how long since one shut right next to you
+void door(bool shut, float x, float z) { const float dx = x - P.x, dz = z - P.z; const bool mine = dx * dx + dz * dz < 16; if (mine && shut) myDoor = 0; if (mine) close(shut ? F_door_close : F_door_open, shut ? 0.5f : 0.42f); else at(shut ? F_door_close : F_door_open, x, z, 0.5f, 8, 48, jitter(0.06f)); }
 void broke(float x, float z, int kind) { at(kind == 1 ? F_glass_smash : kind == 2 ? F_garbage_lid : F_prop_break, x, z, 0.6f, 12, 90, jitter(0.10f)); }
 void playerInput(float t) { throttle = t; }
 void hose() { hoseT = 0.12f; }
@@ -391,9 +393,10 @@ void update() {
     loopTo(L_rain, 0.62f * rain * (E.room > 0.5f ? 0.35f : inCar && !boat ? 0.40f : 1), 1, lpA(E.room > 0.5f ? 1800 : 15000 * (1 - 0.6f * shut))); loopTo(L_rain_roof, 0.7f * rain * (inCar && !boat ? 1 : E.room > 0.5f ? 0.4f : 0));
     if (!still) { ambience(dt, night); traffic_(dt); }
 
+    myDoor += dt;
     // ---- your car, and the two nearest others
     Car *me = inCar ? &cars[P.car] : 0; const bool runs = me && !me->wrecked && !P.hide && me->type != CAR_TRAM; static uint32_t was = 0; static float startT = 0; const uint32_t id = me ? me->id : 0;
-    if (id != was) { if (id && !boat) { close(F_door_close, 0.5f); if (rideCold) { close(F_car_start, 0.5f); startT = 0.82f; } } else if (!id && playing() && was) { close(F_door_open, 0.42f); sideDoorT = 0.45f; } was = id; rideCold = false; box[0].fresh = true; } if (sideDoorT >= 0 && (sideDoorT -= dt) < 0) close(F_door_close, 0.42f); if (startT > 0) startT -= dt;
+    if (id != was) { if (id && !boat) { if (myDoor > 1.2f) close(F_door_close, 0.5f); if (rideCold) { close(F_car_start, 0.5f); startT = 0.82f; } }  was = id; rideCold = false; box[0].fresh = true; } if (sideDoorT >= 0 && (sideDoorT -= dt) < 0) close(F_door_close, 0.42f); if (startT > 0) startT -= dt;
     float sp = me ? sqrtf(me->vx * me->vx + me->vz * me->vz) : 0; if (engOk) {
         EngT &e = ET[0]; if (runs) { const float load = P.passenger ? clampf((sp - box[0].was) / std::max(dt, 0.001f) * 0.12f + 0.25f, 0.05f, 1) : clampf(std::max(throttle, me->eng), 0, 1); float ld; const float r = runEngine(box[0], *me, load, dt, true, ld); box[0].was = sp; const float g = still ? 0 : startT > 0.09f ? 0 : 0.30f + 0.20f * ld + 0.10f * clampf(sp / 30, 0, 1); e.set = engSet(me->type); e.id = (int)id; e.rpm = r * (flow::boost(*me) > 0 ? 1.07f : 1); e.load = ld; e.gl = e.gr = g * (boat ? 1.1f : 0.9f) * (station >= 0 && volM > 0 ? 0.74f : 1);   // leave the radio some room
         e.lp = lpA(5200 + 7000 * ld); } else e.gl = e.gr = 0;

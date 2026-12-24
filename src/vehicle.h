@@ -42,6 +42,8 @@ struct Car {
     int jobVeh = -1;       // spawned at a job depot (noodle / Ammu-Nation vans only start their job from these)
     uint32_t id = 0;
     float yawV = 0, slip = 0, slipV = 0, drift = 0, driftT = 0, eng = 0, brk = 0, nose = 0, noseV = 0, lean = 0, leanV = 0; int8_t side = 0;   // yours only: see drive() in vehicle.cpp
+    float doorA[2] = {0, 0}, doorV[2] = {0, 0}, doorHold[2] = {0, 0};   // front doors, left then right: how far open, swinging how fast, held open for how long
+    float ghostT = 0;      // nobody at the wheel and still in gear
     float gripK = 1;       // tyre bite: drops in a slide or a handbrake turn, recovers over ~half a second
     bool flat = false;     // tyres shredded by a spike strip: slow and skittish until a Pay 'n' Spray
     float spin = 0;        // yaw rate from a hit (PIT manoeuvre / heavy side impact), decays
@@ -56,7 +58,11 @@ struct CarInput { float throttle, brake, steer; bool handbrake; };
 void initCars();
 void updateCar(Car &c, const CarInput &in, float dt);
 void driveTest(int type);   // test harness: prints how each car stops, turns and slides
+void driftMap(int type);
 void drawCar(const Car &c);
+void swingDoor(Car &c, float side, float hold);   // side 1 is the driver's; it shuts itself when nobody's holding it
+void setRiders(int driver, int beside);   // which sisters are in the car you're in (-1: nobody)
+void updateDoors(float dt); void drawDoors(const Car &c);
 void addDent(Car &c, float wx, float wz, float hit);   // world point of the blow, closing speed
 void fixDents(Car &c);
 void updateWheels(float dt, float cx, float cz);   // nearby cars get wheels that roll and steer

@@ -22,6 +22,7 @@ void playerInput(float throttle);                // player's car pedal, for the 
 void rideOn(bool cold);                          // getting into a car: its engine was off
 void honk(uint32_t carId, float x, float z, float vol); void nearMiss(uint32_t carId, float x, float z);
 void broke(float x, float z, int kind);          // street furniture: 0 something wooden, 1 glass, 2 a bin
+void door(bool shut, float x, float z);          // a car door, anybody's
 void bell(float x, float z);                     // the cable car's
 void spray();                                    // a respray
 // the rest

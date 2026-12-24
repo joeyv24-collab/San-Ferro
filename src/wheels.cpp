@@ -105,7 +105,7 @@ static void icon(int k, float x, float y, float s, RGB c, RGB bg, uint8_t a) {
     case IC_PISTOL: B(-17, -9, 32, 8, c); hud::quad2D(x + 3 * s, y - 2 * s, x + 14 * s, y - 2 * s, x + 17 * s, y + 13 * s, x + 7 * s, y + 13 * s, c, a); B(-3, -1, 7, 6, c); B(-1, 0, 3.5f, 3, bg); B(8, -7, 5, 2, bg); break;
     case IC_SMG: B(-13, -9, 27, 9, c); B(-22, -6.5f, 10, 3.5f, c); B(-6, 0, 6, 15, c); B(5, 0, 6, 9, c); B(14, -7, 9, 3.5f, c); B(20, -7, 3.5f, 9, c); break;
     case IC_SHOTGUN: B(-27, -7, 40, 4.5f, c); B(-20, -2, 15, 5, c); hud::quad2D(x + 7 * s, y - 7 * s, x + 14 * s, y - 7 * s, x + 27 * s, y + 5 * s, x + 20 * s, y + 9 * s, c, a); B(3, -5, 8, 6, c); break;
-    case IC_MASK: O(0, -3, 13, c); hud::quad2D(x - 13 * s, y - 3 * s, x + 13 * s, y - 3 * s, x + 9 * s, y + 15 * s, x - 9 * s, y + 15 * s, c, a); B(-9, -5, 18, 6, bg); O(-4.5f, -2, 2, c); O(4.5f, -2, 2, c); break;
+    case IC_MASK: for (int k = -1; k <= 1; k += 2) hud::quad2D(x + k * 5 * s, y - 9 * s, x + k * 13 * s, y - 5 * s, x + k * 13 * s, y - 17 * s, x + k * 13 * s, y - 17 * s, c, a); O(0, 0, 13.5f, c); B(-11, -4, 22, 7, bg); O(-5, -0.5f, 2.4f, c); O(5, -0.5f, 2.4f, c); O(0, 7, 2.6f, bg); break;   // a raccoon
     case IC_HAT: O(0, -1, 11, c); B(-13, -1, 26, 12, bg); B(-13, -2, 31, 4.5f, c); B(-12, 9, 10, 6, c); B(2, 9, 10, 6, c); B(-2, 10, 4, 2, c); break;
     }
 }

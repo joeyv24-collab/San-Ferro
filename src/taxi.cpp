@@ -24,7 +24,7 @@ static void hail() {
     static const char *NO[] = {"THE CABBIE SAW THE POLICE LIGHTS AND KEPT DRIVING", "NO CAB STOPS FOR SOMEBODY THE COPS ARE CHASING"}; static int n = 0;
     if (police::stars() > 0) { showPopup(NO[n++ & 1]); return; }
     if (st == COMING || st == WAITING) { letGo(carById(id)); showPopup("NEVER MIND THE CAB"); return; }
-    if (Car *c = freeCab(70)) { come(*c); phoned = false; audio::ui(1); playerEmote(EM_WAVE); showPopup("TAXI!"); }
+    if (Car *c = freeCab(70)) { come(*c); phoned = false; audio::ui(1); bodyClip(P, "Hail"); showPopup("TAXI!"); }
     else if (phone()) { phoned = true; audio::ui(1); showPopup("CAB CALLED - IT'S ON THE MAP"); } else showPopup("NO ROAD FOR A CAB TO COME DOWN");
 }
 // ---------------------------------------------------------------- where to?

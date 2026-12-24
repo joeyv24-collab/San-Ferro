@@ -14,6 +14,8 @@ struct Player {
     float health = 100, downT = 0, punchT = 0, bustT = 0, aimT = 0, steer = 0;
     float vx = 0, vz = 0;
     float cool = 0, hitDir = 0; int punchN = 0, punchKind = 0, hitN = 0, rollN = 0; float rollT = 0, rollH = 0, lungeT = 0, lungeX = 0, lungeZ = 0; bool stagger = false;   // for the animator: see animator.h
+    int turnN = 0, oneN = 0, oneClip = 0, bitN = 0, bitClip = 0, hold = 0; float look = 0, nod = 0, lookW = 0;   // doubled back; a clip to play, whole body or waist up; somebody by the neck; where she's looking
+    int extra = -1; float extraT = 0, shrink = 0, offX = 0, offZ = 0;   // partners: a clip to play right now, and how far into a car they are
     int car = -1;
     bool passenger = false;   // riding in a crew-driven car (getaway driver)
     bool crouch = false;       // sneaking: slow, quiet, hard to spot
@@ -27,6 +29,7 @@ extern int day;
 void showPopup(const char *s);
 enum { EM_CHEER, EM_LAUGH, EM_SHRUG, EM_SURPRISE, EM_WAVE, EM_CROSS, EM_THINK, EM_FLIP, NEMOTES };
 void playerEmote(int e);
+void bodyClip(Player &p, const char *clip, bool whole = false);   // play one of the clips in animator.h on her: from the waist up while she carries on, or all of her
 bool playing();            // not wasted, not busted
 float cameraHeight();      // world-space height of the camera eye
 float cameraYaw();
@@ -45,7 +48,7 @@ void word(V3 at, const char *s, RGB c, float size = 3.4f);   // a comic-book wor
 
 // ------------------------------------------------ pedestrians
 enum PedState { PED_WALK, PED_FLEE, PED_DOWN, PED_DEAD, PED_COP_CHASE, PED_COP_RETURN, PED_WANDER_OFF, PED_CROSS, PED_IDLE, PED_GANG,
-                PED_CALL, PED_FIGHT, PED_HANDSUP };   // witness phoning it in / a civilian who fights back / hands up at gunpoint
+                PED_CALL, PED_FIGHT, PED_HANDSUP, PED_HELD };   // witness phoning it in / a civilian who fights back / hands up at gunpoint
 struct Ped {
     float jamT = 0, sideT = 0, sideA = 0, jamX = 0, jamZ = 0;   // walking into something: how long, and which way round it
     int tac = 0; float tacT = 0, coverX = 0, coverZ = 0, duck = 0;   // gunfights: what they're up to, for how long, where the cover is, how far they're crouched
@@ -70,6 +73,7 @@ struct Ped {
     float hs = 1e9f;    // drawn heading: eases toward h so snap turns read as a turn
     float downT = 0, punchT = 9, air = 0, headTurn = 0; uint8_t fall = 0, punchN = 0;   // how long they've been down, which way they went (0 back, 1 front, 2 shot), last swing
     float stunT = 0, windT = 0, kx = 0, kz = 0; uint8_t daze = 0; bool flung = false, paid = false;   // fists (peds.cpp): seeing stars, winding one up, being shoved, how many they've taken, sent flying by you
+    int was = 0; float heldT = 0, bargeT = 0, outT = 0, outS = 1; bool back = false, sleepy = false; uint32_t outCar = 0;   // moves.cpp: by the neck and for how long, being walked backwards, asleep; knocked aside; climbing out of a car
     cast::Memo memo;
 };
 namespace peds {
@@ -81,6 +85,8 @@ void personShadow(VtxVec &v, float x, float z, float h, float tall, bool lying, 
 void ejectDriver(const Car &c, bool cop);    // carjacking: driver hops out
 void flung(float x, float z, float vx, float vz);
 void spawnCops(Car &c, int n);
+void shove(Ped &p, float dx, float dz);      // both hands in the back: flat on their face, and into whoever's in the way
+void toSleep(Ped &p);                         // out cold for a good while
 void scare(float x, float z, float r);       // nearby peds run away
 bool reportCrime(float x, float z, float stars, float add);   // a civilian who saw it pulls out their phone (stop them and it never gets called in)
 void aimedAt(int idx);                       // the player has a gun on this ped this frame (hands up / mugging)
@@ -113,6 +119,13 @@ void panic(float x, float z, float r);       // gunfire: nearby civilian drivers
 // ------------------------------------------------ police
 const float CAM_PITCH = 1.15f;   // ~66 degrees down, Chinatown Wars style. Only a landmark can tip it.
 // creeping about: how much noise you make, the two lock games, and getting an arm round somebody's neck
+namespace moves {       // moves.cpp: grabbing people, sliding over bonnets, shouldering through, bailing out
+void control(Input &in, float dt);   // before she moves: takes the buttons it wants
+bool holding(); bool standoff();     // got somebody by the neck; nobody dares shoot
+bool sliding(float dt);              // on her way over a car
+void bail(Car &c); void cancel(); void drawHUD(); bool debug(const char *s);
+}
+void emoteOff();
 namespace sneak {
 void update(float dt, const Input &in);     // on foot, once a frame
 float noise();                              // how far off you can be heard right now, metres
@@ -355,7 +368,7 @@ bool active();                     // a robbery is under way
 void cancel();
 int bankCash();                    // safehouse: launder dirty cash (not marked bills)
 void drawWorld(float t);
-void drawPlayerMask(V3 headLo, V3 headHi);
+extern float maskT; void drawMask(int who, V3 headLo, V3 headHi, V3 fit, float on);   // rubber animal heads, one each
 void drawHUD();
 const char *prompt();
 bool blip(int i, float &x, float &z, RGB &c, const char *&ch);
@@ -427,6 +440,8 @@ int driverOf(uint32_t carId); int waitingFor(uint32_t carId); const char *ridePr
 const char *name(int i);
 RGB color(int i);
 bool partner(int i);
+void boarding(uint32_t id);       // you're climbing into this car (0: you've stopped)
+uint32_t ridingIn(int i);          // the car she's sitting in, 0 if she's on foot
 bool armedPartnerNear(float x, float z, float r);
 int partnerAt(float x, float z, float r);
 bool downedNear(float x, float z);

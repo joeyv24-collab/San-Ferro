@@ -117,7 +117,7 @@ bool update(float dt, const Input &in) {
         if (P.car >= 0 || P.downT > 0 || dist(P.x, P.z, p.x, p.z) > 1.6f || money >= CAP) continue;
         int take = std::min(p.cash, CAP - money); money += take; p.cash -= take;
         char b[64]; snprintf(b, sizeof b, p.cash > 0 ? "+$%d - STILL $%d THERE" : "+$%d", take, p.cash); showPopup(b);
-        hud::moneyT = 0;
+        hud::moneyT = 0; bodyClip(P, "Pickup");
     }
     if (!(in.pressed & B_TRIANGLE)) return false;
     if (atATM() < 0) return false;

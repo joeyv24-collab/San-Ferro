@@ -51,7 +51,7 @@ int autoTarget(float x, float z, float h, float range) {
     bool wanted = police::stars() > 0;
     for (size_t i = 0; i < peds::list.size(); i++) {
         Ped &p = peds::list[i];
-        if (p.state == PED_DEAD || p.state == PED_DOWN) continue;
+        if (p.state == PED_DEAD || p.state == PED_DOWN || p.state == PED_HELD) continue;
         float dx = p.x - x, dz = p.z - z, d = sqrtf(dx * dx + dz * dz);
         if (d > range || d < 0.5f) continue;
         float c = (dx * fx + dz * fz) / d;
@@ -84,8 +84,8 @@ static void shot(const Def &d, float x, float z, float y, float h, int by, uint3
     enum { NONE, PED, CAR, PLAYER, WALL } kind = NONE; int idx = -1;
     for (size_t i = 0; i < peds::list.size(); i++) {
         Ped &p = peds::list[i];
-        if (p.state == PED_DEAD || p.state == PED_DOWN) continue;
-        if (by == BY_COP && (p.cop || (p.gang >= 0 && p.alert))) continue;   // no friendly fire among cops or a gang crew
+        if (p.state == PED_DEAD || p.state == PED_DOWN || (p.state == PED_HELD && by == BY_PLAYER)) continue;
+        if (by == BY_COP && p.state != PED_HELD && (p.cop || (p.gang >= 0 && p.alert))) continue;   // no friendly fire among cops or a gang crew
         float t = rayCircle(x, z, dx, dz, p.x, p.z, 0.85f, best);
         if (t >= 0 && t < best) { best = t; kind = PED; idx = (int)i; }
     }
@@ -128,7 +128,7 @@ static void shot(const Def &d, float x, float z, float y, float h, int by, uint3
     }
 }
 void fire(int w, float x, float z, float y, float h, int by, uint32_t ignoreCar, float extra) {
-    if (by == BY_COP && rob::hostageHeld()) return;          // nobody risks the hostage
+    if (by == BY_COP && (rob::hostageHeld() || moves::standoff())) return;          // nobody risks the hostage
     if (by == BY_COP) crew::shotAt(x, z, h, DEFS[w].range, DEFS[w].dmg);
     const Def &d = DEFS[w];
     fx::muzzle({x + sinf(h) * 1.4f, y, z + cosf(h) * 1.4f});
@@ -169,7 +169,7 @@ void update(float dt) {
             if (!had) inv.cur = p.type;
             snprintf(b, sizeof b, "%s +%d", DEFS[p.type].name, p.amount);
         }
-        showPopup(b); audio::pickup();
+        showPopup(b); audio::pickup(); bodyClip(P, "Pickup");
         if (p.key) taken.push_back({p.key, now});
         pickups.erase(pickups.begin() + i); i--;
     }

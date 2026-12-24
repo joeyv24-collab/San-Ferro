@@ -6,6 +6,8 @@ A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
 ## Sneaking about
 
 - **Tap ○** to crouch, **tap twice** to roll. Crouched you're quieter and harder to spot.
+- **Grab somebody:** crouch, come up behind them (or behind anybody with their hands up), △. Then △ puts them to sleep, □ empties their pockets, R shoves (gun out: R shoots, L shoves), ○ lets go. Left stick back drags them. While you've got them nobody shoots, for about 16 seconds. The bar is your grip.
+- **Sprinting (✕)** at a parked car's bonnet or boot slides over it; into people shoulders through them. **△ in a moving car** jumps out.
 - **Back doors:** 25/8s, pawn shops and jewellers have a staff door in the alley behind. △ starts the **snap gun**: R snaps the pins up, L turns while they're above the line, □ kicks it in, ○ gives up.
 - **Inside:** hold △ at the alarm box, then at the desk for the tapes. L whistles to move the clerk. △ behind somebody while crouched puts them to sleep. Leave unseen for a clean-job bonus.
 - **Locked cars:** △ at the door. Feel along with the left stick, push up when it catches. □ breaks the window and sets the alarm off.
@@ -13,7 +15,9 @@ A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
 ## Visual pass: people, streets, HUD
 
 - **The people** (`src/cast.cpp`, built by `tools/cast.py`) - 39 kinds of San Ferran, each a proper rounded body with a 15-bone skeleton, put together from about 180 pieces (bottoms, tops, heads, things to carry) and hundreds of colours, so no two look the same. Cops, the SWOT team, FYI agents, soldiers, gangs, shop clerks and bank staff have their own clothes. Two clean tones like a comic panel and an ink outline that stays about a pixel wide.
-- **How they move** - 42 clips from `tools/cast_clips.py`, blended by how fast they're really going: several walks, a jog, a run, a panic. They chat with their hands, laugh, text, phone, dance, cower, put their hands up, get knocked down either way and get up again. Umbrellas come out in the rain. Four breeds of dog.
+- **In-betweens** - `Carry` in `src/model.h` hands each bone's leftover movement to the next clip, so nothing fades or pops. `src/animator.h` adds leaning, breath and eyes on top. Clips for the sisters are written in `tools/clips.py` and put into the models by `tools/addclips.py`.
+- **Swapping a model** - put a different `assets/nexa.mdl` (or `neato`, `nyx`) in place, same bone names. Missing clips are borrowed from Neato's and refitted to its proportions (`Model::adopt`), its height is matched, and the mask is sized to its hair.
+- **How they move** - 52 clips from `tools/cast_clips.py`, blended by how fast they're really going: several walks, a jog, a run, a panic. They chat with their hands, laugh, text, phone, dance, cower, put their hands up, get knocked down either way and get up again. Umbrellas come out in the rain. Four breeds of dog.
 - **What they cost** - no more than the old ones: vertices that move together share one matrix, colours come from a small table per person, faces only up close, and the lot goes to the screen in two draws. People built into the scenery (sunbathers, audiences, the wedding) are a lighter version in `src/people.inc`.
 - **In Blender** - `blender -b --factory-startup --python tools/cast_blend.py -- assets/cast.bin "San Ferro People.blend" sheet.png` builds a file with everybody dressed, rigged and named, and every move as an action.
 - **Sun and shade** (`src/sunlight.inc`, `src/weather.cpp`) - every shadow in the city follows the sun from east to west and stretches out morning and evening; then it's the moon's turn. The shapes are also marked in the picture's stencil, so the sunny side and the shade get their own colours, and whoever walks into the shade goes dark with it.
