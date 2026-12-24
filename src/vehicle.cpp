@@ -328,8 +328,8 @@ void carCircles(const Car &c, float o[2][2], float &r) {
     const CarType &t = CAR_TYPES[c.type];
     r = t.wid * 0.5f + 0.1f;
     float d = t.len * 0.5f - r;
-    o[0][0] = c.x + sinf(c.h) * d; o[0][1] = c.z + cosf(c.h) * d;
-    o[1][0] = c.x - sinf(c.h) * d; o[1][1] = c.z - cosf(c.h) * d;
+    const float s = sinf(c.h) * d, k = cosf(c.h) * d;
+    o[0][0] = c.x + s; o[0][1] = c.z + k; o[1][0] = c.x - s; o[1][1] = c.z - k;
 }
 void damageCar(Car &c, float amount) {
     if (c.wrecked || amount <= 0) return;
@@ -373,6 +373,58 @@ static void updateBoat(Car &c, const CarInput &in0, float dt) {
         }
     }
 }
+// ---------------------------------------------------------------- the car you're in
+// Weight is time: the engine winds up, the brakes bite in, the body turns in a moment after the wheel does and swings back after.
+// A drift is its own state. The car travels along one line and points along another, the stick sets the angle between them, and a sprung
+// mass carries the tail there, so it can overshoot. Gas holds it, lifting lets it come back, and it always costs some speed.
+static bool noWalls = false;
+static void drive(Car &c, const CarInput &in, const CarType &t, float slope, float dt, float &vf, float &vr) {
+    const float m = t.mass, top = t.top * (c.health < 50 ? 0.7f + 0.3f * c.health / 50 : 1.f) * (c.flat ? 0.6f : 1.f), wet = 1 - 0.20f * weather::wetness(), tyre = (c.flat ? 0.6f : 1.f) * wet;
+    const float vf0 = vf, sp = sqrtf(vf * vf + vr * vr), nitro = flow::boost(c), gas = nitro > 0 ? 1.f : in.throttle, topN = top * (nitro > 0 ? 1.34f : 1.f);
+    c.eng = approach(c.eng, gas, (gas > c.eng ? 4.6f / (0.55f + 0.45f * m) : 9.f) * dt); c.brk = approach(c.brk, in.brake, (in.brake > c.brk ? 7.f : 14.f) * dt);
+    // ---- into a slide: a tug on the handbrake with the wheel turned, or too much of everything at once
+    const float ang = sp > 3 ? atan2f(-vr, vf) : 0;   // nose minus travel; steering right swings it negative
+    if (c.drift <= 0 && vf > 7.5f) {
+        const bool pull = in.handbrake && fabsf(in.steer) > 0.22f, power = t.accel >= 13.5f && gas > 0.9f && fabsf(in.steer) > 0.85f && vf > 9 && vf < 21 && wet < 0.9f, loose = fabsf(ang) > 0.30f && gas > 0.5f && sp > 10;
+        if (pull || power || loose) { c.side = loose && !pull ? (ang < 0 ? 1 : -1) : in.steer > 0 ? 1 : -1; c.drift = 1; c.driftT = 0; c.slip = -ang * c.side; c.slipV = pull ? 1.5f / sqrtf(m) : 0.5f; }
+    }
+    if (c.drift > 0) {
+        c.driftT += dt; float s = in.steer * c.side, v = sp, want;   // s: 1 into the corner, -1 opposite lock
+        if (in.handbrake) want = s > 0 ? lerpf(0.42f, 1.02f, s) : lerpf(0.42f, 0.05f, -s); else if (gas > 0.3f) want = s > 0 ? lerpf(0.05f, 0.80f, sqrtf(s)) : lerpf(0.05f, -0.16f, -s); else want = s > 0 ? 0.24f * s : -0.10f;
+        want *= 1 - 0.30f * clampf(v / t.top, 0, 1);
+        const float k = (in.handbrake ? 30.f : 21.f) / (0.45f + 0.55f * m), d = 2 * 0.72f * sqrtf(k); c.slipV += ((want - c.slip) * k - c.slipV * d) * dt; c.slip += (c.slipV + -c.spin * c.side) * dt;
+        const float hold = (in.handbrake ? 11.5f : 14.5f) * (t.grip / 9.f) * tyre, turn = std::min((0.30f + 1.35f * clampf(c.slip, 0, 0.9f) + 0.45f * s) * (0.55f + 0.2f * t.steer), hold / std::max(v, 4.f));   // a fast one runs wide
+        const float hv = atan2f(c.vx, c.vz) - c.side * std::max(0.f, turn) * dt;
+        const float r = clampf(v / topN, 0, 1), a = std::max(0.f, cosf(c.slip));
+        v += t.accel * 1.05f * c.eng * (1 - r * r) * a * dt; if (nitro > 0) v += 13.f * (1 - r) * dt;
+        v -= (0.8f + 15.f * c.slip * std::min(fabsf(c.slip), 0.8f) + (in.handbrake ? 3.6f : 0) + 15.f * c.brk + (gas > 0.3f ? 0 : 2.6f)) * dt; v -= 9.8f * slope * 0.7f * cosf(c.slip) * dt; v = std::max(0.f, v);
+        c.h = wrapAngle(hv - c.side * c.slip); c.yawV = c.side * (std::max(0.f, turn) + c.slipV); vf = v * cosf(c.slip); vr = v * sinf(c.slip) * c.side; c.vx = sinf(hv) * v; c.vz = cosf(hv) * v;
+        c.gripK = 0.62f; c.skid = clampf(fabsf(vr) / 5.f, 0, 1);
+        if (v < 4.5f || (!in.handbrake && c.driftT > 0.25f && (c.slip < 0.10f || (gas < 0.3f && c.slip < 0.2f)))) { c.drift = 0; }   // back on its feet: what's left of the slide is caught by the tyres
+        else if (c.slip > 1.75f) { c.drift = 0; c.gripK = 0.3f; }
+    } else {
+        // ---- rolling: engine, brakes, and a nose that takes a moment
+        if (nitro > 0 && vf > -1) vf += 15.f * (1 - clampf(vf / topN, 0, 1)) * dt;
+        if (gas > 0) { const float r = clampf(vf / topN, 0, 1); vf += t.accel * 1.20f * c.eng * (1 - r * r) * dt * (vf < 0 ? 2.3f : 1.f); }
+        if (in.brake > 0) { if (vf > 0.5f) vf = std::max(0.f, vf - 19.f * (0.35f + 0.65f * c.brk) * (0.75f + 0.25f * wet) / (0.86f + 0.14f * m) * dt); else vf -= t.accel * 0.7f * in.brake * clampf(1 + vf / (t.top * 0.35f), 0, 1) * dt; }
+        if (in.handbrake) vf = approach(vf, 0, (gas > 0 ? 4.5f : 9.f) * dt);
+        vf -= vf * 0.10f * dt + (vf > 0 ? 1 : vf < 0 ? -1 : 0) * (gas > 0 ? 0 : 0.9f + 0.05f * fabsf(vf)) * dt; if (fabsf(vf) < 0.05f && gas == 0 && in.brake == 0) vf = 0;
+        vf -= 9.8f * slope * 0.7f * dt;
+        const float av = fabsf(vf); float yaw = in.steer * t.steer * clampf(av / 5.5f, 0, 1) * (1 - 0.47f * clampf(av / t.top, 0, 1)) * (vf >= 0 ? 1 : -1);
+        if (vf > 0) yaw *= 1 + 0.16f * c.brk - 0.07f * c.eng * clampf(av / t.top, 0, 1);   // weight on the nose helps it turn; weight on the tail doesn't
+        if (fabsf(vr) > 2.f && in.steer * vr < 0 && vf > 0) yaw *= 1.3f;                  // opposite lock catches it
+        const float cap = 21.f * (t.grip / 9.f) * tyre / std::max(av, 6.f); yaw = clampf(yaw, -cap, cap);
+        c.yawV += (yaw - c.yawV) * (1 - expf(-dt * 13.f / (0.55f + 0.45f * m))); c.h = wrapAngle(c.h - (c.yawV + c.spin) * dt);
+        float bite = in.handbrake && av > 4 ? 0.45f : 1 - 0.30f * clampf((fabsf(vr) - 4) / 6, 0, 1); if (c.brk > 0.6f && fabsf(in.steer) > 0.6f && av > 15) bite = std::min(bite, 0.60f);   // braking hard in a corner loosens the tail
+        c.gripK = bite < c.gripK ? bite : approach(c.gripK, bite, 2.3f * dt); if (c.flat && av > 4) c.spin += sinf(c.x * 0.7f + c.z * 0.5f) * 1.2f * dt;
+        const float was = vr; vr *= expf(-t.grip * 0.80f * c.gripK * tyre * dt); if (gas > 0 && vf > 3 && fabsf(was) > 1.5f) vf += std::min((fabsf(was) - fabsf(vr)) * 0.55f, std::max(0.f, sqrtf(vf * vf + was * was) - vf));
+        c.skid = std::max(clampf(fabsf(vr) / 5.f, 0, 1), std::max(gas > 0.9f && t.accel >= 13.5f && av > 0.5f && av < 6 ? 0.62f : 0.f, c.brk > 0.95f && vf > 13 ? 0.55f : 0.f));   // wheelspin off the line, and hard stops
+    }
+    c.spin *= expf(-3.5f * dt); if (fabsf(c.spin) < 0.05f) c.spin = 0;
+    // ---- the body on its springs: dips under braking, squats off the line, leans out of the corner
+    const float acc = clampf((vf - vf0) / std::max(dt, 1e-3f), -24, 16), lat = clampf(c.yawV * sp, -20, 20), soft = 0.8f + 0.25f * m, K = 95 / m, B = 2 * 0.42f * sqrtf(K);
+    c.noseV += ((-acc * 0.0042f * soft - c.nose) * K - c.noseV * B) * dt; c.nose = clampf(c.nose + c.noseV * dt, -0.13f, 0.15f); c.leanV += ((-lat * 0.0085f * soft - c.lean) * K - c.leanV * B) * dt; c.lean = clampf(c.lean + c.leanV * dt, -0.20f, 0.20f);
+}
 void updateCar(Car &c, const CarInput &in0, float dt) {
     if (isBoat(c.type)) { updateBoat(c, in0, dt); return; }
     if (c.type == CAR_TRAM) return;   // kinematic: cable.cpp places it
@@ -385,10 +437,12 @@ void updateCar(Car &c, const CarInput &in0, float dt) {
     c.braking = !c.wrecked && ((in.brake > 0 && vf > 0.5f) || (in.handbrake && fabsf(vf) > 1.f));
     float g = world::height(c.x, c.z);
     float slope = (world::height(c.x + fx * 1.5f, c.z + fz * 1.5f) - world::height(c.x - fx * 1.5f, c.z - fz * 1.5f)) / 3.f;
-    if (!c.air) {
+    bool placed = false;
+    if (!c.air && c.driven && !c.wrecked) { const bool was = c.drift > 0; drive(c, in, t, slope, dt, vf, vr); placed = was || c.drift > 0; }   // a slide sets its own course
+    else if (!c.air) {
+        c.drift = 0;
         // a beaten-up engine loses its top end; a burning one barely pulls
         float top = t.top * (c.health < 50 ? 0.7f + 0.3f * c.health / 50 : 1.f) * (c.flat ? 0.6f : 1.f);
-        if (c.driven && flow::boost(c) > 0) { top *= 1.34f; in.throttle = 1; if (vf > -1) vf += 15.f * (1 - clampf(vf / top, 0, 1)) * dt; }   // nitro
         if (in.throttle > 0) {   // quadratic fall-off: punchy through the mid-range, still tops out at 'top'
             float r = clampf(vf / top, 0, 1);
             vf += t.accel * 1.15f * in.throttle * (1 - r * r) * dt * (vf < 0 ? 2.5f : 1.f);
@@ -397,7 +451,7 @@ void updateCar(Car &c, const CarInput &in0, float dt) {
             if (vf > 0.5f) vf -= 24 * in.brake * dt;
             else vf -= t.accel * 0.7f * in.brake * clampf(1 + vf / (t.top * 0.35f), 0, 1) * dt;
         }
-        if (in.handbrake) vf = approach(vf, 0, (c.driven ? (in.throttle > 0 ? 2.2f : 7.f) : in.throttle > 0 ? 4.f : 9.f) * dt);   // power-slide: throttle holds speed through it
+        if (in.handbrake) vf = approach(vf, 0, (in.throttle > 0 ? 4.f : 9.f) * dt);
         vf -= vf * 0.12f * dt + (vf > 0 ? 1 : vf < 0 ? -1 : 0) * 0.6f * dt * (in.throttle > 0 ? 0 : 1);
         if (fabsf(vf) < 0.05f && in.throttle == 0 && in.brake == 0) vf = 0;
         vf -= 9.8f * slope * 0.7f * dt;
@@ -406,27 +460,22 @@ void updateCar(Car &c, const CarInput &in0, float dt) {
         // counter-steer into a slide and the nose answers quicker (catching a drift)
         bool counter = fabsf(vr) > 2.5f && in.steer * vr < 0 && vf > 0;
         if (counter) yaw *= 1.35f;
-        if (in.handbrake && sp > 6) {
-            if (c.driven) {   // yours: the tail steps out at once, then settles at a held angle instead of spinning you round
-                float slip = atan2f(fabsf(vr), sp); bool deeper = in.steer * vr >= 0;   // steering further into the slide
-                yaw *= 1.9f * (deeper ? 1.f - 0.86f * clampf((slip - 0.30f) / 0.42f, 0, 1) : 1.f);
-            } else yaw *= 1.5f;
-        }
+        if (in.handbrake && sp > 6) yaw *= 1.5f;
         c.h = wrapAngle(c.h - (yaw + c.spin) * dt);
         c.spin *= expf(-3.5f * dt); if (fabsf(c.spin) < 0.05f) c.spin = 0;
         // tyre bite: a handbrake or a big slide breaks traction, and it comes back over ~0.4 s, not instantly
         float slideFrac = clampf((fabsf(vr) - 5.f) / 7.f, 0, 1);
-        float bite = in.handbrake ? (c.driven ? 0.30f : 0.16f) : 1.f - (c.driven ? 0.5f : 0.3f) * slideFrac * (in.throttle > 0 && !counter ? 1.f : 0.4f);   // on the gas you can hold a drift after letting go
-        c.gripK = bite < c.gripK ? bite : approach(c.gripK, bite, (c.driven && in.throttle > 0 ? 1.9f : 2.6f) * dt);
+        float bite = in.handbrake ? 0.16f : 1.f - 0.3f * slideFrac * (in.throttle > 0 && !counter ? 1.f : 0.4f);
+        c.gripK = bite < c.gripK ? bite : approach(c.gripK, bite, 2.6f * dt);
         if (c.flat && sp > 4) c.spin += sinf(c.x * 0.7f + c.z * 0.5f) * 1.2f * dt;   // rims wander on the tarmac
-        float grip = t.grip * c.gripK * (c.flat ? 0.6f : 1.f) * (1.f - 0.22f * weather::wetness() * (c.driven ? 1.f : 0.4f)) * (1.f - 0.35f * fabsf(in.steer) * clampf(sp / t.top, 0, 1));
-        float vrWas = vr; vr *= expf(-grip * dt);
-        if (c.driven && in.throttle > 0 && vf > 3 && fabsf(vrWas) > 2) vf += std::min((fabsf(vrWas) - fabsf(vr)) * 0.75f, std::max(0.f, sqrtf(vf * vf + vrWas * vrWas) - vf));   // a drift bends your speed round the corner instead of throwing it away
+        float grip = t.grip * c.gripK * (c.flat ? 0.6f : 1.f) * (1.f - 0.22f * weather::wetness() * 0.4f) * (1.f - 0.35f * fabsf(in.steer) * clampf(sp / t.top, 0, 1));
+        vr *= expf(-grip * dt);
         c.skid = clampf(fabsf(vr) / 5.f, 0, 1);
         // velocity stays in the old frame: next tick the new heading sees it as sideways slip,
         // which grip then pulls back in line (handbrake = low grip = drift)
     } else c.h = wrapAngle(c.h - c.spin * dt);
-    c.vx = fx * vf + rx * vr; c.vz = fz * vf + rz * vr;
+    if (!placed) { c.vx = fx * vf + rx * vr; c.vz = fz * vf + rz * vr; } else { fx = sinf(c.h); fz = cosf(c.h); rx = cosf(c.h); rz = -sinf(c.h); }
+    if (c.air) c.drift = 0;
     float nx = c.x + c.vx * dt, nz = c.z + c.vz * dt;
     float ng = world::height(nx, nz);
     // vertical: follow the ground, take off over crests
@@ -443,7 +492,7 @@ void updateCar(Car &c, const CarInput &in0, float dt) {
     float circ[2][2], r; carCircles(c, circ, r);
     for (int i = 0; i < 2; i++) {
         float px, pz;
-        if (world::collide(circ[i][0], circ[i][1], r, 0.6f, c.y, px, pz)) {
+        if (!noWalls && world::collide(circ[i][0], circ[i][1], r, 0.6f, c.y, px, pz)) {
             c.x += px; c.z += pz;
             float l = sqrtf(px * px + pz * pz);
             if (l > 1e-4f) {
@@ -458,6 +507,7 @@ void updateCar(Car &c, const CarInput &in0, float dt) {
                     c.vx = nxn * hit * e + tx * vt; c.vz = nzn * hit * e + tz * vt;
                     c.bump = std::max(c.bump, hit * 0.08f);
                     if (hit > 9 && c.driven) gas::rammed(circ[i][0], circ[i][1], hit);
+                    if (hit > 3.5f) { c.drift = 0; c.yawV *= 0.4f; c.noseV += hit * 0.05f; }
                     if (hit > 6) damageCar(c, (hit - 6) * 1.6f);
                     if (hit > 5) addDent(c, circ[i][0] - nxn * r, circ[i][1] - nzn * r, hit);
                     // clipping a corner with the front or back slews the car round
@@ -471,6 +521,16 @@ void updateCar(Car &c, const CarInput &in0, float dt) {
     float tp = c.air ? c.pitch : -atanf(slope);
     c.pitch = lerpf(c.pitch, tp, clampf(8 * dt, 0, 1));
     c.roll = lerpf(c.roll, clampf(-vr * 0.02f, -0.12f, 0.12f), clampf(6 * dt, 0, 1));
+    if (c.driven && !c.air) { c.pitch += (tp + c.nose - c.pitch) * clampf(18 * dt, 0, 1); c.roll = c.lean; }
+}
+void driveTest(int type) {
+    const Car keep = cars[P.car]; noWalls = true; const float dt = 1 / 30.f; const CarType &t = CAR_TYPES[type];
+    auto fresh = [&](float v) { Car c; c.type = type; c.driven = c.hasDriver = true; c.x = keep.x; c.z = keep.z; c.y = keep.y; c.vz = v; c.id = 0; return c; }; auto pin = [&](Car &c) { c.x = keep.x; c.z = keep.z; c.y = keep.y; c.air = false; };
+    Car c = fresh(0); float t60 = -1; for (int i = 0; i < 300; i++) { updateCar(c, {1, 0, 0, false}, dt); pin(c); if (t60 < 0 && carSpeed(c) > t.top * 0.6f) t60 = i * dt; } float topv = carSpeed(c); c = fresh(25); float d = 0, dip = 0; while (carSpeed(c) > 0.6f && d < 200) { updateCar(c, {0, 1, 0, false}, dt); d += carSpeed(c) * dt; dip = std::max(dip, c.nose); pin(c); }
+    printf("DRIVE %-9s 0-60%% %.1fs top %.0f stop from 25: %.0f m dip %.2f |", t.name, t60, topv, d, dip);
+    c = fresh(22); float maxA = 0, h0 = 0, turned = 0, exitT = 0; for (int i = 0; i < 90; i++) { h0 = c.h; updateCar(c, {1, 0, i < 60 ? 1.f : -0.6f, i < 10}, dt); turned += wrapAngle(c.h - h0); pin(c); float a = fabsf(wrapAngle(c.h - atan2f(c.vx, c.vz))); maxA = std::max(maxA, a); if (i == 59) printf(" flick+gas 2s: angle %.0f max %.0f turned %.0f speed %.0f lean %.2f |", a * 57.3f, maxA * 57.3f, turned * 57.3f, sqrtf(c.vx * c.vx + c.vz * c.vz), c.lean); if (i >= 60 && c.drift > 0) exitT = (i - 59) * dt; }
+    printf(" out in %.1fs", exitT); c = fresh(22); maxA = turned = 0; for (int i = 0; i < 60; i++) { h0 = c.h; updateCar(c, {0, 0, 1, true}, dt); turned += wrapAngle(c.h - h0); pin(c); maxA = std::max(maxA, fabsf(wrapAngle(c.h - atan2f(c.vx, c.vz)))); } printf(" | held no gas: max %.0f turned %.0f speed %.0f", maxA * 57.3f, turned * 57.3f, sqrtf(c.vx * c.vx + c.vz * c.vz));
+    c = fresh(20); turned = 0; maxA = 0; for (int i = 0; i < 30; i++) { h0 = c.h; updateCar(c, {0.6f, 0, 1, false}, dt); turned += wrapAngle(c.h - h0); pin(c); maxA = std::max(maxA, fabsf(wrapAngle(c.h - atan2f(c.vx, c.vz)))); } printf(" | plain turn 1s: %.0f slip %.0f drift %d\n", turned * 57.3f, maxA * 57.3f, c.drift > 0); noWalls = false;
 }
 // CTW-style ink outline: a black copy of the body, a touch wider and longer, drawn first (depth writes off).
 // Outline and body share one VBO per type/colour: the outline's scale is baked in, so a car is one bind + two ranges.
@@ -576,7 +636,7 @@ void updateWheels(float dt, float cx, float cz) {
         float d2 = dx * dx + dz * dz; if (d2 > R2 * 2.5f || !cull::sphere(c.x, c.y + 0.7f, c.z, CAR_TYPES[c.type].len * 0.6f)) { c.lastH = c.h; continue; }
         const CarType &t = CAR_TYPES[c.type]; float r = wheelR(c.type), v = c.vx * sinf(c.h) + c.vz * cosf(c.h);
         if (dt > 0) {
-            float yaw = wrapAngle(c.h - c.lastH) / dt, st = fabsf(v) > 0.8f ? clampf(atanf(yaw * t.len * 0.68f / v), -0.55f, 0.55f) : c.steerVis;
+            float yaw = wrapAngle(c.h - c.lastH) / dt, st = c.drift > 0 ? c.side * clampf(c.slip * 0.8f, 0, 0.6f) : fabsf(v) > 0.8f ? clampf(atanf(yaw * t.len * 0.68f / v), -0.55f, 0.55f) : c.steerVis;
             c.steerVis += (st - c.steerVis) * clampf(12 * dt, 0, 1); c.wheelRot = fmodf(c.wheelRot + v * dt / r, 2 * PI); c.lastH = c.h;
         }
         if (!budget && !c.driven) continue; if (budget) budget--; c.wheelsLive = true;   // yours always gets them

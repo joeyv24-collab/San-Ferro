@@ -31,11 +31,13 @@ static void sunPoly(V2 *p, int n, float y, const Rect4 *clip, bool flat, uint8_t
     V3 w[24]; for (int i = 0; i < n; i++) w[i] = {p[i].x, landH(p[i].x, p[i].z) + 0.15f, p[i].z};
     for (int i = 1; i + 1 < n; i++) sunTri(w[0], w[i], w[i + 1], al, flat ? 99 : 0);
 }
-static void sunBuild(Chunk &c) {
-    float kx, kz; weather::shadowDir(kx, kz); const float K = sqrtf(kx * kx + kz * kz), str = weather::sun(); const uint8_t al = (uint8_t)(62 * str + 0.5f);
-    c.sunKX = kx; c.sunKZ = kz; c.sunA = str; c.sunAge = frameNo; sunV.clear();
-    for (int t = 0; t < NT; t++) {
-        c.sunOff[t] = (int)sunV.size(); sbox[0] = sbox[1] = sbox[2] = 1e30f; sbox[3] = sbox[4] = sbox[5] = -1e30f;
+static void sunBuildRun(Chunk &c);
+static void sunBuild(Chunk &c) { if (!stepLog) { sunBuildRun(c); return; } const double t = plat_time(); sunBuildRun(c); sunMax = std::max(sunMax, (float)(plat_time() - t) * 1000); }
+struct SunAt { float kx, kz, K, str; uint8_t al; };
+static SunAt sunAt() { SunAt s; weather::shadowDir(s.kx, s.kz); s.K = sqrtf(s.kx * s.kx + s.kz * s.kz); s.str = weather::sun(); s.al = (uint8_t)(62 * s.str + 0.5f); return s; }
+static void sunTile(Chunk &c, int t, const SunAt &s, int *off, float (*box)[6]) {   // one tile's worth, onto the end of sunV
+        const float kx = s.kx, kz = s.kz, K = s.K; const uint8_t al = s.al;
+        off[t] = (int)sunV.size(); sbox[0] = sbox[1] = sbox[2] = 1e30f; sbox[3] = sbox[4] = sbox[5] = -1e30f;
         if (al > 1) for (int i = c.castOff[t]; i < c.castOff[t + 1]; i++) {
             const Caster &q = c.cast[i]; const Rect4 *clip = q.clip >= 0 ? &c.clips[q.clip] : nullptr; float h = q.h; if (K * h > 52) h = 52 / K; V2 p[24];
             if (q.kind == K_BOX) {   // a box thrown sideways is a six-sided shape
@@ -53,23 +55,32 @@ static void sunBuild(Chunk &c) {
                 p[0] = {xa, q.z0}; p[1] = {xa + dx, q.z0}; p[2] = {xa + dx, q.z1}; p[3] = {xa, q.z1}; sunPoly(p, 4, q.y, nullptr, true, al); p[0] = {q.x0, za}; p[1] = {q.x1, za}; p[2] = {q.x1, za + dz}; p[3] = {q.x0, za + dz}; sunPoly(p, 4, q.y, nullptr, true, al);
             }
         }
-        memcpy(c.sunBox[t], sbox, sizeof sbox);
-    }
-    c.sunOff[NT] = (int)sunV.size(); c.sun.uploadLean(sunV.data(), (int)sunV.size());
+        memcpy(box[t], sbox, sizeof sbox);
 }
+static void sunSet(Chunk &c, const SunAt &s) { c.sunKX = s.kx; c.sunKZ = s.kz; c.sunA = s.str; c.sunAge = frameNo; c.sunOff[NT] = (int)sunV.size(); c.sun.uploadLean(sunV.data(), (int)sunV.size()); }
+static void sunBuildRun(Chunk &c) { const SunAt s = sunAt(); sunV.clear(); for (int t = 0; t < NT; t++) sunTile(c, t, s, c.sunOff, c.sunBox); sunSet(c, s); }   // the whole block, now
+// the everyday way: a tile or two a frame off to one side, and the block changes over when they're all done, so no frame ever feels it
+static int sunJob = -1, sunJobT = 0; static SunAt sunJobAt; static std::vector<LeanVtx, RawAlloc<LeanVtx>> sunJobV; static int sunJobOff[NT + 1]; static float sunJobBox[NT][6];
+static void sunSlice() {
+    Chunk &c = chunks[sunJob]; const double t0 = plat_time(); sunV.swap(sunJobV);
+    if (sunJobT < NT) { const size_t from = sunV.size(); do sunTile(c, sunJobT, sunJobAt, sunJobOff, sunJobBox); while (++sunJobT < NT && sunV.size() - from < 900 && plat_time() - t0 < 0.0008); }
+    else { memcpy(c.sunOff, sunJobOff, sizeof sunJobOff); memcpy(c.sunBox, sunJobBox, sizeof sunJobBox); sunSet(c, sunJobAt); sunJob = -1; }
+    sunV.swap(sunJobV); if (stepLog) sunMax = std::max(sunMax, (float)(plat_time() - t0) * 1000);
+}
+static void sunStart(Chunk &c) { sunJob = (int)(&c - chunks); sunJobT = 0; sunJobAt = sunAt(); sunJobV.clear(); }
 static void sunAdopt(Gen &g, Chunk &c, int ci, int cj) {   // the chunk's just been built: file its casters by tile
     static std::vector<int> key; const float T = CHUNK / TG; int cnt[NT + 1] = {0}; key.resize(g.cast.size());
     for (size_t i = 0; i < g.cast.size(); i++) { const Caster &q = g.cast[i]; float x = q.kind == K_LEAF || q.kind == K_MAN ? q.x0 : (q.x0 + q.x1) / 2, z = q.kind == K_LEAF || q.kind == K_MAN ? q.z0 : (q.z0 + q.z1) / 2; int tx = (int)clampf((x - ci * CHUNK) / T, 0, TG - 1), tz = (int)clampf((z - cj * CHUNK) / T, 0, TG - 1); key[i] = tz * TG + tx; cnt[key[i] + 1]++; }
     for (int t = 0; t < NT; t++) cnt[t + 1] += cnt[t]; memcpy(c.castOff, cnt, sizeof cnt); c.cast.resize(g.cast.size()); for (size_t i = 0; i < g.cast.size(); i++) c.cast[cnt[key[i]]++] = g.cast[i]; c.clips = g.clips;
     float lo = 1e9f, hi = -1e9f; for (float z = cj * CHUNK - 48; z <= (cj + 1) * CHUNK + 48; z += 16) for (float x = ci * CHUNK - 48; x <= (ci + 1) * CHUNK + 48; x += 16) { float y = height(x, z); lo = std::min(lo, y); hi = std::max(hi, y); } c.flat = hi - lo < 0.2f;
-    sunBuild(c);
+    c.sun.free(); memset(c.sunOff, 0, sizeof c.sunOff); c.sunKX = 1e9f;   // it's still well out of sight: its shadows can wait their turn
 }
 static float sunStale(const Chunk &c, float kx, float kz, float str) { float dx = kx - c.sunKX, dz = kz - c.sunKZ; return 30 * sqrtf(dx * dx + dz * dz) + fabsf(str - c.sunA) * 6; }   // how far the tip of a 30 m tower's shadow has moved
 static void sunTick() {   // called once a frame: the city in view keeps up with the sun, one block at a time
-    float kx, kz; weather::shadowDir(kx, kz); const float str = weather::sun(); int done = 0; static int wait = 0; wait--;
+    float kx, kz; weather::shadowDir(kx, kz); const float str = weather::sun(); int done = 0; static int wait = 0; wait--; if (sunJob >= 0) { sunSlice(); return; }
     for (int v = 0; v < nVis && done < 2; v++) { Chunk &c = chunks[visList[v]]; if (sunStale(c, kx, kz, str) > 1.2f) { sunBuild(c); done++; } }   // the clock jumped
     if (done || wait > 0) return; float worst = 0.075f; Chunk *w = nullptr; for (int v = 0; v < nVis; v++) { Chunk &c = chunks[visList[v]]; float s = sunStale(c, kx, kz, str); if (s > worst) { worst = s; w = &c; } }
-    if (w) { sunBuild(*w); wait = 7; } else for (int k = 0; k < 4; k++) { static int i = 0; i = (i + 1) % (NCH * NCH); Chunk &c = chunks[i]; if (c.loaded && sunStale(c, kx, kz, str) > 0.5f) { sunBuild(c); wait = 5; break; } }   // then whatever's out of sight
+    if (w) { sunStart(*w); wait = 3; } else for (int k = 0; k < 4; k++) { static int i = 0; i = (i + 1) % (NCH * NCH); Chunk &c = chunks[i]; if (c.loaded && sunStale(c, kx, kz, str) > 0.5f) { sunStart(c); wait = 3; break; } }   // then whatever's out of sight
 }
 void shadowMark(int what) {   // 2: the city's own, 1: cars and people (never darken what's dark already), -1: solid things, which wipe off a 1 they stand in front of (so nobody's coloured by their own shadow), 0: done
     if (!what) { glStencilMask(0xFF); glDisable(GL_STENCIL_TEST); return; } glEnable(GL_STENCIL_TEST); glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);

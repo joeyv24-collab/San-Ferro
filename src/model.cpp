@@ -1,4 +1,5 @@
 #include "model.h"
+#include "par.h"
 #include "platform.h"
 #include <string.h>
 #include <stdlib.h>
@@ -106,7 +107,7 @@ void Model::set(const BonePose &p) {
     int nb = (int)bones.size();
     if (isSet && !memcmp(p.q, last.q, nb * sizeof(Quat)) && !memcmp(p.o, last.o, nb * sizeof(V3)) && !memcmp(&sway, &lastSway, sizeof sway)) return;   // same pose as last time
     lastSway = sway; isSet = true; memcpy(last.q, p.q, nb * sizeof(Quat)); memcpy(last.o, p.o, nb * sizeof(V3));
-    float M[MAXBONES][12];
+    float (*M)[12] = skinM;
     for (int b = 0; b < nb; b++) {
         const Quat &q = p.q[b]; float *r = bm[b];
         r[0] = 1 - 2 * (q.y * q.y + q.z * q.z); r[1] = 2 * (q.x * q.y - q.z * q.w); r[2] = 2 * (q.x * q.z + q.y * q.w);
@@ -118,7 +119,10 @@ void Model::set(const BonePose &p) {
         float *o = M[b];
         for (int k = 0; k < 3; k++) { o[k * 4] = r[k * 3]; o[k * 4 + 1] = r[k * 3 + 1]; o[k * 4 + 2] = r[k * 3 + 2]; o[k * 4 + 3] = (k == 0 ? bp[b].x : k == 1 ? bp[b].y : bp[b].z) - (r[k * 3] * h.x + r[k * 3 + 1] * h.y + r[k * 3 + 2] * h.z); }
     }
-    size_t nv = vp.size(); const uint8_t *B = vb.data(), *W = vw.data();
+    if (later) { later = false; par::add([](void *m, int) { ((Model *)m)->skin(); }, this, 0); } else skin();
+}
+void Model::skin() {
+    float (*M)[12] = skinM; size_t nv = vp.size(); const uint8_t *B = vb.data(), *W = vw.data();
     for (size_t i = 0; i < nv; i++, B += 4, W += 4) {
         const V3 v = vp[i]; float m[12]; const float *a = M[B[0]];
         if (W[0] < 255) {

@@ -183,6 +183,14 @@ jobs:
           printf '0 time 13\n3 goto spray\n4 money 49000\n5 earn 3000\n10 swapto 1\n30 gopile\n40 walletinfo\n42 quit\n' > cap.txt
           SF_LOG=1 SF_SAVE=cap.sav SF_SCRIPT=cap.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee cap.log
           grep -q "POCKETS FULL" cap.log && grep -q "who 1 pockets 50000 2200" cap.log
+          # driving: a tug on the handbrake with the wheel turned is a drift (25-60 degrees), gas holds it, opposite lock ends it, a plain corner isn't one
+          printf '0 time 13\n1 weather 0\n3 tp 2700 1300\n5 car 2\n7 enter\n20 drivetest\n24 quit\n' > drive.txt
+          SF_LOG=1 SF_SAVE=drive.sav SF_SCRIPT=drive.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee drive.log
+          test $(grep "^DRIVE .*flick" drive.log | awk '{for(i=1;i<=NF;i++){if($i=="angle"){a=$(i+1);i=NF}} o=0; for(i=1;i<=NF;i++) if($i=="out") {split($(i+2),q,"s"); o=q[1]} if(a>=25&&a<=60&&o>0&&o<1.5&&$NF==0)n++} END{print n+0}') -eq 9
+          # fists: two jabs and a big one floors him; the rest keep coming
+          printf '0 time 13\n1 weather 0\n3 tp 2700 1300\n10 hold down\n12 release down\n30 brawl 3\n60 hold r\n61 release r\n72 hold r\n73 release r\n84 hold r\n85 release r\n96 hold r\n97 release r\n108 hold r\n109 release r\n120 hold r\n121 release r\n150 brawlstat  \n152 quit\n' > fists.txt
+          SF_LOG=1 SF_SAVE=fists.sav SF_SCRIPT=fists.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee fists.log
+          grep -q "WORD BIFF" fists.log && grep -q "BRAWL .* down [1-3] " fists.log
           # AI (CTW): a witness phones it in; a gun on a civilian is a mugging; a tough guy swings; partners floor him; six stars brings the army
           printf '0 time 13\n3 goto spray\n20 witnesscrime\n22 aiinfo\n200 aiinfo\n202 quit\n' > wit.txt
           SF_LOG=1 SF_SAVE=wit.sav SF_SCRIPT=wit.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee wit.log

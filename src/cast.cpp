@@ -1,4 +1,5 @@
 #include "cast.h"
+#include "par.h"
 #include "platform.h"
 #include "game.h"
 #include <string.h>
@@ -110,40 +111,54 @@ static Mx M[NB]; static V3 handW[2];
 V3 hand(bool right) { return handW[right]; }
 struct VtxC { float x, y, z; uint32_t c; };
 static std::vector<VtxC, RawAlloc<VtxC>> bv, iv; static std::vector<uint16_t, RawAlloc<uint16_t>> bi, ii;
-void begin() { bv.clear(); iv.clear(); bi.clear(); ii.clear(); }
+void begin();
+static const V3 SUN = {0.502f, 0.753f, 0.422f};   // render.cpp's
+// Posing is done here, on the main thread; bending the pieces to fit is a list of jobs (par.h) that the second core can be getting on with
+struct Stance { Mx m[NB]; Ramp ramp; };
+struct PutJob { const Piece *q; int stance, nv, ni; size_t ov, oi, oiv, oii; float ink, inv; };
+static std::vector<Stance> stance; static int nStance = 0; static std::vector<PutJob> puts;
+static void strike(const Ramp &r) { if (nStance == (int)stance.size()) stance.resize(nStance + 24); Stance &s = stance[nStance++]; memcpy(s.m, M, sizeof s.m); memcpy(s.ramp, r, sizeof s.ramp); }   // hold that
+void begin() { if (!puts.empty()) par::finish(); bv.clear(); iv.clear(); bi.clear(); ii.clear(); nStance = 0; puts.clear(); }
+static inline void blend(Mx &m, const Mx *M, const Run &r) {   // the run's one matrix
+    const Mx &a = M[r.b0]; if (r.w == 255) { m = a; return; } const Mx &b = M[r.b1]; const float k = r.w * (1.f / 255), j = 1 - k; for (int i = 0; i < 9; i++) m.r[i] = a.r[i] * k + b.r[i] * j; m.t = {a.t.x * k + b.t.x * j, a.t.y * k + b.t.y * j, a.t.z * k + b.t.z * j};
+}
+static void putRun(void *, int at) {
+    const PutJob &J_ = puts[at]; const Piece &q = *J_.q; const Mx *M = stance[J_.stance].m; const Ramp &ramp = stance[J_.stance].ramp;
+    if (J_.nv) {
+        VtxC *w = &bv[J_.ov]; const float inv = J_.inv * 127 * 7.8f; const bool detail = J_.nv == (int)q.v.size();
+        for (const Run &r : q.run) {
+            if (r.near_ && !detail) break; Mx m; blend(m, M, r);
+            const float a = m.r[0], b = m.r[1], c = m.r[2], d = m.r[3], e = m.r[4], f = m.r[5], g = m.r[6], h = m.r[7], i = m.r[8], tx = m.t.x, ty = m.t.y, tz = m.t.z;
+            const float lx = (a * SUN.x + d * SUN.y + g * SUN.z) * inv, ly = (b * SUN.x + e * SUN.y + h * SUN.z) * inv, lz = (c * SUN.x + f * SUN.y + i * SUN.z) * inv;   // the sun, as the bone sees it
+            for (const SV *__restrict v = &q.v[r.from], *end = v + (r.to - r.from); v != end; v++, w++) {
+                const float x = v->x, y = v->y, z = v->z; w->x = a * x + b * y + c * z + tx; w->y = d * x + e * y + f * z + ty; w->z = g * x + h * y + i * z + tz;
+                w->c = ramp[v->slot][(int)(lx * v->nx + ly * v->ny + lz * v->nz + 7.99f) & 15]; const uint32_t s = v->sh; if (s != 128) w->c = ((w->c & 0xFF00FFu) * s >> 7 & 0xFF00FFu) | ((w->c & 0xFF00u) * s >> 7 & 0xFF00u) | 0xFF000000u; else w->c |= 0xFF000000u;
+            }
+        }
+        uint16_t *__restrict t = &bi[J_.oi]; const uint16_t *__restrict ix = q.idx.data(); const uint16_t o = (uint16_t)J_.ov; for (int i = 0, n = J_.ni; i < n; i++) t[i] = (uint16_t)(ix[i] + o);
+    }
+    if (J_.ink > 0 && !q.hv.empty()) {
+        VtxC *w = &iv[J_.oiv]; const uint32_t INKW = 14 | 8 << 8 | 24 << 16 | 0xFF000000u; const float ink = J_.ink;
+        for (const Run &r : q.hrun) {
+            Mx m; blend(m, M, r); const float a = m.r[0], b = m.r[1], c = m.r[2], d = m.r[3], e = m.r[4], f = m.r[5], g = m.r[6], h = m.r[7], i = m.r[8], tx = m.t.x, ty = m.t.y - 0.012f, tz = m.t.z;
+            for (const HV *__restrict v = &q.hv[r.from], *end = v + (r.to - r.from); v != end; v++, w++) { const float x = v->x + v->nx * ink, y = v->y + v->ny * ink, z = v->z + v->nz * ink; w->x = a * x + b * y + c * z + tx; w->y = d * x + e * y + f * z + ty; w->z = g * x + h * y + i * z + tz; w->c = INKW; }
+        }
+        uint16_t *__restrict t = &ii[J_.oii]; const uint16_t *__restrict ix = q.hidx.data(); const uint16_t o = (uint16_t)J_.oiv; for (size_t i = 0, n = q.hidx.size(); i < n; i++) t[i] = (uint16_t)(ix[i] + o);
+    }
+}
+static void put(const Piece &q, bool detail, float ink, float inv) {   // book the room; the work comes later
+    PutJob j; j.q = &q; j.stance = nStance - 1; j.nv = detail ? (int)q.v.size() : q.nv; j.ni = detail ? (int)q.idx.size() : q.ni; j.ink = ink; j.inv = inv; j.ov = bv.size(); j.oi = bi.size(); j.oiv = iv.size(); j.oii = ii.size();
+    if (j.nv && j.ov + j.nv > 60000) return; if (j.nv) { bv.resize(j.ov + j.nv); bi.resize(j.oi + j.ni); }
+    if (ink > 0 && !q.hv.empty()) { if (j.oiv + q.hv.size() > 60000) j.ink = 0; else { iv.resize(j.oiv + q.hv.size()); ii.resize(j.oii + q.hidx.size()); } }
+    puts.push_back(j);
+}
+void kick() { for (int i = 0; i < (int)puts.size(); i++) par::add(putRun, 0, i); par::kick(); }   // nothing may be added after this until flush()
 void flush() {
+    if (par::pending()) par::finish(); else for (int i = 0; i < (int)puts.size(); i++) putRun(0, i);
     statV = (int)bv.size(); statI = (int)bi.size(); statInkV = (int)iv.size(); statInkI = (int)ii.size();
     if (!ii.empty()) { glDepthMask(GL_FALSE); drawIndexed(iv.data(), (int)iv.size(), ii.data(), (int)ii.size()); glDepthMask(GL_TRUE); }
     if (!bi.empty()) drawIndexed(bv.data(), (int)bv.size(), bi.data(), (int)bi.size());
     begin();
-}
-static const V3 SUN = {0.502f, 0.753f, 0.422f};   // render.cpp's
-static inline void blend(Mx &m, const Run &r) {   // the run's one matrix
-    const Mx &a = M[r.b0]; if (r.w == 255) { m = a; return; } const Mx &b = M[r.b1]; const float k = r.w * (1.f / 255), j = 1 - k; for (int i = 0; i < 9; i++) m.r[i] = a.r[i] * k + b.r[i] * j; m.t = {a.t.x * k + b.t.x * j, a.t.y * k + b.t.y * j, a.t.z * k + b.t.z * j};
-}
-static void put(const Piece &q, const Ramp &ramp, bool detail, float ink, float inv) {
-    const int nv = detail ? (int)q.v.size() : q.nv, ni = detail ? (int)q.idx.size() : q.ni;
-    if (nv) {
-        size_t o = bv.size(); if (o + nv > 60000) return; bv.resize(o + nv); VtxC *w = &bv[o]; inv *= 127 * 7.8f;
-        for (const Run &r : q.run) {
-            if (r.near_ && !detail) break; Mx m; blend(m, r);
-            const float a = m.r[0], b = m.r[1], c = m.r[2], d = m.r[3], e = m.r[4], f = m.r[5], g = m.r[6], h = m.r[7], i = m.r[8], tx = m.t.x, ty = m.t.y, tz = m.t.z;
-            const float lx = (a * SUN.x + d * SUN.y + g * SUN.z) * inv, ly = (b * SUN.x + e * SUN.y + h * SUN.z) * inv, lz = (c * SUN.x + f * SUN.y + i * SUN.z) * inv;   // the sun, as the bone sees it
-            for (const SV *v = &q.v[r.from], *end = v + (r.to - r.from); v != end; v++, w++) {
-                const float x = v->x, y = v->y, z = v->z; w->x = a * x + b * y + c * z + tx; w->y = d * x + e * y + f * z + ty; w->z = g * x + h * y + i * z + tz;
-                const uint32_t k = ramp[v->slot][(int)(lx * v->nx + ly * v->ny + lz * v->nz + 7.99f) & 15], s = v->sh; w->c = ((k & 0xFF00FFu) * s >> 7 & 0xFF00FFu) | ((k & 0xFF00u) * s >> 7 & 0xFF00u) | 0xFF000000u;
-            }
-        }
-        size_t k = bi.size(); bi.resize(k + ni); uint16_t *t = &bi[k]; for (int i = 0; i < ni; i++) t[i] = (uint16_t)(q.idx[i] + o);
-    }
-    if (ink > 0 && !q.hv.empty()) {
-        size_t o = iv.size(), n = q.hv.size(); if (o + n > 60000) return; iv.resize(o + n); VtxC *w = &iv[o]; const uint32_t INKW = 14 | 8 << 8 | 24 << 16 | 0xFF000000u;
-        for (const Run &r : q.hrun) {
-            Mx m; blend(m, r); const float a = m.r[0], b = m.r[1], c = m.r[2], d = m.r[3], e = m.r[4], f = m.r[5], g = m.r[6], h = m.r[7], i = m.r[8], tx = m.t.x, ty = m.t.y - 0.012f, tz = m.t.z;
-            for (const HV *v = &q.hv[r.from], *end = v + (r.to - r.from); v != end; v++, w++) { const float x = v->x + v->nx * ink, y = v->y + v->ny * ink, z = v->z + v->nz * ink; w->x = a * x + b * y + c * z + tx; w->y = d * x + e * y + f * z + ty; w->z = g * x + h * y + i * z + tz; w->c = INKW; }
-        }
-        size_t k = ii.size(); ii.resize(k + q.hidx.size()); uint16_t *t = &ii[k]; for (size_t i = 0; i < q.hidx.size(); i++) t[i] = (uint16_t)(q.hidx[i] + o);
-    }
 }
 static void umbrella(const Act &a, float tall, float ink) {   // open canopy over the head: eight panels in two tones, from the hand up
     static const RGB UC[] = {rgb(228, 52, 66), rgb(250, 190, 40), rgb(44, 150, 220), rgb(60, 52, 84), rgb(240, 110, 170), rgb(60, 180, 130), rgb(60, 52, 84), rgb(245, 240, 230)}; uint32_t L = hash32(a.seed ^ 77u);
@@ -200,9 +215,9 @@ void add(const Who &w, const Act &a, Memo *m, bool detail, float ink) {
     }
     for (int s = 0; s < 2; s++) { int b = s ? HAR : HAL; V3 e = H[b] + (H[b] - H[b - 1]) * 0.33f; const Mx &q = M[b]; handW[s] = {q.r[0] * e.x + q.r[1] * e.y + q.r[2] * e.z + q.t.x, q.r[3] * e.x + q.r[4] * e.y + q.r[5] * e.z + q.t.y, q.r[6] * e.x + q.r[7] * e.y + q.r[8] * e.z + q.t.z}; }
     // ---- colours: lit warm, shaded cool, two clear tones with a soft edge like a comic panel
-    const float inv = 1.f / (127.f * (sx * 2 + sy) / 3);
-    for (int i = 0; i < w.n; i++) { const Piece &q = pieces[w.piece[i]]; if ((q.use & 1) && (a.gun || a.phone || a.brolly)) continue; if ((q.use & 3) && a.full >= 0 && a.full != w.idle && a.full != C_SIT) continue; put(q, w.ramp, detail, ink, inv); }   // hands empty themselves in an emergency
-    if (a.phone) put(pieces[pPhone[w.body]], w.ramp, detail, ink, inv); if (a.gun) put(pieces[a.gun > 1 ? pSmg : pPistol], w.ramp, detail, ink, inv); if (a.brolly) umbrella(a, w.tall, ink);
+    const float inv = 1.f / (127.f * (sx * 2 + sy) / 3); strike(w.ramp);
+    for (int i = 0; i < w.n; i++) { const Piece &q = pieces[w.piece[i]]; if ((q.use & 1) && (a.gun || a.phone || a.brolly)) continue; if ((q.use & 3) && a.full >= 0 && a.full != w.idle && a.full != C_SIT) continue; put(q, detail, ink, inv); }   // hands empty themselves in an emergency
+    if (a.phone) put(pieces[pPhone[w.body]], detail, ink, inv); if (a.gun) put(pieces[a.gun > 1 ? pSmg : pPistol], detail, ink, inv); if (a.brolly) umbrella(a, w.tall, ink);
 }
 // ---------------------------------------------------------------- dogs: same kit, four legs. Breeds: hound, sausage, fluff, the one with the face
 static int pDog[4] = {-2, 0, 0, 0};
@@ -216,6 +231,6 @@ V3 dog(int breed, RGB fur, bool patch, float x, float y, float z, float h, float
     put_(UAL, {0.07f, LY[b], FZ[b]}, 0, sinf(ph) * sw); put_(UAR, {-0.07f, LY[b], FZ[b]}, 0, -sinf(ph) * sw); put_(THL, {0.07f, LY[b], BZ[b]}, 0, -sinf(ph) * sw); put_(THR, {-0.07f, LY[b], BZ[b]}, 0, sinf(ph) * sw);
     static Ramp coat[64]; static uint32_t coatKey[64]; uint32_t ck = hash32((uint32_t)fur.r | (uint32_t)fur.g << 8 | (uint32_t)fur.b << 16 | (patch ? 1u << 24 : 0)) | 1u; Ramp &ramp = coat[ck >> 8 & 63];
     if (coatKey[ck >> 8 & 63] != ck) { coatKey[ck >> 8 & 63] = ck; RGB dark = shade(fur, 0.5f); for (int s = 0; s < NSLOT; s++) ramps(ramp, s, s == 1 ? fur : s == 2 ? (patch ? dark : fur) : s == 3 ? dark : s == 6 ? rgb(230, 40, 50) : s == 9 ? rgb(32, 28, 40) : rgb(248, 244, 234)); }
-    put(q, ramp, true, ink, 1.f / (127.f * S)); const Mx &m = M[HEAD]; V3 e = {0, HY[b] - 0.05f, HZ[b] - 0.02f}; return {m.r[0] * e.x + m.r[1] * e.y + m.r[2] * e.z + m.t.x, m.r[3] * e.x + m.r[4] * e.y + m.r[5] * e.z + m.t.y, m.r[6] * e.x + m.r[7] * e.y + m.r[8] * e.z + m.t.z};
+    strike(ramp); put(q, true, ink, 1.f / (127.f * S)); const Mx &m = M[HEAD]; V3 e = {0, HY[b] - 0.05f, HZ[b] - 0.02f}; return {m.r[0] * e.x + m.r[1] * e.y + m.r[2] * e.z + m.t.x, m.r[3] * e.x + m.r[4] * e.y + m.r[5] * e.z + m.t.y, m.r[6] * e.x + m.r[7] * e.y + m.r[8] * e.z + m.t.z};
 }
 }

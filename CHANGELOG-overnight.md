@@ -184,3 +184,18 @@ Everything in the city that scored 8 or lower got another go.
 140. **The bay changes colour:** violet with gold crests at sunset, ink with moonlight on it at night, slate in the rain. It sparkles when the sun's low.
 141. **Safehouses have real windows:** you can see what time it is outside, and the sun crosses the floor.
 142. **The small hours are quieter**, except round the bars.
+
+## The handling update
+
+143. **Cars have weight.** The engine winds up, the brakes bite in, the nose dips when you stop and lifts when you go, and the body leans out of a corner and settles again. Big things (the Mule, the fire engine) take longer over all of it.
+144. **Proper handbrake drifts.** Going 30 or so, turn and tug X: the tail swings out and she slides. Stay on the gas and steer into it to hold it, more stick for more angle. Let the stick go or steer the other way to catch it. It always costs a bit of speed, so it's for corners, not for everywhere. The front wheels point where you're going.
+145. **No gas and hold X** for a handbrake turn, all the way round if you want.
+146. **In the rain** the fast ones will slide on the gas alone.
+147. **Hitting a wall** ends a drift.
+148. **Fists are a fight now.** Two jabs rock him, the third one floors him. You turn to whoever you mean and step into it.
+149. **Read them:** a red "!" over somebody's head means he's about to swing. Hit him first for a counter that puts him straight down, or roll (O twice) and he stumbles past.
+150. **They take turns:** a crowd circles and comes in one or two at a time, instead of all at once.
+151. **Clothesline:** punch at a sprint. Knock one man into another and they both feel it; into a wall and it goes CRUNCH.
+152. **Comic words** when it lands: BIFF, WHAM, EVICTED, NAP TIME. People you floor drop a few dollars.
+153. **Steady aim:** hold your aim on one person and the ring closes in and turns gold. A pistol shot then is a BULLSEYE.
+154. **Speed:** a second core now bends everybody into their poses while the first draws the city, so the main one does about 40% less work, on a sunny street or a rainy night. Shadows and new blocks are built in smaller bites, rain and fog cost less, and the maths is quicker. The picture is the same, checked frame against frame.

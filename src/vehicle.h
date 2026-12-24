@@ -41,6 +41,7 @@ struct Car {
     bool goFast = false;   // AI_CREW: 0 drive to (goX,goZ) and wait there, 1 hold, 2 getaway run       // civilian driver spooked by gunfire: floors it away from you
     int jobVeh = -1;       // spawned at a job depot (noodle / Ammu-Nation vans only start their job from these)
     uint32_t id = 0;
+    float yawV = 0, slip = 0, slipV = 0, drift = 0, driftT = 0, eng = 0, brk = 0, nose = 0, noseV = 0, lean = 0, leanV = 0; int8_t side = 0;   // yours only: see drive() in vehicle.cpp
     float gripK = 1;       // tyre bite: drops in a slide or a handbrake turn, recovers over ~half a second
     bool flat = false;     // tyres shredded by a spike strip: slow and skittish until a Pay 'n' Spray
     float spin = 0;        // yaw rate from a hit (PIT manoeuvre / heavy side impact), decays
@@ -54,6 +55,7 @@ struct CarInput { float throttle, brake, steer; bool handbrake; };
 
 void initCars();
 void updateCar(Car &c, const CarInput &in, float dt);
+void driveTest(int type);   // test harness: prints how each car stops, turns and slides
 void drawCar(const Car &c);
 void addDent(Car &c, float wx, float wz, float hit);   // world point of the blow, closing speed
 void fixDents(Car &c);

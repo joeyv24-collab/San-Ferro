@@ -190,7 +190,7 @@ static void makeTextures() {
 
 static inline float pmod(float a, float m) { float r = fmodf(a, m); return r < 0 ? r + m : r; }
 static inline float h01(uint32_t h) { return (h & 0xFFFF) / 65536.f; }
-static void quad(VtxVec &v, const Vtx &a, const Vtx &b, const Vtx &c, const Vtx &d) { v.push_back(a); v.push_back(b); v.push_back(c); v.push_back(a); v.push_back(c); v.push_back(d); }
+static void quad(VtxVec &v, const Vtx &a, const Vtx &b, const Vtx &c, const Vtx &d) { const Vtx q[6] = {a, b, c, a, c, d}; v.insert(v.end(), q, q + 6); }
 static float gust() { return 0.5f + 0.5f * sinf(t_ * 0.41f) * sinf(t_ * 0.27f + 1.3f); }
 // what the camera's pointed at on the ground
 static void lookAt(const M4 &view, V3 &eye, float &ax, float &az) {
@@ -276,16 +276,17 @@ void drawWorld(const M4 &view) {
         V3 r = {view.m[0], view.m[4], view.m[8]};
         const float gy = P.y, B = 52, g = gust(), WX = 0.12f + 0.34f * g, WZ = 0.05f + 0.12f * g;
         float H = clampf(eye.y - gy - 14, 6, 30);           // keep streaks well below the lens (no giant beams)
-        int n = (int)(680 * clampf(rainK, 0, 1));
+        int n = (int)(680 * clampf(rainK, 0, 1)); static float own[680][2]; static bool made = false; if (!made) { made = true; for (int i = 0; i < 680; i++) { own[i][0] = h01(hash2(i, 1)) * 8; own[i][1] = h01(hash2(i, 2)); } } v.resize(n * 6); Vtx *o = v.data();
         for (int i = 0; i < n; i++) {
-            const bool big = i % 4 == 0; const float spd = (big ? 27 : 21) + h01(hash2(i, 1)) * 8, L = big ? 3.9f : 2.5f, s = t_ * spd / H + h01(hash2(i, 2));
+            const bool big = i % 4 == 0; const float spd = (big ? 27 : 21) + own[i][0], L = big ? 3.9f : 2.5f, s = t_ * spd / H + own[i][1];
             int cyc = (int)floorf(s); float fr = s - cyc;
             uint32_t h = hash2(i, cyc, 77);
             float x = ax - B / 2 + pmod(h01(h) * B - ax + B / 2, B), z = az - B / 2 + pmod(h01(h >> 16) * B - az + B / 2, B);
             float y = gy + H * (1 - fr); const V3 wv = r * (big ? 0.075f : 0.045f);
             V3 b = {x - WX * y, y, z - WZ * y}, tp = {b.x + WX * L, y + L, b.z + WZ * L}; b.x += WX * (gy + H); tp.x += WX * (gy + H); b.z += WZ * (gy + H); tp.z += WZ * (gy + H);
             uint8_t a = (uint8_t)((big ? 150 : 105) + (h >> 24) % 60);
-            quad(v, {b.x - wv.x, b.y - wv.y, b.z - wv.z, 0, 0, 225, 240, 255, a}, {b.x + wv.x, b.y + wv.y, b.z + wv.z, 0, 0, 225, 240, 255, a}, {tp.x + wv.x, tp.y + wv.y, tp.z + wv.z, 0, 0, 225, 240, 255, 0}, {tp.x - wv.x, tp.y - wv.y, tp.z - wv.z, 0, 0, 225, 240, 255, 0});
+            o[0] = {b.x - wv.x, b.y - wv.y, b.z - wv.z, 0, 0, 225, 240, 255, a}; o[1] = {b.x + wv.x, b.y + wv.y, b.z + wv.z, 0, 0, 225, 240, 255, a}; o[2] = {tp.x + wv.x, tp.y + wv.y, tp.z + wv.z, 0, 0, 225, 240, 255, 0};
+            o[3] = o[0]; o[4] = o[2]; o[5] = {tp.x - wv.x, tp.y - wv.y, tp.z - wv.z, 0, 0, 225, 240, 255, 0}; o += 6;
         }
         drawArrays(v.data(), (int)v.size()); v.clear();
     }
@@ -367,8 +368,8 @@ bool drawGrade(const M4 &view, float hour) {
         float t = d.y < -0.05f ? (eye.y - P.y) / -d.y : 400; if (t > 400) t = 400;
         float X = (eye.x + d.x * t - t_ * 3.2f) / 46.f, Z = (eye.z + d.z * t - t_ * 1.7f) / 46.f;
         int ix = (int)floorf(X), iz = (int)floorf(Z); float fx = smooth(X - ix), fz = smooth(Z - iz);
-        auto r = [&](int a, int b) { return (hash2(a, b, 515) & 1023) / 1023.f; };
-        float n = lerpf(lerpf(r(ix, iz), r(ix + 1, iz), fx), lerpf(r(ix, iz + 1), r(ix + 1, iz + 1), fx), fz);
+        static int wx = 1 << 30, wz = 0; static float c4[4]; if (ix != wx || iz != wz) { wx = ix; wz = iz; for (int k = 0; k < 4; k++) c4[k] = (hash2(ix + (k & 1), iz + (k >> 1), 515) & 1023) / 1023.f; }   // the next point along is nearly always in the same patch of sky
+        float n = lerpf(lerpf(c4[0], c4[1], fx), lerpf(c4[2], c4[3], fx), fz);
         return smooth(clampf((n - 0.5f) * 5.f, 0, 1)); };
     const int GX = 20, GY = 12;
     static Vtx g[(GX + 1) * (GY + 1)], gs[(GX + 1) * (GY + 1)]; static int tick = 0; static float lastX = -1e9f, lastZ = 0; bool jump = fabsf(eye.x - lastX) + fabsf(eye.z - lastZ) > 6; lastX = eye.x; lastZ = eye.z;
@@ -377,14 +378,14 @@ bool drawGrade(const M4 &view, float hour) {
         float vy = 1 - y / SCREEN_H;
         float dx = (x - psx) / SCREEN_W, dy = (y - psy) / SCREEN_H * 0.8f, rp = sqrtf(dx * dx + dy * dy);
         float k = smooth(clampf(0.5f * vy + 1.1f * rp - 0.12f, 0, 1));
-        RGB c = mix(lo, hi, k);
+        float cr = lerpf(lo.r, hi.r, k), cg = lerpf(lo.g, hi.g, k), cb = lerpf(lo.b, hi.b, k);
         float ex = x / SCREEN_W * 2 - 1, ey = y / SCREEN_H * 2 - 1, e2 = (ex * ex + ey * ey) * 0.5f;   // 0 centre .. 1 corner
         float vf = 1 - vig * smooth((e2 - 0.18f) / 0.82f);
-        if (cl > 0.02f) c = mul(c, mix(rgb(255, 255, 255), rgb(120, 126, 190), cl * 1.6f * cloudAt(x, y)));
-        g[j * (GX + 1) + i] = {x, y, 0, 0, 0, (uint8_t)(c.r * vf), (uint8_t)(c.g * vf), (uint8_t)(c.b * vf), 255};
+        if (cl > 0.02f) { const float q = cl * 1.6f * cloudAt(x, y); cr *= 1 - q * (135 / 255.f); cg *= 1 - q * (129 / 255.f); cb *= 1 - q * (65 / 255.f); }
+        g[j * (GX + 1) + i] = {x, y, 0, 0, 0, (uint8_t)(cr * vf), (uint8_t)(cg * vf), (uint8_t)(cb * vf), 255};
         if (two) { Vtx &q = gs[j * (GX + 1) + i]; q = g[j * (GX + 1) + i]; const float k = (q.r * 0.3f + q.g * 0.59f + q.b * 0.11f) * lum0; q.r = (uint8_t)std::min(255.f, lerpf(q.r, sh.r * k, hk)); q.g = (uint8_t)std::min(255.f, lerpf(q.g, sh.g * k, hk)); q.b = (uint8_t)std::min(255.f, lerpf(q.b, sh.b * k, hk)); }
     }
-    static VtxVec v, vs; v.clear(); vs.clear();
+    static VtxVec v, vs; v.clear(); vs.clear(); v.reserve(GX * GY * 6); vs.reserve(GX * GY * 6);
     for (int j = 0; j < GY; j++) for (int i = 0; i < GX; i++) {
         const Vtx &a = g[j * (GX + 1) + i], &b = g[j * (GX + 1) + i + 1], &c = g[(j + 1) * (GX + 1) + i + 1], &d = g[(j + 1) * (GX + 1) + i];
         if (two) { const Vtx *G = gs; const int k = j * (GX + 1) + i; quad(vs, G[k], G[k + 1], G[k + GX + 2], G[k + GX + 1]); }
@@ -422,8 +423,9 @@ void drawHaze(const M4 &view, RGB amb) {
         float a = clampf(A[ring] * maxA * wob, 0, 1);
         return Vtx{sx + cosf(ang) * R[ring], sy + sinf(ang) * R[ring] * 0.78f, 0, 0, 0, col.r, col.g, col.b, (uint8_t)(a * 255)};
     };
+    Vtx G[NR][SEG + 1]; for (int r = 0; r < NR; r++) { for (int s = 0; s < SEG; s++) G[r][s] = vert(r, s); G[r][SEG] = G[r][0]; }
     for (int ring = 0; ring < NR - 1; ring++) for (int s = 0; s < SEG; s++) {
-        Vtx a = vert(ring, s), b = vert(ring, s + 1), cc = vert(ring + 1, s + 1), d = vert(ring + 1, s);
+        const Vtx &a = G[ring][s], &b = G[ring][s + 1], &cc = G[ring + 1][s + 1], &d = G[ring + 1][s];
         if (ring == 0) { v.push_back(a); v.push_back(d); v.push_back(cc); continue; }
         v.push_back(a); v.push_back(d); v.push_back(cc); v.push_back(a); v.push_back(cc); v.push_back(b);
     }

@@ -1820,7 +1820,7 @@ template <class F> static bool forBoxes(const Chunk &c, float qx0, float qz0, fl
 // Chunk generation runs in small resumable parts so streaming never stalls a frame for a whole chunk:
 // parts 0..GBANDS-1 = ground rows, GBANDS = shop/hideout interiors, then one part per city block, then landmarks.
 // Running every part in order on the same Gen gives exactly the same chunk as one monolithic pass.
-const int GROWS = 4, GBANDS = CHUNK / CELL / GROWS, P_ROOMS = GBANDS, P_BLOCK0 = GBANDS + 1, P_LANDMARKS = P_BLOCK0 + 12, P_TOWN = P_LANDMARKS + 1, TOWN_STEPS = 3, NPARTS = P_TOWN + TOWN_STEPS;
+const int GROWS = 4, GBANDS = CHUNK / CELL / GROWS, P_ROOMS = GBANDS, P_BLOCK0 = GBANDS + 1, BSL = 4, P_LANDMARKS = P_BLOCK0 + 4 * BSL, P_TOWN = P_LANDMARKS + 1, TOWN_STEPS = 3, NPARTS = P_TOWN + TOWN_STEPS;
 static float waterT, viewX, viewZ, viewR = 200;
 #include "sea.inc"
 static void shoreCorner(Gen &g, int cx, int cz) {   // the filled triangle of a bevelled shore cell, its sea wall and foam
@@ -2047,9 +2047,9 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
     }
     // blocks whose centre is in this chunk
     for (int bz = cj * 2; bz < cj * 2 + 2; bz++) for (int bx = ci * 2; bx < ci * 2 + 2; bx++) {
-        const int slice = part - P_BLOCK0 - ((bz - cj * 2) * 2 + (bx - ci * 2)) * 3; if (slice < 0 || slice > 2) continue;   // each block in three goes: buildings, what's on them, what's in the street
-        if (slice == 0) { g.blkFirst = g.boxes.size();
-        const size_t firstBox = g.blkFirst; lotBuildings(g, bx, bz); fillSlivers(g, bx, bz, firstBox);
+        const int slice = part - P_BLOCK0 - ((bz - cj * 2) * 2 + (bx - ci * 2)) * BSL; if (slice < 0 || slice >= BSL) continue;   // each block in four goes: buildings, the gaps between, what's on them, what's in the street
+        if (slice == 0) { g.blkFirst = g.boxes.size(); lotBuildings(g, bx, bz); continue; }
+        if (slice == 1) { const size_t firstBox = g.blkFirst; fillSlivers(g, bx, bz, firstBox);
         lotLitter(g, bx, bz, firstBox);
         g.blkLast = g.boxes.size();
         {
@@ -2067,7 +2067,7 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
         }
         continue; }
         const size_t firstBox = g.blkFirst, lastBuilt = g.blkLast;
-        if (slice == 1) { int sd = districtAt(bx * BLOCK + 56, bz * BLOCK + 56); roofSigns(g, firstBox, lastBuilt, sd); dressBlock(g, bx, bz, firstBox, lastBuilt); wallSigns(g, firstBox, lastBuilt, sd); roadsideBoard(g, bx * BLOCK, bz * BLOCK, BLOCK, hash2(bx, bz, 8118)); continue; }
+        if (slice == 2) { int sd = districtAt(bx * BLOCK + 56, bz * BLOCK + 56); roofSigns(g, firstBox, lastBuilt, sd); dressBlock(g, bx, bz, firstBox, lastBuilt); wallSigns(g, firstBox, lastBuilt, sd); roadsideBoard(g, bx * BLOCK, bz * BLOCK, BLOCK, hash2(bx, bz, 8118)); continue; }
         float lxp = bx * BLOCK + 20, lzp = bz * BLOCK + 20;
         if (cellAt(lxp, lzp) == C_WALK) lamp(g, lxp, lzp);
         streetProps(g, bx, bz); backyards(g, bx, bz, firstBox);
@@ -2177,11 +2177,12 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
 static VtxVec sortBuf;
 // with fine: each tile's crumbs (nothing over 60 cm across, and not lettering, which is marked with alpha 254) go last, so a distant tile can be drawn without them
 static std::vector<uint8_t> sortKey; static int sortCnt[NT * 2 + 1];
-static void tileKeys(MeshBuilder &m, int ci, int cj, int *off, float (*tb)[6], int *fine = 0) {   // first half: who goes where
-    auto &key = sortKey; int ntri = (int)m.v.size() / 3, *cnt = sortCnt; memset(sortCnt, 0, sizeof sortCnt);
-    key.resize(ntri);
+static const int SORT_SLICE = 5000;   // triangles a step
+static bool tileKeys(MeshBuilder &m, int ci, int cj, int *off, float (*tb)[6], int *fine, size_t &pos) {   // first half: who goes where
+    auto &key = sortKey; int ntri = (int)m.v.size() / 3, *cnt = sortCnt; if (!pos) { memset(sortCnt, 0, sizeof sortCnt); key.resize(ntri); }
+    const int to = std::min(ntri, (int)pos + SORT_SLICE);
     float bx = ci * CHUNK, bz = cj * CHUNK, ts = CHUNK / (float)TG;
-    for (int i = 0; i < ntri; i++) {
+    for (int i = (int)pos; i < to; i++) {
         const Vtx *v = &m.v[i * 3];
         float cx = (v[0].x + v[1].x + v[2].x) * (1 / 3.f), cz = (v[0].z + v[1].z + v[2].z) * (1 / 3.f);
         int tx = (int)((cx - bx) / ts), tz = (int)((cz - bz) / ts);
@@ -2194,13 +2195,17 @@ static void tileKeys(MeshBuilder &m, int ci, int cj, int *off, float (*tb)[6], i
             b[3] = std::max(b[3], v[k].x); b[4] = std::max(b[4], v[k].y); b[5] = std::max(b[5], v[k].z);
         }
     }
+    pos = to; if (to < ntri) return false; pos = 0;
     for (int t = 0; t < NT * 2; t++) cnt[t + 1] += cnt[t];
     for (int t = 0; t <= NT; t++) { off[t] = cnt[t * 2] * 3; if (fine && t < NT) fine[t] = cnt[t * 2 + 1] * 3; }
+    return true;
 }
-static void tileMove(MeshBuilder &m) {   // second half: go there
-    const int ntri = (int)m.v.size() / 3; sortBuf.resize(m.v.size());
-    for (int i = 0; i < ntri; i++) { int d = sortCnt[sortKey[i]]++ * 3; sortBuf[d] = m.v[i * 3]; sortBuf[d + 1] = m.v[i * 3 + 1]; sortBuf[d + 2] = m.v[i * 3 + 2]; }
-    m.v.swap(sortBuf);
+static std::vector<LeanVtx, RawAlloc<LeanVtx>> leanBuf;
+static bool tileMove(MeshBuilder &m, bool lean, size_t &pos) {   // second half: go there (dropping what the untextured ones don't need on the way)
+    const int ntri = (int)m.v.size() / 3, to = std::min(ntri, (int)pos + SORT_SLICE); if (!pos) { if (lean) leanBuf.resize(m.v.size()); else sortBuf.resize(m.v.size()); }
+    if (lean) { for (int i = (int)pos; i < to; i++) { LeanVtx *d = &leanBuf[sortCnt[sortKey[i]]++ * 3]; const Vtx *v = &m.v[i * 3]; for (int k = 0; k < 3; k++) { d[k].x = v[k].x; d[k].y = v[k].y; d[k].z = v[k].z; memcpy(&d[k].r, &v[k].r, 4); } } pos = to; if (to < ntri) return false; pos = 0; return true; }
+    for (int i = (int)pos; i < to; i++) { int d = sortCnt[sortKey[i]]++ * 3; sortBuf[d] = m.v[i * 3]; sortBuf[d + 1] = m.v[i * 3 + 1]; sortBuf[d + 2] = m.v[i * 3 + 2]; }
+    pos = to; if (to < ntri) return false; pos = 0; m.v.swap(sortBuf); return true;
 }
 // ---- streaming job: one chunk at a time, advanced a few parts per frame under a time budget
 static Gen genG;
@@ -2238,9 +2243,18 @@ static void weather_(MeshBuilder &m, bool ground, size_t from, size_t to, float 
     }
 }
 static int visList[NCH * NCH], nVis;
+static float sunMax = 0; static const bool stepLog = getenv("SF_SPIKE") != 0;   // test harness: which slice of the streaming takes longest
 #include "sunlight.inc"
 // advance the job by one step; returns true when the chunk is loaded
+static bool jobStepRun();
+static float stepMax[STEP_DONE + 1], stepSum[STEP_DONE + 1];
 static bool jobStepOnce() {
+    if (!stepLog) return jobStepRun();
+    const int st = jobStep; const double t = plat_time(); const bool r = jobStepRun(); const float ms = (float)(plat_time() - t) * 1000; stepMax[st] = std::max(stepMax[st], ms); stepSum[st] += ms; return r;
+}
+void spikeReset() { memset(stepMax, 0, sizeof stepMax); memset(stepSum, 0, sizeof stepSum); sunMax = 0; }
+void spikeReport() { int o[STEP_DONE]; for (int i = 0; i < STEP_DONE; i++) o[i] = i; std::sort(o, o + STEP_DONE, [](int a, int b) { return stepMax[a] > stepMax[b]; }); for (int i = 0; i < 12; i++) printf("SPIKE step %s%d max %.2fms total %.1fms\n", o[i] < NPARTS ? "part " : "upload ", o[i] < NPARTS ? o[i] : o[i] - NPARTS, stepMax[o[i]], stepSum[o[i]]); printf("SPIKE sun rebuild max %.2fms\n", sunMax); }
+static bool jobStepRun() {
     Gen &g = genG; Chunk &ch = chunks[jobJ * NCH + jobI];
     if (jobStep < NPARTS) {
         spawns.swap(g.spawns); pickupSpawns.swap(g.pickups);   // generation code pushes to the globals; keep them aside
@@ -2253,9 +2267,10 @@ static bool jobStepOnce() {
             auto &v = mb->v; size_t w = 0; for (size_t i = 0; i + 2 < v.size(); i += 3) { V3 a = {v[i + 1].x - v[i].x, v[i + 1].y - v[i].y, v[i + 1].z - v[i].z}, b = {v[i + 2].x - v[i].x, v[i + 2].y - v[i].y, v[i + 2].z - v[i].z}, n = cross(a, b); if (n.y > 0 && n.y * n.y > 0.72f * dot(n, n)) continue; if (w != i) { v[w] = v[i]; v[w + 1] = v[i + 1]; v[w + 2] = v[i + 2]; } w += 3; } v.resize(w);
         }
         if (jobSub == 0) { const bool front = (k > 0 && k < 4) || k == SGN + 3 || k == SGN + 4; if (k == 0 || front || (k > 8 && k < SGN)) { weather_(*mb, k > 8 && k < SGN, jobPos, jobPos + 9000, front ? 0.55f : 1.f); jobPos += 9000; if (jobPos < mb->v.size()) return false; } jobSub = 1; jobPos = 0; if (mb->v.size() > 6000) return false; }
-        if (jobSub == 1) { tileKeys(*mb, jobI, jobJ, ch.toff[k], ch.tbox, k == 0 ? ch.fine : k == SGN + 2 ? ch.fineInk : 0); jobSub = 2; if (mb->v.size() > 6000) return false; }
-        if (jobSub == 2) { tileMove(*mb); jobSub = 3; if (mb->v.size() > 6000) return false; }
-        if (k == 0 || k == 8 || k == SGN + 2) ch.slot(k)->uploadLean(*mb); else ch.slot(k)->upload(*mb); jobSub = 0;   // the untextured ones carry no texture coordinates
+        const bool lean = k == 0 || k == 8 || k == SGN + 2;   // the untextured ones carry no texture coordinates
+        if (jobSub == 1) { if (!tileKeys(*mb, jobI, jobJ, ch.toff[k], ch.tbox, k == 0 ? ch.fine : k == SGN + 2 ? ch.fineInk : 0, jobPos)) return false; jobSub = 2; if (mb->v.size() > 6000) return false; }
+        if (jobSub == 2) { if (!tileMove(*mb, lean, jobPos)) return false; jobSub = 3; if (mb->v.size() > 6000) return false; }
+        if (lean) { ch.slot(k)->uploadLean(leanBuf.data(), (int)mb->v.size()); if (leanBuf.capacity() > 400000) std::vector<LeanVtx, RawAlloc<LeanVtx>>().swap(leanBuf); } else ch.slot(k)->upload(*mb); jobSub = 0;
     }
     if (++jobStep < STEP_DONE) return false;
     float *cb = ch.cbox; cb[0] = cb[1] = cb[2] = 1e30f; cb[3] = cb[4] = cb[5] = -1e30f;
@@ -2278,6 +2293,7 @@ static void genChunk(int ci, int cj) {   // whole chunk now (teleports, start-up
     while (!jobStepOnce()) {}
 }
 static void freeChunk(Chunk &c) {
+    if (sunJob == (int)(&c - chunks)) sunJob = -1;
     c.opaque.free(); c.shadow.free(); c.neon.free(); c.sun.free(); c.cast.clear(); c.cast.shrink_to_fit(); c.clips.clear(); c.spills.clear(); c.sunKX = 1e9f;
     for (int m = 0; m < NGT; m++) c.ground[m].free();
     for (int s = 0; s < NFAC; s++) { c.facade[s].free(); c.lit[s].free(); }

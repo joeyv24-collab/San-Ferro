@@ -1,6 +1,17 @@
 #pragma once
+#include <cmath>
 #include <math.h>
 #include <stdint.h>
+// The console's own sinf/cosf/floorf are calls into a library written for exactness; a frame makes a couple of thousand of them. These are inline and
+// good to a few millionths, which is far under a pixel (or anything you can hear).
+static inline float sf_poly(float x) { const float q = x * x; return x * (0.99999999f + q * (-0.16666657f + q * (0.0083330255f + q * (-0.00019807414f + q * 2.6019031e-6f)))); }   // -pi/2 .. pi/2
+static inline float sf_turn(float x) { const float k = x * 0.15915494f; const float n = (float)(int)(k + (k >= 0 ? 0.5f : -0.5f)); return (x - n * 6.28125f) - n * 0.0019353072f; }          // -pi .. pi
+static inline float sf_sin(float x) { x = sf_turn(x); if (x > 1.5707963f) x = 3.1415927f - x; else if (x < -1.5707963f) x = -3.1415927f - x; return sf_poly(x); }
+static inline float sf_cos(float x) { x = sf_turn(x); return sf_poly(1.5707963f - (x < 0 ? -x : x)); }
+static inline float sf_floor(float x) { const int i = (int)x; return (float)(i - (x < (float)i)); }
+#define sinf(x) sf_sin(x)
+#define cosf(x) sf_cos(x)
+#define floorf(x) sf_floor(x)
 static const float PI = 3.14159265f;
 struct V2 { float x, z; };
 struct V3 { float x, y, z; };

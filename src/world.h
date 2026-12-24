@@ -33,6 +33,7 @@ inline bool drivable(int c) { return c == C_ROAD || c == C_DRIVE || c == C_BRIDG
 bool collide(float x, float z, float r, float maxStep, float y, float &px, float &pz);
 bool collideBoat(float x, float z, float r, float &px, float &pz);   // boats: everything but open water (and under bridges) is solid
 bool ready(float x, float z);              // is the ground there built yet?
+void spikeReport(); void spikeReset();
 void stream(float x, float z, bool all);  // keep chunks around a point loaded
 void draw(V3 cam, float night);
 void sunStat();                          // test harness

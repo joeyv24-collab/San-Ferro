@@ -29,7 +29,7 @@ float len(int clip);
 const Who &who(uint32_t look, int kind = CIV, int gang = -1);
 void begin();
 void add(const Who &w, const Act &a, Memo *m, bool detail, float ink);   // ink: outline width in model units, 0 = none
-void flush();
+void flush(); void kick();
 V3 dog(int breed, RGB fur, bool patch, float x, float y, float z, float h, float ph, float go, float t, float ink);   // returns the collar
 V3 hand(bool right);   // of whoever was added last, in the world
 int recipes(); const char *recipeName(int i); const Who &sample(int recipe, uint32_t look);

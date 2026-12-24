@@ -92,7 +92,7 @@ void drawSkids() {
     static VtxVec v; v.clear();
     for (int i = 0; i < skidN; i++) {
         Skid &s = skids[i]; if (s.t <= 0) continue;
-        float dx = s.p[0].x - P.x, dz = s.p[0].z - P.z; if (dx * dx + dz * dz > 150 * 150) continue;
+        float dx = s.p[0].x - P.x, dz = s.p[0].z - P.z; if (dx * dx + dz * dz > 150 * 150 || !cull::sphere(s.p[0].x, s.p[0].y, s.p[0].z, 2)) continue;
         uint8_t a = (uint8_t)(120 * clampf(s.t / 10.f, 0, 1));
         int o[6] = {0, 1, 2, 0, 2, 3};
         for (int k : o) v.push_back({s.p[k].x, s.p[k].y, s.p[k].z, 0, 0, 20, 18, 22, a});

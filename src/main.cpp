@@ -5,6 +5,7 @@ extern long vboBytes;
 #include "world.h"
 #include "model.h"
 #include "vehicle.h"
+#include "par.h"
 #include "game.h"
 #include "prof.h"
 #include "audio.h"
@@ -215,6 +216,9 @@ static void debugCmd(const char *s) {
     }
     else if (sscanf(s, "time %f", &a) == 1) minutes = a * 60;
     else if (!strcmp(s, "lightning  ")) weather::strike();
+    else if (sscanf(s, "brawl %f", &a) == 1) { int n = (int)a, k = 0; for (auto &q : peds::list) if (k < n && !q.cop && q.gang < 0 && !q.dog && q.state != PED_DEAD) { float an = P.h + (k - (n - 1) / 2.f) * 0.8f; q = Ped(q); q.x = P.x + sinf(an) * 5; q.z = P.z + cosf(an) * 5; q.tough = true; q.armed = false; q.state = PED_FIGHT; q.stateT = 30; q.shootT = 0.3f * k; q.lie = 0; k++; } }
+    else if (!strcmp(s, "brawlstat  ")) { int f = 0, d = 0, w = 0, st = 0; for (auto &q : peds::list) { f += q.state == PED_FIGHT; d += q.state == PED_DOWN; w += q.windT > 0; st += q.stunT > 0; } printf("BRAWL fight %d down %d wind %d stun %d hp %.0f focus %.2f\n", f, d, w, st, P.health, weapons::focus); }
+    else if (!strncmp(s, "drivetest", 9)) { if (P.car >= 0) for (int i = 0; i <= CAR_BISON; i++) driveTest(i); }
     else if (!strncmp(s, "sunstat", 7)) world::sunStat();
     else if (!strncmp(s, "wx ", 3)) { float v[5] = {1, 0, 0, 0, 0}; sscanf(s + 3, "%f,%f,%f,%f,%f", v, v + 1, v + 2, v + 3, v + 4); weather::mixForTest(v, v[4]); }
     else if (sscanf(s, "weather %f", &a) == 1) weather::force((int)a);   // 0 clear 1 overcast 2 fog 3 rain, -1 auto
@@ -631,6 +635,7 @@ static void updatePlayer(const Input &in0, float dt) {
             float l = sqrtf(mx * mx + mz * mz); mx /= l; mz /= l;
             P.x += mx * P.speed * dt; P.z += mz * P.speed * dt;
         }
+        if (P.lungeT > 0 && !down && !rolling) { P.lungeT -= dt; P.x += P.lungeX * dt; P.z += P.lungeZ * dt; }
         for (int it = 0; it < 2; it++) {
             float px, pz;
             if (world::collide(P.x, P.z, 0.45f, 0.6f, P.y, px, pz)) { P.x += px; P.z += pz; }
@@ -669,13 +674,19 @@ static void updatePlayer(const Input &in0, float dt) {
             static float chainT = 0, landT = 0; static int chain = 0; static bool queued = false;
             static const float SWING[3] = {0.30f, 0.34f, 0.56f}, LAND[3] = {0.12f, 0.14f, 0.22f};
             chainT -= dt;
-            if (landT > 0 && (landT -= dt) <= 0 && !down) { bool hit = peds::punch(P.x, P.z, P.h) >= 0; audio::punch(hit, P.x, P.z); rob::punchAt(P.x, P.z, P.h);
-                if (hit) { freeze(P.punchKind == 2 ? 0.10f : 0.055f); shakeCamera(P.punchKind == 2 ? 0.22f : 0.08f); } else if (P.punchKind == 2) shakeCamera(0.06f); }
+            if (landT > 0 && (landT -= dt) <= 0 && !down) {
+                int hit = peds::punch(P.x, P.z, P.h, P.punchKind); audio::punch(hit > 0, P.x, P.z); rob::punchAt(P.x, P.z, P.h);
+                if (hit == peds::HIT_COUNTER) { freeze(0.16f); shakeCamera(0.28f); chain = 2; } else if (hit == peds::HIT_FLOOR) { freeze(0.11f); shakeCamera(0.24f); } else if (hit) { freeze(0.055f); shakeCamera(0.08f); } else if (P.punchKind >= 2) shakeCamera(0.06f);
+            }
             if ((in.pressed & B_R) && !down && !rolling) queued = true;
-            if (down) { queued = false; landT = 0; }
+            if (down) { queued = false; landT = 0; P.lungeT = 0; }
             if (queued && P.punchT <= 0) {
-                queued = false; chain = chainT > 0 ? (chain + 1) % 3 : 0; P.punchKind = chain; P.punchN++;
+                const bool run = P.speed > 6.2f; queued = false; chain = run ? 2 : chainT > 0 ? (chain + 1) % 3 : 0; P.punchKind = run ? 3 : chain; P.punchN++;
                 P.punchT = SWING[chain]; landT = LAND[chain]; chainT = SWING[chain] + 0.45f;
+                // turn to whoever you meant and step into it, so the fist lands where the eye thinks it should
+                int t = peds::punchTarget(P.x, P.z, mag > 0.3f ? want : P.h, mag > 0.3f, run ? 6.f : 4.2f);
+                if (t >= 0) { const Ped &q = peds::list[t]; float dx = q.x - P.x, dz = q.z - P.z, d = sqrtf(dx * dx + dz * dz) + 1e-4f, v = clampf((d - 1.35f) / landT, 0, run ? 15.f : 11.f); P.h = atan2f(dx, dz); P.lungeX = dx / d * v; P.lungeZ = dz / d * v; P.lungeT = landT; }
+                else { float v = run ? 7.5f : chain == 2 ? 3.f : 1.6f; P.lungeX = sinf(P.h) * v; P.lungeZ = cosf(P.h) * v; P.lungeT = landT; }
             }
         } else if (!down) {
             bool stick = aimMag > 0.3f;
@@ -698,12 +709,15 @@ static void updatePlayer(const Input &in0, float dt) {
                 if (lockPed >= 0) { Ped &t = peds::list[lockPed]; aimH = atan2f(t.x - P.x, t.z - P.z); }
             }
             if (stick) P.aimT = 0.3f;
+            {   // settle on one target and your aim closes up; look away, run or pull the trigger and it opens again
+                static int on = -1; static float held = 0; if (lockPed < 0 || lockPed != on) { on = lockPed; weapons::focus = 0; held = 0; } else { held += dt; weapons::focus = approach(weapons::focus, 1.f, dt * (P.speed > 4 ? 0.35f : P.speed > 0.5f ? 0.8f : P.crouch ? 1.6f : 1.15f)); }
+            }
             if (lockPed >= 0 && (stick || hard.on)) peds::aimedAt(lockPed);   // a gun on someone: hands up (GTA 6 muggings)
             bool trig = !rolling && (wd.autoFire ? (in.held & B_R) != 0 : (in.pressed & B_R) != 0);
             if (trig && weapons::inv.cool <= 0) {
                 if (weapons::inv.ammo[w] > 0) {
                     P.h = aimH; P.aimT = 0.6f;
-                    weapons::fire(w, P.x, P.z, P.y + 2.1f, aimH, weapons::BY_PLAYER, 0);
+                    weapons::fire(w, P.x, P.z, P.y + 2.1f, aimH, weapons::BY_PLAYER, 0); weapons::focus *= w == weapons::W_SMG ? 0.8f : 0.15f;
                     rob::onShot();
                     weapons::inv.ammo[w]--; weapons::inv.cool = 1.f / wd.rate;
                     shakeCamera(w == weapons::W_SHOTGUN ? 0.15f : 0.04f);
@@ -812,7 +826,7 @@ static void updatePlayer(const Input &in0, float dt) {
             weapons::fire(w, c.x, c.z, c.y + 1.9f, aimH, weapons::BY_PLAYER, c.id, 0.04f);
             weapons::inv.ammo[w]--; weapons::inv.cool = 1.f / weapons::DEFS[w].rate;
         }
-        { static float ph = 0; float w = wrapAngle(c.h - ph) / std::max(dt, 1e-3f), v = carSpeed(c); ph = c.h; static float hold = 0; int8_t b = v > 2 && v < 15 && fabsf(w) > 0.30f && !ci.handbrake ? (w > 0 ? 1 : -1) : 0; c.blinkT += dt; if (b) { if (!c.blink) c.blinkT = 0; c.blink = b; hold = 0.7f; } else if ((hold -= dt) <= 0) c.blink = 0; }   // yours come on as you turn in
+        { static float ph = 0; float w = wrapAngle(c.h - ph) / std::max(dt, 1e-3f), v = carSpeed(c); ph = c.h; static float hold = 0; int8_t b = v > 2 && v < 15 && fabsf(w) > 0.30f && !ci.handbrake && c.drift <= 0 ? (w > 0 ? 1 : -1) : 0; c.blinkT += dt; if (b) { if (!c.blink) c.blinkT = 0; c.blink = b; hold = 0.7f; } else if ((hold -= dt) <= 0) c.blink = 0; }   // yours come on as you turn in
         updateCar(c, ci, dt);
         audio::playerInput(ci.throttle);
         P.x = c.x; P.z = c.z; P.y = c.y; P.h = c.h;
@@ -912,6 +926,19 @@ static void drawTransit() {
     if (trA > 0.75f) { const char *n = crew::name(econ::who); float t = trT * 5; hud::comicText(SCREEN_W / 2 - textWidth(n, 7) / 2, SCREEN_H / 2 - 40, n, 7, rgb(255, 255, 255), 255, 0.15f, false);
         for (int i = 0; i < 3; i++) circle2D(SCREEN_W / 2 - 26 + i * 26, SCREEN_H / 2 + 46, 6 + 2.5f * sinf(t - i * 0.9f), c, 255, 14); }
     end2D();
+}
+// ---------------------------------------------------------------- comic words: pop up where it happened, gone in half a second
+struct Word { V3 p; char s[20]; float t, size, tilt; RGB c; }; static Word words[6]; static int wordAt = 0; static M4 hudView;
+void word(V3 at, const char *s, RGB c, float size) { if (getenv("SF_LOG")) printf("WORD %s\n", s); Word &w = words[wordAt++ % 6]; w.p = at; snprintf(w.s, sizeof w.s, "%s", s); w.t = 0.7f; w.size = size; w.c = c; w.tilt = 0.12f + 0.05f * (wordAt % 3); }
+static bool toHud(V3 p, float &x, float &y) {
+    const float *m = hudView.m; float cx = m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12], cy = m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13], cz = -(m[2] * p.x + m[6] * p.y + m[10] * p.z + m[14]); if (cz < 3) return false;
+    const float k = SCREEN_H / 2 / tanf(19.f * PI / 180.f) / cz; x = SCREEN_W / 2 + cx * k; y = SCREEN_H / 2 - cy * k; return x > -80 && x < SCREEN_W + 80 && y > -40 && y < SCREEN_H + 40;
+}
+static void drawWords(float dt) {
+    float x, y; bool open = false; auto go = [&] { if (!open) { begin2D(); open = true; } };
+    for (auto &w : words) if (w.t > 0) { w.t -= dt; w.p.y += dt * 1.6f; if (!toHud(w.p, x, y)) continue; go(); const float k = 1 - w.t / 0.7f, z = w.size * (0.55f + 0.45f * hud::easeBack(clampf(k * 5.5f, 0, 1))); hud::comicText(x - textWidth(w.s, z) / 2, y - z * 4, w.s, z, w.c, (uint8_t)(255 * clampf(w.t * 6, 0, 1)), w.tilt); }
+    if (P.car < 0) for (auto &q : peds::list) if (q.windT > 0 && toHud({q.x, q.y + 4.6f, q.z}, x, y)) { go(); const float z = 5.2f + 1.4f * clampf((q.windT - 0.38f) / 0.14f, 0, 1); hud::comicText(x - textWidth("!", z) / 2, y - z * 5, "!", z, rgb(255, 60, 50)); }
+    if (open) end2D();
 }
 static void updateCamera(float dt) {
     float tx = P.x, tz = P.z, wantH = 30, wlx = 0, wlz = 0;
@@ -1075,7 +1102,7 @@ static void animatePlayer() {   // once a frame, before she's drawn
     an.weapon = weapons::inv.cur; an.aiming = P.aimT > 0 && weapons::inv.cur != weapons::W_FISTS && P.downT <= 0 && !board.kind; an.cool = weapons::inv.cool;
     an.dead = gameState == ST_WASTED; an.down = P.downT > 0; an.downLeft = P.downT; an.stagger = P.stagger;
     an.busted = gameState == ST_BUSTED || P.bustT > 0.2f;
-    an.crouch = P.crouch; an.rollN = P.rollN; an.punchN = P.punchN; an.punchKind = P.punchKind; an.hitN = P.hitN; an.hitDir = P.hitDir;
+    an.crouch = P.crouch; an.rollN = P.rollN; an.punchN = P.punchN; an.punchKind = std::min(P.punchKind, 2); an.hitN = P.hitN; an.hitDir = P.hitDir;
     if (emote >= 0) { an.extra = emA[emote]; an.extraT = emoteT; }
     { float ct; const char *cl = sneak::clip(ct); if (!cl) cl = rob::clip(ct); if (cl) { an.extra = neato.find(cl); an.extraT = ct; } if (smashT > 0) { an.extra = clip::id[clip::SMASH]; an.extraT = smashT; } }
     boardScale = 1; boardOff = {0, 0, 0};
@@ -1376,10 +1403,11 @@ static void drawWanted() {
     float sfa = hud::fadeTo(starFade, s > 0 || zone || police::probation(), hudDt, 6, 0.7f);   // GTA 6: no stars on screen until you've earned some
     static VtxVec B; B.clear();
     auto star = [&](float cx, float cy, float r, RGB c, uint8_t a) {
+        static float T[11][2]; if (T[0][1] == 0) for (int i = 0; i < 11; i++) { T[i][0] = cosf(-PI / 2 + i * PI / 5); T[i][1] = sinf(-PI / 2 + i * PI / 5); }
         for (int i = 0; i < 10; i++) {
-            float a0 = -PI / 2 + i * PI / 5, a1 = -PI / 2 + (i + 1) * PI / 5, r0 = (i & 1) ? r * 0.45f : r, r1 = (i & 1) ? r : r * 0.45f;
-            B.push_back({cx, cy, 0, 0, 0, c.r, c.g, c.b, a}); B.push_back({cx + cosf(a0) * r0, cy + sinf(a0) * r0, 0, 0, 0, c.r, c.g, c.b, a});
-            B.push_back({cx + cosf(a1) * r1, cy + sinf(a1) * r1, 0, 0, 0, c.r, c.g, c.b, a});
+            float r0 = (i & 1) ? r * 0.45f : r, r1 = (i & 1) ? r : r * 0.45f;
+            B.push_back({cx, cy, 0, 0, 0, c.r, c.g, c.b, a}); B.push_back({cx + T[i][0] * r0, cy + T[i][1] * r0, 0, 0, 0, c.r, c.g, c.b, a});
+            B.push_back({cx + T[i + 1][0] * r1, cy + T[i + 1][1] * r1, 0, 0, 0, c.r, c.g, c.b, a});
         }
     };
     if (sfa > 0.01f) {
@@ -1590,6 +1618,7 @@ static void drawHUD(float dt) {
 }
 int main() {
     if (!plat_init()) return 1;
+    par::init();
     glEnableClientState(GL_VERTEX_ARRAY); glEnableClientState(GL_TEXTURE_COORD_ARRAY); glEnableClientState(GL_COLOR_ARRAY);
     glViewport(0, 0, SCREEN_W, SCREEN_H);
     initFont();
@@ -1763,10 +1792,11 @@ int main() {
         setup3D(view);
         weather::fogBegin(eye, P.x, P.y, P.z);
         world::setView(camX, camZ, cine::on() ? 190.f : camH * 1.9f + 40);
+        if (P.car < 0) { selectModel(econ::who); models[curModel].later = true; animatePlayer(); models[curModel].later = false; } peds::build();
         world::draw(eye, night);
         GP(0);
         glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(GL_FALSE);
-        updateWheels(animDt, camX, camZ); world::shadowMark(1); beginBatch();   // every car's and everybody's shadow in one draw. Where the city already casts one, nothing's added
+        hudView = view; updateWheels(animDt, camX, camZ); world::shadowMark(1); beginBatch();   // every car's and everybody's shadow in one draw. Where the city already casts one, nothing's added
         for (auto &c : cars) { float dx = c.x - camX, dz = c.z - camZ; if (dx * dx + dz * dz < 260 * 260 && cull::sphere(c.x - 1.5f, c.y, c.z - 1.3f, 6.5f)) drawCarShadow(c); }
         if (P.car < 0) { VtxVec sv; peds::personShadow(sv, P.x, P.z, P.h, P.crouch ? 2.3f : 3.5f, false, 118); drawArrays(sv.data(), (int)sv.size()); }
         peds::drawShadows();
@@ -1785,16 +1815,16 @@ int main() {
         rob::drawWorld(clock_); town::draw(clock_);
         GP(2);
         bool lockOn = lockPed >= 0 && lockPed < (int)peds::list.size(), rideOn = P.passenger && P.car >= 0 && rideLock;
-        if (lockOn || rideOn) {   // lock-on ring (on foot, or riding shotgun)
+        if (lockOn || rideOn) {   // lock-on ring (on foot, or riding shotgun): closes and turns gold as you settle on them
             struct { float x, z; } t = {rideOn ? rideX : peds::list[lockPed].x, rideOn ? rideZ : peds::list[lockPed].z};
-            float y = world::height(t.x, t.z) + 0.3f, sc = rideOn ? rideR / 1.5f : 1.f;
+            float y = world::height(t.x, t.z) + 0.3f, f = rideOn ? 0 : weapons::focus, sc = rideOn ? rideR / 1.5f : 1.35f - 0.55f * f; const bool sharp = f > 0.95f && weapons::inv.cur == weapons::W_PISTOL;
             VtxVec ring;
             for (int i = 0; i < 20; i++) {
                 float a0 = i * PI / 10, a1 = (i + 1) * PI / 10, r0 = 1.4f * sc, r1 = 1.75f * sc;
                 V3 p[4] = {{t.x + cosf(a0) * r0, y, t.z + sinf(a0) * r0}, {t.x + cosf(a0) * r1, y, t.z + sinf(a0) * r1},
                            {t.x + cosf(a1) * r1, y, t.z + sinf(a1) * r1}, {t.x + cosf(a1) * r0, y, t.z + sinf(a1) * r0}};
                 int o[6] = {0, 1, 2, 0, 2, 3};
-                for (int k : o) ring.push_back({p[k].x, p[k].y, p[k].z, 0, 0, 255, 60, 60, 220});
+                for (int k : o) ring.push_back({p[k].x, p[k].y, p[k].z, 0, 0, 255, (uint8_t)(sharp ? 205 : 60), (uint8_t)(sharp ? 50 : 60), 220});
             }
             glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(GL_FALSE);
             drawArrays(ring.data(), (int)ring.size());
@@ -1802,7 +1832,7 @@ int main() {
         }
         for (auto &c : cars) { float dx = c.x - camX, dz = c.z - camZ; if (dx * dx + dz * dz < 260 * 260 && cull::sphere(c.x, c.y + 1, c.z, 6.5f)) drawCar(c); }
         drawWheels();
-        animatePlayer(); drawBoardDoor();
+        drawBoardDoor();
         s_xrayEye = eye; drawPlayer(true);   // see-through silhouette first: tested against the city only, never against her own body
         drawPlayer(false);
         crew::draw();
@@ -1828,7 +1858,7 @@ int main() {
         GP(7);
         cull::off();
         hudClear = ui::active() || wheels::active() || act::modal(); ledger::update();
-        if (cine::letterbox() > 0.01f && !hudClear && !hideHUD) { begin2D(); cine::hud(); end2D(); texts::draw(dt); } else if (!hideHUD && !hudClear) { controls::glyphs(true); drawHUD(dt); town::hud(dt); HP(7); crew::drawHUD(); texts::draw(dt); HP(8); controls::glyphs(false); }
+        if (cine::letterbox() > 0.01f && !hudClear && !hideHUD) { begin2D(); cine::hud(); end2D(); texts::draw(dt); } else if (!hideHUD && !hudClear) { drawWords(dt); controls::glyphs(true); drawHUD(dt); town::hud(dt); HP(7); crew::drawHUD(); texts::draw(dt); HP(8); controls::glyphs(false); }
         ui::draw(); wheels::draw(realDt); drawTransit();
         HP(9);
         act::drawModal();
@@ -1843,6 +1873,11 @@ int main() {
         }
         if (gprof && gpn == 149) { const char *hn[10] = {"edges","weapon+bags","radar","vitals","wanted","clock+money+popups","jobs/act/rob","rest","crewhud","ui"}; printf("HPROF"); for (int i = 0; i < 10; i++) { printf(" %s %.2f", hn[i], hph[i] / 150 * 1000); hph[i] = 0; } printf("\n"); }
         if (gprof && ++gpn == 150) { const char *nm[9] = {"world","shadows","peds+props","cars+player","weather","grade+night","fx","haze","hud"}; printf("GPROF"); for (int i = 0; i < 9; i++) { printf(" %s %.2f", nm[i], gph[i] / gpn * 1000); gph[i] = 0; } printf("\n"); gpn = 0; }
+        {   // test harness: how even the frames are
+            static const bool spike = getenv("SF_SPIKE") != 0; static std::vector<float> ft; static double slow[4]; static int fn = 0;
+            if (spike) { double a = plat_time(); ft.push_back((float)(a - tFrame0) * 1000); if (++fn == 560) world::spikeReset(); if (fn > 560 && fn < 1440) { static float worst = 0; if (ft.back() > worst) { worst = ft.back(); slow[0] = fn; slow[1] = lgStream; slow[2] = lgSpawn; } }
+                if (fn == 1440) { std::vector<float> v(ft.begin() + 560, ft.end()); std::sort(v.begin(), v.end()); printf("SPIKE frames median %.2f p95 %.2f p99 %.2f max %.2f (frame %.0f, streaming %.2f, traffic %.2f)\n", v[v.size() / 2], v[v.size() * 95 / 100], v[v.size() * 99 / 100], v.back(), slow[0], slow[1], slow[2]); world::spikeReport(); } }
+        }
         plat_swap();
     }
     return 0;

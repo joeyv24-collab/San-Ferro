@@ -532,7 +532,7 @@ static void updatePartner(int i, float dt) {
         } else { tx = m.waitX; tz = m.waitZ; }
         bool fighting = (m.mode != M_WAIT || police::stars() > 0) && hostileNear(m, m.mode == M_GUARD ? 30.f : 24.f, hx, hz);
         if (fighting) {
-            callout(m, hx, hz); m.calmT = 0;
+            callout(m, hx, hz); if (m.calmT > 0.3f && peds::unarmedFighterAt(hx, hz)) m.fireT = std::max(m.fireT, 0.6f); m.calmT = 0;   // a beat to see what is going on
             float cx2, cz2;
             if (m.sideT > 0) {   // stepping out of your line of fire
                 m.sideT -= dt; float a = atan2f(hx - p.x, hz - p.z) + m.side * PI / 2;
@@ -544,7 +544,7 @@ static void updatePartner(int i, float dt) {
             else if (m.mode != M_WAIT && coverSpot(m, hx, hz, cx2, cz2) && dist(p.x, p.z, cx2, cz2) > 0.8f) moveTo(m, cx2, cz2, dt, 0.4f);   // into cover behind a car
             else p.speed = approach(p.speed, 0, 20 * dt);
             if (peds::unarmedFighterAt(hx, hz)) {   // a civilian throwing punches: they step in and floor him, no shooting
-                if (dist(p.x, p.z, hx, hz) > 1.6f) moveTo(m, hx, hz, dt, 1.2f);
+                if (dist(p.x, p.z, hx, hz) > 2.3f) { m.hurryT = std::max(m.hurryT, 0.2f); moveTo(m, hx, hz, dt, 1.2f); }
                 else if (m.fireT <= 0) { peds::subdue(p.x, p.z); m.fireT = 0.8f; p.h = atan2f(hx - p.x, hz - p.z); }
                 m.fireT -= dt;
             } else partnerFire(m, hx, hz, dt);

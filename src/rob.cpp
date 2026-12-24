@@ -871,15 +871,16 @@ static void quadFlat(VtxVec &v, float x, float y, float z, float r, RGB c, uint8
 static void drawBack(MeshBuilder &m, VtxVec &glow, const Store &s, float tm);
 void debugCalm() { for (int i = (int)npcs.size() - 1; i >= 0; i--) { if (npcs[i].role == R_CUSTOMER) npcs.erase(npcs.begin() + i); else { npcs[i].nextLook = 1e9f; npcs[i].lookT = 0; } } }
 void drawWorld(float tm) {
-    MeshBuilder m;
-    VtxVec glow;
+    static MeshBuilder m; static VtxVec glow; static uint32_t turn = 0;   // kept from frame to frame: they grow once, and with nothing going on they're redone every other frame
+    const bool redo = act >= 0 || (turn++ & 1) == 0; if (redo) { m.v.clear(); glow.clear(); }
     auto lbox = [&](const Layout &L, float lx0, float lz0, float lx1, float lz1, float ya, float yb, RGB c) {
         V3 a = L.at(lx0, lz0, ya), b = L.at(lx1, lz1, yb);
         m.box(std::min(a.x, b.x), a.y, std::min(a.z, b.z), std::max(a.x, b.x), b.y, std::max(a.z, b.z), c);
     };
-    for (size_t i = 0; i < stores.size(); i++) {
+    if (redo) for (size_t i = 0; i < stores.size(); i++) {
         Store &s = stores[i]; const Layout &L = s.L;
         if (dist(P.x, P.z, L.x, L.z) > 140) continue;
+        { V3 c = L.at(0, -L.d / 2, 1.5f); if (act != (int)i && !cull::sphere(c.x, c.y, c.z, (L.w + L.d) * 0.6f + 5)) continue; }   // not in the picture
         float hw = L.w / 2;
         bool closed = now() < s.closedUntil || nightShut(s);
         // dynamic fittings

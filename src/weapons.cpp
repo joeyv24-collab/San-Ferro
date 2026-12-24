@@ -20,7 +20,7 @@ static std::vector<Tracer> tracers;
 struct Pickup { float x, z; int type, amount; uint32_t key; };
 static std::vector<Pickup> pickups;
 static std::vector<std::pair<uint32_t, float>> taken; // key -> time picked up
-static float now, shotsCrimeT;
+static float now, shotsCrimeT; float focus = 0;
 static float rnd() { return (rand() & 1023) / 1023.f; }
 
 void reset() { inv = Inventory(); }
@@ -62,14 +62,16 @@ int autoTarget(float x, float z, float h, float range) {
     return best;
 }
 static void hitPed(Ped &p, float dmg, float dx, float dz, int by) {
-    p.hp -= dmg;
+    const bool sharp = by == BY_PLAYER && focus > 0.95f && dmg > 30 && P.car < 0; if (sharp) dmg *= 2.2f;   // took your time: right between the eyes
+    p.hp -= dmg; p.windT = 0;
     fx::blood({p.x, p.y + 2.f, p.z});
     if (p.hp <= 0) {
         bool wasCop = p.cop;
         // knockback scales with the hit: a pistol drops them, a point-blank shotgun blast throws them
         float kb = 2.5f + dmg * 0.12f;
         p.state = PED_DEAD; p.stateT = 25; p.vx = dx * kb; p.vz = dz * kb; p.vy = 1.5f + dmg * 0.04f; p.y += 0.1f;
-        if (by == BY_PLAYER) shakeCamera(0.05f);   // a little kick on the kill
+        if (by == BY_PLAYER) shakeCamera(sharp ? 0.12f : 0.05f);   // a little kick on the kill
+        if (sharp) word({p.x, p.y + 4.2f, p.z}, "BULLSEYE!", rgb(255, 90, 70), 3.8f);
         if (by == BY_PLAYER) {
             if (wasCop) { police::crime(3, 1.0f, p.x, p.z, false); spawnPickup(p.x, p.z, W_PISTOL, 12, 0); }
             else police::crime(1, 0.4f, p.x, p.z, true);
@@ -131,7 +133,7 @@ void fire(int w, float x, float z, float y, float h, int by, uint32_t ignoreCar,
     const Def &d = DEFS[w];
     fx::muzzle({x + sinf(h) * 1.4f, y, z + cosf(h) * 1.4f});
     audio::shot(w, x, z);
-    for (int i = 0; i < d.pellets; i++) shot(d, x, z, y, h + (rnd() - 0.5f) * 2 * (d.spread + extra), by, ignoreCar);
+    for (int i = 0; i < d.pellets; i++) shot(d, x, z, y, h + (rnd() - 0.5f) * 2 * (d.spread + extra) * (by == BY_PLAYER && P.car < 0 ? 1.25f - 0.95f * focus : 1.f), by, ignoreCar);
     peds::scare(x, z, 35);
     if (w != W_FISTS) traffic::panic(x, z, 40);
     if (by == BY_PLAYER) { police::shotAt(x, z, h, d.range, d.dmg * d.pellets); rob::shotAt(x, z, y, h, d.range, d.dmg * d.pellets); }

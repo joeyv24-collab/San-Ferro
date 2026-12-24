@@ -13,7 +13,7 @@ struct Player {
     float x = 3090, z = 1300, y = 0, h = PI, speed = 0, animT = 0, idleT = 0, walkW = 0;
     float health = 100, downT = 0, punchT = 0, bustT = 0, aimT = 0, steer = 0;
     float vx = 0, vz = 0;
-    float cool = 0, hitDir = 0; int punchN = 0, punchKind = 0, hitN = 0, rollN = 0; float rollT = 0, rollH = 0; bool stagger = false;   // for the animator: see animator.h
+    float cool = 0, hitDir = 0; int punchN = 0, punchKind = 0, hitN = 0, rollN = 0; float rollT = 0, rollH = 0, lungeT = 0, lungeX = 0, lungeZ = 0; bool stagger = false;   // for the animator: see animator.h
     int car = -1;
     bool passenger = false;   // riding in a crew-driven car (getaway driver)
     bool crouch = false;       // sneaking: slow, quiet, hard to spot
@@ -41,6 +41,7 @@ Car *carById(uint32_t id);
 int addCar(const Car &c);         // returns index, assigns id
 void removeCar(int i);
 void hurtPlayer(float dmg, float fromX, float fromZ, float knock);
+void word(V3 at, const char *s, RGB c, float size = 3.4f);   // a comic-book word in the street
 
 // ------------------------------------------------ pedestrians
 enum PedState { PED_WALK, PED_FLEE, PED_DOWN, PED_DEAD, PED_COP_CHASE, PED_COP_RETURN, PED_WANDER_OFF, PED_CROSS, PED_IDLE, PED_GANG,
@@ -68,6 +69,7 @@ struct Ped {
     uint8_t ev = 0;     // 1: the purse snatcher (events.cpp): never stops running from you
     float hs = 1e9f;    // drawn heading: eases toward h so snap turns read as a turn
     float downT = 0, punchT = 9, air = 0, headTurn = 0; uint8_t fall = 0, punchN = 0;   // how long they've been down, which way they went (0 back, 1 front, 2 shot), last swing
+    float stunT = 0, windT = 0, kx = 0, kz = 0; uint8_t daze = 0; bool flung = false, paid = false;   // fists (peds.cpp): seeing stars, winding one up, being shoved, how many they've taken, sent flying by you
     cast::Memo memo;
 };
 namespace peds {
@@ -87,8 +89,11 @@ extern float debugMugT;
 extern int debugLineup; extern float debugLineupH;
 bool unarmedFighterAt(float x, float z);
 bool subdue(float x, float z);             // a partner floors a civilian brawler (no crime)   // a civilian swinging at you (for the crew)
-int punch(float x, float z, float h);        // returns index hit or -1
+enum { HIT_NONE, HIT_JAB, HIT_FLOOR, HIT_COUNTER };
+int punch(float x, float z, float h, int kind);   // 0/1 a jab, 2 the big one, 3 at a run. Returns HIT_*
+int punchTarget(float x, float z, float h, bool steer, float reach);   // who you'd mean, or -1
 void clearCops();
+void build();   // poses the crowd; draw() puts it on the screen
 void drawFixture(float x, float z, float h, uint32_t look, float lie = 0, bool handsUp = false, int kind = 0, int act = -1);
 void hose(float x, float z, float h, float range);   // fire-engine water knocks people over
 bool nearestCop(float x, float z, float r, float &cx, float &cz);
@@ -171,6 +176,7 @@ struct Inventory { int cur = W_PISTOL; int ammo[NW] = {0, 48, 0, 0}; float cool 
 extern Inventory inv;
 // fire weapon w from (x,z) at height y toward angle h; ignoreCar = id of the shooter's own car
 void fire(int w, float x, float z, float y, float h, int by, uint32_t ignoreCar, float extraSpread = 0);
+extern float focus;   // 0..1: how settled your aim is on this one target
 bool clearShot(float x0, float z0, float x1, float z1, float y);
 int autoTarget(float x, float z, float h, float range);  // ped index or -1
 void cycle(int dir);

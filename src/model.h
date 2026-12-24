@@ -38,12 +38,13 @@ struct Model {
     void pose(int a, float t, int b = -1, float tb = 0, float wb = 0);
     void draw(int a, float t, int b = -1, float tb = 0, float wb = 0, bool textured = true, RGB tint = {255, 255, 255}, uint8_t alpha = 255) { pose(a, t, b, tb, wb); render(textured, tint, alpha); }
     V3 vtx(int i) const { return {scratch[i].x, scratch[i].y, scratch[i].z}; }
+    bool later = false; void skin();   // later: the next set() only works out the bones, and leaves the skin to the second core (par.h)
     int vertexCount() const { return (int)scratch.size(); }
     V3 bonePos(int b) const { return bp[b]; }
     V3 boneDir(int b, V3 bind) const;         // a bind-pose direction carried along by a bone
 private:
     std::vector<V3> vp; std::vector<uint8_t> vb, vw; std::vector<uint16_t> idx; std::vector<V3> skinned;
     std::vector<std::pair<uint16_t, float>> hair; V3 lastSway = {0, 0, 0};
-    V3 bp[MAXBONES]; float bm[MAXBONES][9]; bool isSet = false; BonePose last;
+    V3 bp[MAXBONES]; float bm[MAXBONES][9], skinM[MAXBONES][12]; bool isSet = false; BonePose last;
     uint32_t cCol = 0; bool cColOk = false;
 };
