@@ -158,7 +158,7 @@ static void ferryBuilding(Gen &g) { Inked ink_(g, 0.12f);   // a long arcade wit
     g.op.cylinder({cx, y + 46.8f, cz}, 3, 3, 4, 8, trim, false); g.op.cylinder({cx, y + 50.8f, cz}, 3.5f, 0.2f, 4.4f, 8, rgb(92, 142, 128)); g.op.box(cx - 0.12f, y + 55, cz - 0.12f, cx + 0.12f, y + 61, cz + 0.12f, rgb(230, 230, 235)); g.op.box(cx, y + 59, cz - 0.05f, cx + 2.8f, y + 60.8f, cz + 0.05f, rgb(240, 150, 40));
     boxShadow(g, cx - r, cz - r, cx + r, cz + r, 54, 0);
     for (float z : {1190.f, 1216.f, 1260.f, 1286.f}) g.glows.push_back({{x0 - 4, y, z}, rgb(255, 210, 130), 9});
-    for (int i = 0; i < 7; i++) { Rng pr(4400 + i); palm(g, 3341, 1184 + i * 18.f, 1.1f, pr); }
+    for (int i = 0; i < 7; i++) if (Rng pr(4400 + i); !onDrive(3341, 1184 + i * 18.f, 0.6f)) { palm(g, 3341, 1184 + i * 18.f, 1.1f, pr); }
 }
 static void ballpark(Gen &g) {   // the ballpark: a horseshoe of stands round a green diamond, open to the bay, with a giant mitt out back
     float cx = 3413, cz = 1684, y = groundMax(cx - 38, cz - 38, cx + 38, cz + 38); RGB brick = rgb(176, 92, 68), seat = rgb(38, 72, 74), conc = rgb(214, 206, 190); const int N = 22; float R0 = 25, R1 = 41;

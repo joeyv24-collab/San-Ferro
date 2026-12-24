@@ -61,8 +61,8 @@ void say(int who, const char *key, float wait) {
 }
 void fact(int who, const char *key, float wait, const char *fmt, ...) { note(who, key); char b[96]; va_list a; va_start(a, fmt); vsnprintf(b, sizeof b, fmt, a); va_end(a); send(who, b, wait); }
 
-static const float SIZE = 2.15f, LINE = 21, MAXW = 286, RIGHT = SCREEN_W - 18, LEFT = SCREEN_W - 18 - 340;
-static float BOTTOM = SCREEN_H - 56; void floor(float y) { BOTTOM = std::min((float)SCREEN_H - 56, y); }   // buttons to press go underneath
+static const float SIZE = 2.15f, LINE = 21, MAXW = 286, RIGHT = SCREEN_W - 14;   // everything sits against the right-hand edge, hers and yours: the colour says who's talking
+static float BOTTOM = SCREEN_H - 20; void floor(float y) { BOTTOM = std::min((float)SCREEN_H - 20, y); }   // buttons to press go underneath
 struct Shape { char row[3][72]; int n; float w, h; };
 static void shape(const Entry &e, Shape &s) {
     s.n = chatWrap(e.text, SIZE, MAXW, s.row, 3); float w = chatWidth(NAME(e.who), 1.75f) + 62; for (int i = 0; i < s.n; i++) w = std::max(w, chatWidth(s.row[i], SIZE)); s.w = w + 28; s.h = 36 + s.n * LINE + 6;
@@ -88,7 +88,7 @@ void draw(float dt) {
     begin2D();
     for (int i = first; i < (int)on.size(); i++) {
         Bub &b = on[i]; Shape &h = s[i - first]; bool mine = b.e.who == econ::who; float in = hud::easeBack(clampf(b.t / 0.2f, 0, 1)), out = b.gone > 0 ? 1 - b.gone / 0.18f : 1, k = clampf(b.t / 0.12f, 0, 1) * out; uint8_t a = (uint8_t)(255 * k);
-        bool typing = b.t < b.type; float w = h.w, x = mine ? RIGHT - w : LEFT, yy = b.y - (1 - out) * 14; x += (mine ? 1 : -1) * (1 - in) * 30;
+        bool typing = b.t < b.type; float w = h.w, x = RIGHT - w, yy = b.y - (1 - out) * 14; x += (1 - in) * 40;
         RGB bg = mine ? hud::ORANGE : rgb(248, 243, 236), fg = mine ? rgb(255, 255, 255) : hud::INK;
         hud::round2D(x + 2, yy + 4, w, h.h, 13, rgb(8, 4, 20), (uint8_t)(a * 0.32f)); hud::round2D(x, yy, w, h.h, 13, bg, (uint8_t)(a * (mine ? 0.9f : 0.84f)));
         // a small tail on the bottom corner nearest whoever's writing

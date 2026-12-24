@@ -2,6 +2,7 @@
 // down off the rooftops and cuts between half a dozen shots. The city has no sky, so every shot keeps the horizon above the frame.
 // Any trouble, or a nudge of the right stick, and you're straight back to the normal view. D-pad up switches it off for good.
 #include "act.h"
+#include "taxi.h"
 #include "hud.h"
 namespace cine {
 static bool enabled = true, on_ = false; static float ride = 0, T = 0, dur = 6, blocked = 0, bars = 0, hintT = 0; static int kind = 0, last = -1; static float side = 1; static V3 post, eyeS, atS; static bool fresh = true; static float hs = 0;
@@ -36,7 +37,7 @@ void update(float dt, const Input &in, bool busy) {
     if (riding && (in.pressed & B_UP)) { enabled = !enabled; showPopup(enabled ? "CINEMATIC CAMERA ON" : "CINEMATIC CAMERA OFF"); ride = 9; }
     if (fabsf(in.rx) + fabsf(in.ry) > 0.5f || (in.held & (B_R | B_L))) ride = std::min(ride, 1.f);   // looking round or shooting: give the view back for a moment
     V3 p; float h, sp; subject(p, h, sp); hs = hs + wrapAngle(h - hs) * clampf(3.5f * dt, 0, 1); bool want = riding && enabled && !busy && police::stars() == 0 && playing() && ride > 2.6f && (sp > 2 || on_);
-    if (want && !on_) { hs = h; cut(p, hs); static int told = 0; if (told < 2) { told++; hintT = 5; } } on_ = want; bars = clampf(bars + (on_ ? 4 : -7) * dt, 0, 1); if (hintT > 0) hintT -= dt; if (!on_) return;
+    if (want && !on_) { hs = h; cut(p, hs); static int told = 0; if (told < 2 || taxi::riding()) { told++; hintT = 5; } } on_ = want; bars = clampf(bars + (on_ ? 4 : -7) * dt, 0, 1); if (hintT > 0) hintT -= dt; if (!on_) return;
     T += dt; V3 e, a; shot(kind, T, p, hs, e, a); bool ok = open_(e, a) && !(kind == CORNER && (p.x - post.x) * (p.x - post.x) + (p.z - post.z) * (p.z - post.z) > 52 * 52); blocked = ok ? 0 : blocked + dt; if (T > dur || blocked > 0.25f) { cut(p, hs); shot(kind, T, p, hs, e, a); }
     if (fresh) { eyeS = e; atS = a; fresh = false; } else { float k = clampf(7 * dt, 0, 1); eyeS = eyeS + (e - eyeS) * k; atS = atS + (a - atS) * clampf(10 * dt, 0, 1); }
 }
@@ -44,6 +45,6 @@ void view(V3 &e, V3 &a) { e = eyeS; a = atS; }
 void hud() {
     if (bars <= 0.01f) return; float h = 46 * hud::easeOut(bars); rect2D(0, 0, SCREEN_W, h, rgb(0, 0, 0)); rect2D(0, SCREEN_H - h, SCREEN_W, h, rgb(0, 0, 0)); if (!on_) return;
     int d = world::districtAt(P.x, P.z); if (d >= 0) { char b[48]; snprintf(b, sizeof b, "%s", world::districtName(d)); text2D(30, SCREEN_H - 32, b, 2.2f, rgb(255, 255, 255), (uint8_t)(230 * bars), 0.1f, false); }
-    if (hintT > 0) hud::drawPrompt(SCREEN_W - 26, SCREEN_H - 32, "DPAD UP: NORMAL CAMERA   TRIANGLE: GET OUT", 1.8f, (uint8_t)(255 * clampf(hintT, 0, 1)), 2, rgb(255, 255, 255), false);
+    if (hintT > 0) hud::drawPrompt(SCREEN_W - 26, SCREEN_H - 32, taxi::riding() ? "X: SKIP THE RIDE   TRIANGLE: GET OUT   DPAD UP: NORMAL CAMERA" : "DPAD UP: NORMAL CAMERA   TRIANGLE: GET OUT", 1.8f, (uint8_t)(255 * clampf(hintT, 0, 1)), 2, rgb(255, 255, 255), false);
 }
 }

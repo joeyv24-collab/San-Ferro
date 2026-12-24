@@ -1,6 +1,7 @@
 #include <cstdlib>
 #include <cstdio>
 #include "vehicle.h"
+#include "citymap.h"
 #include "world.h"
 #include "game.h"
 #include <map>
@@ -377,30 +378,36 @@ static void updateBoat(Car &c, const CarInput &in0, float dt) {
 // Weight is time: the engine winds up, the brakes bite in, the body turns in a moment after the wheel does and swings back after.
 // A drift is its own state. The car travels along one line and points along another, the stick sets the angle between them, and a sprung
 // mass carries the tail there, so it can overshoot. Gas holds it, lifting lets it come back, and it always costs some speed.
+// It's a rear-wheel-drive drift: the front tyres hold and the back comes round them (the car turns about its nose, not its middle), and because it's
+// pointing into the corner with the wheels spinning it goes ROUND the corner, tighter than it could with all four gripping.
+// It takes speed to get there: below about 45 km/h the handbrake just locks the back wheels and stops you, and a slide that runs out of speed
+// straightens itself. How far it goes depends on what you're driving: a low quick one hangs right out, a van steps out a bit and leans, a fire engine won't
+static const float SLIDE[] = {0.92f, 0.62f, 1.00f, 0.34f, 0.86f, 0.14f, 0.32f, 0.70f, 0.46f, 0, 0, 0};
 static bool noWalls = false;
 static void drive(Car &c, const CarInput &in, const CarType &t, float slope, float dt, float &vf, float &vr) {
     const float m = t.mass, top = t.top * (c.health < 50 ? 0.7f + 0.3f * c.health / 50 : 1.f) * (c.flat ? 0.6f : 1.f), wet = 1 - 0.20f * weather::wetness(), tyre = (c.flat ? 0.6f : 1.f) * wet;
     const float vf0 = vf, sp = sqrtf(vf * vf + vr * vr), nitro = flow::boost(c), gas = nitro > 0 ? 1.f : in.throttle, topN = top * (nitro > 0 ? 1.34f : 1.f);
     c.eng = approach(c.eng, gas, (gas > c.eng ? 4.6f / (0.55f + 0.45f * m) : 9.f) * dt); c.brk = approach(c.brk, in.brake, (in.brake > c.brk ? 7.f : 14.f) * dt);
     // ---- into a slide: a tug on the handbrake with the wheel turned, or too much of everything at once
-    const float ang = sp > 3 ? atan2f(-vr, vf) : 0;   // nose minus travel; steering right swings it negative
-    if (c.drift <= 0 && vf > 7.5f) {
-        const bool pull = in.handbrake && fabsf(in.steer) > 0.22f, power = t.accel >= 13.5f && gas > 0.9f && fabsf(in.steer) > 0.85f && vf > 9 && vf < 21 && wet < 0.9f, loose = fabsf(ang) > 0.30f && gas > 0.5f && sp > 10;
-        if (pull || power || loose) { c.side = loose && !pull ? (ang < 0 ? 1 : -1) : in.steer > 0 ? 1 : -1; c.drift = 1; c.driftT = 0; c.slip = -ang * c.side; c.slipV = pull ? 1.5f / sqrtf(m) : 0.5f; }
+    const float loose_ = SLIDE[c.type], need = 12.5f + 4.f * (1 - loose_), ang = sp > 3 ? atan2f(-vr, vf) : 0;   // nose minus travel; steering right swings it negative
+    if (c.drift <= 0 && vf > need) {
+        const bool pull = in.handbrake && fabsf(in.steer) > 0.22f, power = t.accel >= 13.5f && gas > 0.9f && fabsf(in.steer) > 0.85f && vf < 21 && wet < 0.9f, loose = fabsf(ang) > 0.30f && gas > 0.5f;
+        if (pull || power || loose) { c.side = loose && !pull ? (ang < 0 ? 1 : -1) : in.steer > 0 ? 1 : -1; c.drift = 1; c.driftT = 0; c.slip = -ang * c.side; c.slipV = pull ? 3.4f * (0.35f + 0.65f * loose_) / sqrtf(m) : 0.5f; }
     }
     if (c.drift > 0) {
         c.driftT += dt; float s = in.steer * c.side, v = sp, want;   // s: 1 into the corner, -1 opposite lock
-        if (in.handbrake) want = s > 0 ? lerpf(0.42f, 1.02f, s) : lerpf(0.42f, 0.05f, -s); else if (gas > 0.3f) want = s > 0 ? lerpf(0.05f, 0.80f, sqrtf(s)) : lerpf(0.05f, -0.16f, -s); else want = s > 0 ? 0.24f * s : -0.10f;
-        want *= 1 - 0.30f * clampf(v / t.top, 0, 1);
-        const float k = (in.handbrake ? 30.f : 21.f) / (0.45f + 0.55f * m), d = 2 * 0.72f * sqrtf(k); c.slipV += ((want - c.slip) * k - c.slipV * d) * dt; c.slip += (c.slipV + -c.spin * c.side) * dt;
-        const float hold = (in.handbrake ? 11.5f : 14.5f) * (t.grip / 9.f) * tyre, turn = std::min((0.30f + 1.35f * clampf(c.slip, 0, 0.9f) + 0.45f * s) * (0.55f + 0.2f * t.steer), hold / std::max(v, 4.f));   // a fast one runs wide
+        if (in.handbrake) want = s > 0 ? lerpf(0.48f, 1.02f, s) : lerpf(0.48f, 0.05f, -s); else if (gas > 0.3f) want = s > 0 ? lerpf(0.05f, 0.92f, sqrtf(s)) : lerpf(0.05f, -0.16f, -s); else want = s > 0 ? 0.24f * s : -0.10f;
+        want *= (1 - 0.18f * clampf(v / t.top, 0, 1)) * (0.18f + 0.82f * loose_) * clampf((v - 5.f) / 9.f, 0, 1); const float slip0 = c.slip;
+        const float k = (in.handbrake ? 42.f : 26.f) / (0.45f + 0.55f * m), d = 2 * 0.70f * sqrtf(k); c.slipV += ((want - c.slip) * k - c.slipV * d) * dt; c.slip += (c.slipV + -c.spin * c.side) * dt;
+        const float hold = (in.handbrake ? 24.f : 27.f) * (t.grip / 9.f) * tyre, turn = std::min((0.30f + 1.75f * clampf(c.slip, 0, 0.95f) + 0.50f * s) * (0.55f + 0.2f * t.steer), hold / std::max(v, 4.f));   // a fast one runs wide
         const float hv = atan2f(c.vx, c.vz) - c.side * std::max(0.f, turn) * dt;
         const float r = clampf(v / topN, 0, 1), a = std::max(0.f, cosf(c.slip));
         v += t.accel * 1.05f * c.eng * (1 - r * r) * a * dt; if (nitro > 0) v += 13.f * (1 - r) * dt;
-        v -= (0.8f + 15.f * c.slip * std::min(fabsf(c.slip), 0.8f) + (in.handbrake ? 3.6f : 0) + 15.f * c.brk + (gas > 0.3f ? 0 : 2.6f)) * dt; v -= 9.8f * slope * 0.7f * cosf(c.slip) * dt; v = std::max(0.f, v);
+        v -= (0.8f + 11.5f * c.slip * std::min(fabsf(c.slip), 0.8f) + (in.handbrake ? 3.6f : 0) + 15.f * c.brk + (gas > 0.3f ? 0 : 2.6f)) * dt; v -= 9.8f * slope * 0.7f * cosf(c.slip) * dt; v = std::max(0.f, v);
         c.h = wrapAngle(hv - c.side * c.slip); c.yawV = c.side * (std::max(0.f, turn) + c.slipV); vf = v * cosf(c.slip); vr = v * sinf(c.slip) * c.side; c.vx = sinf(hv) * v; c.vz = cosf(hv) * v;
+        { const float nose = CAR_TYPES[c.type].len * 0.34f, was = c.h + c.side * (c.slip - slip0); if (!noWalls) { c.x += (sinf(was) - sinf(c.h)) * nose; c.z += (cosf(was) - cosf(c.h)) * nose; } }   // about the nose: the tail does the travelling
         c.gripK = 0.62f; c.skid = clampf(fabsf(vr) / 5.f, 0, 1);
-        if (v < 4.5f || (!in.handbrake && c.driftT > 0.25f && (c.slip < 0.10f || (gas < 0.3f && c.slip < 0.2f)))) { c.drift = 0; }   // back on its feet: what's left of the slide is caught by the tyres
+        if (v < need * 0.58f || (!in.handbrake && c.driftT > 0.25f && (c.slip < 0.10f || (gas < 0.3f && c.slip < 0.2f)))) { c.drift = 0; }   // back on its feet: what's left of the slide is caught by the tyres
         else if (c.slip > 1.75f) { c.drift = 0; c.gripK = 0.3f; }
     } else {
         // ---- rolling: engine, brakes, and a nose that takes a moment
@@ -414,6 +421,9 @@ static void drive(Car &c, const CarInput &in, const CarType &t, float slope, flo
         if (vf > 0) yaw *= 1 + 0.16f * c.brk - 0.07f * c.eng * clampf(av / t.top, 0, 1);   // weight on the nose helps it turn; weight on the tail doesn't
         if (fabsf(vr) > 2.f && in.steer * vr < 0 && vf > 0) yaw *= 1.3f;                  // opposite lock catches it
         const float cap = 21.f * (t.grip / 9.f) * tyre / std::max(av, 6.f); yaw = clampf(yaw, -cap, cap);
+        if (in.steer > -0.04f && in.steer < 0.04f && vf > 6 && fabsf(vr) < 1.5f && !noWalls && world::cellAt(c.x, c.z) == world::C_ROAD) {   // hands off on a straight street: she tidies herself up parallel to it, as Chinatown Wars does
+            const float q = floorf(c.h / (PI / 2) + 0.5f) * (PI / 2), off = wrapAngle(q - c.h); if (fabsf(off) < 0.22f && fabsf(off) > 0.002f && city::driveDist(c.x, c.z, 0, 0, 24, false) >= 14) yaw = -clampf(off * 2.4f, -0.35f, 0.35f);
+        }
         c.yawV += (yaw - c.yawV) * (1 - expf(-dt * 13.f / (0.55f + 0.45f * m))); c.h = wrapAngle(c.h - (c.yawV + c.spin) * dt);
         float bite = in.handbrake && av > 4 ? 0.45f : 1 - 0.30f * clampf((fabsf(vr) - 4) / 6, 0, 1); if (c.brk > 0.6f && fabsf(in.steer) > 0.6f && av > 15) bite = std::min(bite, 0.60f);   // braking hard in a corner loosens the tail
         c.gripK = bite < c.gripK ? bite : approach(c.gripK, bite, 2.3f * dt); if (c.flat && av > 4) c.spin += sinf(c.x * 0.7f + c.z * 0.5f) * 1.2f * dt;

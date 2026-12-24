@@ -8,6 +8,7 @@
 #include "hud.h"
 #include "texts.h"
 #include "errands.h"
+#include "audio.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -26,7 +27,7 @@ struct Member {
     bool driving = false; uint32_t boardId = 0; bool ordered = false;
     bool meetUp = false;      // driving over to meet you: park, get out, tag along
     bool chauffeur = false;   // YOU DRIVE: they drive, you ride (to your waypoint, or home)
-    float hurryT = 0, distractT = 0, meetT = 0;
+    float hurryT = 0, distractT = 0, meetT = 0; bool here = false;   // here: she's told you the car's outside
     float detour = 0, detourT = 0;   // walking round an obstacle: which way (+/-) and for how long
     float calmT = 10, sideT = 0, side = 1;   // seconds since the last fight (callouts, healing up) / stepping out of your line of fire
     float atkT = 0, blindT = 0;               // ATTACK order running / how long since they had a clean shot
@@ -312,10 +313,10 @@ static void moveTo(Member &m, float tx, float tz, float dt, float arrive = 3.5f)
         }
     }
     float dx = tx - m.p.x, dz = tz - m.p.z, d = sqrtf(dx * dx + dz * dz);
-    float sp = d > 9 ? 7.0f : d > arrive ? 4.2f : 0;
-    if (m.hurryT > 0 && sp > 0) sp = 8.5f;
+    float sp = d > 9 ? 9.0f : d > arrive ? 5.2f : 0;
+    if (m.hurryT > 0 && sp > 0) sp = 11.f;
     if (sp <= 0) { m.p.speed = approach(m.p.speed, 0, 20 * dt); return; }
-    if (d > 14 && sp < 8.f) sp = 8.f;   // you're sprinting away: they sprint too
+    if (d > 14 && sp < 10.8f) sp = 10.8f;   // you're sprinting away: they sprint too
     m.p.speed = approach(m.p.speed, sp, 20 * dt);
     if (d > 3 && m.pathT <= 0) {   // is there a wall in the way? then plan a way round it (staggered, never more than ~2 a second)
         m.pathT = 0.45f + 0.1f * m.slot; float l = std::min(d, 14.f);
@@ -379,7 +380,9 @@ static void updatePartner(int i, float dt) {
         p.x = c->x; p.z = c->z; p.y = c->y; p.h = c->h;
         bool riding = P.car >= 0 && &cars[P.car] == c;
         c->goFast = m.hurryT > 0 || c->goFast;
-        if (m.meetUp) {   // taking the scenic route? cut it short: put them on the road nearby
+        if (riding || c->goMode == 0) m.here = false;
+        if (!riding && !m.meetUp && c->goMode == 1 && !m.here && dist(c->x, c->z, P.x, P.z) < 50) { m.here = true; m.meetT = 0; audio::lock(5, c->x, c->z); say(m, m.chauffeur ? "I'M OUTSIDE - HOP IN" : "PARKED UP, ENGINE'S RUNNING"); }
+        if (m.meetUp || (m.chauffeur && !riding && c->goMode == 0)) {   // taking the scenic route? cut it short: put them on the road nearby
             m.meetT += dt;
             float rx, rz;
             if (m.meetT > 18 && dist(c->x, c->z, P.x, P.z) > 45 && world::nearestCell(P.x, P.z, world::C_ROAD, 40, rx, rz)) {
@@ -533,8 +536,9 @@ static void updatePartner(int i, float dt) {
         bool fighting = (m.mode != M_WAIT || police::stars() > 0) && hostileNear(m, m.mode == M_GUARD ? 30.f : 24.f, hx, hz);
         if (fighting) {
             callout(m, hx, hz); if (m.calmT > 0.3f && peds::unarmedFighterAt(hx, hz)) m.fireT = std::max(m.fireT, 0.6f); m.calmT = 0;   // a beat to see what is going on
-            float cx2, cz2;
-            if (m.sideT > 0) {   // stepping out of your line of fire
+            float cx2, cz2; const bool fists = peds::unarmedFighterAt(hx, hz);
+            if (fists) {}   // no ducking behind cars from somebody with no gun
+            else if (m.sideT > 0) {   // stepping out of your line of fire
                 m.sideT -= dt; float a = atan2f(hx - p.x, hz - p.z) + m.side * PI / 2;
                 moveTo(m, p.x + sinf(a) * 3, p.z + cosf(a) * 3, dt, 0.3f);
             } else if (m.atkT <= 0 && m.mode == M_FOLLOW && dist(p.x, p.z, tx, tz) > 12) moveTo(m, tx, tz, dt);
@@ -543,7 +547,7 @@ static void updatePartner(int i, float dt) {
             else if (p.health < 35 && m.mode == M_FOLLOW && dist(p.x, p.z, P.x, P.z) > 5) moveTo(m, P.x - (hx - P.x) * 0.15f, P.z - (hz - P.z) * 0.15f, dt, 2.f);   // hurt: fall back behind you
             else if (m.mode != M_WAIT && coverSpot(m, hx, hz, cx2, cz2) && dist(p.x, p.z, cx2, cz2) > 0.8f) moveTo(m, cx2, cz2, dt, 0.4f);   // into cover behind a car
             else p.speed = approach(p.speed, 0, 20 * dt);
-            if (peds::unarmedFighterAt(hx, hz)) {   // a civilian throwing punches: they step in and floor him, no shooting
+            if (fists) {   // a civilian throwing punches: they step in and floor him, no shooting
                 if (dist(p.x, p.z, hx, hz) > 2.3f) { m.hurryT = std::max(m.hurryT, 0.2f); moveTo(m, hx, hz, dt, 1.2f); }
                 else if (m.fireT <= 0) { peds::subdue(p.x, p.z); m.fireT = 0.8f; p.h = atan2f(hx - p.x, hz - p.z); }
                 m.fireT -= dt;
@@ -590,7 +594,7 @@ static void meetUp(Member &mm, int i) {
     if (mm.inWorld && mm.driving) { Car *pc = carById(mm.carId); if (pc) { pc->goMode = 0; pc->goX = P.x; pc->goZ = P.z; } mm.meetUp = true; say(mm, "TURNING AROUND"); return; }
     if (mm.inWorld && dist(mm.p.x, mm.p.z, P.x, P.z) < 60) { mm.mode = M_FOLLOW; say(mm, "ON MY WAY"); return; }
     if (errands::out(i)) { mm.after = true; say(mm, "BUSY"); return; }
-    if (mm.eta > 0) return; mm.eta = police::stars() > 0 || rob::active() ? 2.5f : 8 + i % 2 * 2.5f; say(mm, "PULLING UP NOW");
+    if (mm.eta > 0) return; mm.eta = police::stars() > 0 || rob::active() ? 2.f : 4 + i % 2 * 2.f; say(mm, "PULLING UP NOW");
 }
 static void pullUp(Member &mm, int i) {   // the last stretch: she drives over from just out of sight
     float bx = P.x - sinf(P.h) * 70, bz = P.z - cosf(P.h) * 70, x, z;
@@ -644,8 +648,8 @@ static void doOption(int f, int op) {
         stopDriving(mm); mm.inCar = false; mm.mode = M_LEAVE; say(mm, "CATCH YOU LATER");
         break;
     case O_DISTRACT: stopDriving(mm); mm.inCar = false; mm.mode = M_DISTRACT; mm.distractT = 0; police::distract(); say(mm, "I'LL DRAW THEM OFF!"); break;
-    case O_PULL_OVER: if (mc) { mc->goMode = 1; mc->goX = mc->x; mc->goZ = mc->z; } say(mm, "PULLING OVER"); break;
-    case O_SPEED: if (mc) { mc->goFast = !mc->goFast; say(mm, mc->goFast ? "HOLD ON!" : "EASING OFF"); } break;
+    case O_PULL_OVER: if (mc) { mc->goMode = 1; mc->pullOver = true; mc->goX = mc->x; mc->goZ = mc->z; } say(mm, "PULLING OVER"); break;
+    case O_SPEED: if (mc) { if (mc->goMode == 1 && ui::waypoint && dist(mc->x, mc->z, ui::wpX, ui::wpZ) > 20) mc->goMode = 3; mc->goFast = !mc->goFast; say(mm, mc->goFast ? "HOLD ON!" : "EASING OFF"); } break;
     case O_SPLIT_TAKE: {   // you get out, they keep the car and head home
         if (!mc) break;
         int idx = P.car; (void)idx;
@@ -778,8 +782,10 @@ bool update(float dt, const Input &in, bool squareFree) {
     for (int i = 0; i < econ::CREW; i++) if (partner(i)) updatePartner(i, dt); else if (i != me() && M[i].eta > 0 && (M[i].eta -= dt) <= 0) { M[i].eta = 0; if (!M[i].inWorld && !errands::out(i)) { pullUp(M[i], i); say(M[i], "ALMOST THERE"); } }
     // chauffeur: once you're riding with a YOU DRIVE partner, head for your waypoint (or home)
     if (P.passenger && P.car >= 0) {
-        Car &c = cars[P.car];
-        for (int i = 0; i < econ::CREW; i++) if (partner(i) && M[i].driving && M[i].carId == c.id && M[i].chauffeur && c.goMode != 2 && c.goMode != 4 && c.goMode != 1) {
+        Car &c = cars[P.car]; static float wx = 0, wz = 0; static bool had = false;
+        if (ui::waypoint && (!had || fabsf(wx - ui::wpX) + fabsf(wz - ui::wpZ) > 5) && c.goMode == 1 && driverOf(c.id) >= 0 && dist(c.x, c.z, ui::wpX, ui::wpZ) > 30) c.goMode = 3;   // parked, and you've just picked somewhere new: off we go again
+        had = ui::waypoint; wx = ui::wpX; wz = ui::wpZ;
+        for (int i = 0; i < econ::CREW; i++) if (partner(i) && M[i].driving && M[i].carId == c.id && c.goMode != 2 && c.goMode != 4 && c.goMode != 1) {
             if (ui::waypoint) { c.goX = ui::wpX; c.goZ = ui::wpZ; } c.goMode = police::stars() > 0 ? 2 : 3;
         }
     }
@@ -787,6 +793,12 @@ bool update(float dt, const Input &in, bool squareFree) {
     return used;
 }
 int driverOf(uint32_t id) { for (int i = 0; i < econ::CREW; i++) if (partner(i) && M[i].driving && M[i].carId == id) return i; return -1; }
+int waitingFor(uint32_t id) { const int i = driverOf(id); if (i < 0 || M[i].meetUp) return -1; Car *c = carById(id); return c && c->goMode == 1 && fabsf(carSpeed(*c)) < 3 ? i : -1; }   // her car's outside for you
+const char *ridePrompt() {
+    if (P.car >= 0) return 0; static char b[48];
+    for (int i = 0; i < econ::CREW; i++) if (partner(i) && M[i].driving && waitingFor(M[i].carId) == i) { Car *c = carById(M[i].carId); if (dist(c->x, c->z, P.x, P.z) < 11) { snprintf(b, sizeof b, "TRIANGLE: GET IN WITH %s", M[i].name); return b; } }
+    return 0;
+}
 bool chauffeur(uint32_t carId) { for (int i = 0; i < econ::CREW; i++) if (partner(i) && M[i].driving && M[i].carId == carId && M[i].chauffeur) return true; return false; }
 const char *prompt() {
     static char b[64];
@@ -825,6 +837,12 @@ bool blip(int i, float &x, float &z, RGB &c) {
     if (m.inCar) { Car *cc = carById(m.carId); if (cc) { x = cc->x; z = cc->z; } } else { x = m.p.x; z = m.p.z; }
     c = m.downT > 0 && fmodf(minutes, 1.f) < 0.5f ? rgb(255, 60, 60) : m.col;
     return true;
+}
+const char *initial(int i) { return i == 0 ? "N" : i == 1 ? "Y" : "X"; }   // Neato, nYx, neXa: all three start with N
+// where she is on the big map, whether she's with you, on an errand, on her way or at home with her feet up
+bool mapSpot(int i, float &x, float &z) {
+    RGB c; if (i < 0 || i >= econ::CREW || i == me()) return false; if (blip(i, x, z, c)) return true; if (errands::out(i)) return errands::blip(i, x, z);
+    float bd = 1e18f; for (auto &h : prop::houses) if (h.owned) { float d = (h.x - P.x) * (h.x - P.x) + (h.z - P.z) * (h.z - P.z); if (d < bd) { bd = d; x = h.x; z = h.z; } } if (bd > 1e17f) return false; x += i == 1 ? 14.f : -14.f; return true;
 }
 void drawHUDInner();
 void drawHUD() {

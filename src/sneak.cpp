@@ -21,7 +21,7 @@ static const float LINE = 0.42f, GRAV = 7.2f;
 static uint32_t jimCar = 0; static float jx = 0.5f, rodAt = 0.5f, jv = 0, pull = 0, slip = 0; static int strikes = 0; static float side_ = 1;
 
 float noise() {
-    float r = 0; if (P.car >= 0) r = 0; else if (P.rollT > 0) r = 7; else if (P.speed > 6.2f) r = 15; else if (P.speed > 3.6f) r = P.crouch ? 3 : 8.5f; else if (P.speed > 0.4f) r = P.crouch ? 1.3f : 4.2f;
+    float r = 0; if (P.car >= 0) r = 0; else if (P.rollT > 0) r = 7; else if (P.speed > 8.4f) r = 15; else if (P.speed > 4.f) r = P.crouch ? 3 : 8.5f; else if (P.speed > 0.4f) r = P.crouch ? 1.3f : 4.2f;
     return bangT > 0 ? std::max(r, bangR) : r;
 }
 void bang(float r) { if (bangT <= 0 || r > bangR) bangR = r; bangT = 0.25f; }

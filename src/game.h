@@ -127,7 +127,7 @@ bool whistled(float &x, float &z);          // true for the frame you whistle
 void drawHUD();
 bool debug(const char *s);
 }
-namespace look { void update(float dt, float yaw, float &wantH, bool car, float speed, bool calm); float pitch(); float shiftX(); float shiftZ(); void snap(); }   // where the camera ought to be to see the good stuff
+namespace look { void update(float dt, float yaw, float &wantH, bool car, float speed, bool calm, float ax, float az); float pitch(); float shiftX(); float shiftZ(); void snap(); void want(bool on); const char *prompt(); }   // where the camera ought to be to see the good stuff
 namespace cine { bool on(); float letterbox(); void update(float dt, const Input &in, bool busy); void view(V3 &eye, V3 &at); void hud(); }   // the film camera, when somebody else drives
 namespace police {
 bool hidden();                               // ducked and nobody saw you do it
@@ -423,7 +423,7 @@ bool wheelPick(int f, int slot);
 int defaultFocus();
 float healthOf(int i);
 const char *status(int i);
-int driverOf(uint32_t carId); bool chauffeur(uint32_t carId);              // a YOU DRIVE partner is at this car's wheel                           // L held next to a partner
+int driverOf(uint32_t carId); int waitingFor(uint32_t carId); const char *ridePrompt(); bool chauffeur(uint32_t carId);              // a YOU DRIVE partner is at this car's wheel                           // L held next to a partner
 const char *name(int i);
 RGB color(int i);
 bool partner(int i);
@@ -445,7 +445,7 @@ void homeSwap(int t);
 const char *prompt();
 void draw();
 void drawHUD();
-bool blip(int i, float &x, float &z, RGB &c);
+bool blip(int i, float &x, float &z, RGB &c); bool mapSpot(int i, float &x, float &z); const char *initial(int i);
 }
 // ------------------------------------------------ open-world activities (phase 6: act.cpp + tattoo/extras/biz/cable/boats)
 namespace act {

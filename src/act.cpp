@@ -1,6 +1,7 @@
 // Phase 6 hub: the open world's activities plug in here. Shared pieces live here too:
 // the comic list menu any shop can open, sprint stamina, world markers, and the save blob.
 #include "act.h"
+#include "taxi.h"
 #include "errands.h"
 #include "mart.h"
 #include "hud.h"
@@ -103,7 +104,7 @@ float sprintMul() { return boostT > 0 ? 1.22f : 1; }
 float stam() { return stamina; }
 bool canSprint() { return !winded; }
 static void updateStamina(float dt) {
-    bool sprinting = P.car < 0 && P.speed > 6.2f;
+    bool sprinting = P.car < 0 && P.speed > 8.4f;
     if (boostT > 0) { stamina = 1; if ((boostT -= dt) <= 0) showPopup("THE TREMOR'S WORN OFF"); }
     if (cable::riding()) stamina += 0.7f * dt;
     else if (sprinting) stamina -= (jobs::gold(J_NOODLE) ? 0.055f : 0.11f) * dt;
@@ -142,10 +143,11 @@ bool update(float dt, const Input &in) {
     used |= biz::update(dt, in2);
     if (used) in2.pressed &= ~B_TRIANGLE;
     used |= extras::update(dt, in2);
+    if (taxi::update(dt, used ? Input() : in2)) used = true;
     return used;
 }
 void drawWorld(float t) {
-    gangs::drawWorld(t); heists::drawWorld(t); wallet::drawWorld(t); bags::drawWorld(t); tattoo::drawWorld(t); extras::drawWorld(t); events::drawWorld(t); story::drawWorld(t); biz::drawWorld(t); farm::drawWorld(t); cable::drawWorld(t);
+    gangs::drawWorld(t); heists::drawWorld(t); wallet::drawWorld(t); bags::drawWorld(t); tattoo::drawWorld(t); extras::drawWorld(t); events::drawWorld(t); story::drawWorld(t); biz::drawWorld(t); taxi::drawWorld(); farm::drawWorld(t); cable::drawWorld(t);
     flushMarkers();
 }
 void drawHUD() {
@@ -162,8 +164,11 @@ const char *prompt() {
     if (const char *p = tattoo::prompt()) return p;
     if (const char *p = farm::prompt()) return p;
     if (const char *p = biz::prompt()) return p;
-    return extras::prompt();
+    if (const char *p = extras::prompt()) return p;
+    if (const char *p = crew::ridePrompt()) return p;
+    return taxi::prompt();
 }
+const char *blipName = 0;   // set by whoever's about to add one, so the map can say what it is
 static void (*blipAdd)(float, float, RGB, const char *);
 static void blipThunk(float x, float z, RGB c, const char *ch) { blipAdd(x, z, c, ch); }
 void blips(void (*add)(float x, float z, RGB c, const char *ch)) {

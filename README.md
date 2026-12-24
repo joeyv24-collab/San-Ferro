@@ -162,9 +162,9 @@ A 5-agent pass over performance, graphics, gameplay and the world. Measured with
 
 ## Play-feel pass
 
-**Driving:** cars have weight: the engine winds up, the brakes bite in, the nose dips and the body leans. **Drift:** turn and tap ✕ (handbrake) at speed. Gas and stick into the corner hold it, letting go or steering the other way catches it, and it always costs a little speed. ✕ held without gas is a handbrake turn. See `drive()` in `src/vehicle.cpp`; `drivetest` in a test script prints how each car stops, turns and slides.
+**Driving:** cars have weight: the engine winds up, the brakes bite in, the nose dips and the body leans. **Drift:** turn and tap ✕ (handbrake) at real speed (45 km/h and up; heavier cars need more). The back comes round the front, rear-wheel-drive style. A Vela hangs right out, a cab slides, a van only steps out a little. Drifting pays nothing and fills nothing: it's for fun and for corners. Gas and stick into the corner hold it, letting go or steering the other way catches it, and it always costs a little speed. ✕ held without gas is a handbrake turn. See `drive()` in `src/vehicle.cpp`; `drivetest` in a test script prints how each car stops, turns and slides.
 **Fighting:** ✕ is sprint, R is the fist. Jab, jab, big one. A red **!** means he is about to swing: hit him first (counter) or roll through it (◯ twice). Punch at a sprint for a clothesline. With a gun, hold your aim on one target until the ring turns gold: the next pistol shot counts more than double.
-**Camera:** it swings round behind the way you're travelling, not the way the nose points, so drifts and spins don't whip it around, and reversing never flips it. On foot it leads a little in the direction you're running and pulls back at 2+ stars.
+**Camera (`src/main.cpp`, `src/look.cpp`):** Chinatown Wars style. It keeps turning until you're heading up the screen, on foot and in cars; D-pad ← snaps it behind you at once. It follows the way you're travelling more than the way the nose points, so a drift doesn't whip it round. It never zooms out by itself for a landmark: a prompt offers the view, hold D-pad ← to take it. Beside tall towers it leans further overhead so nothing blocks you.
 **Lock-on (L):** with a gun out, tap **L** to lock the best target ahead (red ring). Tap again to cycle clockwise; threats come first (cops when you're wanted, angry gang members). **R** fires at the locked target. Push the right stick well away from the target, or walk off for a few seconds, to let go. Right-stick aim assist now stays on the target it has instead of flicking between two. Next to a partner and not aiming, L still talks to them. Kills knock people back by the weapon's punch.
 **Cops can only see what's in front of them:** buildings block their line of sight, so crimes behind a wall go unwitnessed.
 **Losing the cops (GTA-style search):** when no cop can see you, the stars blink and they search outward from where they last saw you, guessing you kept going the same way. The chopper's searchlight sweeps that area, and it only locks on again if the light finds you. Stay unseen and you lose a star at a time, faster once you're well clear of that spot. **SPOTTED!** resets the clock. Right after a crime, dispatch talks them onto you for a few seconds.
@@ -240,6 +240,9 @@ Like GTA 6 and Chinatown Wars, the city is the point. All of this is on the rada
 **Owning the city**
 - **Farms and labs** (orange on the map): two nurseries and two "cleaning suppliers" to buy. A nursery comes with a crop up: trim it yourself, or send one of the girls (about a game hour, she texts). It regrows in 12 game hours. Labs run batches and can take up to three hired hands. Rivals raid places with stock in them.
 - **Group chat, bottom right**: two bubbles at a time. Crew wheel > HANG OUT to meet up, GO SELL to send her to a dealer with a bag.
+- **Cabs (`src/taxi.cpp`)**: a lit roof sign means it's empty. Hold △ on foot to hail the nearest one, or phone for one if there's none about. Get in, pick where to go, ride along or press ✕ to skip there. The fare depends on the distance. No cabs with the cops on you.
+- **Map (START)**: right stick zooms, the left stick moves the cursor and it locks onto icons and names them, D-pad hops from icon to icon, ✕ sets or clears the waypoint, △ comes back to you. All three girls are on it, and on the radar.
+- **Being driven**: the girls and cabbies follow the exact route the map draws (`pathDrive` in `src/traffic.cpp`), stop at red lights, and squeeze through a jam if they're stuck.
 - **Phone (START)**: MAP, TEXTS, TRADE (stock and today's deals), MONEY (weekly books), PROPERTY, STATS, CONTROLS.
 - **Riding along**: film camera (D-pad up to switch it off); crew wheel > STEP ON IT for speed.
 - **Hold CIRCLE while parked**: engine off, lights off, get down.
@@ -419,8 +422,8 @@ Goods now travel in **bags**, not in your pockets.
   with a red ring. Tracers, muzzle flash, blood and sparks. Bullets stop at
   walls and damage cars, so you can shoot cruisers into takedowns.
   D-pad ↑/↓ switches weapons.
-- **Drive-bys**: while driving, push the right stick toward a target and the
-  gun fires that way.
+- **Drive-bys**: while driving, the right stick aims (a dashed line shows where)
+  and L shoots.
 - **Cops shoot back**: from 2 stars, cops on foot hold position and fire. From
   3 stars, cruisers shoot from the car. SWAT (4+ stars) carry SMGs. Shots fired
   near cops (or reported by civilians) raise your heat.
@@ -481,16 +484,16 @@ Goods now travel in **bags**, not in your pockets.
 | | On foot | Driving |
 |---|---|---|
 | Left stick | move | steer |
-| Right stick | aim (soft lock-on) | drive-by shooting (fire engine: water cannon) |
+| Right stick | aim (soft lock-on) | aim, and **L** shoots (fire engine: water cannon) |
 | ✕ | sprint (hold, or tap: PDA > CONTROLS) | handbrake |
-| ○ | crouch / stand; twice = dodge roll (nothing hits you mid-roll) | nitro (hold); style fills the bottle |
+| ○ | crouch / stand; twice = dodge roll (nothing hits you mid-roll) | nitro (hold); refills by itself in about 16 seconds |
 | R | fire / punch | gas |
 | L | lock on / next target; shout in a robbery | brake / reverse |
 | △ | steal car, use, enter, pick up | get out / Spray & Pray / garage |
 | □ | weapons page (time stops): weapons, mask, outfit. In a robbery next to someone cowering: hostage | weapons page |
 | D-pad → | crew wheel (time stops): switch, follow, drive, loot, attack, bags | same |
 | D-pad ↑/↓ | next / previous weapon; hold: outfit / drop bag | next / previous weapon |
-| D-pad ← | rotate camera | rotate camera |
+| D-pad ← | tap: center the camera behind you; hold: look at a nearby landmark | same |
 | START | PDA | PDA |
 | SELECT | debug overlay | start / quit a side job |
 

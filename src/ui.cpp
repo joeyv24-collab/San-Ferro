@@ -8,6 +8,7 @@
 #include "hud.h"
 #include "act.h"
 #include "phone.h"
+#include "taxi.h"
 #include <stdio.h>
 #include <string.h>
 #include <algorithm>
@@ -18,10 +19,11 @@ enum Mode { NONE, PDA, HOUSE, BUYHOUSE, STASH, GARAGE, SPRAY, TRADE, DEALER_SHOP
 static Mode mode = NONE;
 static int cur, target, tab, tradeValue, shopColor;
 }
-namespace gps { void line(float px, float pz, float gx, float gz, std::vector<V3> &out); }
+namespace gps { void line(float px, float pz, float gx, float gz, std::vector<V3> &out, float h = -99); }
 namespace ui {
 static float mapX, mapZ;   // PDA map cursor
-static bool mapNear = false; static float mapK = 0;   // zoomed in (square), and how far through the zoom we are
+static float mapK = 0.36f, mapWant = 0.36f; static int mapPin = -1;   // zoom, 0 the whole city .. 1 street by street, and the icon you're on
+static void pinsUpdate(); static void mapInput(const Input &in); static float mapPx();
 static char note[64]; static float noteT;
 static const char *TABS[] = {"MAP", "TEXTS", "TRADE", "MONEY", "PROPERTY", "STATS", "CONTROLS"};
 static float animT, openT, selY = -1, selTY, selX, selW, selH = 30; static int selFrame, frameNo;
@@ -32,7 +34,7 @@ bool active() { return mode != NONE; }
 bool covers() { return mode == PDA; }   // the phone fills the screen: nothing behind it needs drawing
 static void say(const char *s) { snprintf(note, sizeof note, "%s", s); noteT = 2.5f; }
 static void open(Mode m, int t) { mode = m; target = t; cur = 0; noteT = 0; audio::ui(1); }
-void openPDA() { open(PDA, 0); mapX = P.x; mapZ = P.z; }
+void openPDA() { open(PDA, 0); mapX = P.x; mapZ = P.z; mapPin = -1; }
 void openHouse(int h) { open(HOUSE, h); }
 static bool stashOnly = false;
 void openStash() { open(STASH, 0); stashOnly = true; }
@@ -79,11 +81,7 @@ void update(const Input &in) {
         if (p & B_R) tab = (tab + 1) % NTABS;
         if (p & B_L) tab = (tab + NTABS - 1) % NTABS;
         if (tab == 0) {   // map cursor
-            float sp = (mapNear ? 420 : 900) / 30.f; if (p & B_SQUARE) mapNear = !mapNear;
-            mapX = clampf(mapX + in.lx * sp + (right - left) * (mapNear ? 16.f : 40.f), 0, world::SIZE);
-            mapZ = clampf(mapZ + in.ly * sp + (down - up) * (mapNear ? 16.f : 40.f), 0, world::SIZE);
-            if (ok) { waypoint = true; wpX = mapX; wpZ = mapZ; say("WAYPOINT SET"); }
-            if (p & B_TRIANGLE) { waypoint = false; say("WAYPOINT CLEARED"); }
+            mapInput(in);
         }
         if (tab == 2) { static int was = -9; if (was != frameNo - 1 && was != frameNo) phone::openTrade(); was = frameNo; bool shut = false; phone::updateTrade(in, shut); if (shut) { close(); break; } }
         if (tab == 3 && (left || right)) ledger::flip(right ? 1 : -1);
@@ -305,54 +303,7 @@ static void row(float x, float y, float w, bool sel, const char *a, const char *
     if (b) text2D(x + w - 12 - textWidth(b, 2.4f), y, b, 2.4f, bc, 255, 0, sel);
 }
 static void hint(float x, float y, const char *s) { text2D(x, y, s, 1.8f, DIM, 255, 0, false); }
-static void drawMap() {
-    const float X = 30, Y = 84, W = 590, Hh = 410; static float vx = 2304, vz = 2304; mapK = lerpf(mapK, mapNear ? 1.f : 0.f, 0.25f); if (fabsf(mapK - mapNear) < 0.004f) mapK = mapNear;
-    float K = Hh / world::SIZE * (1 + mapK * 1.9f), half = world::SIZE / 2.f, hx = W / 2 / K, hz = Hh / 2 / K;   // px per metre; half the window in metres
-    float cx = hx >= half ? half : clampf(mapX, hx, world::SIZE - hx), cz = hz >= half ? half : clampf(mapZ, hz, world::SIZE - hz); vx = mapK > 0 && mapK < 1 ? cx : lerpf(vx, cx, 0.5f); vz = mapK > 0 && mapK < 1 ? cz : lerpf(vz, cz, 0.5f); if (mapK == 0) { vx = cx; vz = cz; }
-    hud::panel2D(X - 4, Y - 4, W + 8, Hh + 8, 0, hud::INK, 255); rect2D(X, Y, W, Hh, rgb(122, 196, 226));
-    auto at = [&](float wx, float wz, float &sx, float &sy) { sx = X + W / 2 + (wx - vx) * K; sy = Y + Hh / 2 + (wz - vz) * K; };
-    auto in = [&](float sx, float sy, float m) { return sx > X + m && sx < X + W - m && sy > Y + m && sy < Y + Hh - m; };
-    { float x0, y0, x1, y1; at(0, 0, x0, y0); at(world::SIZE, world::SIZE, x1, y1); float cx0 = std::max(x0, X), cy0 = std::max(y0, Y), cx1 = std::min(x1, X + W), cy1 = std::min(y1, Y + Hh), u0 = (cx0 - x0) / (x1 - x0), v0 = (cy0 - y0) / (y1 - y0), u1 = (cx1 - x0) / (x1 - x0), v1 = (cy1 - y0) / (y1 - y0);
-      glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, world::minimap());
-      Vtx q[6] = {{cx0,cy0,0,u0,v0,255,255,255,255},{cx1,cy0,0,u1,v0,255,255,255,255},{cx1,cy1,0,u1,v1,255,255,255,255},{cx0,cy0,0,u0,v0,255,255,255,255},{cx1,cy1,0,u1,v1,255,255,255,255},{cx0,cy1,0,u0,v1,255,255,255,255}};
-      drawArrays(q, 6); glDisable(GL_TEXTURE_2D); }
-    static VtxVec B; B.clear(); float sx, sy;
-    if (waypoint) {   // the way there
-        static std::vector<V3> path; gps::line(P.x, P.z, wpX, wpZ, path);
-        for (int pass = 0; pass < 2; pass++) for (size_t i = 0; i + 1 < path.size(); i++) {
-            float x0, y0, x1, y1; at(path[i].x, path[i].z, x0, y0); at(path[i + 1].x, path[i + 1].z, x1, y1); float dx = x1 - x0, dy = y1 - y0, t0 = 0, t1 = 1; bool ok = true;
-            auto clip = [&](float p, float q) { if (fabsf(p) < 1e-5f) { if (q < 0) ok = false; return; } float r = q / p; if (p < 0) t0 = std::max(t0, r); else t1 = std::min(t1, r); };
-            clip(-dx, x0 - X - 4); clip(dx, X + W - 4 - x0); clip(-dy, y0 - Y - 4); clip(dy, Y + Hh - 4 - y0); if (!ok || t0 >= t1) continue;
-            float ax = x0 + dx * t0, ay = y0 + dy * t0, bx = x0 + dx * t1, by = y0 + dy * t1, l = sqrtf((bx - ax) * (bx - ax) + (by - ay) * (by - ay)); if (l < 0.3f) continue; float w = pass ? 1.8f : 3.2f, nx = -(by - ay) / l * w, ny = (bx - ax) / l * w; RGB c = pass ? hud::ORANGE : hud::INK;
-            hud::bQuad(B, ax + nx, ay + ny, bx + nx, by + ny, bx - nx, by - ny, ax - nx, ay - ny, c, 255); hud::bCircle(B, bx, by, w, c, 255, 8);
-        }
-    }
-    auto dot = [&](float wx, float wz, float r, RGB c, bool rim) { at(wx, wz, sx, sy); if (!in(sx, sy, r + 2)) return; if (rim) hud::bCircle(B, sx, sy, r + 2, hud::INK, 255, 12); hud::bCircle(B, sx, sy, r, c, 255, 12); };
-    for (int d = 0; d < world::NTURF; d++) { RGB c; const char *gn; gangs::mapInfo(d, c, gn); dot(world::DISTRICTS[d].sx, world::DISTRICTS[d].sz, 6, c, true); }   // gang turf: a coloured flag on each district
-    if (mapK > 0.6f) for (int i = 0; i < city::NSIGHTS; i++) dot(city::sights[i].x, city::sights[i].z, 3, rgb(255, 255, 255), true);
-    for (auto &t : town::sites()) if (t.big) dot(t.x, t.z, 3, rgb(186, 130, 255), true);   // landmarks
-    for (auto &h : prop::houses) dot(h.x, h.z, 4, h.owned ? rgb(80, 255, 120) : rgb(150, 150, 150), true);
-    for (auto &s : prop::sprays) dot(s.x, s.z, 4, rgb(40, 170, 170), true);
-    dot(prop::dealershipX, prop::dealershipZ, 4, rgb(90, 220, 255), true);
-    for (int i = 0; i < farm::count(); i++) { float fx, fz; if (farm::spot(i, fx, fz)) dot(fx, fz, 4, rgb(255, 130, 40), true); }
-    for (auto &d : econ::dealers) if (d.found) dot(d.x, d.z, 3, rgb(120, 255, 120), true);
-    if (waypoint) dot(wpX, wpZ, 5, rgb(255, 230, 60), true);
-    dot(P.x, P.z, 5, rgb(255, 255, 255), true); dot(P.x, P.z, 3, rgb(255, 60, 60), false);
-    if (!B.empty()) drawArrays(B.data(), (int)B.size());
-    if (mapK > 0.6f) for (int d = 0; d < world::NTURF; d++) {   // up close: district names under their flags
-        at(world::DISTRICTS[d].sx, world::DISTRICTS[d].sz, sx, sy); float w = textWidth(world::DISTRICTS[d].name, 1.7f); if (in(sx - w / 2, sy + 10, 3) && in(sx + w / 2, sy + 24, 3)) text2D(sx - w / 2, sy + 10, world::DISTRICTS[d].name, 1.7f, rgb(255, 255, 255)); }
-    at(mapX, mapZ, sx, sy); rect2D(sx - 11, sy - 2, 22, 4, hud::INK); rect2D(sx - 2, sy - 11, 4, 22, hud::INK); rect2D(sx - 10, sy - 1, 20, 2, HI); rect2D(sx - 1, sy - 10, 2, 20, HI);
-    float lx = X + W + 26, ly = Y + 4; int d = world::cellAt(mapX, mapZ) == world::C_WATER && !city::lake(mapX, mapZ) ? -1 : world::districtAt(mapX, mapZ);
-    text2D(lx, ly, d >= 0 ? world::districtName(d) : "THE BAY", 2.6f, HI, 255, 0.2f);
-    if (d >= 0 && d < world::NTURF) { RGB gc; const char *gn; gangs::mapInfo(d, gc, gn); circle2D(lx + 6, ly + 37, 6, gc, 255, 10); text2D(lx + 20, ly + 30, gn, 1.9f, DIM, 255, 0, false); }
-    const char *what = city::roadName(mapX, mapZ); float bd = 150 * 150; for (int i = 0; i < city::NSIGHTS; i++) { float ex = city::sights[i].x - mapX, ez = city::sights[i].z - mapZ, q = ex * ex + ez * ez; if (q < bd * (mapNear ? 0.3f : 1)) { bd = q; what = city::sights[i].name; } }
-    for (auto &t : town::sites()) if (t.big) { float ex = t.x - mapX, ez = t.z - mapZ, q = ex * ex + ez * ez; if (q < std::min(bd, mapNear ? 70.f * 70 : 100.f * 100)) { bd = q; what = t.name; } }
-    if (*what) { float sz = std::min(2.f, 2.f * 288 / textWidth(what, 2)); text2D(lx, ly + 54, what, sz, rgb(255, 255, 255), 255, 0, false); }
-    const struct { RGB c; const char *t; } leg[] = {{rgb(80, 255, 120), "YOUR SAFEHOUSE"}, {rgb(150, 150, 150), "FOR SALE"}, {rgb(40, 170, 170), "PAY N SPRAY"},
-                                                    {rgb(90, 220, 255), "FERRO MOTORS"}, {rgb(120, 255, 120), "DEALER"}, {rgb(255, 230, 60), "WAYPOINT"}, {rgb(255, 130, 40), "FARM OR LAB"}, {rgb(186, 130, 255), "LANDMARK"}};
-    for (int i = 0; i < 8; i++) { circle2D(lx + 6, ly + 92 + i * 25 + 7, 6, leg[i].c, 255, 10); text2D(lx + 20, ly + 92 + i * 25, leg[i].t, 1.9f, INK, 255, 0, false); }
-    hint(lx, Y + Hh - 66, "X SET WAYPOINT"); hint(lx, Y + Hh - 44, "TRIANGLE CLEAR"); hint(lx, Y + Hh - 22, mapNear ? "SQUARE ZOOM OUT" : "SQUARE ZOOM IN");
-}
+#include "map.inc"
 void draw() {
     if (mode == NONE) return;
     begin2D();

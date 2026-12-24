@@ -259,7 +259,7 @@ void drawWorld(float t) {
         act::mesh().obox({p.x, y, p.z}, 0.35f, 0.35f, 0.18f, t * 1.5f, rgb(40, 20, 50));
     }
 }
-void blips(BlipFn f) { for (auto &p : parlors) if (p.ok) f(p.x, p.z, rgb(255, 60, 170), "I"); }
+void blips(BlipFn f) { for (auto &p : parlors) if (p.ok) act::blipName = p.name, f(p.x, p.z, rgb(255, 60, 170), "I"); }
 void hud() {}
 void save(ByteW &w) { w.put(inked); w.put(bestShift); }
 void load(ByteR &r) { int a = r.get<int>(), b = r.get<int>(); if (r.ok) { inked = a; bestShift = b; } }

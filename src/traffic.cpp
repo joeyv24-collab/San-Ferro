@@ -4,12 +4,14 @@
 // navigation police cruisers use to chase the player.
 #include "game.h"
 #include "world.h"
+#include "audio.h"
 #include "citymap.h"
 #include <stdlib.h>
 #include <algorithm>
 #include "texts.h"
 #include <string.h>
 
+namespace gps { void line(float px, float pz, float gx, float gz, std::vector<V3> &out, float h = -99); }
 namespace traffic {
 static const float DX[4] = {0, 1, 0, -1}, DZ[4] = {-1, 0, 1, 0}; // N E S W  (north = -z)
 static float rnd() { return (rand() & 1023) / 1023.f; }
@@ -378,20 +380,62 @@ static CarInput gangChase(Car &c, float dt) {
     if (d < 70) return steerTo(c, tx, tz, std::min(top, d * 0.7f + 8), dt);
     return laneDrive(c, dt, true, tx, tz, std::min(top, 34.f));
 }
+// ---- following the line on the map. Anyone driving you somewhere (one of the girls, a cabbie) takes the very route the GPS draws, diagonals,
+// waterfront and park roads included, in the right-hand lane, stopping at lights and going round whoever's parked in the way
+struct Route { uint32_t id = 0; float gx = 0, gz = 0, at = 0, len = 0, t = 0, jamT = 0; std::vector<V3> p; };   // p.y: how far along each corner is
+static Route routes[4]; static int routeNext = 0;
+static void routeAt(const Route &r, float s, float &x, float &z, float &hx, float &hz) {
+    size_t i = 1; while (i + 1 < r.p.size() && r.p[i].y < s) i++; const V3 &a = r.p[i - 1], &b = r.p[i]; const float l = std::max(0.01f, b.y - a.y), k = clampf((s - a.y) / l, 0, 1); x = a.x + (b.x - a.x) * k; z = a.z + (b.z - a.z) * k; hx = (b.x - a.x) / l; hz = (b.z - a.z) / l;
+}
+static bool pathDrive(Car &c, float dt, float tx, float tz, float speed, bool hot, CarInput &out) {
+    Route *r = 0; for (auto &q : routes) if (q.id == c.id) r = &q; if (!r) { r = &routes[routeNext]; routeNext = (routeNext + 1) & 3; r->id = c.id; r->p.clear(); }
+    r->t += dt; const float sp = fabsf(carSpeed(c)); float x, z, hx, hz;
+    auto plan = [&] { std::vector<V3> q; gps::line(c.x, c.z, tx, tz, q, c.h); r->p.clear(); float s = 0; for (size_t i = 0; i < q.size(); i++) { if (i) { const float l = sqrtf((q[i].x - q[i - 1].x) * (q[i].x - q[i - 1].x) + (q[i].z - q[i - 1].z) * (q[i].z - q[i - 1].z)); if (l < 0.5f) continue; s += l; } r->p.push_back({q[i].x, s, q[i].z}); } r->gx = tx; r->gz = tz; r->at = 0; r->len = s; r->t = 0; };
+    if (r->p.size() < 2 || fabsf(r->gx - tx) + fabsf(r->gz - tz) > 6) plan();
+    if (r->p.size() < 2 || (r->p.size() == 2 && r->len > 130)) return false;   // the map doesn't know a way either
+    float bd = 1e9f, bs = r->at; for (float s = std::max(0.f, r->at - 6); s <= std::min(r->len, r->at + 30); s += 2) { routeAt(*r, s, x, z, hx, hz); const float q = (c.x - x) * (c.x - x) + (c.z - z) * (c.z - z); if (q < bd) { bd = q; bs = s; } }
+    r->at = bs; if (bd > 24 * 24 && r->t > 2) { plan(); if (r->p.size() < 2) return false; }
+    float ux, uz; routeAt(*r, r->at, x, z, ux, uz); float bend = 0, turnAt = 99; int turnDir = -1;
+    for (float q = 6; q < 50; q += 6) { routeAt(*r, std::min(r->len, r->at + q), x, z, hx, hz); const float a = acosf(clampf(hx * ux + hz * uz, -1, 1)); speed = std::min(speed, lerpf(30.f, hot ? 11.f : 7.5f, clampf(a / 1.35f, 0, 1)) + std::max(0.f, q - 8) * (hot ? 0.7f : 0.5f)); if (a > 0.6f && q < turnAt) { turnAt = q; bend = a; turnDir = headingDir(atan2f(hx, hz)); } } (void)bend;
+    c.dir = headingDir(atan2f(ux, uz)); c.nextDir = turnAt < 40 && turnDir != c.dir ? turnDir : -1;   // for the indicators
+    // red light?
+    bool red = false; if (!hot) for (float q = 8; q < 32 && !red; q += 6) { routeAt(*r, std::min(r->len, r->at + q), x, z, hx, hz); const int ix = (int)floorf((x - 8) / 96.f + 0.5f), iz = (int)floorf((z - 8) / 96.f + 0.5f); const float jx = ix * 96 + 8.f, jz = iz * 96 + 8.f; if (fabsf(x - jx) + fabsf(z - jz) > 6 || ix < 0 || iz < 0 || !world::signalized(ix, iz)) continue;
+        const float away = (jx - c.x) * ux + (jz - c.z) * uz; const int st = signal(ix, iz, fabsf(uz) > fabsf(ux) ? 0 : 1); if (away > 9.5f && (st == 0 || (st == 2 && away > 16))) { speed = std::min(speed, std::max(0.f, (away - 13.5f) * 0.9f)); red = true; } }
+    // whoever's in front. Boxed in for long enough she leans on the horn and squeezes through
+    if (red) r->jamT = 0; else if (r->jamT < 0) r->jamT = std::min(0.f, r->jamT + dt); else if (sp < 1.5f) { if ((r->jamT += dt) > (hot ? 2.5f : 6.f)) { r->jamT = -4.5f; c.reverseT = 0; audio::lock(5, c.x, c.z); } } else r->jamT = std::max(0.f, r->jamT - dt * sp * 0.4f);
+    const float fx = sinf(c.h), fz = cosf(c.h), reach = 9 + sp * 1.5f; float lead = 1e9f, leadV = 0; bool other = true;
+    for (auto &o : cars) { if (&o == &c) continue; const float ox = o.x - c.x, oz = o.z - c.z, f = ox * fx + oz * fz, l = -ox * fz + oz * fx, v = o.vx * fx + o.vz * fz; if (f > 1 && f < reach && fabsf(l) < 2.1f + CAR_TYPES[o.type].wid * 0.3f && f < lead) { lead = f; leadV = v; } if (fabsf(l + 7) < 3 && f > -7 && f < 34) other = false; }   // l < 0: her left, the oncoming lane
+    if (r->jamT < 0) { speed = 6.5f; c.waitT = 0; if (c.passT <= 0 && other) c.passT = 0.6f; }
+    else if (lead < 1e8f) { const float gap = lead - 6; speed = std::min(speed, gap < 0.4f && leadV < 1 ? 0.f : std::max(0.f, leadV) + std::max(0.f, gap) * 0.7f); }
+    if (r->jamT >= 0 && sp < 0.7f && lead < 12 && leadV < 0.7f && !red) { if ((c.waitT += dt) > (hot ? 1.f : 3.f)) { c.waitT = 0; if (other) c.passT = 2.6f; else if (lead < 7) c.reverseT = 0.8f; } } else c.waitT = 0;
+    if (c.passT > 0) { c.passT -= dt; speed = std::max(speed, 6.f); }
+    if (!hot) for (auto &p : peds::list) if (p.state != PED_DEAD && p.state != PED_DOWN) { const float ox = p.x - c.x, oz = p.z - c.z, f = ox * fx + oz * fz; if (f > 1 && f < 5 + sp * 0.9f && fabsf(ox * fz - oz * fx) < 1.9f) speed = std::min(speed, std::max(2.2f, (f - 4.f) * 0.9f)); }
+    routeAt(*r, std::min(r->len, r->at + 6 + sp * 0.5f), x, z, hx, hz); float lane = roadAt(x, z) ? 3.5f : 2.4f; if (r->len - r->at < 12) lane *= 0.6f; if (c.passT > 0) lane = -lane;
+    static int dbgN; if (getenv("SF_PATHLOG") && ++dbgN % 30 == 0) printf("PATH at %.0f/%.0f bd %.1f sp %.1f want %.1f red %d lead %.1f v %.1f wait %.1f pass %.1f rev %.1f other %d pos %.1f %.1f h %.2f\n", r->at, r->len, sqrtf(bd), sp, speed, red, lead < 1e8f ? lead : -1.f, leadV, c.waitT, c.passT, c.reverseT, other, c.x, c.z, c.h);
+    out = steerTo(c, x - hz * lane, z + hx * lane, speed, dt); if (speed < 0.5f) { out.throttle = 0; out.brake = 1; c.stuckT = 0; }
+    if (out.brake > 0 && out.throttle <= 0 && c.reverseT <= 0 && carSpeed(c) < 0.8f) { out.brake = 0; out.handbrake = true; }
+    return true;
+}
 // a crew member at the wheel: drive to (goX,goZ) and wait. On a getaway they're a wheelman: they read where the
 // cops are, pick a line away from them, re-pick when it closes up, flat out, and swerve off anyone trying to PIT them
 static CarInput crewDrive(Car &c, float dt) {
     float dx = c.goX - c.x, dz = c.goZ - c.z, d = sqrtf(dx * dx + dz * dz);
-    if (d > 1 && !roadAt(c.goX, c.goZ)) {   // told to go somewhere off the street: aim for the kerb nearest it
-        float rx, rz; bool got = world::nearestCell(c.goX, c.goZ, world::C_ROAD, 90, rx, rz);
+    if (d > 1 && !world::drivable(world::cellAt(c.goX, c.goZ))) {   // told to go somewhere off the street: aim for the kerb nearest it
+        float rx, rz; bool got = world::nearestCell(c.goX, c.goZ, world::C_ROAD, 90, rx, rz); { float qx, qz; if (world::nearestCell(c.goX, c.goZ, world::C_DRIVE, 60, qx, qz) && (!got || (qx - c.goX) * (qx - c.goX) + (qz - c.goZ) * (qz - c.goZ) < (rx - c.goX) * (rx - c.goX) + (rz - c.goZ) * (rz - c.goZ))) { rx = qx; rz = qz; got = true; } }   // a park road will do
         if (!got) { static float kx = -1, kz = -1, vx = 0, vz = 0; static bool ok = false; if (kx != c.goX || kz != c.goZ) { kx = c.goX; kz = c.goZ; ok = world::nearestCell(kx, kz, world::C_ROAD, 900, vx, vz); } rx = vx; rz = vz; got = ok; }   // out in the bay: the nearest street will do
         if (got) { c.goX = rx; c.goZ = rz; dx = rx - c.x; dz = rz - c.z; d = sqrtf(dx * dx + dz * dz); }
+    }
+    if (c.goMode == 1 && c.pullOver) {   // PULL OVER: in to the kerb, not dead in the middle of the road
+        const float q = floorf(c.h / (PI / 2) + 0.5f) * (PI / 2), ux = roundf(sinf(q)), uz = roundf(cosf(q)); const float cx = floorf((c.x - 8) / 96.f + 0.5f) * 96 + 8, cz = floorf((c.z - 8) / 96.f + 0.5f) * 96 + 8;
+        const float lat = ux != 0 ? (c.z - cz) * ux : -(c.x - cx) * uz;   // how far right of the middle
+        if (roadAt(c.x, c.z) && fabsf(lat) < 8.5f && lat < 5.4f && d < 26 && fabsf(wrapAngle(c.h - q)) < 0.9f) return steerTo(c, ux != 0 ? c.x + ux * 11 : cx - uz * 6.0f, ux != 0 ? cz + ux * 6.0f : c.z + uz * 11, 6.5f, dt);
+        c.pullOver = false;
     }
     if (c.goMode == 1 || (c.goMode == 0 && d < 11)) {   // parked up, engine running
         c.goMode = c.goMode == 0 ? 1 : c.goMode;
         CarInput in = {0, 1, 0, true}; return in;
     }
-    bool run = c.goMode == 2, wanted = police::stars() > 0;
+    static bool wasHot = false; bool run = c.goMode == 2, wanted = police::stars() > 0; if (wanted) wasHot = true;
     if (run && wanted) {
         c.evadeT -= dt;
         // where are they? weight the cop cars by how close they are
@@ -460,13 +504,14 @@ static CarInput crewDrive(Car &c, float dt) {
         }
         return in;
     }
-    if (run && !wanted) { c.goMode = 3; getawayHome(c.goX, c.goZ); if (ui::waypoint) { c.goX = ui::wpX; c.goZ = ui::wpZ; } int w = crew::driverOf(c.id); if (w >= 0) texts::say(w, "LOST THEM"); }
+    if (run && !wanted) { c.goMode = 3; getawayHome(c.goX, c.goZ); if (ui::waypoint) { c.goX = ui::wpX; c.goZ = ui::wpZ; } int w = crew::driverOf(c.id); if (w >= 0 && wasHot) texts::say(w, "LOST THEM"); wasHot = false; }
     if (c.goMode == 3 && d < 14) { c.goMode = 1; c.goFast = false; { int w = crew::driverOf(c.id); if (w >= 0) texts::say(w, "WE'RE HERE"); } CarInput in = {0, 1, 0, true}; return in; }
     if (c.goMode == 3 && wanted) { c.goMode = 2; c.evadeT = 0; }          // cops showed up: it's a getaway now
     // normal speed, stopping at lights, until you say otherwise or somebody opens fire
     bool aboard = P.passenger && P.car >= 0 && &cars[P.car] == &c; static float scare = 0, hp = 0; static uint32_t sc = 0; float now = P.health + c.health; if (sc != c.id) { sc = c.id; hp = now; scare = 0; } if (aboard && now < hp - 1.5f && c.bump < 2) { if (scare <= 0 && !c.goFast) { int w = crew::driverOf(c.id); if (w >= 0) texts::say(w, "GET DOWN"); } scare = 9; } hp = now; if (scare > 0) scare -= dt;
-    bool hurry = c.goFast || (aboard && scare > 0); float sp = hurry ? 32.f : aboard || c.goMode == 3 ? 13.f : 19.f;
+    bool hurry = c.goFast || (aboard && scare > 0); float sp = hurry ? 30.f : aboard || c.goMode == 3 ? 20.f : 22.f;
     if (d < 45) sp = std::min(sp, 5 + d * 0.38f);
+    { CarInput in; if (pathDrive(c, dt, c.goX, c.goZ, std::min(sp, CAR_TYPES[c.type].top * 0.9f), hurry, in)) return in; }
     s_wheelman = true; s_polite = !hurry; s_hot = aboard && scare > 0; CarInput in = laneDrive(c, dt, false, c.goX, c.goZ, std::min(sp, CAR_TYPES[c.type].top * 0.9f)); s_wheelman = s_polite = s_hot = false;
     return in;
 }

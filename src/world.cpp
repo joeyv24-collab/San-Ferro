@@ -849,7 +849,7 @@ static void streetProps(Gen &g, int bx, int bz) {
         // curb line
         for (float a = 28 + r.r(0, 8); a < 82; a += r.r(15, 26)) {
             if (r.f() > dens) continue;
-            float k = r.f(), y = faceGround(f, a - 1, a + 1);
+            float k = r.f(), y = faceGround(f, a - 1, a + 1); if (!ok(f, a - 0.8f, a + 1.9f, 0.4f, 1.8f)) continue;   // a slanting street cuts across this kerb: nothing stands in the road
             if (leafy && k < 0.38f) {                                   // street tree in a pit
                 if (!ok(f, a - 1, a + 1, 0.4f, 2.4f)) continue;
                 V3 c = fpt(f, a, 1.4f, 0);
@@ -1245,7 +1245,9 @@ static void boat(Gen &g, float x, float z, Rng &r) { Inked ink_(g);
     boxShadow(g, x - W / 2, z - L / 2, x + W / 2, ze, 2.5f, 0);
 }
 // sagging string of bold red/gold lanterns between two poles, glowing at night
+static bool onDrive(float x, float z, float pad) { int k; const float d = city::driveDist(x, z, &k, 0, 12, false); return d < 12 && d < city::drives[k].half + pad; }   // standing in a slanting street
 static void lanternString(Gen &g, V2 a, V2 b, int n) {
+    if (onDrive(a.x, a.z, 0.4f) || onDrive(b.x, b.z, 0.4f)) return;
     float ya = height(a.x, a.z), yb = height(b.x, b.z), top = 8.f;
     for (V2 p : {a, b}) {
         float y = height(p.x, p.z);
@@ -2310,8 +2312,8 @@ bool blocksShot(float x, float z, float y) {
     return false;
 }
 float tallestNear(float x, float z, float r) {
-    float m = 0; int ci = (int)(x / CHUNK), cj = (int)(z / CHUNK);
-    for (int j = cj - 1; j <= cj + 1; j++) for (int i = ci - 1; i <= ci + 1; i++) {
+    float m = 0; const float e = r + 14; const int i0 = (int)floorf((x - e) / CHUNK), i1 = (int)floorf((x + e) / CHUNK), j0 = (int)floorf((z - e) / CHUNK), j1 = (int)floorf((z + e) / CHUNK);
+    for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) {
         if (i < 0 || j < 0 || i >= NCH || j >= NCH) continue;
         Chunk &c = chunks[j * NCH + i]; if (!c.loaded) continue;
         forBoxes(c, x - r, z - r, x + r, z + r, [&](const Box &b) { if (b.x1 > x - r && b.x0 < x + r && b.z1 > z - r && b.z0 < z + r) m = std::max(m, b.top); return false; });
@@ -2439,6 +2441,14 @@ static void computeVisible() {
     }
 }
 // draw the visible tiles of one mesh slot: runs of tiles merge when the skipped gap is small
+// every solid thing in the city whose middle is on the tarmac (test builds: "roadaudit")
+void roadAudit() {
+    int n = 0; for (int j = 0; j < NCH; j++) for (int i = 0; i < NCH; i++) { genChunk(i, j); Chunk &c = chunks[j * NCH + i];
+        for (auto &b : c.boxes) { const float x = (b.x0 + b.x1) / 2, z = (b.z0 + b.z1) / 2, w = b.x1 - b.x0, d = b.z1 - b.z0, y = height(x, z); if (b.top < y + 0.3f) continue; const uint8_t t = cellAt(x, z); float s = 0; int k = -1; const float dd = city::driveDist(x, z, &k, &s, 14, false);
+            if (t == C_ROAD || (dd < 14 && dd < city::drives[k].half - 0.2f && t != C_WATER)) { n++; printf("INROAD %.1f %.1f size %.1f %.1f h %.1f cell %d drive %.1f\n", x, z, w, d, b.top - y, t, dd < 100 ? dd : -1.f); } }
+        freeChunk(c); }
+    printf("INROAD total %d\n", n);
+}
 static void drawSlot(Chunk &c, int k) {
     Mesh *m = c.slot(k);
     if (!m->n || !c.vis) return;

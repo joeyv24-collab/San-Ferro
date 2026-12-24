@@ -75,13 +75,13 @@ struct Animator {
         }
         if (in.punchN != lastPunch) { lastPunch = in.punchN; play(in.punchKind == 2 ? PUNCHX : in.punchKind == 1 ? PUNCHR : PUNCHL, 1.f, 0.05f); guardT = 1.1f; }
         if (in.rollN != lastRoll) { lastRoll = in.rollN; if (id[ROLL] >= 0) play(ROLL, 1.05f, 0.04f); }
-        if (in.speed > 6.6f) sprintT += dt; else if (in.speed > 5.f) sprintT = std::max(0.f, sprintT - 2 * dt);
+        if (in.speed > 8.6f) sprintT += dt; else if (in.speed > 6.6f) sprintT = std::max(0.f, sprintT - 2 * dt);
         if (!lost && !in.aiming && full < 0 && in.extra < 0) {
-            if (sprintT > 0.25f && in.speed < 4.9f) { play(RUNSTOP, 1.f, 0.05f); sprintT = 0; }
+            if (sprintT > 0.25f && in.speed < 6.4f) { play(RUNSTOP, 1.f, 0.05f); sprintT = 0; }
             else if (stillT > 0.15f && in.speed > 4.f) { play(RUNSTART, 1.f, 0.05f); phase = 0.02f; }
         }
         stillT = in.speed < 0.4f ? stillT + dt : 0;
-        if (in.speed < 4.9f) sprintT = 0;
+        if (in.speed < 6.4f) sprintT = 0;
         if (in.aiming) { if (!wasAim && aimW < 0.3f) drawT = 0; gun = in.weapon < 1 ? 1 : in.weapon; holsterT = 9; }
         else if (wasAim) holsterT = 0;
         wasAim = in.aiming;
@@ -96,11 +96,11 @@ struct Animator {
         float turnW = std::max(aimW, in.speed > 0.5f && fabsf(dir) > 0.9f ? 1.f : 0.f), stride = 1;
         {
             BonePose loco; float c = cosf(dir), s = sinf(dir), s2 = 0;
-            float wRun = smooth((in.speed - 5.6f) / 1.8f), wJog = smooth((in.speed - 2.9f) / 1.6f) * (1 - wRun), wWalk = 1 - wJog - wRun;
+            float wRun = smooth((in.speed - 7.8f) / 1.8f), wJog = smooth((in.speed - 3.7f) / 1.8f) * (1 - wRun), wWalk = 1 - wJog - wRun;
             int C[7] = {WALK, JOG, RUN, AIMF, AIMB, AIML, AIMR};
             float W[7] = {wWalk * (1 - turnW), wJog * (1 - turnW), wRun * (1 - turnW), turnW * (c > 0 ? c * c : 0), turnW * (c < 0 ? c * c : 0), turnW * (s > 0 ? s * s : 0), turnW * (s < 0 ? s * s : 0)};
             stride = 0; for (int i = 0; i < 7; i++) { stride += W[i] * M.anims[id[C[i]]].stride; add(M, loco, s2, C[i], phase, W[i]); }
-            phase += sp * dt / std::max(0.2f, stride); phase -= floorf(phase);
+            phase += sp * dt / std::max(0.2f, stride) * (in.speed > 4 ? std::max(0.76f, 1 - (in.speed - 4) * 0.045f) : 1.f);   // longer strides, not faster ones phase -= floorf(phase);
             BonePose idle; M.sample(idle, id[IDLE], in.idleT);
             if (guardT > 0 && aimW < 0.5f) { BonePose g; M.sample(g, id[GUARD], in.idleT); M.mix(idle, g, clampf(guardT * 3, 0, 1)); }
             if (aimW > 0) { BonePose st; M.sample(st, id[PISTOL + gun - 1], in.idleT); M.mix(idle, st, aimW); }

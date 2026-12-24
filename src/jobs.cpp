@@ -440,7 +440,7 @@ static void begin(int j, Car &c) {
 }
 const char *prompt() {
     static char b[64];
-    if (P.car < 0) return 0;
+    if (P.car < 0 || P.passenger) return 0;
     int j = jobFor(cars[P.car]);
     if (j < 0 || kind >= 0) return 0;
     if (j == J_VIG && !cars[P.car].cop) return 0;
@@ -453,7 +453,7 @@ bool update(const Input &in, float dt, float camYaw) {
     if (P.car >= 0) {
         Car &c = cars[P.car];
         int j = jobFor(c);
-        if ((in.pressed & B_SELECT) && j >= 0) {
+        if ((in.pressed & B_SELECT) && j >= 0 && !P.passenger) {
             used = true;
             if (kind >= 0) end("QUIT");
             else if (j == J_VIG && police::stars() > 1) showPopup("LOSE THE HEAT FIRST");

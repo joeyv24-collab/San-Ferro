@@ -1,0 +1,95 @@
+// The big map (PDA, first tab). Included by ui.cpp. Left stick moves, right stick zooms, and the cursor settles on whatever icon you stop near:
+// it tells you what it is, and X sends you there. D-pad hops from icon to icon.
+struct Pin { float x, z; RGB c; const char *ch; char name[44], sub[40]; int pri; };   // pri: how close in you have to be before it shows (0 always)
+static std::vector<Pin> pins;
+static const float MX = 30, MY = 84, MW = 590, MH = 410;
+static float mapPx() { return MH / world::SIZE * expf(mapK * 1.75f); }   // pixels a metre
+static bool shown(const Pin &p) { return p.pri == 0 || (p.pri == 1 ? mapK > 0.28f : mapK > 0.52f); }
+static void pin(float x, float z, RGB c, const char *ch, int pri, const char *name, const char *sub = "") {
+    if (x < 0 || z < 0 || x > world::SIZE || z > world::SIZE) return; Pin p; p.x = x; p.z = z; p.c = c; p.ch = ch; p.pri = pri; snprintf(p.name, sizeof p.name, "%s", name); snprintf(p.sub, sizeof p.sub, "%s", sub); pins.push_back(p);
+}
+static void pinsUpdate() {
+    pins.clear(); float x, z; RGB c; const char *ch; char b[40];
+    for (int i = 0; i < econ::CREW; i++) if (crew::mapSpot(i, x, z)) pin(x, z, crew::color(i), crew::initial(i), 0, crew::name(i), crew::status(i));
+    if (taxi::blip(x, z)) pin(x, z, rgb(255, 214, 60), "T", 0, "YOUR CAB", "ON ITS WAY");
+    if (waypoint) pin(wpX, wpZ, hud::ORANGE, "W", 0, "YOUR WAYPOINT", "X TO CLEAR IT");
+    for (auto &v : prop::pvs) if (v.out) if (Car *q = carById(v.carId)) if (P.car < 0 || q != &cars[P.car]) pin(q->x, q->z, rgb(90, 160, 255), "", 0, CAR_TYPES[q->type].name, "YOUR CAR");
+    for (auto &h : prop::houses) { if (h.owned) snprintf(b, sizeof b, "YOUR SAFEHOUSE"); else snprintf(b, sizeof b, "FOR SALE $%d", h.price); pin(h.x, h.z, h.owned ? rgb(80, 255, 120) : rgb(170, 170, 170), "H", h.owned ? 0 : 1, h.name, b); }
+    { static const char *G[] = {"DEALER"}; for (auto &d : econ::dealers) if (d.found) { snprintf(b, sizeof b, "SELLS %s", econ::GOODS[econ::tradeGood(d.sells)].name); pin(d.x, d.z, rgb(110, 255, 120), "$", 1, G[0], b); } }
+    for (auto &s : prop::sprays) pin(s.x, s.z, rgb(40, 170, 170), "P", 1, "SPRAY & PRAY", "REPAIRS, PAINT, NO MORE COPS");
+    pin(prop::dealershipX, prop::dealershipZ, rgb(90, 220, 255), "C", 1, "FERRO MOTORS", "BUY A CAR");
+    for (int i = 0; rob::blip(i, x, z, c, ch); i++) if (*ch == 'M') pin(x, z, c, ch, 2, "THE FENCE", "BUYS WHAT YOU STOLE"); else { pin(x, z, c, ch, *ch == 'R' ? 2 : 1, rob::storeName(i), "ROBBABLE"); }
+    for (int i = 0; jobs::depot(i, x, z, c, ch); i++) if (x > 0) { const char *n = *ch == '+' ? "HOSPITAL: AMBULANCE" : *ch == '!' ? "POLICE HQ: CRUISER" : *ch == 'F' ? "FIRE STATION: ENGINE" : *ch == 'T' ? "CAB RANK: CABBIE" : *ch == 'N' ? "NOODLE DELIVERY CAR" : "GUN DELIVERY VAN"; pin(x, z, c, ch, 2, n, "SIDE JOB: PRESS SELECT IN IT"); }
+    act::blips([](float px, float pz, RGB col, const char *l) { const char *n = act::blipName ? act::blipName : "SOMETHING"; act::blipName = 0; const char *u = *l == 'I' ? "TATTOO PARLOR" : *l == 'S' ? "CLOTHES" : *l == 'G' ? "GANG HIDEOUT" : *l == 'M' ? "MARINA" : *l == 'F' ? "FARM" : *l == 'L' ? "LAB" : *l == 'A' ? "NEAREST ONE" : *l == 'B' ? "BARBER" : ""; pin(px, pz, col, l, *l == '!' || *l == 'V' ? 0 : *l == 'F' || *l == 'L' ? 1 : 2, n, u); });
+    for (auto &t : town::sites()) if (t.big) pin(t.x, t.z, rgb(186, 130, 255), "", 2, t.name, "LANDMARK");
+    for (int i = 0; i < city::NSIGHTS; i++) pin(city::sights[i].x, city::sights[i].z, rgb(186, 130, 255), "", 1, city::sights[i].name, "LANDMARK");
+}
+static void mapInput(const Input &in) {
+    pinsUpdate(); const uint32_t p = in.pressed; const float dt = 1 / 30.f, px = mapPx(), mag = sqrtf(in.lx * in.lx + in.ly * in.ly); static bool lockedOn = false; static float zoomed = 0;
+    if (fabsf(in.ry) > 0.25f) { mapWant = clampf(mapWant - in.ry * dt * 1.1f, 0, 1); zoomed = 0.2f; } if (p & B_SQUARE) mapWant = mapWant > 0.7f ? 0 : mapWant > 0.3f ? 1.f : 0.5f; if (zoomed > 0) zoomed -= dt;
+    auto near_ = [&](float reach) { int b = -1; float bd = reach * reach; for (int i = 0; i < (int)pins.size(); i++) if (shown(pins[i])) { float dx = (pins[i].x - mapX) * px, dz = (pins[i].z - mapZ) * px, d = dx * dx + dz * dz + pins[i].pri * 12; if (d < bd) { bd = d; b = i; } } return b; };
+    if (mag > 0.15f) {   // a little sticky as it passes over something
+        const float sp = 330.f / px * dt * mag * (near_(11) >= 0 ? 0.5f : 1.f); mapX = clampf(mapX + in.lx * sp, 0, world::SIZE); mapZ = clampf(mapZ + in.ly * sp, 0, world::SIZE); lockedOn = false;
+    } else if (!lockedOn && mapPin >= 0) lockedOn = true;
+    const int dx = (p & B_RIGHT ? 1 : 0) - (p & B_LEFT ? 1 : 0), dy = (p & B_DOWN ? 1 : 0) - (p & B_UP ? 1 : 0);
+    if (dx || dy) { int b = -1; float bs = 1e9f; for (int i = 0; i < (int)pins.size(); i++) if (shown(pins[i])) { float x = (pins[i].x - mapX) * px, z = (pins[i].z - mapZ) * px, along = x * dx + z * dy, side = fabsf(x * dy) + fabsf(z * dx), s = along + side * 2.2f; if (along > 9 && side < along * 1.6f && s < bs) { bs = s; b = i; } } if (b >= 0) { mapX = pins[b].x; mapZ = pins[b].z; } }
+    mapPin = near_(mag > 0.15f ? 15.f : 19.f); if (mapPin >= 0 && mag < 0.15f) { mapX = lerpf(mapX, pins[mapPin].x, 0.45f); mapZ = lerpf(mapZ, pins[mapPin].z, 0.45f); }   // let go near one and you're on it
+    if (p & B_CROSS) {
+        const float x = mapPin >= 0 ? pins[mapPin].x : mapX, z = mapPin >= 0 ? pins[mapPin].z : mapZ;
+        if (waypoint && fabsf(wpX - x) < 12 && fabsf(wpZ - z) < 12) { waypoint = false; say("WAYPOINT CLEARED"); } else { waypoint = true; wpX = x; wpZ = z; char b[80]; snprintf(b, sizeof b, "WAYPOINT: %s", mapPin >= 0 ? pins[mapPin].name : "THAT SPOT"); say(b); if (getenv("SF_LOG")) printf("MAP %s\n", b); }
+    }
+    if (p & B_TRIANGLE) { mapX = P.x; mapZ = P.z; }
+}
+static void drawMap() {
+    static float vx = 2304, vz = 2304, zk = -1; mapK = lerpf(mapK, mapWant, 0.3f); if (fabsf(mapK - mapWant) < 0.003f) mapK = mapWant; if (pins.empty()) pinsUpdate();
+    const float K = mapPx(), half = world::SIZE / 2.f, hx = MW / 2 / K, hz = MH / 2 / K, cx = hx >= half ? half : clampf(mapX, hx, world::SIZE - hx), cz = hz >= half ? half : clampf(mapZ, hz, world::SIZE - hz);
+    if (zk != mapK || fabsf(vx - cx) > hx * 2) { vx = cx; vz = cz; } else { vx = lerpf(vx, cx, 0.4f); vz = lerpf(vz, cz, 0.4f); } zk = mapK;
+    hud::panel2D(MX - 4, MY - 4, MW + 8, MH + 8, 0, hud::INK, 255); rect2D(MX, MY, MW, MH, rgb(122, 196, 226));
+    auto at = [&](float wx, float wz, float &sx, float &sy) { sx = MX + MW / 2 + (wx - vx) * K; sy = MY + MH / 2 + (wz - vz) * K; };
+    auto in = [&](float sx, float sy, float m) { return sx > MX + m && sx < MX + MW - m && sy > MY + m && sy < MY + MH - m; };
+    { float x0, y0, x1, y1; at(0, 0, x0, y0); at(world::SIZE, world::SIZE, x1, y1); float cx0 = std::max(x0, MX), cy0 = std::max(y0, MY), cx1 = std::min(x1, MX + MW), cy1 = std::min(y1, MY + MH), u0 = (cx0 - x0) / (x1 - x0), v0 = (cy0 - y0) / (y1 - y0), u1 = (cx1 - x0) / (x1 - x0), v1 = (cy1 - y0) / (y1 - y0);
+      glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, world::minimap());
+      Vtx q[6] = {{cx0,cy0,0,u0,v0,255,255,255,255},{cx1,cy0,0,u1,v0,255,255,255,255},{cx1,cy1,0,u1,v1,255,255,255,255},{cx0,cy0,0,u0,v0,255,255,255,255},{cx1,cy1,0,u1,v1,255,255,255,255},{cx0,cy1,0,u0,v1,255,255,255,255}};
+      drawArrays(q, 6); glDisable(GL_TEXTURE_2D); }
+    static VtxVec B; B.clear(); float sx, sy;
+    if (waypoint) {   // the way there
+        static std::vector<V3> path; gps::line(P.x, P.z, wpX, wpZ, path);
+        for (int pass = 0; pass < 2; pass++) for (size_t i = 0; i + 1 < path.size(); i++) {
+            float x0, y0, x1, y1; at(path[i].x, path[i].z, x0, y0); at(path[i + 1].x, path[i + 1].z, x1, y1); float dx = x1 - x0, dy = y1 - y0, t0 = 0, t1 = 1; bool ok = true;
+            auto clip = [&](float p, float q) { if (fabsf(p) < 1e-5f) { if (q < 0) ok = false; return; } float r = q / p; if (p < 0) t0 = std::max(t0, r); else t1 = std::min(t1, r); };
+            clip(-dx, x0 - MX - 4); clip(dx, MX + MW - 4 - x0); clip(-dy, y0 - MY - 4); clip(dy, MY + MH - 4 - y0); if (!ok || t0 >= t1) continue;
+            float ax = x0 + dx * t0, ay = y0 + dy * t0, bx = x0 + dx * t1, by = y0 + dy * t1, l = sqrtf((bx - ax) * (bx - ax) + (by - ay) * (by - ay)); if (l < 0.3f) continue; float w = pass ? 1.8f : 3.2f, nx = -(by - ay) / l * w, ny = (bx - ax) / l * w; RGB c = pass ? hud::ORANGE : hud::INK;
+            hud::bQuad(B, ax + nx, ay + ny, bx + nx, by + ny, bx - nx, by - ny, ax - nx, ay - ny, c, 255); hud::bCircle(B, bx, by, w, c, 255, 8);
+        }
+    }
+    if (mapK < 0.75f) for (int d = 0; d < world::NTURF; d++) { RGB c; const char *gn; gangs::mapInfo(d, c, gn); at(world::DISTRICTS[d].sx, world::DISTRICTS[d].sz, sx, sy); if (in(sx, sy, 12)) { hud::bQuad(B, sx, sy - 7, sx + 7, sy, sx, sy + 7, sx - 7, sy, hud::INK, 200); hud::bQuad(B, sx, sy - 5, sx + 5, sy, sx, sy + 5, sx - 5, sy, c, 230); } }   // whose turf: a coloured diamond
+    struct Lab { float x, y, s; const char *t; }; static Lab lab[200]; int nl = 0; const float grow = 0.75f + 0.45f * mapK;
+    for (int lay = 2; lay >= 0; lay--) for (int i = 0; i < (int)pins.size(); i++) {   // the important ones on top
+        const Pin &p = pins[i]; if (p.pri != lay || i == mapPin || !shown(p)) continue; at(p.x, p.z, sx, sy); const float r = (lay ? *p.ch ? 6.5f : 4.f : 8.f) * grow; if (!in(sx, sy, r + 2)) continue;
+        hud::bCircle(B, sx, sy, r + 2, lay ? hud::INK : rgb(255, 255, 255), 255, 14); if (!lay) hud::bCircle(B, sx, sy, r + 0.8f, hud::INK, 255, 14); hud::bCircle(B, sx, sy, r, p.c, 255, 14); if (*p.ch && nl < 200) lab[nl++] = {sx, sy, r / 6.5f * 1.25f, p.ch};
+    }
+    { at(P.x, P.z, sx, sy); if (in(sx, sy, 10)) { const float a = P.h, fx = sinf(a), fy = cosf(a); hud::bCircle(B, sx, sy, 11, hud::INK, 255, 16); hud::bCircle(B, sx, sy, 9, rgb(255, 60, 60), 255, 16); hud::bQuad(B, sx + fx * 7, sy + fy * 7, sx - fx * 4 + fy * 5, sy - fy * 4 - fx * 5, sx - fx * 2, sy - fy * 2, sx - fx * 4 - fy * 5, sy - fy * 4 + fx * 5, rgb(255, 255, 255), 255); } }
+    if (!B.empty()) drawArrays(B.data(), (int)B.size()); B.clear();
+    for (int i = 0; i < nl; i++) text2D(lab[i].x - textWidth(lab[i].t, lab[i].s) / 2 + 0.5f, lab[i].y - lab[i].s * 3.5f, lab[i].t, lab[i].s, hud::INK, 255, 0, false);
+    if (mapK > 0.45f) for (int d = 0; d < world::NTURF; d++) {   // up close: district names
+        at(world::DISTRICTS[d].sx, world::DISTRICTS[d].sz, sx, sy); float w = textWidth(world::DISTRICTS[d].name, 1.7f); if (in(sx - w / 2, sy + 10, 3) && in(sx + w / 2, sy + 24, 3)) text2D(sx - w / 2, sy + 10, world::DISTRICTS[d].name, 1.7f, rgb(255, 255, 255)); }
+    // the cursor: a cross on its own, a ring closing round the icon it's on
+    at(mapX, mapZ, sx, sy); static float ring = 0; ring = lerpf(ring, mapPin >= 0 ? 1.f : 0.f, 0.35f);
+    if (mapPin >= 0 && mapPin < (int)pins.size()) {
+        const Pin &p = pins[mapPin]; float qx, qy; at(p.x, p.z, qx, qy); const float r = 11, q = 17 + (1 - ring) * 14 + sinf(animT * 6);
+        for (int k = 0; k < 4; k++) { const float a = animT * 1.2f + k * PI / 2; for (int j = 0; j < 5; j++) { const float a0 = a + j * 0.2f, a1 = a0 + 0.2f; hud::bQuad(B, qx + cosf(a0) * q, qy + sinf(a0) * q, qx + cosf(a1) * q, qy + sinf(a1) * q, qx + cosf(a1) * (q - 4), qy + sinf(a1) * (q - 4), qx + cosf(a0) * (q - 4), qy + sinf(a0) * (q - 4), hud::ORANGE, 255); } }
+        hud::bCircle(B, qx, qy, r + 2.5f, rgb(255, 255, 255), 255, 18); hud::bCircle(B, qx, qy, r + 1, hud::INK, 255, 18); hud::bCircle(B, qx, qy, r, p.c, 255, 18); drawArrays(B.data(), (int)B.size()); B.clear(); if (*p.ch) text2D(qx - textWidth(p.ch, 2.2f) / 2 + 0.5f, qy - 7.7f, p.ch, 2.2f, hud::INK, 255, 0, false);
+        const float sz = std::min(1.9f, 1.9f * 250 / textWidth(p.name, 1.9f)), w = textWidth(p.name, sz) + 18, bx = clampf(qx - w / 2, MX + 4, MX + MW - w - 4), by = qy > MY + 60 ? qy - 48 : qy + 26; hud::panel2D(bx, by, w, 22, 5, rgb(26, 21, 18), 240); text2D(bx + 9, by + 5, p.name, sz, rgb(255, 255, 255), 255, 0, false);
+    } else { rect2D(sx - 11, sy - 2, 22, 4, hud::INK); rect2D(sx - 2, sy - 11, 4, 22, hud::INK); rect2D(sx - 10, sy - 1, 20, 2, HI); rect2D(sx - 1, sy - 10, 2, 20, HI); }
+    // ---- the card on the right: what that is, and where the girls are
+    const float lx = MX + MW + 26, ly = MY + 4, LW = SCREEN_W - 24 - lx; int d = world::cellAt(mapX, mapZ) == world::C_WATER && !city::lake(mapX, mapZ) ? -1 : world::districtAt(mapX, mapZ); auto fit = [&](const char *t, float s) { return std::min(s, s * LW / std::max(1.f, textWidth(t, s))); };
+    const char *title = mapPin >= 0 ? pins[mapPin].name : d >= 0 ? world::districtName(d) : "THE BAY"; text2D(lx, ly, title, fit(title, 2.6f), HI, 255, 0.2f);
+    const char *road = city::roadName(mapX, mapZ), *sub = mapPin >= 0 ? pins[mapPin].sub : road; if (*sub) text2D(lx, ly + 28, sub, fit(sub, 2.f), INK, 255, 0, false);
+    char b[64]; { float m = sqrtf((mapX - P.x) * (mapX - P.x) + (mapZ - P.z) * (mapZ - P.z)); if (m < 1000) snprintf(b, sizeof b, "%d M AWAY", (int)(m / 10) * 10); else snprintf(b, sizeof b, "%.1f KM AWAY", m / 1000); text2D(lx, ly + 52, b, 1.8f, DIM, 255, 0, false); }
+    if (d >= 0 && d < world::NTURF) { RGB gc; const char *gn; gangs::mapInfo(d, gc, gn); circle2D(lx + 6, ly + 83, 6, gc, 255, 10); snprintf(b, sizeof b, "%s TURF", gn); text2D(lx + 20, ly + 76, b, fit(b, 1.8f), DIM, 255, 0, false); }
+    rect2D(lx, ly + 104, LW, 2, rgb(74, 60, 52)); text2D(lx, ly + 114, "THE GIRLS", 1.9f, HI, 255, 0, false); float y = ly + 140;
+    for (int i = 0; i < econ::CREW; i++) { float gx, gz; if (!crew::mapSpot(i, gx, gz)) continue; circle2D(lx + 10, y + 12, 11, hud::INK, 255, 16); circle2D(lx + 10, y + 12, 9.5f, crew::color(i), 255, 16); text2D(lx + 10 - textWidth(crew::initial(i), 1.6f) / 2, y + 6, crew::initial(i), 1.6f, hud::INK, 255, 0, false); text2D(lx + 30, y, crew::name(i), 2.f, INK, 255, 0, false);
+        float m = sqrtf((gx - P.x) * (gx - P.x) + (gz - P.z) * (gz - P.z)); snprintf(b, sizeof b, m < 1000 ? "%s, %.0f M" : "%s, %.1f KM", crew::status(i), m < 1000 ? floorf(m / 5) * 5 : m / 1000); text2D(lx + 30, y + 18, b, std::min(1.6f, 1.6f * (LW - 30) / textWidth(b, 1.6f)), DIM, 255, 0, false); y += 44; }
+    const bool here = mapPin >= 0 && waypoint && fabsf(wpX - pins[mapPin].x) < 12 && fabsf(wpZ - pins[mapPin].z) < 12;
+    hint(lx, MY + MH - 104, "RIGHT STICK: ZOOM"); hint(lx, MY + MH - 80, "D-PAD: NEXT ICON"); hint(lx, MY + MH - 56, here ? "X CLEAR WAYPOINT" : mapPin >= 0 ? "X GO THERE" : "X SET WAYPOINT"); hint(lx, MY + MH - 32, "TRIANGLE BACK TO YOU");
+}

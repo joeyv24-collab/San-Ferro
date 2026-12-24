@@ -14,7 +14,7 @@ static const Step S[] = {
     {"TOOL UP", "SQUARE", "OPEN YOUR WEAPONS,", "CHOOSE, THEN PRESS X"},
     {"BORROW A CAR", "TRIANGLE", "STAND BY ANY CAR AND", "PRESS IT"},
     {"GET SIDEWAYS", "X", "GAS, STEER, THEN TAP", "THIS TO DRIFT"},
-    {"CALL YOUR SISTER", "D-PAD RIGHT", "OPEN THE CREW WHEEL", "AND PICK COME HERE"},
+    {"CALL YOUR SISTER", "D-PAD RIGHT", "OPEN THE CREW WHEEL", "AND PICK HANG OUT"},
     {"LET HER DRIVE", "D-PAD RIGHT", "IN A CAR TOGETHER? CREW", "WHEEL, THEN YOU DRIVE"},
     {"PICK A PLACE", "START", "OPEN THE MAP AND SET A", "WAYPOINT WITH X"}};
 enum { N = 8 };
@@ -32,7 +32,7 @@ void update(const Input &in, float dt) {
     showT += dt; if (doneT > 0) doneT -= dt;
     if (!playing()) return;
     if (in.held & B_SELECT) { skipT += dt; if (skipT > 1.f) { mask = 0xff; doneT = 0; shown = -1; showPopup("TUTORIAL SKIPPED - CONTROLS ARE IN THE PDA"); return; } } else skipT = 0;
-    if (P.car < 0 && P.speed > 6.6f) did(0);
+    if (P.car < 0 && P.speed > 8.6f) did(0);
     if (P.rollT > 0 || P.crouch) did(1);
     if (wheels::used & 1) did(2);
     if (P.car >= 0 && !P.passenger) did(3);

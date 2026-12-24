@@ -1,5 +1,5 @@
-// Driving with style. Near misses, drifts, big air and flat-out runs chain into a combo: the more kinds you mix the higher the
-// multiplier, and it only pays when you bring it home. Style also fills the nitro bottle.
+// Driving with style. Near misses, big air and flat-out runs chain into a combo: the more kinds you mix the higher the multiplier, and it only
+// pays when you bring it home. Drifting isn't in it: that's its own reward. The nitro bottle fills by itself while you're not using it.
 #include "act.h"
 #include "hud.h"
 #include "audio.h"
@@ -12,9 +12,10 @@ struct Pass { uint32_t id; float t; bool hit; }; static std::vector<Pass> passes
 struct Seen { uint32_t id; float t; }; static std::vector<Seen> seen;
 static const float HOLD = 3.6f;
 
+static float restT = 9;
 static void add(int kind, float p, const char *name) {
     kinds |= kind; chain++; mult = 0; for (unsigned k = kinds; k; k >>= 1) mult += k & 1; mult = std::min(8, mult + chain / 4);
-    pts += p; holdT = HOLD; flashT = 1; bottle = std::min(1.f, bottle + p / 420.f); snprintf(trick, sizeof trick, "%s", name); audio::ui(0);
+    pts += p; holdT = HOLD; flashT = 1; snprintf(trick, sizeof trick, "%s", name); audio::ui(0);
 }
 static void lose(bool crash) { if (crash && pts * mult > 60) { lossT = 1.6f; audio::ui(2); } pts = 0; mult = 0; chain = 0; kinds = 0; holdT = 0; }
 static void bank() {
@@ -25,9 +26,10 @@ static void bank() {
 void update(float dt, const Input &in) {
     if (flashT > 0) flashT -= dt * 3; if (paidT > 0) paidT -= dt; if (lossT > 0) lossT -= dt;
     burning = false;
+    if ((restT += dt) > 1.2f) bottle = std::min(1.f, bottle + dt / 16.f);
     if (P.car < 0 || P.passenger || isBoat(cars[P.car].type) || cars[P.car].type == CAR_TRAM) { if (pts > 0) bank(); driftT = airT = fastT = 0; passes.clear(); if (P.car < 0) myCar = 0; return; }
     Car &c = cars[P.car]; float sp = sqrtf(c.vx * c.vx + c.vz * c.vz), top = CAR_TYPES[c.type].top;
-    if (c.id != myCar) { myCar = c.id; lastHp = c.health; passes.clear(); driftT = 0; if (pts > 0) bank(); static int told = 0; if (told < 2 && !everUsed) { told++; char b[72]; snprintf(b, sizeof b, "HOLD %s: NITRO. NEAR MISSES AND DRIFTS FILL IT", controls::label(B_CIRCLE, true)); showPopup(b); } }
+    if (c.id != myCar) { myCar = c.id; lastHp = c.health; passes.clear(); driftT = 0; if (pts > 0) bank(); static int told = 0; if (told < 2 && !everUsed) { told++; char b[72]; snprintf(b, sizeof b, "HOLD %s: NITRO. IT REFILLS BY ITSELF", controls::label(B_CIRCLE, true)); showPopup(b); } }
     if (c.health < lastHp - 3.5f) driftT = 0;
     if (c.health < lastHp - 3.5f && pts > 0) { lose(true); for (auto &p : passes) p.hit = true; }   // that was not style
     static float hurtT = 0; if (hurtT > 0) hurtT -= dt; if (c.health < lastHp - 0.4f) hurtT = 0.7f; if (hurtT > 0) for (auto &p : passes) p.hit = true;                              // a scrape isn't a miss
@@ -53,18 +55,14 @@ void update(float dt, const Input &in) {
         }
         passes.erase(passes.begin() + i);
     }
-    // drifts: held slip at speed; a wobble doesn't count
-    float slip = fabsf(c.vx * cosf(c.h) - c.vz * sinf(c.h));
-    if (!c.air && sp > 9 && slip > 3.4f && c.vx * sinf(c.h) + c.vz * cosf(c.h) > 2) { driftT += dt; if (pts > 0) holdT = std::max(holdT, 1.2f); bottle = std::min(1.f, bottle + dt * 0.10f); }
-    else if (driftT > 0) { static float grace = 0; grace += dt; if (grace > 0.22f) { if (driftT > 0.7f) { char b[40]; snprintf(b, sizeof b, driftT > 2.5f ? "MONSTER DRIFT %.1fs" : "DRIFT %.1fs", driftT); add(K_DRIFT, 22 + driftT * 32, b); } driftT = 0; grace = 0; } }
     if (c.air) airT += dt; else { if (airT > 0.55f) { char b[40]; snprintf(b, sizeof b, "AIR %.1fs", airT); add(K_AIR, 30 + airT * 55, b); } airT = 0; }
     if (sp > top * 0.93f && !c.air) { if ((fastT += dt) > 3) { fastT = 0; add(K_FAST, 30, "FLAT OUT"); } } else fastT = std::max(0.f, fastT - dt * 2);
     if (pts > 0 && driftT <= 0 && !c.air && (holdT -= dt) <= 0) bank();
     // nitro
     bool want = (in.held & B_CIRCLE) && !P.hide && fabsf(c.vx * sinf(c.h) + c.vz * cosf(c.h)) > 2.5f && !c.wrecked && c.health > 0 && !c.air; if (!want) empty = false;
-    if (want && (in.pressed & B_CIRCLE) && bottle < 0.06f) { showPopup("NITRO'S EMPTY - DRIVE WITH STYLE TO FILL IT"); empty = true; }
+    if (want && (in.pressed & B_CIRCLE) && bottle < 0.06f) { showPopup("NITRO'S EMPTY - GIVE IT A FEW SECONDS"); empty = true; }
     if (want && bottle > 0 && !empty) {
-        burning = everUsed = true; bottle -= dt * 0.30f; if (bottle <= 0) { bottle = 0; empty = true; }
+        burning = everUsed = true; restT = 0; bottle -= dt * 0.30f; if (bottle <= 0) { bottle = 0; empty = true; }
         if ((soundT -= dt) <= 0) { soundT = 0.05f; } audio::hose(); shakeCamera(0.05f);
         float L = CAR_TYPES[c.type].len / 2, W = CAR_TYPES[c.type].wid * 0.27f, sx = sinf(c.h), cz = cosf(c.h);
         for (int s = -1; s <= 1; s += 2) { V3 p = {c.x - sx * (L + 0.15f) + cz * W * s, c.y + 0.55f, c.z - cz * (L + 0.15f) - sx * W * s}; fx::fire(p, 0.55f); if (rand() & 1) fx::sparks(p); }
@@ -79,8 +77,8 @@ void hud() {
         RGB f = burning ? mix(rgb(120, 230, 255), rgb(255, 255, 255), 0.5f + 0.5f * sinf(minutes * 60)) : bottle < 0.06f ? rgb(96, 78, 68) : rgb(70, 190, 255); hud::vitalBar(x, y, w, bottle, 0, f, 255);
     }
     float cx = SCREEN_W / 2; char b[64];
-    if (pts > 0 || driftT > 0.7f) {
-        float y = 78, k = clampf(flashT, 0, 1); bool dr = driftT > 0.7f; if (dr) snprintf(b, sizeof b, "DRIFT %.1fs", driftT); else snprintf(b, sizeof b, "%s", trick);
+    if (pts > 0) {
+        float y = 78, k = clampf(flashT, 0, 1); snprintf(b, sizeof b, "%s", trick);
         text2D(cx - textWidth(b, 2.2f) / 2, y, b, 2.2f, mix(rgb(255, 255, 255), rgb(255, 230, 90), k), 255, 0.12f);
         if (pts > 0) {
             snprintf(b, sizeof b, "%d", (int)pts); char m[8]; snprintf(m, sizeof m, "X%d", mult); float s = 4 + k * 0.7f, s2 = 3.f, tw = textWidth(b, s) + 10 + textWidth(m, s2), x = cx - tw / 2;

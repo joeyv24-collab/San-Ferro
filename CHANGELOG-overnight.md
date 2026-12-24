@@ -200,3 +200,21 @@ Everything in the city that scored 8 or lower got another go.
 153. **Steady aim:** hold your aim on one person and the ring closes in and turns gold. A pistol shot then is a BULLSEYE.
 154. **Speed:** a second core now bends everybody into their poses while the first draws the city, so the main one does about 40% less work, on a sunny street or a rainy night. Shadows and new blocks are built in smaller bites, rain and fog cost less, and the maths is quicker. The picture is the same, checked frame against frame.
 155. **The bubble** on the home screen is centred, and the circle no longer cuts the name off.
+
+## From the first long play test
+
+156. **The camera follows you.** On foot and in cars it keeps swinging round until the way you're going is up the screen, the way Chinatown Wars does it. Tap D-pad LEFT and it's behind you at once.
+157. **Landmarks don't grab the camera any more.** Near one you get HOLD DPAD LEFT: SEE THE ... and it's up to you. Next to tall towers the camera leans further overhead instead of pulling away.
+158. **Drifts swing the back end round**, rear-wheel-drive style, so you actually get round the corner. They need real speed, and it matters what you're in: a Vela hangs right out, a cab slides, a van barely steps out, a fire engine won't.
+159. **Drifting is just for fun:** no money, no nitro. Nitro fills back up by itself in about 16 seconds.
+160. **Aim from a car:** the right stick only aims now, L shoots.
+161. **Cabs.** A lit roof sign means it's empty. Hold TRIANGLE to hail it, or to phone for one. Pick where to go, ride along or skip the ride, pay when you get out.
+162. **The map** zooms on the right stick, the cursor locks onto icons and says what they are, X sets the waypoint, and the girls are on it.
+163. **The girls drive the route on the map**, every turn of it, in lane and stopping at red lights. The route itself is right in more places too: it used to cut across a pavement now and then.
+164. **Partner orders, all checked:** a pick-up honks, says she's outside and gives you GET IN WITH NYX; PULL OVER goes to the kerb; a new waypoint gets a parked driver moving again; they come over sooner; and they step in with their fists instead of hiding behind a car from somebody unarmed.
+165. **You're not blamed** for what the driver hits while you're a passenger.
+166. **Faster on foot:** jog and sprint are about a third quicker, half a push on the stick is a proper walk. Cops run faster too.
+167. **Text bubbles** sit right in the corner.
+168. **Nothing stands in the road.** Newspaper boxes, mailboxes and phone booths no longer turn up in the middle of the slanting streets. Every solid thing in the city was checked.
+169. **North on the radar** is white, so it doesn't look like Neato.
+170. **No more comic words** on punches. The hits speak for themselves.

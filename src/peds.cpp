@@ -165,19 +165,18 @@ static void floorHim(Ped &p, float dx, float dz, float force, float up) {
     if (!p.cop && !p.paid && p.gang < 0 && p.ev == 0) { p.paid = true; wallet::dropCash(p.x + dx * 0.6f, p.z + dz * 0.6f, 8 + (int)(hash32((uint32_t)p.look * 53u) % 45)); }
 }
 int punch(float x, float z, float h, int kind) {
-    static const char *JAB[] = {"BIFF!", "BONK!", "THWAP!", "SMACK!"}, *BIG[] = {"WHAM!", "GOODNIGHT!", "EVICTED!", "KA-POW!", "NAP TIME!"}, *CTR[] = {"NOPE!", "DENIED!", "READ YOU!"}; static int jn = 0, bn = 0, cn = 0;
     const float fx = sinf(h), fz = cosf(h); int res = HIT_NONE, left = kind >= 2 ? 3 : 1;
     int first = punchTarget(x, z, h, true, 2.9f); if (first < 0) return HIT_NONE;
     for (int n = -1; n < (int)list.size() && left > 0; n++) {   // the one you meant, then (for the big ones) whoever's standing too close to him
         const int i = n < 0 ? first : n; if (n == first) continue; Ped &p = list[i]; if (!canHit(p)) continue;
         float dx = p.x - x, dz = p.z - z, d = sqrtf(dx * dx + dz * dz) + 1e-4f; if (n >= 0 && (d > 2.6f || (dx * fx + dz * fz) / d < 0.45f)) continue;
-        left--; dx /= d; dz /= d; const bool counter = p.windT > 0.02f, fresh = p.daze == 0; const V3 at = {p.x, p.y + 5.2f, p.z}; p.act = ACT_NONE; p.cowerT = 0;
+        left--; dx /= d; dz /= d; const bool counter = p.windT > 0.02f, fresh = p.daze == 0; p.act = ACT_NONE; p.cowerT = 0;
         if (p.gang >= 0) { p.alert = true; gangs::provoke(p.gang); }
         if (kind >= 2 || counter || ++p.daze >= 3) {
-            floorHim(p, dx, dz, kind == 3 ? 8.5f : counter ? 7.5f : 6.5f, counter ? 5.f : 4.2f); if (n < 0) word(at, counter ? CTR[cn++ % 3] : kind == 3 ? "CLOTHESLINED!" : BIG[bn++ % 5], counter ? rgb(120, 230, 255) : rgb(255, 210, 60), 4.2f);
+            floorHim(p, dx, dz, kind == 3 ? 8.5f : counter ? 7.5f : 6.5f, counter ? 5.f : 4.2f);
             res = std::max(res, counter ? (int)HIT_COUNTER : (int)HIT_FLOOR);
         } else {
-            p.fall = sinf(p.h) * dx + cosf(p.h) * dz > 0 ? 1 : 0; p.hitT = 0.5f; p.stunT = 0.62f; p.windT = 0; p.kx = dx * 4.5f; p.kz = dz * 4.5f; if (n < 0) word(at, JAB[jn++ & 3], rgb(255, 255, 255), 3.f); res = std::max(res, (int)HIT_JAB);
+            p.fall = sinf(p.h) * dx + cosf(p.h) * dz > 0 ? 1 : 0; p.hitT = 0.5f; p.stunT = 0.62f; p.windT = 0; p.kx = dx * 4.5f; p.kz = dz * 4.5f; res = std::max(res, (int)HIT_JAB);
         }
         if (p.cop) police::crime(2, fresh ? 0.6f : 0.1f, x, z, false); else if (p.ev != 1 && fresh) police::crime(1, 0.25f, x, z, true);   // flooring a thief is a public service
     }
@@ -194,7 +193,7 @@ static bool swing(Ped &p, float dp, float dmg, float kn, float rest, float dt) {
     if (pulled && p.windT <= 0.15f) { p.punchT = 0; p.punchN++; }
     if (p.windT <= 0) {
         p.windT = 0; p.shootT = rest + rnd() * 0.4f;
-        if (P.rollT > 0.05f && dp < 4) { p.stunT = 0.8f; p.hitT = 0.3f; word({p.x, p.y + 5.2f, p.z}, "WHIFF!", rgb(120, 230, 255), 3.f); }   // rolled clean through it
+        if (P.rollT > 0.05f && dp < 4) { p.stunT = 0.8f; p.hitT = 0.3f; }   // rolled clean through it
         else if (dp < 2.2f) { hurtPlayer(dmg, p.x, p.z, kn); audio::punch(true, p.x, p.z); } else audio::punch(false, p.x, p.z);
     }
     return true;
@@ -484,7 +483,7 @@ void update(float dt) {
                 if (p.y <= g) { p.y = g; p.vy = 0; p.vx *= 0.5f; p.vz *= 0.5f; if (fabsf(p.vx) + fabsf(p.vz) < 0.3f) p.vx = p.vz = 0; }
                 float qx, qz; if (p.flung && p.vx * p.vx + p.vz * p.vz > 6) for (auto &o : list) if (&o != &p && canHit(o) && o.stunT <= 0 && (o.x - p.x) * (o.x - p.x) + (o.z - p.z) * (o.z - p.z) < 1.7f) {   // into his mates
                     o.stunT = 0.9f; o.hitT = 0.5f; o.kx = p.vx * 0.6f; o.kz = p.vz * 0.6f; o.windT = 0; o.daze++; o.act = ACT_NONE; audio::punch(true, o.x, o.z); }
-                if (world::collide(p.x, p.z, 0.4f, 0.6f, p.y, qx, qz)) { if (p.flung && p.vx * p.vx + p.vz * p.vz > 9) { p.stateT += 2; fx::dust({p.x, p.y + 1.2f, p.z}); fx::dust({p.x, p.y + 0.5f, p.z}); word({p.x, p.y + 3.4f, p.z}, "CRUNCH!", rgb(255, 140, 60), 3.2f); audio::punch(true, p.x, p.z); shakeCamera(0.12f); p.flung = false; } p.x += qx; p.z += qz; p.vx = -p.vx * 0.3f; p.vz = -p.vz * 0.3f; }
+                if (world::collide(p.x, p.z, 0.4f, 0.6f, p.y, qx, qz)) { if (p.flung && p.vx * p.vx + p.vz * p.vz > 9) { p.stateT += 2; fx::dust({p.x, p.y + 1.2f, p.z}); fx::dust({p.x, p.y + 0.5f, p.z}); audio::punch(true, p.x, p.z); shakeCamera(0.12f); p.flung = false; } p.x += qx; p.z += qz; p.vx = -p.vx * 0.3f; p.vz = -p.vz * 0.3f; }
             }
             p.lie = std::min(1.f, p.lie + dt * 5);
             if (p.state == PED_DOWN && p.stateT <= 0) {
@@ -497,7 +496,7 @@ void update(float dt) {
             if (police::stars() == 0) { p.state = PED_COP_RETURN; break; }
             // CTW ladder on foot: 1 star - nightstick and cuffs; 2+ - they shoot; NOOSE/FIB/army bring SMGs (army: shotguns too)
             int st = police::stars();
-            p.speed = p.unit == 3 ? 5.6f : 6.3f;
+            p.speed = p.unit == 3 ? 6.6f : 7.5f;
             float stop = playerInCar ? 3.2f : 1.9f;
             p.shootT -= dt;
             bool armed = st >= 2 && dp < 26 && weapons::clearShot(p.x, p.z, px, pz, p.y + 2.f);
@@ -623,7 +622,7 @@ void update(float dt) {
                 knock(p, c.vx * 0.9f + (rnd() - 0.5f) * 3, c.vz * 0.9f + (rnd() - 0.5f) * 3, 3 + sp * 0.25f, dead);
                 c.vx *= 0.93f; c.vz *= 0.93f;
                 bool byPlayer = P.car >= 0 && &cars[P.car] == &c;
-                if (byPlayer) {
+                if (byPlayer && !P.passenger) {   // somebody else's driving isn't on you
                     shakeCamera(0.25f);
                     if (p.cop) police::crime(3, 1.0f, p.x, p.z, false);
                     else police::crime(1, 0.4f, p.x, p.z, true);

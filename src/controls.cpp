@@ -61,7 +61,7 @@ void drawPage() {
             else text2D(x + 16, y + 3, "RESET EVERYTHING", 2.1f, t, 255, 0, false);
         }
     }
-    static const char *FIX[] = {"L STICK: MOVE / STEER", "R STICK: AIM", "D-PAD RIGHT: CREW WHEEL", "D-PAD LEFT: TURN CAMERA", "D-PAD UP, HOLD: OUTFIT", "D-PAD DOWN, HOLD: DROP BAG", "SELECT: SIDE JOB IN A WORK VEHICLE"};
+    static const char *FIX[] = {"L STICK: MOVE / STEER", "R STICK: AIM", "D-PAD RIGHT: CREW WHEEL", "D-PAD LEFT: CENTER CAMERA", "D-PAD UP, HOLD: OUTFIT", "D-PAD DOWN, HOLD: DROP BAG", "SELECT: SIDE JOB IN A WORK VEHICLE"};
     for (int i = 0; i < 7; i++) text2D(56 + (i % 3) * 300, 366 + (i / 3) * 24, FIX[i], 1.6f, INK, 255, 0, false);
     text2D(56, 446, "MENUS ALWAYS USE X TO PICK AND CIRCLE TO GO BACK", 1.5f, DIM, 255, 0, false);
     hud::drawPrompt(904, 446, waiting ? "START: CANCEL" : "X: CHANGE", 1.8f, 255, 2, DIM, false);

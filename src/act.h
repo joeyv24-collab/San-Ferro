@@ -16,6 +16,7 @@ struct ByteR {
     const uint8_t *p, *e; bool ok = true;
     template <class T> T get() { T v{}; if (p + sizeof v > e) { ok = false; return v; } memcpy(&v, p, sizeof v); p += sizeof v; return v; }
 };
+namespace act { extern const char *blipName; }
 typedef void (*BlipFn)(float x, float z, RGB c, const char *ch);
 
 namespace act {

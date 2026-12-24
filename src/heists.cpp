@@ -427,10 +427,10 @@ void blips(BlipFn f) {
         Car *c = carById(r.car); if (!c || c->wrecked) continue;
         if (P.car >= 0 && &cars[P.car] == c) continue;
         if (dist(P.x, P.z, c->x, c->z) > (r.tailing ? 400.f : 220.f)) continue;
-        f(c->x, c->z, runColor(r), r.kind == K_MONEY ? "$" : r.kind == K_AMMU ? "*" : "V");
+        act::blipName = "VAN WORTH ROBBING"; f(c->x, c->z, runColor(r), r.kind == K_MONEY ? "$" : r.kind == K_AMMU ? "*" : "V");
     }
     bool want = false; for (auto &r : runs) if (r.state == S_JACKED && r.cargo) want = true;
-    for (auto &l : locks) if (l.ok && want) f(l.x, l.z, rgb(180, 100, 255), "L");
+    for (auto &l : locks) if (l.ok && want) act::blipName = "DROP THE VAN HERE", f(l.x, l.z, rgb(180, 100, 255), "L");
 }
 void stats(char out[][48], int &n) { snprintf(out[n++], 48, "VANS CRACKED %d  TAILS PULLED OFF %d", cracked, tails); }
 bool debug(const char *s) {
