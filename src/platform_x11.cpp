@@ -140,7 +140,7 @@ static std::string savePath(int slot) { const char *p = getenv("SF_SAVE"); std::
 static bool putSave(int slot, const void *d, int n) { std::string p = savePath(slot), t = p + ".new", b = p + ".bak"; FILE *f = fopen(t.c_str(), "wb"); if (!f) return false; const bool ok = (int)fwrite(d, 1, n, f) == n; if (fclose(f) || !ok) return false; remove(b.c_str()); rename(p.c_str(), b.c_str()); return !rename(t.c_str(), p.c_str()); }
 bool plat_write_save_later(int slot, const void *d, int n) { return putSave(slot, d, n); }
 bool plat_write_save(int slot, const void *d, int n) { return putSave(slot, d, n); }
-int plat_read_save(int slot, void *d, int max) { const std::string p = savePath(slot); for (const char *e : {"", ".new", ".bak"}) { FILE *f = fopen((p + e).c_str(), "rb"); if (!f) continue; const int n = (int)fread(d, 1, max, f); fclose(f); if (n >= 4 && !memcmp(d, "SFS", 3)) return n; } return 0; }
+int plat_read_save(int slot, void *d, int max) { const std::string p = savePath(slot); static const char *EXT[3] = {"", ".new", ".bak"}; for (const char *e : EXT) { FILE *f = fopen((p + e).c_str(), "rb"); if (!f) continue; const int n = (int)fread(d, 1, max, f); fclose(f); if (n >= 4 && !memcmp(d, "SFS", 3)) return n; } return 0; }
 void plat_clock(int t[5]) { time_t n = time(0); const tm *q = localtime(&n); t[0] = q->tm_year + 1900; t[1] = q->tm_mon + 1; t[2] = q->tm_mday; t[3] = q->tm_hour; t[4] = q->tm_min; }
 int plat_battery() { return 70; }
 #endif
