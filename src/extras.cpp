@@ -447,8 +447,8 @@ int markers(float *xz, RGB *col, int max) {
 // places the town builder leaves alone
 void spots(BlipFn f) { RGB c = rgb(0, 0, 0); for (auto &d : dumps) f(d.x, d.z, c, ""); for (auto &p : pkgs) f(p.x, p.z, c, ""); for (auto &r : rampages) f(r.x, r.z, c, ""); for (auto &r : races) f(r.x, r.z, c, ""); }
 void blips(BlipFn f) {
-    for (auto &r : races) act::blipName = "STREET RACE", f(r.x, r.z, r.won ? rgb(150, 150, 150) : rgb(255, 120, 40), mi(MI_FLAG));
-    for (auto &r : rampages) if (!r.done && dist(r.x, r.z, P.x, P.z) < 400) act::blipName = "RAMPAGE", f(r.x, r.z, rgb(255, 50, 50), mi(MI_BOOM));
+    for (auto &r : races) act::blipName = "STREET RACE", f(r.x, r.z, r.won ? mkOff(MK_FUN) : mk(MK_FUN), mi(MI_FLAG));
+    for (auto &r : rampages) if (!r.done && dist(r.x, r.z, P.x, P.z) < 400) act::blipName = "RAMPAGE", f(r.x, r.z, mk(MK_FUN), mi(MI_BOOM));
 }
 void drawWorld(float t) {
     MeshBuilder &m = act::mesh();

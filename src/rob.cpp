@@ -270,7 +270,7 @@ static void spawnPeople(int si) {
 bool active() { return robbing; }
 bool hostageHeld() { return hostage >= 0 && hostage < (int)npcs.size() && npcs[hostage].state == N_HOSTAGE; }
 bool consumedTriangle() { return triUsed; }
-int shoutJob() { if (P.car >= 0 || act < 0 || hostageHeld() || !(robbing || (inRoom(stores[act], P.x, P.z) && !P.crouch))) return 0; return robbing ? 2 : armed() ? 1 : 3; }   // what L would do right now: start it, get them down, just yell
+int shoutJob() { if (P.car >= 0 || act < 0 || hostageHeld() || !(robbing || (inRoom(stores[act], P.x, P.z) && !P.crouch))) return 0; return robbing ? 2 : armed() && story::open(story::U_ROB) ? 1 : 3; }   // what L would do right now: start it, get them down, just yell
 bool canShout() { return shoutCool <= 0; }
 float shoutAge(const char *&t) { t = shoutTxt; return sayT > 0 ? 2.2f - sayT : 9.f; }
 void toggleMask() {   // D-PAD UP held, or from the weapons page
@@ -317,7 +317,7 @@ static void arrive() {
     }
 }
 static void startRobbery(const char *line) {
-    if (robbing || act < 0) return;
+    if (robbing || act < 0) return; if (!story::open(story::U_ROB)) { static float said = -99; if (now() - said > 5 || now() < said) showPopup("NOT YET. VAL'S GOT A JOB FOR YOU FIRST"); said = now(); return; }
     quietJob = false; robbing = true; maskedRobbery = maskOn; incognitoUsed = false;
     Store &s = stores[act];
     if (!maskOn) sawFace = true;
@@ -393,7 +393,7 @@ static void updateNpcs(float dt) {
     Store &s = stores[act]; const Layout &L = s.L;
     V3 door = L.at(0, 0.8f), outside = L.at(0, 7);
     bool shout = shoutT > 0;
-    if (shrugT > 0 && robbing && (shrugT -= dt) <= 0 && !npcs.empty() && npcs[0].state == N_HANDSUP) showPopup(shrug());
+    if (shrugT > 0 && robbing && (shrugT -= dt) <= 0 && !npcs.empty() && npcs[0].state == N_HANDSUP && !doug) showPopup(shrug());
     for (int i = 0; i < (int)npcs.size(); i++) {
         Npc &n = npcs[i];
         n.t += dt;
@@ -619,7 +619,7 @@ void update(float dt, const Input &in0) {
         static const char *SH[] = {"GET ON THE FLOOR!", "HANDS WHERE I CAN SEE 'EM!", "MOVE IT, MOVE IT!", "NOBODY TOUCHES A PHONE!"};
         static const char *MILD[] = {"HELLO? ANYBODY?", "SHOP!", "I WANT TO SPEAK TO THE MANAGER", "ARE THESE FRESH?"}; const bool gun = robbing || armed();
         shoutTxt = gun ? SH[rand() % 4] : MILD[rand() % 4]; sayT = 2.2f; if (gun) shoutT = 2.5f; shoutCool = 2.0f; bodyClip(P, "Shout");
-        if (!robbing && armed()) { shoutTxt = "THIS IS A ROBBERY!"; startRobbery("IT'S A ROBBERY. FILL THE BAG"); }
+        if (!robbing && armed() && story::open(story::U_ROB)) { shoutTxt = "THIS IS A ROBBERY!"; startRobbery("IT'S A ROBBERY. FILL THE BAG"); }
         if (gun) for (auto &n : npcs) if ((n.state == N_FLEE || n.state == N_IDLE) && n.role == R_CUSTOMER && dist(n.x, n.z, P.x, P.z) < 14 && inRoom(s, n.x, n.z, 0.5f)) { n.state = N_DOWN; n.t = 0; }
     }
     // hostage: square next to someone cowering
@@ -694,10 +694,10 @@ void update(float dt, const Input &in0) {
         for (int k = 0; k < 3; k++) { V3 dpos = L.at((k - 1) * 5.0f - 0.5f, -8.9f); if (!s.drawerTaken[k] && dist(P.x, P.z, dpos.x, dpos.z) < 1.6f) { what = 3; idx = k; txt = "HOLD TRIANGLE: EMPTY THE DRAWER"; need = 1.8f; } }
         for (int k = 0; k < 3; k++) { V3 tp = L.at(4.8f + k * 2.2f, -18.0f); if (!s.trolleyTaken[k] && dist(P.x, P.z, tp.x, tp.z) < 1.5f) { what = 4; idx = k; txt = "HOLD TRIANGLE: BAG THE VAULT CASH"; need = 3.0f; } }
     }
-    if (what < 0 && corner(L.type) && !robbing && now() >= s.closedUntil && P.aimT <= 0 && dist(P.x, P.z, reg.x, reg.z) < 2.6f && !npcs.empty() && npcs[0].state == N_IDLE) {
-        what = 5; txt = armed() ? "TRIANGLE: SHOP   OR AIM AT THE CLERK" : "TRIANGLE: SHOP";   // shopping with a gun out: this is San Ferro
+    const bool may = story::open(story::U_ROB); if (what < 0 && corner(L.type) && !robbing && now() >= s.closedUntil && P.aimT <= 0 && dist(P.x, P.z, reg.x, reg.z) < 2.6f && !npcs.empty() && npcs[0].state == N_IDLE) {
+        what = 5; txt = armed() && may ? "TRIANGLE: SHOP   OR AIM AT THE CLERK" : "TRIANGLE: SHOP";   // shopping with a gun out: this is San Ferro
     }
-    if (!txt && !robbing && armed() && !npcs.empty() && npcs[0].state == N_IDLE) txt = L.type == BANK ? "AIM AT A TELLER TO START" : "AIM AT THE CLERK TO START";
+    if (!txt && may && !robbing && armed() && !npcs.empty() && npcs[0].state == N_IDLE) txt = L.type == BANK ? "AIM AT A TELLER TO START" : "AIM AT THE CLERK TO START";
     if (txt && !sleepy) promptTxt = txt;
     if (what < 0) { holdT = 0; holdWhat = -1; return; }
     if (what != holdWhat || idx != holdIdx) { holdT = 0; holdWhat = what; holdIdx = idx; }
@@ -832,11 +832,11 @@ int bankCash() {
 bool blip(int i, float &x, float &z, RGB &c, const char *&ch) {
     int n = (int)stores.size();
     if (i < 0 || i >= n + (int)fences.size()) return false;
-    if (i >= n) { x = fences[i - n].x; z = fences[i - n].z; c = rgb(255, 255, 255); ch = mi(MI_FENCE); return true; }
+    if (i >= n) { x = fences[i - n].x; z = fences[i - n].z; c = mk(MK_SELL); ch = mi(MI_FENCE); return true; }
     Store &s = stores[i];
     x = s.L.x; z = s.L.z;
     bool vault = vaultOpenNow(s);
-    c = now() < s.closedUntil ? rgb(120, 120, 120) : (vault && fmodf(minutes, 2.f) < 1 ? rgb(255, 220, 60) : TYPE_COL[s.L.type]);
+    c = now() < s.closedUntil ? mkOff(MK_EARN) : vault && fmodf(minutes, 2.f) < 1 ? mk(MK_YOURS) : mk(MK_EARN);   // the vault standing open: it flashes
     static const int IC[NTYPES] = {MI_GAS, MI_BASKET, MI_PAWN, MI_GEM, MI_BANK}; ch = mi(IC[s.L.type]);
     return true;
 }
@@ -850,6 +850,8 @@ void look(Look &o) {
     memset(&o, 0, sizeof o); o.type = -1; o.armed = armed(); o.robbing = robbing; o.hostage = hostageHeld(); o.clean = cleanJobs; o.clicks = crackStep; o.cracking = cracking; o.picking = picking; o.till = regState; if (act < 0) return;
     const Store &s = stores[act]; o.near = true; o.type = s.L.type; o.inside = P.car < 0 && inRoom(s, P.x, P.z); o.safeOpen = s.safeOpen; o.alarmOff = s.alarmOff; o.tapes = s.tapeGone; o.backOpen = s.backOpen; for (int k = 0; k < 3; k++) o.drawers += s.drawerTaken[k]; V3 p; o.atSafe = o.inside && !s.safeOpen && point(PT_SAFE, 0, p) && dist(P.x, P.z, p.x, p.z) < 2.2f;
 }
+bool doug = false; bool clerkDead() { return act >= 0 && !npcs.empty() && npcs[0].role == R_CLERK && npcs[0].state == N_DEAD; }
+void fresh(int i) { if (i < 0 || i >= (int)stores.size()) return; Store &s = stores[i]; s.closedUntil = -1; s.safeOpen = s.alarmOff = s.tapeGone = false; s.camAlive = true; if (act == i) { act = -1; npcs.clear(); } }   // morning again
 bool openNow(int i) { return i >= 0 && i < (int)stores.size() && now() >= stores[i].closedUntil; }
 bool point(int what, int n, V3 &p) {
     if (act < 0) return false; const Store &s = stores[act]; const Layout &L = s.L; const float hw = L.w / 2; auto one = [&](V3 q, float up) { if (n) return false; p = q; p.y = L.floorY + up; return true; };

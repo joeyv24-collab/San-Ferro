@@ -152,8 +152,8 @@ void drawWorld(float t) {
 }
 void blips(BlipFn f) {
     float x, z;
-    if (nearestATM(P.x, P.z, x, z)) act::blipName = "CASH MACHINE", f(x, z, rgb(80, 230, 120), mi(MI_CARD));
-    for (auto &p : piles) act::blipName = "DROPPED CASH", f(p.x, p.z, rgb(140, 255, 140), mi(MI_CASH));
+    if (nearestATM(P.x, P.z, x, z)) act::blipName = "CASH MACHINE", f(x, z, mk(MK_YOURS), mi(MI_CARD));
+    for (auto &p : piles) act::blipName = "DROPPED CASH", f(p.x, p.z, mk(MK_YOURS), mi(MI_CASH));
 }
 
 // ---------------------------------------------------------------- VENMOO

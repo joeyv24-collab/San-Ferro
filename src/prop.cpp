@@ -214,8 +214,8 @@ bool peek(int slot, Peek &p) {
     p.district = -1; p.pct = -1; if (label(file, n, l)) { p.seq = l.seq; p.bank = l.bank; p.who = l.who % econ::CREW; p.cat = l.cat; p.pct = l.pct; p.district = l.district; p.learnt = l.learnt; p.when[0] = l.year; p.when[1] = l.mon; p.when[2] = l.d; p.when[3] = l.h; p.when[4] = l.m; } return true;
 }
 int newest() { int b = -1; uint32_t bs = 0, ms = 0; for (int i = 1; i <= SLOTS; i++) { Peek p; const int k = i % SLOTS; if (!peek(k, p)) continue; seq = std::max(seq, p.seq); if (b < 0 || p.seq > bs) { b = k; bs = p.seq; } if (k && p.seq >= ms) { ms = p.seq; mySlot = k; } } return b; }   // whichever was written last, yours or the autosave
-static float sinceSave = 0; float savedT = 0;
-bool save(int h, int slot) { lastH = h; const std::vector<uint8_t> d = boxed(h); if (!plat_write_save(slot, d.data(), (int)d.size())) return false; sinceSave = 0; if (slot) mySlot = slot; else savedT = 2.2f; return true; }
+static float sinceSave = 0; float savedT = 0; int written = 0;   // written: saves she asked for herself
+bool save(int h, int slot) { lastH = h; const std::vector<uint8_t> d = boxed(h); if (!plat_write_save(slot, d.data(), (int)d.size())) return false; sinceSave = 0; if (slot) { mySlot = slot; written++; } else savedT = 2.2f; return true; }
 // Nothing's saved out on the street: that's what makes the walk home worth something. The autosave writes itself as you come in the door of a safehouse
 // and again as you go out; your own slots are on the couch.
 void autosave(int h) { lastH = h; const std::vector<uint8_t> d = boxed(h); if (plat_write_save_later(0, d.data(), (int)d.size())) { sinceSave = 0; savedT = 2.6f; if (getenv("SF_LOG")) { printf("AUTOSAVE %d bytes\n", (int)d.size()); fflush(stdout); } } }

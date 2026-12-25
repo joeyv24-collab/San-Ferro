@@ -28,9 +28,9 @@ static float mapX, mapZ;   // PDA map cursor
 static float mapK = 0.36f, mapWant = 0.36f; static int mapPin = -1;   // zoom, 0 the whole city .. 1 street by street, and the icon you're on
 static void propInput(uint32_t p); static void pinsUpdate(); static void mapInput(const Input &in); static float mapPx();
 static char note[64]; static float noteT;
-static const char *TABS[] = {"MAP", "TEXTS", "TRADE", "MONEY", "PROPERTY", "STATS", "CONTROLS", "HOW TO", "WEB"};
+static const char *TABS[] = {"MAP", "TEXTS", "TRADE", "MONEY", "PROPERTY", "STATS", "CONTROLS", "HOW TO", "WEB", "STORY"};
 static float animT, openT, selY = -1, selTY, selX, selW, selH = 30; static int selFrame, frameNo;
-static const int NTABS = 9; static const float TABW = 101.5f; enum { WEB = 8 }; static const int AT[NTABS] = {0, 1, 2, 8, 3, 4, 5, 6, 7};   // the order they sit in along the top
+static const int NTABS = 10; enum { WEB = 8, STORYTAB = 9 }; static const int AT[NTABS] = {0, 9, 1, 2, 8, 3, 4, 5, 6, 7};   // the order they sit in along the top
 static int place(int t) { for (int i = 0; i < NTABS; i++) if (AT[i] == t) return i; return 0; }
 void setTab(int t) { tab = t < 0 ? 0 : t % NTABS; cur = 0; }
 
@@ -49,7 +49,7 @@ void openBuyHouse(int h) { open(BUYHOUSE, h); }
 void openGarage(int h) { open(GARAGE, h); }
 void openSpray() { open(SPRAY, 0); }
 static bool venmoo = false; static int vBought = 0, vSold = 0;   // VENMOO: deals straight from/to the bank (2% fee, leaves a paper trail)
-void openTrade(int d) { open(TRADE, d); tradeValue = 0; venmoo = false; vBought = vSold = 0; }
+void openTrade(int d) { open(TRADE, d); if (story::tradeRow() >= 0) cur = story::tradeRow(); tradeValue = 0; venmoo = false; vBought = vSold = 0; }
 void openDealership() { open(DEALER_SHOP, 0); shopColor = 0; }
 static uint32_t trunkCar;
 static int bagMate = -1;   // >= 0: the TRUNK screen is swapping bags with this crew member instead of a car
@@ -88,6 +88,7 @@ void update(const Input &in) {
         controls::leave();
         if (tab == 7 && guide::menu(in)) { close(); break; }
         if (tab == WEB && web::menu(in)) break;
+        if (tab == STORYTAB && story::menu(in)) { close(); break; }
         if (p & B_START || back) { close(); break; }
         if (p & (B_R | B_L)) audio::ui(3);
         if (p & B_R) tab = AT[(place(tab) + 1) % NTABS];
@@ -348,7 +349,7 @@ void draw() {
             ledger::drawPage(34, 84, 892, 388); hud::drawPrompt(936, 512, "DPAD: OTHER WEEKS", 1.8f, 255, 2);
         } else if (tab == 4) { drawProperty();
         } else if (tab == 5) { drawStats();
-        } else if (tab == WEB) web::drawPage(); else if (tab == 7) guide::drawPage();
+        } else if (tab == WEB) web::drawPage(); else if (tab == STORYTAB) story::drawPage(); else if (tab == 7) guide::drawPage();
         else controls::drawPage();
     } else sheets();
     if (noteT > 0) {

@@ -304,7 +304,7 @@ bool save(int house, int slot);   // slot 0: the autosave's, 1 and up: yours
 enum { SLOTS = 9 };
 struct Peek { bool used; int money, bank, day, who, house, district, cat, pct, bytes; float minutes; uint32_t seq; int when[5]; uint32_t learnt; };   // the label on the box
 bool peek(int slot, Peek &p); int newest(); int progress(); extern int mySlot;   // the slot you last used yourself
-void autosave(int house); void tick(float realDt); int minutesOut(); extern float savedT;   // savedT: show the little disk
+void autosave(int house); void tick(float realDt); int minutesOut(); extern int written; extern float savedT;   // savedT: show the little disk
 bool load(int slot);
 int lastHouse();
 }
@@ -434,7 +434,7 @@ void debugCode(); void debugStores();
 int count();
 struct Look { bool near, inside, armed, robbing, hostage, safeOpen, cracking, alarmOff, tapes, backOpen, picking, atSafe; int type, till, clicks, clean, drawers; };   // how it's going, for the lessons
 enum { PT_CLERK, PT_HOSTAGE, PT_TILL, PT_ALARM, PT_DESK, PT_BACK, PT_SAFE, PT_DOOR, PT_GUARD, PT_DRAWER };
-void look(Look &o); bool point(int what, int n, V3 &p); bool openNow(int store);   // point: where the n-th of them is
+void look(Look &o); bool point(int what, int n, V3 &p); bool openNow(int store); void fresh(int store); bool clerkDead(); extern bool doug;   // doug: tonight he does the talking (story.cpp). point: where the n-th of them is
 // armoured truck deliveries (heists.cpp drives the real truck): the vault is open while it's parked out front
 bool crewWaitSpot(float &lx, float &lz);
 bool crewLootSpot(float x, float z, float &lx, float &lz, int &kind, int &idx);   // nearest thing a partner can bag
@@ -471,9 +471,10 @@ int product(int g);                                         // the good a gang m
 }
 // ------------------------------------------------ the crew (phase 5)
 namespace crew { void debugSwap(int t); }
+namespace story { enum { U_ROB, U_DEAL }; bool open(int what); void sold(int n); }   // has the story got that far yet? and: that much not-oregano just went
 namespace controls { void apply(Input &in, float dt); uint32_t phys(uint32_t job); const char *label(uint32_t job, bool driving); bool sprintToggles(); void glyphs(bool game); }
 namespace guide {   // HOW TO: every racket in town, a step at a time (guide.cpp)
-extern uint32_t done, offered; int count(); bool on(); void start(int lesson); void watch(); void update(const Input &in, float dt); void draw(); bool menu(const Input &in); void drawPage(); bool debug(const char *s);
+extern uint32_t done, offered; int count(); bool on(); void start(int lesson); void watch(); void card(const char *name, RGB c, int key, const char *t, int k, int n, int state, float slide, float skip, const char *foot); void arrow(V3 p, RGB c, float t); void update(const Input &in, float dt); void draw(); bool menu(const Input &in); void drawPage(); bool debug(const char *s);
 }
 namespace flow { float boost(const Car &c); bool active(); }
 namespace tutorial { bool cardUp(); extern unsigned mask; bool finished(); void update(const Input &in, float dt); void draw(); }

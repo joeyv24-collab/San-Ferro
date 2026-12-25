@@ -10,3 +10,10 @@ void miAdd(VtxVec &out, int icon, float cx, float cy, float size, RGB c, uint8_t
 void miSolid(VtxVec &v, size_t from);                                         // plain shapes in the same batch: everything added since 'from'
 void miDraw(VtxVec &v);                                                      // draws the batch and empties it
 inline RGB miInk(RGB on) { return on.r * 3 + on.g * 6 + on.b > 900 ? rgb(26, 21, 18) : rgb(255, 255, 255); }   // dark on bright, white on dark
+
+// What an icon's colour means, on both maps: what the place is FOR. The picture says which kind of place it is.
+enum MapKey { MK_STORY, MK_EARN, MK_DEAL, MK_SELL, MK_SPEND, MK_FUN, MK_YOURS, MK_TROUBLE, MK_COUNT };
+RGB mk(int key);        // its colour
+RGB mkOff(int key);     // the same, asleep: shut for now, robbed lately, nothing to collect yet
+int mkOf(RGB c);        // and back again: which group a colour is, or -1 (somebody, or a flag)
+const char *mkName(int key);

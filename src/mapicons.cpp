@@ -19,3 +19,9 @@ void miAdd(VtxVec &v, int k, float cx, float cy, float size, RGB c, uint8_t a) {
 }
 void miSolid(VtxVec &v, size_t from) { for (size_t i = from; i < v.size(); i++) v[i].u = v[i].v = 248 / 256.f; }
 void miDraw(VtxVec &v) { if (v.empty()) return; glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, tex()); drawArrays(v.data(), (int)v.size()); glDisable(GL_TEXTURE_2D); v.clear(); }
+
+static const RGB KEY[MK_COUNT] = {{255, 98, 36}, {255, 206, 44}, {88, 214, 92}, {178, 116, 255}, {58, 154, 255}, {255, 112, 184}, {252, 248, 238}, {206, 26, 46}};   // story, earn, deal, sell, spend, fun, yours, trouble
+RGB mk(int k) { return KEY[k]; }
+RGB mkOff(int k) { const RGB c = KEY[k]; auto f = [](int v, int g) { return (uint8_t)(g * 0.62f + v * 0.30f); }; return {f(c.r, 104), f(c.g, 100), f(c.b, 106)}; }
+int mkOf(RGB c) { for (int i = 0; i < MK_COUNT; i++) for (const RGB &q : {KEY[i], mkOff(i)}) if (q.r == c.r && q.g == c.g && q.b == c.b) return i; return -1; }
+const char *mkName(int k) { static const char *N[MK_COUNT] = {"STORY", "EARN", "DEAL", "SELL", "SPEND", "FUN", "YOURS", "TROUBLE"}; return k < 0 || k >= MK_COUNT ? "" : N[k]; }

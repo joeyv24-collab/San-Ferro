@@ -360,3 +360,9 @@ Everything in the city that scored 8 or lower got another go.
 274. **Small things everywhere else down there,** so the south's as full as the north.
 275. **Kirby's got her own model.** Hers, with her own bones: she walks, runs, sits, loafs, rolls over, pounces and swipes, and goes from any of those into any other. Her head follows things, she blinks, her ears twitch. The one in the car's back window matches.
 276. **Busy streets are lighter to draw.** The city's cut into smaller pieces, so less of what's off the screen gets worked on, and sides of things nobody can ever see aren't built. The worst spots went from 72,000 triangles to 48,000, and the whole map's lower than before all this was added.
+277. The story has started: three missions you can play, LAST CALL (fight, drive, save), STARTER STORE (hold up a 25/8) and SPECIAL BLEND (sell to a dealer, then a better one). Steps on a card, arrows over what they mean, a goal line up top, passed and failed screens, and trying again costs nothing.
+278. Four new scenes and three rewritten, in pixel art: Auntie Mo and Doug, the Lucky Bowl kitchen, a 25/8, the end of the pier, the Homeli app and a box of oregano. The placeholder sister isn't in any of them.
+279. A STORY page on the phone: chapter one, who gives you what, what it opens, X to be taken there. SQUARE switches the city between all open and opened by the story.
+280. The Pink Pelican and Lucky Bowl are real buildings now. Home is the blue door next to Lucky Bowl, up the stairs.
+281. Every map icon has a colour for what the place is for: story, earn, deal, sell, spend, fun, yours, trouble. There's a key under the map, and SELECT or a tap shows one kind at a time. The card says which kind you're on.
+282. New games open on LAST CALL, at ten to three in the morning.

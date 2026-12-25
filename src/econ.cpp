@@ -113,7 +113,7 @@ static Mail *tipFor(int d, int g, bool cheap) {
 }
 float glut[NDEALERS]; int glutDay = 0;
 static void clearGlut() { if (glutDay > day) glutDay = day; for (; glutDay < day; glutDay++) for (float &g : glut) g = std::max(0.f, g - 20); }
-void soldHome(int d, int n) { clearGlut(); if (d >= 0 && d < NDEALERS) glut[d] += n; }
+void soldHome(int d, int n) { story::sold(n); clearGlut(); if (d >= 0 && d < NDEALERS) glut[d] += n; }
 int sellPrice(int d, int g) {
     if (fenceGood(g) || g >= G_WEED) return 0;
     const Dealer &dl = dealers[d];

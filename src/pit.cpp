@@ -54,7 +54,7 @@ bool update(float dt, const Input &in) {
 }
 void onKill(float x, float z) { if (st == FIGHT && fabsf(x - sx) < 24 && fabsf(z - sz) < 24) { kills++; cheer = std::min(1.f, cheer + 0.34f); if (kills % 6 == 0) audio::arena(rnd() < 0.5f ? 0 : 1); } }
 const char *prompt() { if (st == OFF && found && P.car < 0 && fabsf(P.x - sx) < 3 && fabsf(P.z - sz - MIDZ) < 3) { static char b[48]; if (best_) snprintf(b, sizeof b, "TRIANGLE: FIGHT NIGHT. YOUR BEST: ROUND %d", best_); else snprintf(b, sizeof b, "TRIANGLE: FIGHT NIGHT"); return b; } return 0; }
-void blips(BlipFn f) { if (site() && st == OFF) { act::blipName = "FIGHT NIGHT"; f(sx, sz + MIDZ, rgb(255, 90, 130), mi(MI_SKULL)); } }
+void blips(BlipFn f) { if (site() && st == OFF) { act::blipName = "FIGHT NIGHT"; f(sx, sz + MIDZ, mk(MK_FUN), mi(MI_SKULL)); } }
 void hud() {
     if (st == OFF) return; char b[64], c[64]; const float cx = SCREEN_W / 2; snprintf(b, sizeof b, "WAVE %d", wave); snprintf(c, sizeof c, "POT $%d", pot); const float w0 = textWidth(b, 3.2f), w1 = textWidth(c, 2.4f), w = w0 + w1 + 74; hud::slant2D(cx - w / 2 - 3, 9, w + 6, 46, 10, hud::INK, 235); hud::slant2D(cx - w / 2, 12, w0 + 40, 40, 9, rgb(206, 52, 44), 245); hud::slant2D(cx - w / 2 + w0 + 36, 12, w1 + 38, 40, 9, rgb(44, 36, 34), 245); hud::comicText(cx - w / 2 + 18, 19, b, 3.2f, rgb(255, 255, 255), 255, 0.12f, false); text2D(cx - w / 2 + w0 + 54, 23, c, 2.4f, rgb(150, 240, 120), 255, 0.08f, false);
     if (st == FIGHT) { snprintf(b, sizeof b, "%d TO GO", left_ + queued); text2D(cx + w / 2 + 12, 24, b, 2.0f, hud::INK, 255, 0.1f, false); text2D(cx + w / 2 + 10, 22, b, 2.0f, rgb(255, 230, 140), 255, 0.1f, false); }

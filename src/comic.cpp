@@ -7,18 +7,18 @@
 #include "platform.h"
 
 namespace comic {
-enum { NEATO, NYX, NEXA, RICHIE, STRANGER, CAP = -1, END = -9 };   // CAP: a caption box in the corner of the frame
+enum { NEATO, NYX, NEXA, RICHIE, STRANGER, VAL, MO, DOUG, CAP = -1, END = -9 };   // CAP: a caption box in the corner of the frame. STRANGER is Val before anybody's asked her name
 enum { FULL, LEFT, RIGHT };
 enum { BURST = 1, ALARM = 2, TITLE = 4 };
-enum { NEATO_A, NEATO_B, NYX_A, NYX_B, NEXA_A, NEXA_B, RICHIE_A, RICHIE_B, NEWGIRL, NPIC };   // A: how they usually are. B: when it all goes wrong
-static const char *PIC[NPIC] = {"neato_a", "neato_b", "nyx_a", "nyx_b", "nexa_a", "nexa_b", "richie_a", "richie_b", "newgirl"}; static const int WHO[NPIC] = {NEATO, NEATO, NYX, NYX, NEXA, NEXA, RICHIE, RICHIE, STRANGER};
+enum { NEATO_A, NEATO_B, NYX_A, NYX_B, RICHIE_A, RICHIE_B, NEWGIRL, VAL_A, MO_A, MO_B, DOUG_A, NPIC };   // A: how they usually are. B: when it all goes wrong
+static const char *PIC[NPIC] = {"neato_a", "neato_b", "nyx_a", "nyx_b", "richie_a", "richie_b", "newgirl", "newgirl", "mo_a", "mo_b", "doug"}; static const int WHO[NPIC] = {NEATO, NEATO, NYX, NYX, RICHIE, RICHIE, STRANGER, VAL, MO, MO, DOUG};
 struct Cast { int pic, x, y; bool flip; };   // x: middle, y: top, in drawn pixels (the screen is 240 x 136). pic -1 ends the list
 struct Panel { int page, lay; const char *room; int pan; const char *front; int fx; Cast a[4]; };   // pan: how far along the room we're looking. front: what stands before them
 struct Line { int panel, who; const char *text; };
 struct Scene { const Panel *p; const Line *l; };
 #define NOBODY {-1, 0, 0, false}
 
-// ---------------------------------------------------------------- LAST CALL: how they lost their jobs
+// ---------------------------------------------------------------- 0, LAST CALL: how they lost their jobs. The fight's out the front, straight after
 static const Panel P0[] = {
     {0, FULL, "street", 0, 0, 0, {NOBODY}},
     {1, LEFT, "bar", 26, 0, 0, {{RICHIE_A, 74, 2, false}, NOBODY}},
@@ -27,8 +27,9 @@ static const Panel P0[] = {
     {2, RIGHT, "door", -46, 0, 0, {{NEWGIRL, 178, 3, false}, NOBODY}},
     {3, FULL, "alarm", 14, 0, BURST | ALARM, {{RICHIE_B, 120, 3, false}, {NEATO_B, 38, 14, true}, {NYX_B, 206, 14, false}, NOBODY}},
     {4, FULL, "street", 6, 0, 0, {{NEATO_A, 74, 6, true}, {NYX_A, 168, 6, true}, NOBODY}},
-    {5, FULL, "street", 26, 0, 0, {{NEATO_A, 68, 6, true}, {NEXA_B, 172, -14, true}, NOBODY}},
-    {6, FULL, "skyline", 8, 0, TITLE, {{NYX_A, 48, 3, false}, {NEXA_A, 192, -21, false}, {NEATO_A, 120, 2, false}, NOBODY}}};
+    {5, LEFT, "street", 30, 0, 0, {{RICHIE_B, 66, 6, false}, NOBODY}},
+    {5, RIGHT, "street", -60, 0, 0, {{NYX_B, 176, 8, false}, NOBODY}},
+    {6, FULL, "street", 22, 0, 0, {{NEATO_A, 96, 6, true}, NOBODY}}};
 static const Line L0[] = {
     {0, CAP, "The Pink Pelican. Pier Row. 2:40 a.m."},
     {1, RICHIE, "Neato. Neato. What did we say about smiling?"},
@@ -44,31 +45,106 @@ static const Line L0[] = {
     {5, RICHIE, "You're fired! Both of you! And her! Whoever she is!"},
     {6, NEATO, "We just lost our jobs."},
     {6, NYX, "We worked for tips in a building with one toilet. I'm fine."},
-    {7, NEXA, "I leave you two alone for one shift."},
-    {7, NEATO, "Rent's due, Nexa. All of it. What do we do now?"},
-    {8, NEXA, "Something that pays better."}, {0, END, 0}};
-// ---------------------------------------------------------------- the first grow house
+    {7, RICHIE, "Nobody leaves till I've got my safe back! Boys! Shake them till they rattle!"},
+    {8, NYX, "He's got BOYS? Since when has he got boys?"},
+    {9, NEATO, "He's got two of them. And one yellow car, with the keys in it."}, {0, END, 0}};
+// ---------------------------------------------------------------- 1, the first grow house
 static const Panel P1[] = {
     {0, FULL, "grow", 10, 0, 0, {{NYX_B, 168, 5, false}, {NEATO_A, 70, 5, true}, NOBODY}},
-    {1, LEFT, "grow", 28, 0, 0, {{NEXA_B, 62, -14, false}, NOBODY}},
+    {1, LEFT, "grow", 28, 0, 0, {{MO_A, 70, -4, false}, NOBODY}},
     {1, RIGHT, "grow", 0, 0, 0, {{NYX_B, 180, 5, false}, NOBODY}}};
 static const Line L1[] = {
     {0, NYX, "It smells like a skunk's birthday in here."},
     {0, NEATO, "That's the smell of rent."},
-    {1, NEXA, "We trim it, we bag it, we sell it. We do not sample it. Nyx."},
+    {1, MO, "You trim it, you bag it, you sell it. You do not sample it. Nyx."},
     {2, NYX, "I did ONE thing ONE time."}, {0, END, 0}};
-// ---------------------------------------------------------------- the first lab
+// ---------------------------------------------------------------- 2, the first lab
 static const Panel P2[] = {
-    {0, FULL, "lab", 0, 0, 0, {{NEXA_B, 104, -14, false}, NOBODY}},
+    {0, FULL, "lab", 0, 0, 0, {{VAL_A, 104, 4, false}, NOBODY}},
     {1, LEFT, "lab", 0, 0, 0, {{NYX_B, 66, 5, true}, NOBODY}},
     {1, RIGHT, "lab", -14, "flamingo", 0, {{NEATO_A, 158, 5, true}, NOBODY}},
-    {2, FULL, "lab", 26, "flamingo", 0, {{NEXA_A, 110, -14, false}, NOBODY}}};
+    {2, FULL, "lab", 26, "flamingo", 0, {{VAL_A, 110, 4, false}, NOBODY}}};
 static const Line L2[] = {
-    {0, NEXA, "Nobody touches anything. Nobody licks anything."},
+    {0, VAL, "Nobody touches anything. Nobody licks anything."},
     {1, NYX, "Why did you look at ME?"},
     {2, NEATO, "Why is there a flamingo?"},
-    {3, NEXA, "...Ventilation."}, {0, END, 0}};
-static const Scene SC[] = {{P0, L0}, {P1, L1}, {P2, L2}}; static const int NSC = 3;
+    {3, VAL, "...Ventilation."}, {0, END, 0}};
+// ---------------------------------------------------------------- 3, the end of the first night: what all of this is for
+static const Panel P3[] = {
+    {0, FULL, "kitchen", 0, 0, 0, {NOBODY}},
+    {1, LEFT, "kitchen", 24, 0, 0, {{MO_A, 72, -4, false}, NOBODY}},
+    {1, RIGHT, "kitchen", -70, 0, 0, {{NYX_A, 176, 4, true}, NOBODY}},
+    {2, FULL, "homeli_a", 8, 0, 0, {NOBODY}},
+    {3, LEFT, "kitchen", 10, 0, 0, {{NEATO_B, 64, 6, true}, NOBODY}},
+    {3, RIGHT, "kitchen", -90, 0, 0, {{MO_B, 176, -2, false}, NOBODY}},
+    {4, FULL, "homeli_b", 8, 0, BURST, {NOBODY}},
+    {5, FULL, "kitchen", 8, 0, 0, {{MO_B, 120, -2, false}, {NEATO_A, 34, 14, true}, {NYX_B, 208, 14, false}, NOBODY}},
+    {6, FULL, "skyline", 8, 0, TITLE, {{NYX_A, 58, 3, false}, {NEATO_A, 180, 2, false}, NOBODY}}};
+static const Line L3[] = {
+    {0, CAP, "Lucky Bowl. Downstairs from home. 3:30 a.m."},
+    {1, MO, "You're early. You're never early. Who got fired?"},
+    {2, NYX, "\"Fired\" is a strong word, Auntie Mo."},
+    {1, MO, "Sit. Eat. Then tell me why our house is on my phone."},
+    {3, CAP, "It's an app. It's called Homeli."},
+    {4, NEATO, "One point one MILLION? For HERE?"},
+    {5, MO, "Don't look at it again. It goes up when you look at it."},
+    {4, NEATO, "That's ridiculous. That's not how anything w--"},
+    {6, CAP, "You looked."},
+    {7, MO, "What did I JUST say?"},
+    {7, NEATO, "So we need a million dollars. Before anybody else looks."},
+    {7, NYX, "How do you make a million dollars in this town?"},
+    {8, NEATO, "Same way everybody else did."}, {0, END, 0}};
+// ---------------------------------------------------------------- 4, STARTER STORE: the new girl gets in touch
+static const Panel P4[] = {
+    {0, FULL, "pier", 0, 0, 0, {NOBODY}},
+    {1, LEFT, "pier", 10, 0, 0, {{NEATO_A, 66, 6, true}, NOBODY}},
+    {1, RIGHT, "pier", -60, 0, 0, {{NEWGIRL, 178, 3, false}, NOBODY}},
+    {2, FULL, "pier", 14, 0, 0, {{NYX_B, 58, 8, true}, {NEWGIRL, 172, 3, false}, NOBODY}},
+    {3, LEFT, "store", 0, 0, 0, {NOBODY}},
+    {3, RIGHT, "pier", -60, 0, 0, {{VAL_A, 178, 3, false}, NOBODY}},
+    {4, FULL, "pier", 6, 0, 0, {{NEATO_A, 70, 6, true}, {VAL_A, 172, 3, false}, NOBODY}}};
+static const Line L4[] = {
+    {0, CAP, "Pier Row. The text said to come alone, so they both came."},
+    {1, NEATO, "You got us fired."},
+    {2, STRANGER, "Yes. Here's your half of the safe."},
+    {1, NEATO, "This is a sandwich."},
+    {2, STRANGER, "It was a very disappointing safe."},
+    {3, NYX, "Do you have a NAME, or do we just keep pointing?"},
+    {3, STRANGER, "Val."},
+    {4, CAP, "The 25/8, up the road."},
+    {5, VAL, "One clerk. One till. No guard. It's a starter store."},
+    {6, NEATO, "What's the catch?"},
+    {6, VAL, "He's friendly."},
+    {6, NEATO, "How is that a catch?"},
+    {6, VAL, "You'll see."}, {0, END, 0}};
+// ---------------------------------------------------------------- 5, and afterwards
+static const Panel P5[] = {
+    {0, FULL, "store", 0, 0, 0, {{DOUG_A, 120, 3, false}, NOBODY}},
+    {1, FULL, "store", 20, 0, BURST, {{DOUG_A, 120, 1, false}, NOBODY}}};
+static const Line L5[] = {
+    {0, CAP, "Meanwhile, back at the 25/8."},
+    {0, DOUG, "Mom? Mom! Guess what! No, bigger!"},
+    {1, DOUG, "I got ROBBED!"},
+    {1, DOUG, "They were LOVELY!"}, {0, END, 0}};
+// ---------------------------------------------------------------- 6, SPECIAL BLEND: a delivery
+static const Panel P6[] = {
+    {0, FULL, "kitchen", 0, "carton", 0, {{MO_A, 150, -4, false}, NOBODY}},
+    {1, LEFT, "kitchen", 8, 0, 0, {{NYX_A, 60, 4, false}, NOBODY}},
+    {1, RIGHT, "kitchen", -80, 0, 0, {{MO_A, 178, -4, false}, NOBODY}},
+    {2, FULL, "kitchen", 14, "carton", BURST, {{NEATO_B, 120, 8, false}, NOBODY}},
+    {3, LEFT, "kitchen", 24, 0, 0, {{MO_A, 72, -4, false}, NOBODY}},
+    {3, RIGHT, "kitchen", -60, 0, 0, {{NYX_B, 178, 6, false}, NOBODY}},
+    {4, FULL, "kitchen", 10, "carton", 0, {{MO_B, 158, -2, false}, NOBODY}}};
+static const Line L6[] = {
+    {0, MO, "I ordered oregano."},
+    {1, NYX, "Auntie Mo. That's not oregano."},
+    {2, MO, "I know what it is. I put it in Tuesday's soup."},
+    {3, NEATO, "You put it in the SOUP?"},
+    {4, MO, "Best Tuesday we ever had. Nobody left. A man cried about a spoon."},
+    {5, NYX, "I had two bowls on Tuesday!"},
+    {4, MO, "You had five. You told the fridge it was brave."},
+    {6, MO, "Now get it out of my kitchen. And get a good price. I'm old, I'm not stupid."}, {0, END, 0}};
+static const Scene SC[] = {{P0, L0}, {P1, L1}, {P2, L2}, {P3, L3}, {P4, L4}, {P5, L5}, {P6, L6}}; static const int NSC = sizeof SC / sizeof SC[0];
 
 static uint32_t seen_ = 0; static int cur = -1, li = 0, page = -1; static float lt = 0, T = 0, pt[12] = {0}, closing = 0; static bool shown[12] = {false}; static void (*after)() = 0; static bool autoOn = true; static char cap[96] = "";
 bool active() { return cur >= 0; } bool seen(int s) { return seen_ >> s & 1; } void autoStart(bool on) { autoOn = on; }
@@ -78,6 +154,7 @@ static void step() {   // put the current line's frame on the page
     if (!shown[p]) { shown[p] = true; pt[p] = 0; audio::ui(1); if (pn(p).fx & BURST) audio::ui(2); } if (l.who == CAP) snprintf(cap, sizeof cap, "%s", l.text);
 }
 void play(int s, void (*fn)()) { cur = s; li = 0; page = -1; T = closing = 0; after = fn; seen_ |= 1u << s; step(); plat_log("cutscene %d", s); }
+bool opening() { if (!autoOn || seen(0) || active()) return false; seen_ |= 1; return true; }   // nobody's seen the first scene yet: it's a new game
 bool once(int s, void (*fn)()) { if (!autoOn || seen(s) || active()) return false; play(s, fn); return true; }
 static void finish() { cur = -1; void (*f)() = after; after = 0; if (f) f(); }
 void update(const Input &in, float dt) {
@@ -122,7 +199,7 @@ static void panel(int i, bool now) {
         float e = 1 - hud::easeOut(clampf((pt[i] - 0.12f - a * 0.05f) / 0.22f, 0, 1)); int x = c.x - q->w / 2 + sx + (int)(e * (p.lay == RIGHT || (p.lay == FULL && c.x > 120) ? 90 : p.lay == FULL && c.x == 120 ? 0 : -90)), y = c.y + sy + (int)(c.x == 120 && p.lay == FULL ? e * 100 : 0) + (int)(talks ? hop(lt) : 0);
         put(q, x, y, c.flip, !now ? rgb(128, 116, 140) : here && !talks && !all ? rgb(150, 136, 160) : rgb(255, 255, 255), 255);
     }
-    if (p.front) if (const Pix *q = pix(p.front)) { bool toy = q->w < 100; put(q, (toy ? 172 : 6 - p.pan) + sx, (toy ? 52 : 3) + sy, false, lit, 255); }
+    if (p.front) if (const Pix *q = pix(p.front)) { const bool toy = q->w < 100; put(q, (toy ? strcmp(p.front, "carton") ? 172 : p.a[0].x > 130 ? 26 : 74 : 6 - p.pan) + sx, (toy ? 53 : 3) + sy, false, lit, 255); }   // small things stand on the bottom of the frame
     if (p.fx & ALARM) put(0, 0, 0, false, rgb(255, 20, 10), (uint8_t)(46 * (fmodf(T, 0.7f) < 0.35f)));
     if (p.fx & TITLE && pt[i] > 1.0f) if (const Pix *q = pix("title")) { float t = 1 - hud::easeOut(clampf((pt[i] - 1.0f) / 0.18f, 0, 1)); put(q, -4, 60 + (int)(t * 50), false, rgb(255, 255, 255), 255); }
     glDisable(GL_BLEND);
@@ -131,8 +208,13 @@ static void panel(int i, bool now) {
         for (int s = 0; s < 2; s++) { float a = F[s ? 1 : 0][0], b = F[s ? 2 : 3][0]; if (a == b) { rect2D((s ? a + o - w : a - o) * U, y0 * U, w * U, (y1 - y0) * U, c); continue; } for (float y = y0; y < y1; y++) { float x = floorf(a + (b - a) * clampf((y + 0.5f - F[0][1]) / (F[2][1] - F[0][1]), 0, 1)); rect2D((s ? x + o - w : x - o) * U, y * U, w * U, U, c); } } };
     E(2, 1, rgb(0, 0, 0)); E(1, 2, k < 1 ? rgb(255, 255, 255) : now ? rgb(255, 246, 226) : rgb(140, 128, 140)); end2D();
 }
-static RGB color(int w) { return w <= NEXA ? crew::color(w) : w == RICHIE ? rgb(96, 206, 180) : rgb(214, 206, 214); }
-static const char *who(int w) { return w == RICHIE ? "RICHIE" : w == STRANGER ? "THE NEW GIRL" : crew::name(w); }
+static RGB color(int w) { return w <= NEXA ? crew::color(w) : w == RICHIE ? rgb(96, 206, 180) : w == MO ? rgb(196, 140, 226) : w == DOUG ? rgb(255, 170, 70) : rgb(214, 206, 214); }
+static const char *who(int w) { return w == RICHIE ? "RICHIE" : w == STRANGER ? "THE NEW GIRL" : w == VAL ? "VAL" : w == MO ? "AUNTIE MO" : w == DOUG ? "DOUG" : crew::name(w); }
+void portrait(const char *n, float x, float y, float w, float h, float k) {   // somebody in a picture frame, from the top of their head down: for the phone. Between begin2D and end2D
+    readArt(); const Pix *q = pix(n); if (!q) return; const float vw = w / k, vh = std::min(h / k, (float)q->h), u0 = std::max(0.f, (q->w - vw) / 2), dw = std::min(vw, (float)q->w), dx = x + std::max(0.f, (vw - q->w) / 2) * k, y0 = y + h - vh * k;
+    const float a = u0 / 256, b = (u0 + dw) / 256, d = vh / 128; Vtx v[6]; const float X[4] = {dx, dx + dw * k, dx + dw * k, dx}, Y[4] = {y0, y0, y0 + vh * k, y0 + vh * k}, U_[4] = {a, b, b, a}, V_[4] = {0, 0, d, d}; int m = 0; for (int i : {0, 1, 2, 0, 2, 3}) v[m++] = {X[i], Y[i], 0, U_[i], V_[i], 255, 255, 255, 255};
+    glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, q->t); drawArrays(v, 6); glDisable(GL_TEXTURE_2D);
+}
 void draw() {
     if (cur < 0) return; readArt(); begin2D(); rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(10, 7, 12)); end2D(); const Line &l = ln(); int n = 0; for (int i = 0; i < 12 && n < 3; i++) if (shown[i] && i != l.panel) { panel(i, false); n++; } panel(l.panel, true);
     begin2D(); if (cap[0]) { float w = 4 * ceilf((chatWidth(cap, 2.7f) + 28) / 4), a = l.who == CAP ? clampf(lt * 6 - 1, 0, 1) : 1; uint8_t A = (uint8_t)(255 * a); rect2D(36, 360, w + 8, 48, rgb(24, 12, 28), A); rect2D(40, 364, w, 40, hud::CREAM, A); rect2D(40, 400, w, 4, rgb(206, 168, 126), A); chat2D(54, 373, cap, 2.7f, rgb(30, 20, 18), A); }

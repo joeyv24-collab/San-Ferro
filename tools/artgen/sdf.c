@@ -54,7 +54,37 @@ static void newgirl(V p) {   // all we ever see is her outline in the doorway: h
     put(box(p, v(.212f, 1.398f, .10f), v(.060f, .020f, .022f), .012f), METAL); put(box(p, v(.140f, 1.395f, .10f), v(.024f, .036f, .034f), .010f), METAL);   // battery and grip
     put(cap(p, v(.262f, 1.392f, .10f), v(.262f, 1.520f, .10f), .040f, .036f), ORANGE); put(cap(p, v(.262f, 1.540f, .10f), v(.262f, 1.585f, .10f), .026f, .014f), METAL); put(cap(p, v(.262f, 1.59f, .10f), v(.262f, 1.775f, .10f), .0095f, .0060f), METAL);
 }
-static float map(V p, int who) { best = 1e9f; bm = -1; if (who < 2) richie(p, who); else newgirl(p); return best; }
+static void auntie(V p, int pose) {   // Auntie Mo: perm, visor, ladle. Runs a noodle shop and everything else
+    V hc = v(0, 1.47f, .03f); V p0 = add(p, v(0, .058f, 0)); V h = rotx(roty(rotz(p0, hc, pose ? -.06f : .05f), hc, pose ? .10f : -.20f), hc, pose ? -.05f : .04f);
+    float d = ell(h, v(0, 1.500f, .02f), v(.110f, .114f, .110f)); for (int s = -1; s <= 1; s += 2) { d = sm(d, ell(h, v(s*.060f, 1.442f, .064f), v(.060f, .050f, .054f)), .04f); d = sm(d, ell(h, v(s*.114f, 1.470f, .0f), v(.018f, .034f, .024f)), .012f); }
+    d = sm(d, ell(h, v(0, 1.402f, .070f), v(.050f, .034f, .046f)), .03f); d = sm(d, ell(h, v(0, 1.462f, .140f), v(.024f, .021f, .024f)), .012f); put(d, SKIN);
+    for (int s = -1; s <= 1; s += 2) { put(ell(h, v(s*.122f, 1.418f, .012f), v(.015f, .026f, .013f)), ORANGE); put(ell(h, v(s*.121f, 1.447f, .012f), v(.008f, .008f, .008f)), GOLD); }
+    for (int j = 0; j < 4; j++) for (int i = 0; i < 9; i++) { float a = (i + (j & 1) * .5f) * 6.2832f / 9, e = -.10f + j * .46f, c = cosf(e); V q = v(cosf(a) * c * .122f, 1.530f + sinf(e) * .118f, -.018f + sinf(a) * c * .118f); if (q.z > .055f && q.y < 1.605f) continue; if (q.y < 1.52f && q.z > .02f) continue; put(len(sub(h, q)) - .046f, HAIR); }
+    { V q = rotx(h, v(0, 1.585f, .06f), .22f); { V q2 = rotx(h, v(0, 1.590f, .105f), .62f); put(ell(q2, v(0, 1.590f, .150f), v(.128f, .010f, .082f)), ORANGE); } put(ell(q, v(0, 1.594f, .010f), v(.126f, .017f, .128f)), GOLD); }
+    put(cap(p, v(0, 1.36f, .0f), v(0, 1.26f, -.01f), .062f, .075f), SKIN);
+    float b = ell(p, v(0, 1.17f, .0f), v(.205f, .150f, .140f)); b = sm(b, ell(p, v(0, .98f, .045f), v(.245f, .21f, .21f)), .10f); for (int s = -1; s <= 1; s += 2) { b = sm(b, ell(p, v(s*.175f, 1.215f, 0), v(.080f, .070f, .080f)), .06f); b = sm(b, ell(p, v(s*.080f, 1.115f, .105f), v(.098f, .074f, .066f)), .05f); }
+    { int bib = p.z > 0 && fabsf(p.x) < .118f + (1.20f - p.y) * .10f && p.y < 1.195f; int strap = p.y >= 1.195f && fabsf(fabsf(p.x) - (.098f - (p.y - 1.195f) * .28f)) < .016f; int nk = p.z > 0 && p.y > 1.245f && fabsf(p.x) < (p.y - 1.245f) * .75f; put(b, nk ? SKIN : bib || strap ? WHITE : SHIRT); }
+    for (int s = -1; s <= 1; s += 2) put(box(rotz(rotx(p, v(s*.055f, 1.275f, .085f), -.55f), v(s*.055f, 1.275f, .085f), s * .75f), v(s*.056f, 1.262f, .094f), v(.022f, .052f, .009f), .007f), SHIRT);
+    V S[2] = {v(-.215f, 1.200f, .01f), v(.215f, 1.200f, .01f)}, E[2], W[2], D[2], U[2]; int K[2];
+    if (!pose) { E[0] = v(-.345f, 1.045f, -.03f); W[0] = v(-.215f, .93f, .12f); D[0] = v(.8f, -.3f, .2f); U[0] = v(0, 0, 1); K[0] = 0; E[1] = v(.330f, 1.045f, .10f); W[1] = v(.265f, 1.205f, .215f); D[1] = v(-.75f, .45f, .15f); U[1] = v(.4f, .4f, .75f); K[1] = 0; }
+    else { E[0] = v(-.355f, 1.085f, .08f); W[0] = v(-.285f, 1.265f, .20f); D[0] = v(.05f, 1, .10f); U[0] = v(.2f, .1f, -1); K[0] = 1; E[1] = v(.385f, 1.165f, .07f); W[1] = v(.350f, 1.375f, .15f); D[1] = v(-.4f, .85f, .2f); U[1] = v(.5f, .3f, .8f); K[1] = 0; }
+    for (int i = 0; i < 2; i++) { V m = add(S[i], mul(sub(E[i], S[i]), .70f)); float a = cap(p, S[i], E[i], .060f, .050f); a = sm(a, cap(p, E[i], W[i], .052f, .033f), .03f); put(a, SKIN); put(cap(p, S[i], m, .078f, .082f), SHIRT); hand(p, W[i], D[i], U[i], K[i], 1.25f); if (i == 1) { V c = add(W[i], mul(sub(E[i], W[i]), .20f)), c2 = add(W[i], mul(sub(E[i], W[i]), .27f)); put(cap(p, c, c2, .042f, .042f), ORANGE); } }
+    { V a = pose ? v(.300f, 1.350f, .22f) : v(.285f, 1.10f, .275f), b2 = pose ? v(.265f, 1.640f, .26f) : v(.300f, 1.470f, .28f); V dir = nrm(sub(b2, a)); put(cap(p, a, b2, .0115f, .0095f), METAL); V c = add(b2, mul(dir, .030f)); c.x -= .035f; float o = ell(p, c, v(.066f, .048f, .066f)); put(o, METAL); V c2 = c; c2.y += .030f; put(ell(p, c2, v(.056f, .020f, .056f)), INKM); }
+}
+static void clerk(V p) {   // Doug. Having the best night of his life
+    V hc = v(0, 1.50f, .03f); V h = rotx(roty(rotz(p, hc, -.07f), hc, -.10f), hc, -.06f);
+    float d = ell(h, v(0, 1.540f, .015f), v(.088f, .112f, .100f)); d = sm(d, ell(h, v(0, 1.445f, .040f), v(.070f, .075f, .074f)), .05f); d = sm(d, ell(h, v(0, 1.385f, .062f), v(.036f, .028f, .034f)), .03f); d = sm(d, cap(h, v(0, 1.525f, .105f), v(0, 1.476f, .158f), .014f, .021f), .014f);
+    for (int s = -1; s <= 1; s += 2) { d = sm(d, ell(rotz(h, v(s*.10f, 1.515f, 0), s * -.25f), v(s*.112f, 1.515f, -.005f), v(.032f, .046f, .013f)), .010f); } put(d, SKIN);
+    for (int s = -1; s <= 1; s += 2) { put(ell(h, v(s*.083f, 1.575f, -.015f), v(.022f, .058f, .070f)), HAIR); put(cap(h, v(s*.080f, 1.560f, .045f), v(s*.092f, 1.500f, .040f), .014f, .004f), HAIR); } put(ell(h, v(0, 1.545f, -.075f), v(.085f, .075f, .055f)), HAIR); put(cap(h, v(.02f, 1.60f, .095f), v(.050f, 1.565f, .108f), .014f, .004f), HAIR);
+    { V q = rotx(h, v(0, 1.60f, 0), -.10f); float c = ell(q, v(0, 1.602f, .0f), v(.106f, .098f, .118f)); c = fmaxf(c, 1.598f - q.y); put(c, ORANGE); put(ell(q, v(0, 1.606f, .130f), v(.086f, .011f, .088f)), ORANGE); put(ell(q, v(0, 1.70f, 0), v(.012f, .008f, .012f)), WHITE); }
+    put(cap(p, v(0, 1.39f, .01f), v(0, 1.24f, -.01f), .043f, .050f), SKIN); put(ell(p, v(0, 1.325f, .046f), v(.013f, .017f, .014f)), SKIN);
+    float b = ell(p, v(0, 1.165f, .0f), v(.165f, .140f, .098f)); b = sm(b, ell(p, v(0, .99f, .008f), v(.150f, .20f, .105f)), .08f); for (int s = -1; s <= 1; s += 2) b = sm(b, ell(p, v(s*.150f, 1.222f, 0), v(.062f, .054f, .060f)), .05f);
+    { int nk = p.z > 0 && p.y > 1.200f && fabsf(p.x) < (p.y - 1.200f) * .42f; int st = p.y < 1.075f && p.y > 1.035f; put(b, nk ? SKIN : st ? ORANGE : SHIRT); }
+    for (int s = -1; s <= 1; s += 2) put(box(rotz(rotx(p, v(s*.050f, 1.268f, .055f), -.65f), v(s*.050f, 1.268f, .055f), s * .70f), v(s*.052f, 1.255f, .066f), v(.021f, .050f, .009f), .007f), ORANGE);
+    V S[2] = {v(-.180f, 1.215f, 0), v(.180f, 1.215f, 0)}, E[2] = {v(-.335f, 1.155f, .05f), v(.335f, 1.165f, .05f)}, W[2] = {v(-.330f, 1.395f, .10f), v(.325f, 1.405f, .10f)};
+    for (int i = 0; i < 2; i++) { V m = add(S[i], mul(sub(E[i], S[i]), .62f)); float a = cap(p, S[i], E[i], .046f, .038f); a = sm(a, cap(p, E[i], W[i], .038f, .025f), .02f); put(a, SKIN); put(cap(p, S[i], m, .060f, .066f), SHIRT); { V m2 = add(S[i], mul(sub(E[i], S[i]), .66f)); put(cap(p, m, m2, .068f, .068f), ORANGE); } hand(p, W[i], v(i ? -.05f : .05f, 1, .06f), v(i ? .2f : -.2f, 0, -1), 2, 1.12f); }
+}
+static float map(V p, int who) { best = 1e9f; bm = -1; if (who < 2) richie(p, who); else if (who == 2) newgirl(p); else if (who < 5) auntie(p, who - 3); else clerk(p); return best; }
 void sculpt(int who, float yaw, float cx, float cy, float ppu, int W, int H, const float *L, int *mat, float *nb, float *zb, uint8_t *lit, float *loc) {
     float s = sinf(yaw), c = cosf(yaw); V l = nrm(v(L[0], L[1], L[2]));
 #define TO(q) v((q).x * c - (q).z * s, (q).y, (q).x * s + (q).z * c)

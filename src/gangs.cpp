@@ -468,8 +468,8 @@ void hud() {
     }
 }
 void blips(BlipFn f) {
-    for (auto &h : hides) if (h.found) act::blipName = h.name, f(h.L.x, h.L.z, ready(h) ? COLS[h.gang] : rgb(120, 120, 120), mi(MI_SKULL));
-    if (attackD >= 0) act::blipName = "TURF UNDER ATTACK", f(world::DISTRICTS[attackD].sx, world::DISTRICTS[attackD].sz, rgb(255, 60, 60), mi(MI_ALERT));
+    for (auto &h : hides) if (h.found) act::blipName = h.name, f(h.L.x, h.L.z, ready(h) ? mk(MK_TROUBLE) : mkOff(MK_TROUBLE), mi(MI_SKULL));
+    if (attackD >= 0) act::blipName = "TURF UNDER ATTACK", f(world::DISTRICTS[attackD].sx, world::DISTRICTS[attackD].sz, mk(MK_TROUBLE), mi(MI_ALERT));
 }
 void mapInfo(int d, RGB &c, const char *&n) { c = COLS[owner(d)]; n = NAMES[owner(d)]; }
 const char *hideoutName(int i) { return hides[i].name; }

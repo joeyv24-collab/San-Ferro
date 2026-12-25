@@ -120,7 +120,7 @@ void drawWorld(float t) {
     MeshBuilder &m = act::mesh(); for (auto &d : drops) if (d.st) {   // four arms, a red light, and somebody's shopping
         const float y = world::height(d.x, d.z) + d.y, s = sinf(t * 7) * 0.08f; const RGB k = rgb(40, 42, 52); m.obox({d.x, y + s, d.z}, 0.42f, 0.14f, 0.42f, t * 0.6f, rgb(214, 60, 50)); for (int i = 0; i < 4; i++) { const float a = t * 0.6f + PI / 4 + i * PI / 2, ax = d.x + cosf(a) * 0.95f, az = d.z + sinf(a) * 0.95f; m.obox({d.x + cosf(a) * 0.55f, y + s, d.z + sinf(a) * 0.55f}, 0.40f, 0.05f, 0.06f, -a, k); m.obox({ax, y + s + 0.12f, az}, 0.46f, 0.02f, 0.06f, t * 40 + i, rgb(200, 206, 216)); } if (d.st == 1) { m.obox({d.x, y - 0.62f + s, d.z}, 0.40f, 0.32f, 0.40f, t * 0.6f, rgb(196, 150, 96)); m.obox({d.x, y - 0.62f + s, d.z}, 0.42f, 0.33f, 0.08f, t * 0.6f, rgb(226, 190, 140)); } act::ring(d.x, d.z, 1.1f, rgb(20, 16, 24), 120); }
 }
-void blips(BlipFn f) { for (auto &d : drops) if (d.st == 1) { act::blipName = "YOUR DELIVERY"; f(d.x, d.z, rgb(255, 120, 90), mi(MI_BAG)); } }
+void blips(BlipFn f) { for (auto &d : drops) if (d.st == 1) { act::blipName = "YOUR DELIVERY"; f(d.x, d.z, mk(MK_YOURS), mi(MI_BAG)); } }
 // ---------------------------------------------------------------- the save
 void save(std::vector<uint8_t> &d) { auto put = [&](int v) { const uint8_t *p = (const uint8_t *)&v; d.insert(d.end(), p, p + 4); }; int kits = 0; for (size_t i = 0; i < prop::pvs.size() && i < 20; i++) if (prop::pvs[i].sideways) kits |= 1 << i; put(0x31424557); put(bays); put((goldBlade ? 1 : 0) | (statue ? 2 : 0) | kirby::lives() << 4 | kits << 8); put(pit::best()); put((int)drops.size()); for (auto &q : drops) { put(q.w); put(q.n); } }
 void load(const uint8_t *&p, const uint8_t *e) {

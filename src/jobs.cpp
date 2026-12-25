@@ -518,7 +518,7 @@ static void initDepots() {
 }
 bool depot(int i, float &x, float &z, RGB &c, const char *&ch) {
     if (i < 0 || i >= NDEPOT) return false;
-    x = depots[i].x; z = depots[i].z; c = depots[i].col; { const int t = depots[i].type; ch = mi(t == CAR_AMBULANCE ? MI_CROSS : t == CAR_CRUISER ? MI_BADGE : t == CAR_ENGINE ? MI_FLAME : t == CAR_CABBIE ? MI_TAXI : t == CAR_PICO ? MI_BOWL : MI_GUN); }
+    x = depots[i].x; z = depots[i].z; c = mk(MK_EARN); { const int t = depots[i].type; ch = mi(t == CAR_AMBULANCE ? MI_CROSS : t == CAR_CRUISER ? MI_BADGE : t == CAR_ENGINE ? MI_FLAME : t == CAR_CABBIE ? MI_TAXI : t == CAR_PICO ? MI_BOWL : MI_GUN); }
     if (!depots[i].ok) { x = z = -99999; }
     return true;
 }

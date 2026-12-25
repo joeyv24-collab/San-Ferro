@@ -303,8 +303,8 @@ void drawWorld(float t) {
     }
 }
 void blips(BlipFn f) {
-    for (auto &b : list) if (b.ok) act::blipName = b.name, f(b.x, b.z, b.owned ? rgb(80, 255, 120) : rgb(255, 210, 60), mi(MI_STORE));
-    for (auto &s : shops) if (s.ok) act::blipName = s.name, f(s.x, s.z, s.kind == 2 ? rgb(255, 110, 84) : s.kind ? rgb(120, 200, 255) : rgb(255, 140, 220), mi(s.kind == 2 ? MI_GUN : s.kind ? MI_SCISSORS : MI_SHIRT));
+    for (auto &b : list) if (b.ok) act::blipName = b.name, f(b.x, b.z, mk(b.owned ? MK_YOURS : MK_SPEND), mi(MI_STORE));
+    for (auto &s : shops) if (s.ok) act::blipName = s.name, f(s.x, s.z, mk(MK_SPEND), mi(s.kind == 2 ? MI_GUN : s.kind ? MI_SCISSORS : MI_SHIRT));
 }
 void stats(char out[][48], int &n) {
     int o = 0, inc = 0; for (auto &b : list) if (b.owned) { o++; inc += rate(b); }

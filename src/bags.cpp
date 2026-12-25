@@ -72,7 +72,7 @@ void drawWorld(float t) {
         act::ring(g.x, g.z, 1.0f + 0.1f * sinf(t * 4), rgb(120, 255, 140), 160);
     }
 }
-void blips(BlipFn f) { for (auto &g : ground) act::blipName = "DROPPED BAG", f(g.x, g.z, rgb(120, 255, 140), mi(MI_BAG)); }
+void blips(BlipFn f) { for (auto &g : ground) act::blipName = "DROPPED BAG", f(g.x, g.z, mk(MK_YOURS), mi(MI_BAG)); }
 void hud() {
     if (downT > 0.05f && !dropped && !econ::mine().empty() && P.car < 0) {
         float w = 160, x = SCREEN_W / 2 - w / 2, y = SCREEN_H - 150;

@@ -119,6 +119,9 @@ static const Want WANTS[] = {
     {LIBRARY, 0, 17, 300, 300, W_WALL, 3, 3, 0, 0, "TINY LIBRARY", "Three copies of the same divorce.", false}, {LIBRARY, 1, 7, -200, 200, W_WALL, 3, 3, 0, 0, "TINY LIBRARY", "It's just manuals for a boat.", false}, {LIBRARY, 2, 5, 120, 360, W_WALL, 3, 3, 0, 0, "TINY LIBRARY", "Overdue: everything. Fine: also everything.", false},
     {ROBOTAXI, 0, 17, 40, 60, W_KERB, 7, 4, 0, 0, "WAYNO", "It came south for one passenger. It lives here now.", false}, {ROBOTAXI, 1, 2, 0, -120, W_KERB, 7, 4, 0, 0, "WAYNO", "'Recalculating.' Same, mate.", false}, {ROBOTAXI, 2, 16, -40, 160, W_KERB, 7, 4, 0, 0, "WAYNO", "Its door's been open since March.", false}, {ROBOTAXI, 3, 18, 0, 240, W_KERB, 7, 4, 0, 0, "WAYNO", "Got a parking ticket. Is contesting it.", false},
     {SCRAM, 12, 17, -60, 0, W_KERB, 7, 4, 0, 0, 0, 0, false}, {SCRAM, 13, 17, 200, 260, W_KERB, 7, 4, 0, 0, 0, 0, false}, {SCRAM, 14, 16, 100, -60, W_KERB, 7, 4, 0, 0, 0, 0, false}, {SCRAM, 15, 16, 340, 420, W_KERB, 7, 4, 0, 0, 0, 0, false}, {SCRAM, 16, 7, 60, 0, W_KERB, 7, 4, 0, 0, 0, 0, false}, {SCRAM, 17, 18, 40, 80, W_KERB, 7, 4, 0, 0, 0, 0, false}, {SCRAM, 18, 2, 260, 40, W_KERB, 7, 4, 0, 0, 0, 0, false},
+    // where the story lives. At the end for the same reason
+    {PINKPELICAN, 0, 12, 40, 60, W_LOT, 3, 3, 2, 3, "THE PINK PELICAN", "One toilet. No refunds. Ask about our toilet.", true},
+    {LUCKYBOWL, 0, 10, 0, 0, W_LOT, 3, 3, 2, 3, "LUCKY BOWL", "Open till the soup's gone. The soup is never gone.", true},
 };
 // ---------------------------------------------------------------- finding a home
 struct Keep { float x, z, r; };
@@ -149,10 +152,10 @@ static bool rectOf(int cx, int cz, int w, int d, unsigned mask) { for (int j = 0
 static void spread(float x0, float z0, float x1, float z1, float &lo, float &hi) {
     lo = 1e9f; hi = -1e9f; for (float x = x0; x <= x1 + 0.1f; x += 8) for (float z = z0; z <= z1 + 0.1f; z += 8) { float h = height(std::min(x, x1 - 0.1f), std::min(z, z1 - 0.1f)); lo = std::min(lo, h); hi = std::max(hi, h); }
 }
-static bool crowded(const Want &q, float x, float z) { if (q.where == W_WATER || q.where == W_PEAK) return false; for (auto &s : S) if (s.hw > 9 && fabsf(s.x - x) < 70 && fabsf(s.z - z) < 70) return true; return false; }
+static bool crowded(const Want &q, float x, float z) { if (q.where == W_WATER || q.where == W_PEAK || q.kind >= PINKPELICAN) return false; for (auto &s : S) if (s.hw > 9 && fabsf(s.x - x) < 70 && fabsf(s.z - z) < 70) return true; return false; }
 static bool findArea(const Want &q, float tx, float tz, int w, int d, Site &out) {
     unsigned mask = q.where == W_LOT ? M_LOT : q.where == W_WATER ? M_WATER : q.where == W_SAND ? M_BEACH : q.where == W_PEAK ? M_PARK | M_LOT : M_PARK;
-    int tcx = (int)(tx / CELL), tcz = (int)(tz / CELL), R = q.where == W_PEAK ? 60 : 110; float best = 1e9f, slopeOK = q.kind == WIGGLE || q.where == W_PEAK ? 40.f : q.kind == POINTY ? 14.f : q.kind == MOOPALACE ? 2.6f : q.kind == GUNSHOP ? 1.6f : q.kind == STARTERJAR || q.kind == GRILL || q.kind == ROCKET || q.kind == CASTLE ? 3.5f : q.kind >= MOTEL ? 4.6f : 9.f;
+    int tcx = (int)(tx / CELL), tcz = (int)(tz / CELL), R = q.where == W_PEAK ? 60 : 110; float best = 1e9f, slopeOK = q.kind == WIGGLE || q.where == W_PEAK ? 40.f : q.kind == POINTY ? 14.f : q.kind == MOOPALACE ? 2.6f : q.kind == GUNSHOP ? 1.6f : q.kind == PINKPELICAN ? 4.3f : q.kind >= PINKPELICAN ? 1.8f : q.kind == STARTERJAR || q.kind == GRILL || q.kind == ROCKET || q.kind == CASTLE ? 3.5f : q.kind >= MOTEL ? 4.6f : 9.f;
     for (int r = 0; r <= R; r++) {
         if (q.where != W_PEAK && r * CELL > best + (q.kind == WIGGLE ? 170 : 0)) break;   // a peak wants the whole neighbourhood looked at
         for (int j = -r; j <= r; j++) for (int i = -r; i <= r; i += (abs(j) == r || r == 0) ? 1 : 2 * r) for (int dir = 0; dir < (q.kind >= MOOPALACE ? 1 : 4); dir++) {   // the new ones only ever face the camera
@@ -227,6 +230,7 @@ static void plan() {
         S.push_back(s);
         for (int j = std::max(0, (int)((s.z0 - 8) / CHUNK)); j <= std::min(NCH - 1, (int)((s.z1 + 8) / CHUNK)); j++) for (int i = std::max(0, (int)((s.x0 - 8) / CHUNK)); i <= std::min(NCH - 1, (int)((s.x1 + 8) / CHUNK)); i++) grid[j * NCH + i] = 1;
     }
+    for (auto &s : S) if (s.kind == LUCKYBOWL && !prop::houses.empty()) { auto &h = prop::houses[0]; h.x = s.x - s.hw + 2.6f; h.z = s.z + s.hd - 6.6f; float gx, gz; if (nearestCell(h.x, h.z + 14, C_ROAD, 60, gx, gz)) { h.gx = gx; h.gz = gz; } }   // home's the stairs next to the noodles
     if (getenv("SF_LOG")) printf("TOWN %d places in %.0f ms\n", (int)S.size(), (plat_time() - t0) * 1000);
 }
 const std::vector<Site> &sites() { if (!planned) plan(); return S; }
@@ -371,7 +375,7 @@ void drawNight(float night, float) {   // after the time-of-day grade: things th
 }
 // ---------------------------------------------------------------- the plaque: what it is and what's wrong with it
 void hud(float dt) {
-    cardA = approach(cardA, cardT > 0 && playing() && !bannerUp() ? 1.f : 0.f, dt * 5);   // after the district's had its say
+    cardA = approach(cardA, cardT > 0 && playing() && !bannerUp() && !story::active() ? 1.f : 0.f, dt * 5);   // after the district's had its say
     if (cardA < 0.01f || !cardN || !cardJ) return;
     char ln[4][72]; int n = chatWrap(cardJ, 1.9f, 330, ln, 4); float tw = textWidth(cardN, 2.3f), w = tw + 48; for (int i = 0; i < n; i++) w = std::max(w, chatWidth(ln[i], 1.9f) + 34);
     float h = 40 + n * 20.f, x = SCREEN_W - 18 - w + (1 - hud::easeBack(cardA)) * 60, y = 318; uint8_t a = (uint8_t)(255 * cardA); begin2D();

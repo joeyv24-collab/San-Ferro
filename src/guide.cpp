@@ -114,12 +114,12 @@ void watch() { if (home::active()) home_ = true; if (farm::active()) farm_ = tru
 void update(const Input &in, float dt) {
     fdt = dt; rob::look(L); slides(in, dt); if (quiet > 0) quiet -= dt; { static int c0 = -1, m0 = 0; const int c = econ::carried(); if (ui::wasTrading() && c0 >= 0) { met_ = true; if (c > c0) bought_ = true; if (c < c0 || money > m0) sold_ = true; } c0 = c; m0 = money; }
     if (cur < 0) {   // new to you? Then somebody ought to say something
-        if (tutorial::cardUp()) return;
+        if (tutorial::cardUp() || story::active()) return;   // one teacher at a time
         if (L.robbing && L.till == 0 && L.type != rob::BANK) offer((done >> HOLDUP) & 1 ? HOSTAGE : HOLDUP); if (L.robbing && L.type == rob::BANK) offer(BANKJOB); if (L.inside && L.armed && !L.robbing) offer(HOLDUP); if (L.atSafe) offer(SAFE); if (L.picking) offer(BACKDOOR);
         if (police::stars() > 0 && !L.robbing && playing()) offer(COPS); if (heists::jacked()) offer(VAN); if (econ::nearDealer(P.x, P.z, 5) >= 0) offer(DEAL); if (workCar()) offer(WORK);
         return;
     }
-    if (!playing()) { if (P.health <= 0) stop(); return; }
+    if (story::active()) { stop(); return; } if (!playing()) { if (P.health <= 0) stop(); return; }
     if (in.held & B_SELECT) { skipT += dt; if (skipT > 0.9f) { showPopup("PUT AWAY. IT'S IN THE PHONE, UNDER HOW TO"); stop(); return; } } else skipT = 0;
     inT += dt; if (doneT > 0) { doneT -= dt; if (doneT <= 0) finish(); return; } if (okT > 0) { okT -= dt; return; }
     const int n = steps(cur); int to = step; for (int k = step; k < n; k++) if ((k == step || !LS[cur].s[k].only) && inT > 0.4f && LS[cur].s[k].ok()) to = k + 1;
@@ -132,17 +132,22 @@ static void key(int k, float cx, float cy, float sz, uint8_t a) {
     if (k == BDOT) { circle2D(cx, cy, 3.6f * sz, hud::INK, a, 16); circle2D(cx, cy, 2.6f * sz, hud::ORANGE, a, 16); return; }
     const int g = hud::glyphMap[k]; hud::buttonGlyph(cx - hud::buttonGlyph(0, 0, g, sz, a, false) / 2, cy, g, sz, a);
 }
+// the card itself, for whoever's teaching (missions borrow it). k of n; state 0 do this, 1 nice, 2 that's the lot
+void card(const char *name, RGB c, int glyph, const char *t, int k, int n, int state, float slide, float skip, const char *foot) {
+    char w[5][64]; const float sz = 1.62f, W = 304; const int nl = wrap(t, sz, W - 58, w, 5); static float h_ = 80; const float h = std::max(66.f, 40 + nl * 16.f); h_ = lerpf(h_, h, 0.35f); const float x = 20 - 340 * (1 - hud::easeOut(slide)), y = 138; const RGB good = rgb(96, 224, 128), col = state ? good : c, ink = rgb(29, 23, 21);
+    hud::panel2D(x, y, W, h_, 6, rgb(43, 35, 31), 236); hud::slant2D(x + 4, y, W + 2, 22, 2, col, 255); text2D(x + 12, y + 5, name, 1.85f, ink, 255, 0.1f, false); char b[24]; snprintf(b, sizeof b, "%d/%d", std::min(n, k + 1), n); text2D(x + W - textWidth(b, 1.7f) - 4, y + 6, b, 1.7f, ink, 255, 0, false);
+    if (state) { const char *q = state == 2 ? "THAT'S IT" : "NICE"; hud::comicText(x + W / 2 - textWidth(q, 3.4f) / 2, y + 30, q, 3.4f, good, 255, 0.15f, false); return; }
+    key(glyph, x + 27, y + 30 + nl * 8, 2.6f, 255); for (int i = 0; i < nl; i++) text2D(x + 52, y + 30 + i * 16, w[i], sz, rgb(255, 255, 255), 255, 0, false);
+    if (skip > 0) rect2D(x + 2, y + h_ - 3, (W - 4) * clampf(skip, 0, 1), 3, col); else if (foot) text2D(x + W - textWidth(foot, 1.05f) - 2, y + h_ + 5, foot, 1.05f, rgb(235, 222, 200), 190, 0);
+}
+void arrow(V3 p, RGB c, float t) {   // bouncing over whoever, or whatever, it means
+    float sx, sy; if (!toScreen(p, sx, sy) || sx < -40 || sy < -40 || sx > SCREEN_W + 40 || sy > SCREEN_H + 40) return; const float o = sy - 16 - 5 * fabsf(sinf(t * 5)); VtxVec v; auto tri = [&](float r, float dy, RGB q) { v.push_back({sx - r, o - r * 1.15f + dy, 0, 0, 0, q.r, q.g, q.b, 255}); v.push_back({sx + r, o - r * 1.15f + dy, 0, 0, 0, q.r, q.g, q.b, 255}); v.push_back({sx, o + dy, 0, 0, 0, q.r, q.g, q.b, 255}); };
+    tri(15, 4, hud::INK); tri(10.5f, 0, c); drawArrays(v.data(), (int)v.size());
+}
 void draw() {
-    if (cur < 0 || !playing()) return; const Lesson &q = LS[cur]; const int n = steps(cur); const bool fin = doneT > 0, ok = okT > 0 && step > 0; const int k = std::min(n - 1, ok || fin ? step - 1 : step); const Step &s = q.s[k]; static int was = -1; static float slide = 0; if (was != cur) { was = cur; slide = 0; } slide = std::min(1.f, slide + fdt * 4);
-    char w[5][64]; const float sz = 1.62f, W = 304; const int nl = wrap(s.t, sz, W - 58, w, 5); static float h_ = 80; const float h = std::max(66.f, 40 + nl * 16.f); h_ = lerpf(h_, h, 0.35f); const float x = 20 - 340 * (1 - hud::easeOut(slide)), y = 138; const RGB good = rgb(96, 224, 128), col = ok || fin ? good : q.c, ink = rgb(29, 23, 21);
-    hud::panel2D(x, y, W, h_, 6, rgb(43, 35, 31), 236); hud::slant2D(x + 4, y, W + 2, 22, 2, col, 255); text2D(x + 12, y + 5, q.name, 1.85f, ink, 255, 0.1f, false); char b[24]; snprintf(b, sizeof b, "%d/%d", std::min(n, k + 1), n); text2D(x + W - textWidth(b, 1.7f) - 4, y + 6, b, 1.7f, ink, 255, 0, false);
-    if (ok || fin) { const char *t = fin ? "THAT'S IT" : "NICE"; hud::comicText(x + W / 2 - textWidth(t, 3.4f) / 2, y + 30, t, 3.4f, good, 255, 0.15f, false); return; }
-    key(s.key, x + 27, y + 30 + nl * 8, 2.6f, 255); for (int i = 0; i < nl; i++) text2D(x + 52, y + 30 + i * 16, w[i], sz, rgb(255, 255, 255), 255, 0, false);
-    if (skipT > 0) rect2D(x + 2, y + h_ - 3, (W - 4) * clampf(skipT / 0.9f, 0, 1), 3, col); else { const char *t = "HOLD SELECT: HIDE"; text2D(x + W - textWidth(t, 1.05f) - 2, y + h_ + 5, t, 1.05f, rgb(235, 222, 200), 190, 0); }
-    if (s.arrow >= 0) for (int i = 0; i < 8; i++) {   // whoever, or whatever, it means
-        V3 p; if (!rob::point(s.arrow, i, p)) break; float sx, sy; if (!toScreen(p, sx, sy)) continue; if (sx < -40 || sy < -40 || sx > SCREEN_W + 40 || sy > SCREEN_H + 40) continue; const float o = sy - 16 - 5 * fabsf(sinf(inT * 5)); VtxVec v; auto tri = [&](float r, float dy, RGB c) { v.push_back({sx - r, o - r * 1.15f + dy, 0, 0, 0, c.r, c.g, c.b, 255}); v.push_back({sx + r, o - r * 1.15f + dy, 0, 0, 0, c.r, c.g, c.b, 255}); v.push_back({sx, o + dy, 0, 0, 0, c.r, c.g, c.b, 255}); };
-        tri(15, 4, hud::INK); tri(10.5f, 0, q.c); drawArrays(v.data(), (int)v.size());
-    }
+    if (cur < 0 || !playing() || story::active()) return; const Lesson &q = LS[cur]; const int n = steps(cur); const bool fin = doneT > 0, ok = okT > 0 && step > 0; const int k = std::min(n - 1, ok || fin ? step - 1 : step); const Step &s = q.s[k]; static int was = -1; static float slide = 0; if (was != cur) { was = cur; slide = 0; } slide = std::min(1.f, slide + fdt * 4);
+    card(q.name, q.c, s.key, s.t, k, n, fin ? 2 : ok ? 1 : 0, slide, skipT / 0.9f, "HOLD SELECT: HIDE"); if (fin || ok) return;
+    if (s.arrow >= 0) for (int i = 0; i < 8; i++) { V3 p; if (!rob::point(s.arrow, i, p)) break; arrow(p, q.c, inT); }
 }
 // ---------------------------------------------------------------- the page in the phone
 bool menu(const Input &in) {   // true: off you go, shut the phone

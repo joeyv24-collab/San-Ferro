@@ -460,6 +460,7 @@ static void rainbow(B &q) {
 }
 #include "landmarks2.inc"
 #include "landmarks3.inc"
+#include "landmarks4.inc"
 static Mesh inkMesh[MAXS];
 void drawInk(const std::vector<int> &near) {   // the outlines: drawn inside out so only the rim shows
     bool any = false; for (int i : near) if (i < MAXS && inkMesh[i].n) any = true;
@@ -478,7 +479,7 @@ void build(int ci, int cj, Out &o, int step, int steps) {
         case FORK: fork(q); break; case NOZZLE: nozzle(q); break; case SPILL: spill(q); break; case SEALIONS: sealions(q); break; case LIVER: liver(q); break; case PIANO: piano(q); break; case LIBRARY: library(q); break; case PARKLET: parklet(q); break; case PARROTS: parrots(q); break; case RAINBOW: rainbow(q); break;
         case MOOPALACE: moopalace(q); break; case CASTLE: castle(q); break; case ROCKET: rocket(q); break; case CROWN: crown(q); break; case STARTERJAR: starterjar(q); break; case GRILL: grill(q); break; case GUNSHOP: gunshop(q); break;
         case MOTEL: motel(q); break; case DRIVEIN: drivein(q); break; case TRAILERS: trailers(q); break; case KNOCKS: knocks(q); break; case CARWASH: carwash(q); break; case SKATEPARK: skatepark(q); break; case GARDEN: garden(q); break; case CHURCH: church(q); break; case JUNKYARD: junkyard(q); break;
-        case FLEAS: fleas(q); break; case CEMETERY: cemetery(q); break; case STORAGE: storage(q); break; case MINIGOLF: minigolf(q); break; case BIGBUNS: bigbuns(q); break; case NUMBERTWO: numbertwo(q); break; case BIGEMPTY: bigempty(q); break; case GUTTERBALLS: gutterballs(q); break;
+        case FLEAS: fleas(q); break; case CEMETERY: cemetery(q); break; case STORAGE: storage(q); break; case MINIGOLF: minigolf(q); break; case BIGBUNS: bigbuns(q); break; case NUMBERTWO: numbertwo(q); break; case BIGEMPTY: bigempty(q); break; case GUTTERBALLS: gutterballs(q); break; case PINKPELICAN: pelican(q); break; case LUCKYBOWL: luckybowl(q); break;
         case ROBOTAXI: q.solid(-2.4f, -1.0f, 2.4f, 1.0f, 1.5f); if (s.var & 1) q.cone(3.0f, 0.8f); break;
         }
         if (i < MAXS) { ::world::dropLids(ink); inkMesh[i].uploadLean(ink); }

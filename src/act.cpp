@@ -117,14 +117,13 @@ bool riding() { return cable::riding(); }
 bool frozen() { return extras::digging() || gangs::drilling(); }
 void ride(const Input &in, float dt) { cable::ride(in, dt); }
 bool update(float dt, const Input &in) {
-    if (playing() && police::stars() == 0 && P.car < 0 && econ::who == 0 && comic::once(0)) return false;   // a new game opens on this
+    if (playing() && police::stars() == 0 && P.car < 0 && econ::who == 0 && comic::opening()) { story::opening(); return false; }   // a new game opens on this
     updateStamina(dt);
     cable::update(dt);
     flow::update(dt, in);
-    { bool busy = jobs::active() || rob::active() || extras::busy() || cable::riding() || heists::active(); story::update(dt, in, busy || events::active()); events::update(dt, busy || story::active()); }
+    bool used = false; { bool busy = jobs::active() || rob::active() || extras::busy() || cable::riding() || heists::active(); used = story::update(dt, in, busy || events::active()); events::update(dt, busy || story::active()); }
     boats::update(dt); errands::update(dt); web::update(dt); kirby::update(dt);
-    bool used = false;
-    if ((in.pressed & B_TRIANGLE) && P.car < 0 && P.downT <= 0) {
+    if (!used && (in.pressed & B_TRIANGLE) && P.car < 0 && P.downT <= 0) {
         if (cable::tryBoard()) used = true;
         else if (tattoo::tri()) used = true;
     }
@@ -152,6 +151,7 @@ void drawHUD() {
     flow::hud(); if (P.car < 0) arms::hud(); pit::hud(); kirby::hud(); extras::hud(); tattoo::hud(); gangs::hud(); heists::hud(); bags::hud();
 }
 const char *prompt() {
+    if (const char *p = story::prompt()) return p;
     if (const char *p = cable::prompt()) return p;
     if (const char *p = heists::prompt()) return p;
     if (const char *p = pit::prompt()) return p;

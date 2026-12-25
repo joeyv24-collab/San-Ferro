@@ -841,7 +841,7 @@ static void updatePlayer(const Input &in0, float dt) {
         bool shop = prop::atDealership(P.x, P.z), usedTri = false;
         const int mate = crew::bagMate();
         if ((in.pressed & B_TRIANGLE) && !down && (dealer >= 0 || house >= 0 || garage >= 0 || shop || trunk >= 0 || mate >= 0)) {
-            if (dealer >= 0) ui::openTrade(dealer);
+            if (dealer >= 0 && !story::open(story::U_DEAL)) showPopup("\"DO I KNOW YOU?\" GO AND SEE AUNTIE MO FIRST"); else if (dealer >= 0) ui::openTrade(dealer);
             else if (mate >= 0) ui::openCrewBags(mate);
             else if (trunk >= 0) ui::openTrunk(cars[trunk].id);
             else if (house >= 0) {
@@ -969,6 +969,7 @@ static void respawn(bool busted) {
     weapons::hands(false); moves::cancel(); jobs::cancel(); rob::cancel(); hotCar = 0; sneak::quit(); smashT = 0; jimId = 0; P.crouch = false; crew::onRespawn();
     police::reset(); gangs::calm();                                                  // dying or getting nicked settles it. With everybody
     arms::reset(); P = Player(); P.x = bx; P.z = bz; P.y = world::height(bx, bz); P.health = jobs::maxHealth();
+    if (story::down(busted)) bustCarId = 0; else {   // in the middle of somebody's job? You go again, and it costs you nothing
     int fee, seized = 0; bool impounded = false;
     int pocket = money; money = 0;   // GTA 6: whatever cash was on you is gone - the bank's what's safe
     if (busted) {
@@ -1000,6 +1001,7 @@ static void respawn(bool busted) {
     else snprintf(b, sizeof b, "FINED $%d. LOST YOUR GUNS", fee);
     showPopup(b);
     if (pocket > 0) { snprintf(b, sizeof b, busted ? "THEY TOOK THE $%d IN YOUR POCKETS" : "THE $%d IN YOUR POCKETS IS GONE", pocket); showPopup(b); }
+    }
     camX = P.x; camZ = P.z; camY = P.y;
     world::stream(P.x, P.z, true);
     gameState = ST_PLAY; for (auto &a : animr) a.respawn(); board = Board(); P.stagger = false; bodyClip(P, "ShakeOff");
@@ -1009,6 +1011,7 @@ static float lookX, lookZ;   // smoothed look-ahead offset
 // The city holds still meanwhile, so nothing stalls and nothing happens to you while you can't see
 static int trMode = 0; static float trT = 0, trA = 0;
 void wipe() { trMode = 1; trT = 0; }
+void cut() { trMode = 2; trT = 0; trA = 1; camX = P.x; camZ = P.z; camY = P.y; camH = 60; camYaw = P.h; }   // no pulling up first: you were already somewhere else
 static bool transit(float realDt) {   // true = hold the game this frame
     if (trMode == 0) {
         static int whoWas = -1; bool swapped = whoWas >= 0 && whoWas != econ::who; whoWas = econ::who; float dx = camX - P.x, dz = camZ - P.z; if (!swapped || gameState != ST_PLAY || dx * dx + dz * dz < 300 * 300) return false;
@@ -1024,7 +1027,7 @@ static void drawTransit() {
     if (trMode == 0 || trA <= 0) return; begin2D();
     RGB c = crew::color(econ::who), d = shade(c, 0.45f); float w = (SCREEN_W + 260) * trA; int from = trMode == 3 ? 1 : 0;   // slanted bars sweep across, then off the other side
     for (int i = 0; i < 6; i++) { float h = SCREEN_H / 6.f, x = from ? SCREEN_W + 130 - w * (0.75f + 0.05f * i + 0.0f) - 0.f : -130; float ww = trMode == 2 ? SCREEN_W + 260 : w * (0.75f + 0.05f * i); if (trMode == 2) x = -130; if (trMode == 3) x = SCREEN_W + 130 - ww; hud::slant2D(x, i * h, ww, h + 1, 26, i & 1 ? mix(d, c, 0.12f) : d); }
-    if (trA > 0.75f) { const char *n = crew::name(econ::who); float t = trT * 5; hud::comicText(SCREEN_W / 2 - textWidth(n, 7) / 2, SCREEN_H / 2 - 40, n, 7, rgb(255, 255, 255), 255, 0.15f, false);
+    if (trA > 0.75f) { const char *n = story::titled() ? story::title() : crew::name(econ::who); float t = trT * 5; hud::comicText(SCREEN_W / 2 - textWidth(n, 7) / 2, SCREEN_H / 2 - 40, n, 7, rgb(255, 255, 255), 255, 0.15f, false);
         for (int i = 0; i < 3; i++) circle2D(SCREEN_W / 2 - 26 + i * 26, SCREEN_H / 2 + 46, 6 + 2.5f * sinf(t - i * 0.9f), c, 255, 14); }
     end2D();
 }
@@ -1170,25 +1173,6 @@ void drawCrewBody(const Player &p, RGB tint, bool gun, int weapon, bool down, in
     if (who >= 0 && neato.headBone >= 0) { M4 hm = neato.boneMatrix(neato.headBone); glPushMatrix(); glMultMatrixf(hm.m); if (rob::maskT > 0.5f && crewDrawScale == 1) rob::drawMask(who, headLo, headHi, neato.fit, 1); else biz::drawAccessories(who, headLo, headLo, headHi); glPopMatrix(); }
     if (A.gunShow > 0) drawGun(A, weapon);
     glPopMatrix();
-}
-// a dialogue scene: two sisters from the waist up, over the frozen street. Whoever's talking is lit and acts the line; the other listens
-void drawTalkers(int left, int right, int speaking, const char *clip, float t, float dt) {
-    static Animator act_[NMODELS]; static float clk = 0; clk += dt;
-    glClear(GL_DEPTH_BUFFER_BIT); glDisable(GL_BLEND); glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDepthMask(GL_TRUE); cull::off();
-    glMatrixMode(GL_PROJECTION); M4 pr = m4persp(24.f * PI / 180.f, (float)SCREEN_W / SCREEN_H, 1.f, 60.f); glLoadMatrixf(pr.m);
-    glMatrixMode(GL_MODELVIEW); M4 v = m4lookat({0, 2.75f, 9.2f}, {0, 2.12f, 0}, {0, 1, 0}); glLoadMatrixf(v.m);
-    for (int k = 0; k < 2; k++) {
-        int who = k ? right : left; bool on = who == speaking; selectModel(who); Outfit dressed(who); float s = PLAYER_SCALE * 1.15f * (1 + (MODEL_SCALE[curModel] - 1) * 0.6f), x = k ? 2.05f : -2.05f;
-        AnimIn an; an.unit = s; an.idleT = clk + k * 1.7f; an.x = 5.f + who; an.h = k ? -0.42f : 0.42f; if (on && clip) { an.extra = neato.find(clip); an.extraT = t; }
-        Animator &A = act_[curModel]; A.update(neato, an, dt);
-        if (on && t < 3.2f && neato.cell[0] != 2) { static const int M_[] = {2, 13, 3, 1}; int m = M_[(int)(t * 9) & 3]; neato.cell[2] = m < 13 ? m : 3; }   // lips move while the line types out
-        float up = on ? 0.05f + 0.03f * sinf(clk * 5) : 0; M4 m = m4trans(x, up, on ? 0.35f : 0) * m4roty(an.h) * m4scale(s); glPushMatrix(); glMultMatrixf(m.m);
-        { M4 o = m4trans(0, -0.01f, 0) * m4scale3(1.05f, 1.01f, 1.05f); glPushMatrix(); glMultMatrixf(o.m); glDepthMask(GL_FALSE); neato.render(false, rgb(14, 8, 24), 255); glDepthMask(GL_TRUE); glPopMatrix(); }
-        glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.5f); neato.render(true, on ? rgb(255, 255, 255) : rgb(118, 108, 150)); glDisable(GL_ALPHA_TEST);
-        if (neato.headBone >= 0) { M4 hm = neato.boneMatrix(neato.headBone); glPushMatrix(); glMultMatrixf(hm.m); biz::drawAccessories(who, headLo, headLo, headHi); glPopMatrix(); }
-        glPopMatrix();
-    }
-    selectModel(econ::who);
 }
 // one of the sisters standing on a set, holding a pose. Face: -1 leaves it to the clip
 void drawActress(int who, float x, float y, float z, float yaw, const char *clip, float ct, const int *face, RGB tint, int slot, bool fresh) {
@@ -1499,19 +1483,20 @@ static void drawRadar() {
         bl.push_back({floorf(cx + bx * k + 0.5f), floorf(cy + by * k + 0.5f), bx / l, by / l, l, c, ch, pri, k < 1});
     };
     auto blip = [&](float wx, float wz, RGB c, const char *ch, bool clampEdge) { put(wx, wz, c, ch, clampEdge, clampEdge ? 2 : 1); };
-    for (auto &d : econ::dealers) if (d.found) blip(d.x, d.z, rgb(110, 255, 120), mi(MI_PILL), false);
-    for (auto &s : prop::sprays) blip(s.x, s.z, rgb(60, 206, 206), mi(MI_SPRAY), false);
-    blip(prop::dealershipX, prop::dealershipZ, rgb(90, 220, 255), mi(MI_KEY), false);
-    for (auto &h : prop::houses) put(h.x, h.z, h.owned ? rgb(80, 255, 120) : rgb(170, 170, 170), mi(MI_HOUSE), h.owned, h.owned ? 2 : 0);
-    for (auto &v : prop::pvs) if (v.out) if (Car *c = carById(v.carId)) if (P.car < 0 || c != &cars[P.car]) blip(c->x, c->z, rgb(110, 176, 255), mi(MI_CAR), false);
-    { float x, z; RGB c; const char *ch; for (int i = 0; rob::blip(i, x, z, c, ch); i++) blip(x, z, c, ch, false); }
+    if (story::open(story::U_DEAL)) for (auto &d : econ::dealers) if (d.found) blip(d.x, d.z, mk(MK_DEAL), mi(MI_PILL), false);
+    for (auto &s : prop::sprays) blip(s.x, s.z, mk(MK_SPEND), mi(MI_SPRAY), false);
+    blip(prop::dealershipX, prop::dealershipZ, mk(MK_SPEND), mi(MI_KEY), false);
+    for (auto &h : prop::houses) put(h.x, h.z, mk(h.owned ? MK_YOURS : MK_SPEND), mi(MI_HOUSE), h.owned, h.owned ? 2 : 0);
+    for (auto &v : prop::pvs) if (v.out) if (Car *c = carById(v.carId)) if (P.car < 0 || c != &cars[P.car]) blip(c->x, c->z, mk(MK_YOURS), mi(MI_CAR), false);
+    { float x, z; RGB c; const char *ch; for (int i = 0; rob::blip(i, x, z, c, ch); i++) if (story::open(story::U_ROB) || miOf(ch) == MI_FENCE) blip(x, z, c, ch, false); }
     { float x, z; RGB c; const char *ch; for (int i = 0; jobs::depot(i, x, z, c, ch); i++) blip(x, z, c, ch, false); }
     { float x, z; RGB c; for (int i = 0; i < econ::CREW; i++) if (crew::blip(i, x, z, c)) { float bx, by; toMap(x, z, bx, by); const float k0 = edgeK(bx, by, 11), k = k0 < 1 ? edgeK(bx, by, 16) : 1, pu = 11 + 1.5f * sinf(clock_ * 5); hud::bCircle(B, floorf(cx + bx * k + 0.5f), floorf(cy + by * k + 0.5f), pu, rgb(255, 255, 255), 255, 16); put(x, z, c, crew::initial(i), true, 4); } }
     { float xz[16]; RGB col[8]; int n = jobs::markers(xz, col, 8); for (int i = 0; i < n; i++) put(xz[i * 2], xz[i * 2 + 1], col[i], mi(MI_DROP), true, 5); }
     { radarBlip = blip; act::blips([](float x, float z, RGB c, const char *ch) { radarBlip(x, z, c, ch, false); }); }
+    { float x, z; const char *ch, *a, *b; for (int i = 0; story::letter(i, x, z, ch, a, b); i++) if (x > 0) put(x, z, mk(MK_STORY), ch, true, 5); }
     { float xz[16]; RGB col[8]; int n = act::markers(xz, col, 8); for (int i = 0; i < n; i++) put(xz[i * 2], xz[i * 2 + 1], col[i], mi(MI_ALERT), true, 5); }
     { float hx, hz; if (police::heliBlip(hx, hz)) put(hx, hz, fmodf(clock_, 0.6f) < 0.3f ? rgb(255, 60, 60) : rgb(80, 120, 255), mi(MI_HELI), true, 4); }
-    { float x, z; if (taxi::blip(x, z)) put(x, z, fmodf(clock_, 0.6f) < 0.42f ? rgb(255, 214, 60) : rgb(255, 255, 255), mi(MI_TAXI), true, 4); }
+    { float x, z; if (taxi::blip(x, z)) put(x, z, fmodf(clock_, 0.6f) < 0.42f ? mk(MK_YOURS) : mkOff(MK_YOURS), mi(MI_TAXI), true, 4); }
     if (ui::waypoint) put(ui::wpX, ui::wpZ, hud::ORANGE, mi(MI_PIN), true, 6);
     for (auto &q : peds::list) if (q.state == PED_CALL) put(q.x, q.z, fmodf(clock_, 0.4f) < 0.2f ? rgb(255, 60, 60) : rgb(255, 230, 230), mi(MI_PHONE), false, 3);   // witnesses on the phone
     std::stable_sort(bl.begin(), bl.end(), [](const Bl &a, const Bl &b) { return a.pri != b.pri ? a.pri < b.pri : a.d > b.d; });
@@ -1764,7 +1749,7 @@ static void drawHUD(float dt) {
         if (money >= wallet::CAP) text2D(bx - 34 - textWidth("POCKETS FULL", 1.6f), by + 3, "POCKETS FULL", 1.6f, rgb(255, 180, 60));
     }
     if (districtT > 0) {
-        hud::drawDistrict(popup, districtT, SCREEN_W, std::min(SCREEN_H - prUp, texts::showing() ? texts::top() + 4 : 1e9f));
+        if (!story::titled()) hud::drawDistrict(popup, districtT, SCREEN_W, std::min(SCREEN_H - prUp, texts::showing() ? texts::top() + 4 : 1e9f));
         districtT -= dt;
     }
     hud::drawPopups(dt, ui::waypoint ? 336 : 362, 18, true); ledger::card(dt);
@@ -1774,7 +1759,7 @@ static void drawHUD(float dt) {
     act::drawHUD();
     if (gameState == ST_PLAY) { drawL(dt); drawSend(dt); const char *say; const float age = rob::shoutAge(say); if (P.car < 0) { bubble(say, age, 2.0f, true); static const char *PS[] = {"PSST. OVER HERE", "HEY. YOU. YEAH.", "PSST. FREE SAMPLES", "OI, HANDSOME"}; static int pk = 0; static float was = 9; const float w = sneak::whistleAge(); if (w < was) pk = (pk + 1) & 3; was = w; bubble(PS[pk], w, 1.6f, false); } }
     rob::drawHUD(); sneak::drawHUD(); if (P.car < 0 && gameState == ST_PLAY) moves::drawHUD();
-    if (!wheels::active() && trMode == 0 && !sneak::busy()) tutorial::draw(); if (!wheels::active() && trMode == 0) guide::draw();
+    if (!wheels::active() && trMode == 0 && !sneak::busy() && !story::active()) tutorial::draw(); if (!wheels::active() && trMode == 0) { guide::draw(); story::card(); }
     if (P.hide) {   // lying low
         bool ok = police::hidden() || police::stars() == 0; RGB k = rgb(6, 4, 8); float n = clampf((P.hideT - 0.2f) * 4, 0, 1); uint8_t a = (uint8_t)(215 * n); grad2D(0, 0, SCREEN_W, 150, k, a, a, 0, 0); grad2D(0, SCREEN_H - 170, SCREEN_W, 170, k, 0, 0, a, a); grad2D(0, 0, 230, SCREEN_H, k, a, 0, 0, a); grad2D(SCREEN_W - 230, 0, 230, SCREEN_H, k, 0, a, a, 0);
         const char *t = ok ? "ENGINE OFF. NOBODY'S HERE." : "THEY CAN SEE YOU"; float w = textWidth(t, 2.6f); text2D(SCREEN_W / 2 - w / 2, SCREEN_H - 118, t, 2.6f, ok ? hud::CREAM : rgb(255, 110, 80));
@@ -1908,8 +1893,8 @@ int main() {
         if (aimX != 0 || aimY != 0) { in.rx = aimX; in.ry = aimY; }
         guide::watch();
         if (home::active()) {   // inside a safehouse: its own little scene; the city waits
-            if (ui::active()) ui::update(in); else if (act::modal()) act::updateModal(in, dt); else home::update(in, dt);
-            prop::tick(plat_fixed_step() ? 1 / 30.f : clampf((float)lgFrame, 0.001f, 0.05f)); audio::update(); home::draw(); if (prop::savedT > 0 && !ui::active() && !act::modal()) { begin2D(); drawSaved(); end2D(); } ui::draw(); act::drawModal(); plat_swap();
+            if (ui::active()) ui::update(in); else if (act::modal()) act::updateModal(in, dt); else { home::update(in, dt); story::homeTick(dt); }
+            prop::tick(plat_fixed_step() ? 1 / 30.f : clampf((float)lgFrame, 0.001f, 0.05f)); audio::update(); home::draw(); if (prop::savedT > 0 && !ui::active() && !act::modal()) { begin2D(); drawSaved(); end2D(); } if (!ui::active() && !act::modal()) story::homeHud(); ui::draw(); act::drawModal(); plat_swap();
             clock_ += dt;
             continue;
         }

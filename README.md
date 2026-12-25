@@ -3,7 +3,15 @@
 A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
 *GTA: Chinatown Wars*, set in San Ferro, a fictional San Francisco.
 
-## The south, and the back way round (this version)
+## The story, and a map you can read (this version)
+
+- **Three missions are in:** LAST CALL, STARTER STORE and SPECIAL BLEND. A new game starts with the first one. On a game you already have, look for the orange letters on the map: **!** the first night, **V** Val, **M** Auntie Mo. Walk up, △.
+- **Each one teaches something** on a card in the corner: fighting, driving and saving; hold-ups; dealing. Go down in the middle and ✕ starts it again, with nothing taken off you.
+- **STORY** is a new page of the phone (START, then R). It lists chapter one, takes you to a job, and lets you play one again. **□** there switches the city between ALL OPEN (how it starts) and STORY OPENS IT.
+- **Map colours say what a place is for:** orange story, gold earn, green deal, purple sell, blue spend, pink fun, white yours, red trouble. SELECT (or a tap on the key) shows one colour at a time.
+- **New places:** the Pink Pelican on Pier Row and Lucky Bowl in the Lantern District. Home is now the blue door next to Lucky Bowl.
+
+## The south, and the back way round
 
 - **Alleys** are the dashed lines on the map. They all go right through, on foot or in a car, and the camera comes in close while you're down one. The bins are worth a look (TRIANGLE).
 - **High streets:** eight of them south of the middle. Look for the gates over the road.
@@ -531,7 +539,7 @@ Wheels: point with either stick and press ✕, or hold the button, point and let
 
 **How to:** the last page of the phone (START, then L). Twelve lessons; ✕ shows you on the street, a step at a time. They're a table at the top of `guide.cpp`.
 
-**Map:** START. Right stick zooms, or drag it with a finger; tap an icon to pick it, tap it again (or ✕) to set a waypoint.
+**Map:** START. Right stick zooms, or drag it with a finger; tap an icon to pick it, tap it again (or ✕) to set a waypoint. SELECT shows one kind of place at a time.
 
 ## Installing on the Vita
 
@@ -588,10 +596,12 @@ The game picks the mesh per crew slot in `selectModel()` in `main.cpp`.
 ## Code map
 
 - `sneak.cpp` snap gun + slim jim, `backdoor.inc` / `backdraw.inc` quiet robberies, `green.inc` trees + street furniture, `sea.inc` the bay, `paint.inc` road paint + graffiti
-- `lots.inc` the prop-stage kit (`Set`) and back yards, `roofs.inc` / `roofs2.inc` rooftop scenes, `shore.inc` / `shore2.inc` landmarks round the edge and in the park, `inside.inc` what's inside the shops, `people.inc` people who are part of the scenery
+- `lots.inc` the prop-stage kit (`Set`) and back yards, `roofs.inc` / `roofs2.inc` rooftop scenes, `shore.inc` / `shore2.inc` landmarks round the edge and in the park, `inside.inc` what's inside the shops, `landmarks4.inc` the Pink Pelican and Lucky Bowl, `people.inc` people who are part of the scenery
 
 | File | What |
 |---|---|
+| `src/story.cpp` | the missions: one table of steps each, the bosses' letters, passed / failed, the STORY page, what the story opens |
+| `src/comic.cpp` | the scenes between them, two tables each |
 | `src/world.cpp` | San Ferro: coastline, hills, districts, roads, buildings, streaming, collision |
 | `src/vehicle.cpp` | car models and arcade physics |
 | `src/main.cpp` | player, camera, HUD, day/night, busted/wasted, main loop |
