@@ -3,7 +3,14 @@
 A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
 *GTA: Chinatown Wars*, set in San Ferro, a fictional San Francisco.
 
-## Swords, guns, cars and a cat (this version)
+## The south, and the back way round (this version)
+
+- **Alleys** are the dashed lines on the map. They all go right through, on foot or in a car, and the camera comes in close while you're down one. The bins are worth a look (TRIANGLE).
+- **High streets:** eight of them south of the middle. Look for the gates over the road.
+- **New places:** a motel, a drive-in, a skatepark, a wrecker's yard, a flea market, crazy golf, two big empty lots for drifting, and more. They're all landmarks on the map, and the cars parked at them are real.
+- **Kirby** has her own model now.
+
+## Swords, guns, cars and a cat
 
 - **Katana:** sprint and keep tapping R. Every hit in a run counts, and the run pays when it ends. It sends bullets back.
 - **Weapons:** hold SQUARE. Three rows: what you swing, what you shoot, what you throw. HOLD R to aim a throw, let go to throw.
@@ -147,7 +154,7 @@ A 5-agent pass over performance, graphics, gameplay and the world. Measured with
 | boot | 75 ms | 53 ms (and no second read of the 8.9 MB model) |
 
 - **Render:**
-  - Chunks are split into culled 48 m tiles, and neighbouring tiles merge into one draw.
+  - Chunks are split into culled 32 m tiles, and neighbouring tiles merge into one draw.
   - The sea is only drawn where there's water.
   - Streaming is broken into small steps with a time budget and builds ahead in the direction you're moving.
   - The HUD is batched (150+ draws down to about 18).
@@ -177,7 +184,7 @@ A 5-agent pass over performance, graphics, gameplay and the world. Measured with
 
 **Driving:** cars have weight: the engine winds up, the brakes bite in, the nose dips and the body leans. **Drift:** turn and tap ✕ (handbrake) at real speed (45 km/h and up; heavier cars need more). The back comes round the front, rear-wheel-drive style. A Vela hangs right out, a cab slides, a van only steps out a little. Drifting pays nothing and fills nothing: it's for fun and for corners. There are two ways to hold one. The easy way: gas and stick into the corner. The GTA 6 way: come off the gas, turn in and hold ✕, let go the moment the back moves, steer the other way and give R short presses. She stays sideways as long as you keep tapping, and the stick widens or tightens the line. Stick to the middle and floor it, and she snaps into line with the street (`straight` in `drive()`); stop tapping and she just comes in. Keep ✕ held and she goes right round. A dab of L while turning flat out also starts one. From a standstill, R + ✕ + stick is donuts, and the camera holds still for them. **Drift setup:** $5,000 at Spray & Pray, on a car that's yours: starts lower, goes further, lasts longer, and stays on the car. The phone's HOW TO page has it a step at a time (GO SIDEWAYS). See `drive()` in `src/vehicle.cpp`; `drivetest` in a test script prints how each car stops, turns and slides.
 **Fighting:** ✕ is sprint, R is the fist. Jab, jab, big one. A red **!** means he is about to swing: hit him first (counter) or roll through it (◯ twice). Punch at a sprint for a clothesline. With a gun, hold your aim on one target until the ring turns gold: the next pistol shot counts more than double.
-**Camera (`src/main.cpp`, `src/look.cpp`):** Chinatown Wars style. It keeps turning until you're heading up the screen, on foot and in cars; D-pad ← snaps it behind you at once. It follows the way you're travelling more than the way the nose points, so a drift doesn't whip it round. It never zooms out by itself for a landmark: a prompt offers the view, hold D-pad ← to take it. Beside tall towers it leans further overhead so nothing blocks you.
+**Camera (`src/main.cpp`, `src/look.cpp`):** Chinatown Wars style. It keeps turning until you're heading up the screen, on foot and in cars; D-pad ← snaps it behind you at once. It follows the way you're travelling more than the way the nose points, so a drift doesn't whip it round. It never zooms out by itself for a landmark: a prompt offers the view, hold D-pad ← to take it. Beside tall towers it leans further overhead so nothing blocks you. In an alley it comes down to about three quarters of the height (`world::tight`, how shut in you are) and goes back up when you're out.
 **Lock-on (L):** with a gun out, tap **L** to lock the best target ahead (red ring). Tap again to cycle clockwise; threats come first (cops when you're wanted, angry gang members). **R** fires at the locked target. Push the right stick well away from the target, or walk off for a few seconds, to let go. Right-stick aim assist now stays on the target it has instead of flicking between two. Next to a partner and not aiming, L still talks to them. Kills knock people back by the weapon's punch.
 **Cops can only see what's in front of them:** buildings block their line of sight, so crimes behind a wall go unwitnessed.
 **Losing the cops (GTA-style search):** when no cop can see you, the stars blink and they search outward from where they last saw you, guessing you kept going the same way. The chopper's searchlight sweeps that area, and it only locks on again if the light finds you. Stay unseen and you lose a star at a time, faster once you're well clear of that spot. **SPOTTED!** resets the clock. Right after a crime, dispatch talks them onto you for a few seconds.
@@ -547,6 +554,7 @@ Wheels: point with either stick and press ✕, or hold the button, point and let
 
 ## Assets
 
+Kirby is `python3 tools/kirby2bin.py kirby_mesh.json kirby256.png FX_Kirby_eyes.png assets/kirby.bin`: her points, bones and pictures. Her movements are written out in `src/kirbyrig.inc`, the same numbers she was animated with.
 The boot screen is `tools/mkboot.py` (it writes `sce_sys/pic0.png`, `assets/boot.bin` and the bubble's page), the map's pictures are `tools/mapicons.py`.
 
 `assets/neato.mdl` is generated from `neato.fbx`:
@@ -595,7 +603,9 @@ The game picks the mesh per crew slot in `selectModel()` in `main.cpp`.
 | `src/kit.h`, `src/menus.inc` | what every menu is made of, and the menus |
 | `src/web.cpp` | the phone's shops: cars, guns by drone, things nobody needs |
 | `src/pit.cpp` | fight night at the Moo Palace |
-| `src/kirby.cpp` | the cat |
+| `src/kirby.cpp`, `src/kirbyrig.inc` | the cat: what she does, and her model, bones and movements |
+| `src/alleys.inc`, `src/alleydress.inc` | where the alleys and high streets go, and what's in them |
+| `src/landmarks3.inc` | the block-sized places in the south |
 | `src/parks.inc`, `src/landmarks2.inc` | what goes on in parks and yards; the castle, the rocket, the arena |
 | `src/fx.cpp` | smoke, fire, explosions, siren lights, skid marks |
 | `src/weapons.cpp` | guns, hitscan, tracers, lock-on, pickups |

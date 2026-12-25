@@ -51,6 +51,7 @@ static uint8_t *cut;      // a water cell with land on two sides gets its inner 
 static uint8_t *over;     // a drive's asphalt covers (part of) this cell
 using city::reserved;
 const int NFAC = 5;   // flats, brick, works, glass, stucco
+static const int MM = 1024; static std::vector<uint8_t> mapPx;   // the map, till it goes on the card
 static GLuint miniTex, facadeTex[NFAC][2], litTex[NFAC], waterTex, glintTex, glowTex, poolTex;
 // ground materials: each a tiling detail texture multiplied by the vertex colour
 enum { G_ASPHALT, G_PAVING, G_GRASS, G_GRAVEL, G_PLANKS, G_SAND, G_ROOF, NGT };
@@ -333,7 +334,7 @@ void init() {
         if ((n ? !wet(cx, cz + 1) : !wet(cx, cz - 1)) || (w ? !wet(cx + 1, cz) : !wet(cx - 1, cz))) continue;   // a pier or a bridge on the far side: leave it square
         cut[cz * NC + cx] = n ? (w ? 1 : 2) : (e ? 3 : 4); } }
     // 6. the map: cells first, then the drives on top as clean lines (1024 px, so a pixel is 4.5 m)
-    const int MM = 1024; std::vector<uint8_t> mm(MM * MM * 4);
+    auto &mm = mapPx; mm.resize(MM * MM * 4);
     static const RGB MC[10] = {rgb(122, 196, 226), rgb(255, 255, 255), rgb(226, 219, 206), rgb(198, 188, 174), rgb(158, 206, 134), rgb(246, 226, 168), rgb(206, 178, 142), rgb(240, 128, 116), rgb(214, 205, 192), rgb(214, 205, 192)};
     std::vector<uint8_t> cc(NC * NC); for (int i = 0; i < NC * NC; i++) { cc[i] = cells[i]; if (cc[i] == C_DRIVE) cc[i] = DISTRICTS[dists[i]].style == S_FOREST ? C_PARK : C_WALK; }
     for (int y = 0; y < MM; y++) for (int x = 0; x < MM; x++) {
@@ -351,11 +352,13 @@ void init() {
             uint8_t *p = &mm[(y * MM + x) * 4]; for (int c = 0; c < 3; c++) p[c] = (uint8_t)std::max((float)p[c], p[c] + (255 - p[c]) * a);
         }
     }
-    miniTex = makeTexture(MM, MM, mm.data(), true, false);
     if (const char *f = getenv("SF_MAPDUMP")) if (FILE *o = fopen(f, "wb")) { fprintf(o, "P6 %d %d 255\n", MM, MM); for (int i = 0; i < MM * MM; i++) fwrite(&mm[i * 4], 1, 3, o); fclose(o); }
     genTextures();
 }
-GLuint minimap() { return miniTex; }
+static void mapAlleys(std::vector<uint8_t> &mm);
+GLuint minimap() {   // made the first time it's wanted: by then everybody knows where the alleys go
+    if (!miniTex) { mapAlleys(mapPx); miniTex = makeTexture(MM, MM, mapPx.data(), true, false); std::vector<uint8_t>().swap(mapPx); } return miniTex;
+}
 std::vector<Spawn> &pendingSpawns() { return spawns; }
 std::vector<Spawn> &pendingPickups() { return pickupSpawns; }
 static bool roadCell(float x, float z) { return cellAt(x, z) == C_ROAD; }
@@ -391,9 +394,9 @@ struct Glow { V3 p; RGB c; float r; };
 struct Spill { V3 a, b; V2 n; RGB c; float ya, yb; };      // light falling out of a shop window onto the pavement: along the wall from a to b, outwards along n
 struct Caster { float x0, z0, x1, z1, h, y; int16_t clip; uint8_t kind; };   // something the sun can't get through. y: a flat roof to fall on, or the ground (GROUND)
 enum { K_BOX, K_LEAF, K_RIM, K_MAN }; static const float GROUND = -1e8f; struct Rect4 { float x0, z0, x1, z1; };
-// Each chunk's meshes are sorted into a 4x4 grid of 48 m tiles; per tile we keep the vertex range in every mesh and
+// Each chunk's meshes are sorted into a 6x6 grid of 32 m tiles; per tile we keep the vertex range in every mesh and
 // one bounding box, so drawing only touches the tiles inside the camera frustum (contiguous ranges merge).
-const int TG = 4, NT = TG * TG, SGN = 9 + NGT, NMESH = SGN + 7;   // SGN+2 is ink: outline hulls for trees and street furniture. After it, two more kinds of front (+3, +4) and their lights (+5, +6). mesh slots: 0 opaque, 1-3 facade, 4-6 lit, 7 shadow, 8 neon, 9.. ground, SGN.. signs (two atlas pages)
+const int TG = 6, NT = TG * TG, SGN = 9 + NGT, NMESH = SGN + 7;   // SGN+2 is ink: outline hulls for trees and street furniture. After it, two more kinds of front (+3, +4) and their lights (+5, +6). mesh slots: 0 opaque, 1-3 facade, 4-6 lit, 7 shadow, 8 neon, 9.. ground, SGN.. signs (two atlas pages)
 struct Chunk {
     bool loaded = false; uint32_t used = 0;
     Mesh opaque, facade[NFAC], lit[NFAC], shadow, neon, ground[NGT], sign[2], ink;
@@ -405,9 +408,9 @@ struct Chunk {
     float gx0 = 0, gz0 = 0; int gw = 0, gh = 0;
     std::vector<uint32_t> binStart; std::vector<uint16_t> binIdx;
     int toff[NMESH][NT + 1]; int fine[NT], fineInk[NT];   // fine: where each tile's smallest triangles start in the opaque mesh
-    uint16_t far_ = 0;                   // tiles too far off for those to show
+    uint64_t far_ = 0;                   // tiles too far off for those to show
     float tbox[NT][6]; float cbox[6];   // x0 y0 z0 x1 y1 z1 per tile, and for the whole chunk
-    uint16_t vis = 0;                    // visible tiles this frame
+    uint64_t vis = 0;                    // visible tiles this frame
     Mesh *slot(int k) { return k == 0 ? &opaque : k < 4 ? &facade[k - 1] : k < 7 ? &lit[k - 4] : k == 7 ? &shadow : k == 8 ? &neon : k < SGN ? &ground[k - 9] : k < SGN + 2 ? &sign[k - SGN] : k == SGN + 2 ? &ink : k < SGN + 5 ? &facade[k - SGN] : &lit[k - SGN - 2]; }
 };
 static Chunk chunks[NCH * NCH];
@@ -436,11 +439,14 @@ static float groundMax(float x0, float z0, float x1, float z1) {
 static bool yardBlocks(float x0, float z0, float x1, float z1), paintedRoof(float x0, float z0, float x1, float z1), lifeAt(float x0, float z0, float x1, float z1);   // signs.inc: petrol station forecourts; roofs with an ad painted on them
 static const float MERC[][2] = {{1016, 3800}, {1208, 3800}, {1016, 3906}, {1208, 3906}};   // the Park Mercedes towers
 static bool mercBlocks(float x0, float z0, float x1, float z1) { for (auto &t : MERC) if (x1 > t[0] - 17 && x0 < t[0] + 17 && z1 > t[1] - 17 && z0 < t[1] + 17) return true; return false; }
-static bool lotOK(float x0, float z0, float x1, float z1) {
+static void blockRect(int bx, int bz, float &X0, float &Z0, float &X1, float &Z1);
+#include "alleys.inc"
+static bool lotFree(float x0, float z0, float x1, float z1) {
     if (yardBlocks(x0, z0, x1, z1) || rob::blocksLot(x0, z0, x1, z1) || gangs::blocksLot(x0, z0, x1, z1) || town::blocks(x0, z0, x1, z1) || mercBlocks(x0, z0, x1, z1)) return false;   // a petrol station / store room / hideout / landmark stands here
     for (int cz = (int)((z0 + 1) / CELL); cz <= (int)((z1 - 1) / CELL); cz++) for (int cx = (int)((x0 + 1) / CELL); cx <= (int)((x1 - 1) / CELL); cx++) if (cx < 0 || cz < 0 || cx >= NC || cz >= NC || C(cx, cz) != C_LOT) return false;
     return true;
 }
+static bool lotOK(float x0, float z0, float x1, float z1) { return !alleyIn(x0, z0, x1, z1) && lotFree(x0, z0, x1, z1); }
 // how far the building plots of a block reach: where no street runs along a side, they carry on to the middle of the gap
 static void blockRect(int bx, int bz, float &X0, float &Z0, float &X1, float &Z1) {
     X0 = bx * BLOCK + (city::v(bx, bz) ? 24 : 8); X1 = (bx + 1) * BLOCK - (city::v(bx + 1, bz) ? 8 : -8);
@@ -822,6 +828,7 @@ static void streetProps(Gen &g, int bx, int bz) {
     bool leafy = st == S_ROW || st == S_MID || st == S_SPARSE;
     auto ok = [&](const Face &f, float a0, float a1, float d0, float d1) {
         V3 p = fpt(f, a0, d0, 0), q = fpt(f, a1, d1, 0);
+        const int sideways = fabsf(f.u.x) > 0.5f; if (alleyOf(bx, bz).on && alleyOf(bx, bz).ns == (sideways != 0) && alleyMouth(bx, bz, std::min(p.x, q.x), std::min(p.z, q.z), std::max(p.x, q.x), std::max(p.z, q.z))) return false;
         return cellAt(p.x, p.z) == C_WALK && cellAt(q.x, q.z) == C_WALK && cellAt(p.x, q.z) == C_WALK && cellAt(q.x, p.z) == C_WALK
             && !town::blocks(std::min(p.x, q.x) - 0.5f, std::min(p.z, q.z) - 0.5f, std::max(p.x, q.x) + 0.5f, std::max(p.z, q.z) + 0.5f)
             && !rob::blocksLot(std::min(p.x, q.x), std::min(p.z, q.z), std::max(p.x, q.x), std::max(p.z, q.z))
@@ -1080,12 +1087,12 @@ static void bayWindow(Gen &g, const Face &f, float a0, float a1, float y0, float
     g.op.quad(t0, t1, t2, t3, trim);
 }
 // SF row house front: painted-lady trim, bay window, garage/stoop or a shop
-static void rowFront(Gen &g, const Box &b, int k, RGB wall, int di, Rng &r, bool gable) {
+static void rowFront(Gen &g, const Box &b, int k, RGB wall, int di, Rng &r, bool gable, bool shop = false) {
     Face f = boxFace(b, k);
     V3 out = fpt(f, f.len / 2, 3, 0); if (cellAt(out.x, out.z) != C_WALK) return;
     RGB trim = r.f() < 0.6f ? rgb(250, 248, 238) : PASTEL[r.i(0, 7)];
     float gy = faceGround(f, 0, f.len), top = b.top;
-    if (r.f() < (di == 4 || di == 6 ? 0.45f : di == 13 || di == 14 ? 0.3f : 0.12f)) storefront(g, f, r, di, f.len >= 6.f && top - gy > 7.f ? 1.12f : 0);
+    if (r.f() < (di == 4 || di == 6 ? 0.45f : di == 13 || di == 14 ? 0.3f : 0.12f) || shop) storefront(g, f, r, di, f.len >= 6.f && top - gy > 7.f ? 1.12f : 0);
     else {
         fquad(g.op, f, 0.5f, 3.3f, 0.06f, gy + 0.05f, gy + 2.4f, rgb(235, 232, 222));                        // garage door
         float da = f.len - 1.9f;
@@ -1362,7 +1369,7 @@ static void lotBuildings(Gen &g, int bx, int bz) {
         if (lotOK(X0 + 6, Z1 - 16, X0 + 18, Z1 - 4)) fountain(g, X0 + 12, Z1 - 10);
         return;
     }
-    Style st = D.style;
+    Style st = D.style; const Alley al = alleyOf(bx, bz);
     RGB roof = rgb(118, 112, 108);
     if (st == S_TOWER && (hash2(bx, bz, 4747) % 9) == 0 && lotOK(X0 + 2, Z0 + 2, X1 - 2, Z1 - 2)) {   // building site
         Rng cr(hash2(bx, bz, 4748));
@@ -1402,7 +1409,8 @@ static void lotBuildings(Gen &g, int bx, int bz) {
     } else if (st == S_MID) {
         int nx = W > 80 ? 4 : g.r.i(2, 3), nz = DD > 80 ? 3 : 2;
         for (int i = 0; i < nx; i++) for (int j = 0; j < nz; j++) {
-            fitLot(X0 + i * W / nx + 1, Z0 + j * DD / nz + 1, X0 + (i + 1) * W / nx - 1, Z0 + (j + 1) * DD / nz - 1, 9, [&](float x0, float z0, float x1, float z1) {
+            const float g0 = al.on && i == nx / 2 ? al.w / 2 : 1.f, g1 = al.on && i + 1 == nx / 2 ? al.w / 2 : 1.f;
+            fitLot(X0 + i * W / nx + g0, Z0 + j * DD / nz + 1, X0 + (i + 1) * W / nx - g1, Z0 + (j + 1) * DD / nz - 1, 9, [&](float x0, float z0, float x1, float z1) {
             RGB w = pick(g, D);
             RGB rf = di == 10 ? (g.r.f() < 0.5f ? rgb(150, 40, 35) : rgb(50, 110, 80)) : roof;
             Rng pr(hash2((int)x0, (int)z0, 1088));
@@ -1420,14 +1428,15 @@ static void lotBuildings(Gen &g, int bx, int bz) {
             });
         }
     } else if (st == S_ROW) {
-        int ew = city::h(bx, bz) + city::h(bx, bz + 1), ns = city::v(bx, bz) + city::v(bx + 1, bz);   // fronts go on the sides that have a street
-        bool alongX = ew != ns ? ew > ns : di == 1 || di == 2 ? false : (hash2(bx, bz, 7) & 1) != 0;
+        int stripSide = 0; const int strip = stripBy(bx, bz, &stripSide); const bool alongX = rowsAlongX(bx, bz, di); const float gapA = al.on ? al.c - al.w / 2 : 1e9f, gapB = al.on ? al.c + al.w / 2 : 1e9f;
         for (int row = 0; row < 2; row++) {
             float pos = alongX ? X0 : Z0, end = alongX ? X1 : Z1;
             bool first = true;
             while (pos < end - 4) {
                 float w = std::min(g.r.r(6, 9.5f), end - pos);
-                bool isFirst = first, isLast = pos + w >= end - 4; first = false;
+                if (pos < gapA && pos + w > gapA - 4.5f) w = gapA - pos < 11.5f ? gapA - pos : (gapA - pos) / 2;   // the last house before the alley comes right up to it
+                if (pos >= gapA - 0.1f && pos < gapB - 0.1f) { pos = gapB; first = true; continue; }
+                bool isFirst = first, isLast = pos + w >= end - 4 || fabsf(pos + w - gapA) < 0.1f; first = false;
                 float a0 = pos, a1 = pos + w, b0 = row == 0 ? (alongX ? Z0 : X0) : (alongX ? Z1 : X1) - 26, b1 = b0 + 26;
                 float x0 = alongX ? a0 : b0, x1 = alongX ? a1 : b1, z0 = alongX ? b0 : a0, z1 = alongX ? b1 : a1;
                 pos += w;
@@ -1449,7 +1458,9 @@ static void lotBuildings(Gen &g, int bx, int bz) {
                     roofCol = RF[lr.i(0, 4)];
                     gableRoof(g, bb, alongX, roofCol, wc, lr.f() < 0.6f ? rgb(250, 248, 238) : shade(wc, 1.15f), frontK); roofBits(g, bb, alongX, roofCol);
                 } else if (lr.f() < 0.2f && !lifeAt(x0, z0, x1, z1)) solarPanels(g, bb.x0 + 1, bb.z0 + 3, bb.x1 - 1, bb.z0 + 9, bb.top);
-                rowFront(g, bb, frontK, wc, di, lr, gable);
+                static const int SK[4] = {3, 1, 2, 0}; const bool high = strip >= 0 && SK[stripSide] == frontK, corner = !high && Z0 > SOUTH && (isFirst || isLast) && hash2((int)x0, (int)z0, 6464) % 5 < 2;   // the high street's all shops, and a good few corners are one
+                rowFront(g, bb, frontK, wc, di, lr, gable, high || corner);
+                if (high || corner) for (int fk = 0; fk < 4; fk++) if (fk != frontK && streetFace(bb, fk, bx, bz) && boxFace(bb, fk).len > 8) { Face ff = boxFace(bb, fk), part = ff; const bool atEnd = fabsf(fpt(ff, ff.len, 0, 0).x - fpt(boxFace(bb, frontK), 0, 0, 0).x) + fabsf(fpt(ff, ff.len, 0, 0).z - fpt(boxFace(bb, frontK), 0, 0, 0).z) < 1; part.len = 9.5f; if (atEnd) { const V3 q = fpt(ff, ff.len - 9.5f, 0, 0); part.o = {q.x, q.z}; } storefront(g, part, lr, di); break; }   // round the side as well
                 // victorian corner turret on the end houses of a row (Hashbury, Fog Row, Harbor Lights)
                 if ((di == 4 || di == 1 || di == 14) && (isFirst || isLast) && lr.f() < 0.55f && bb.x1 - bb.x0 > 5.5f && bb.z1 - bb.z0 > 5.5f) {
                     Face ff = boxFace(bb, frontK); float ca = isFirst ? 1.6f : ff.len - 1.6f;
@@ -1493,7 +1504,7 @@ static void lotBuildings(Gen &g, int bx, int bz) {
             n = 0;
         }
         for (int i = 0; i < n; i++) {
-            fitLot(X0 + 2 + i * W / 2, Z0 + 2, n == 1 ? X1 - 2 : X0 + (i + 1) * W / 2 - 2, Z1 - g.r.r(2, 20), 11, [&](float x0, float z0, float x1, float z1) {
+            const float gw = al.on ? al.w / 2 : 2.f; fitLot(X0 + (i ? gw : 2) + i * W / 2, Z0 + 2, n == 1 ? X1 - 2 : X0 + (i + 1) * W / 2 - (i ? 2 : gw), Z1 - g.r.r(2, 20), 11, [&](float x0, float z0, float x1, float z1) {
             building(g, x0, z0, x1, z1, g.r.r(7, 13), pick(g, D), rgb(150, 152, 150), 2);
             float top = g.boxes.back().top;
             Rng tr(hash2((int)x0, (int)z1, 2525));   // a rig backed up to the loading yard
@@ -1550,7 +1561,8 @@ static RGB cellColor(uint8_t t, int cx, int cz, int di) {
     switch (t) {
         case C_ROAD: return rgb(132, 128, 124);
         case C_WALK: {   // every district has its own pavement
-            RGB p = rgb(212, 196, 168); if (di >= 0) { Style st = DISTRICTS[di].style; if (di == 10) p = rgb(214, 168, 140); else if (di == 6) p = rgb(224, 192, 138); else if (st == S_TOWER) p = rgb(186, 188, 208); else if (st == S_WARE) p = rgb(190, 182, 170); else if (st == S_MID) p = rgb(210, 190, 170); }
+            { const int bx = cx / 12, bz = cz / 12, lx = cx % 12, lz = cz % 12; int q = lx == 2 ? stripOn(true, bx, bz) : lx == 11 ? stripOn(true, bx + 1, bz) : -1; if (q < 0) q = lz == 2 ? stripOn(false, bx, bz) : lz == 11 ? stripOn(false, bx, bz + 1) : -1; if (q >= 0) return shade(((cx + cz) & 1) ? mix(rgb(240, 200, 160), STRIPS[q].paint, 0.42f) : rgb(244, 214, 172), 1.0f); }   // the high streets had theirs done
+            RGB p = rgb(212, 196, 168); if (di >= 0) { Style st = DISTRICTS[di].style; if (di == 10) p = rgb(214, 168, 140); else if (di == 6) p = rgb(224, 192, 138); else if (di == 2) p = rgb(226, 204, 156); else if (di == 16) p = rgb(190, 202, 178); else if (di == 17) p = rgb(206, 186, 200); else if (di == 7) p = rgb(204, 176, 156); else if (di == 18) p = rgb(196, 190, 196); else if (st == S_TOWER) p = rgb(186, 188, 208); else if (st == S_WARE) p = rgb(190, 182, 170); else if (st == S_MID) p = rgb(210, 190, 170); }
             return shade(p, ((cx + cz) & 1) ? 1.0f : 0.955f); }
         case C_LOT: return di >= 0 && (DISTRICTS[di].style == S_ROW || DISTRICTS[di].style == S_SPARSE) ? shade(DISTRICTS[di].style == S_ROW ? rgb(118, 200, 86) : rgb(134, 188, 88), 0.93f + 0.1f * lawnTone(cx, cz)) : di >= 0 && DISTRICTS[di].style == S_TOWER ? shade(rgb(168, 160, 172), v) : shade(rgb(156, 138, 118), v);
         case C_PARK: { float w = lawnTone(cx, cz); return mix(shade(rgb(124, 224, 92), 0.94f + 0.1f * w), rgb(176, 208, 88), 0.2f * w); }
@@ -1827,7 +1839,7 @@ template <class F> static bool forBoxes(const Chunk &c, float qx0, float qz0, fl
 // Chunk generation runs in small resumable parts so streaming never stalls a frame for a whole chunk:
 // parts 0..GBANDS-1 = ground rows, GBANDS = shop/hideout interiors, then one part per city block, then landmarks.
 // Running every part in order on the same Gen gives exactly the same chunk as one monolithic pass.
-const int GROWS = 4, GBANDS = CHUNK / CELL / GROWS, P_ROOMS = GBANDS, P_BLOCK0 = GBANDS + 1, BSL = 6, P_LANDMARKS = P_BLOCK0 + 4 * BSL, P_TOWN = P_LANDMARKS + 1, TOWN_STEPS = 3, NPARTS = P_TOWN + TOWN_STEPS;
+const int GROWS = 4, GBANDS = CHUNK / CELL / GROWS, P_ROOMS = GBANDS, P_BLOCK0 = GBANDS + 1, BSL = 7, P_LANDMARKS = P_BLOCK0 + 4 * BSL, P_TOWN = P_LANDMARKS + 1, TOWN_STEPS = 3, NPARTS = P_TOWN + TOWN_STEPS;
 static float waterT, viewX, viewZ, viewR = 200;
 #include "sea.inc"
 static void shoreCorner(Gen &g, int cx, int cz) {   // the filled triangle of a bevelled shore cell, its sea wall and foam
@@ -1847,7 +1859,8 @@ static void shoreCorner(Gen &g, int cx, int cz) {   // the filled triangle of a 
 #include "shore.inc"
 // town.cpp's landmarks, poured into this chunk with the city's own materials
 static void townInto(Gen &g, int ci, int cj, int step) {
-    town::Out o{g.op, g.neon, g.boxes, {}, {}, {}, {}, {}, {}, {}, {}}; inTown = true;
+    town::Out o{g.op, g.neon, g.boxes, {}, {}, {}, {}, {}, {}, {}, {}, {}};
+    o.park = [&](float x, float z, float h, int type) { spawns.push_back({x, z, h, type, hash2((int)(x * 5), (int)(z * 5), 77)}); }; inTown = true;
     o.glow = [&](V3 p, RGB c, float r) { g.glows.push_back({p, c, r}); };
     o.shadow = [&](float x0, float z0, float x1, float z1, float h) { boxShadow(g, x0, z0, x1, z1, h, 0); };
     o.wall = [&](V3 a, V3 b, V3 c, V3 d, RGB col, float w, float h, float lit) { facadeWall(g, 0, a, b, c, d, col, w, h, lit); };
@@ -1870,6 +1883,7 @@ static void townInto(Gen &g, int ci, int cj, int step) {
 }
 #include "parks.inc"
 #include "paint.inc"
+#include "alleydress.inc"
 static void genChunkPart(Gen &g, int ci, int cj, int part) {
     int c0x = ci * CHUNK / CELL, c0z = cj * CHUNK / CELL, n = CHUNK / CELL;
     // ground
@@ -2074,7 +2088,7 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
             g.r = keep;
         }
         continue; }
-        if (slice == 4) { nooks(g, bx, bz); continue; } if (slice == 5) { parkLife(g, bx, bz); continue; }
+        if (slice == 4) { nooks(g, bx, bz); continue; } if (slice == 5) { parkLife(g, bx, bz); continue; } if (slice == 6) { alleyDress(g, bx, bz); stripDress(g, bx, bz); continue; }
         const size_t firstBox = g.blkFirst, lastBuilt = g.blkLast;
         if (slice == 2) { int sd = districtAt(bx * BLOCK + 56, bz * BLOCK + 56); roofSigns(g, firstBox, lastBuilt, sd); dressBlock(g, bx, bz, firstBox, lastBuilt); wallSigns(g, firstBox, lastBuilt, sd); roadsideBoard(g, bx * BLOCK, bz * BLOCK, BLOCK, hash2(bx, bz, 8118)); continue; }
         float lxp = bx * BLOCK + 20, lzp = bz * BLOCK + 20;
@@ -2221,6 +2235,7 @@ static Gen genG;
 static int jobI = -1, jobJ = -1, jobStep = 0, jobSub = 0; static size_t jobPos = 0;   // finishing a mesh is itself cut into slices, so no single step is long enough to feel
 static const int STEP_UPLOAD = NPARTS, STEP_DONE = NPARTS + NMESH;
 static void freeChunk(Chunk &c);
+void dropLids(MeshBuilder &m) { auto &v = m.v; size_t w = 0; for (size_t i = 0; i + 2 < v.size(); i += 3) { V3 a = {v[i + 1].x - v[i].x, v[i + 1].y - v[i].y, v[i + 1].z - v[i].z}, b = {v[i + 2].x - v[i].x, v[i + 2].y - v[i].y, v[i + 2].z - v[i].z}, n = cross(a, b); if (n.y > 0 && n.y * n.y > 0.72f * dot(n, n)) continue; if (w != i) { v[w] = v[i]; v[w + 1] = v[i + 1]; v[w + 2] = v[i + 2]; } w += 3; } v.resize(w); }
 static void dropJob() {   // abandon a half-built chunk (frees any meshes it already uploaded)
     if (jobI < 0) return;
     freeChunk(chunks[jobJ * NCH + jobI]);
@@ -2267,13 +2282,13 @@ static bool jobStepRun() {
     Gen &g = genG; Chunk &ch = chunks[jobJ * NCH + jobI];
     if (jobStep < NPARTS) {
         spawns.swap(g.spawns); pickupSpawns.swap(g.pickups);   // generation code pushes to the globals; keep them aside
-        genChunkPart(g, jobI, jobJ, jobStep);
+        ::town::Art::above = true; genChunkPart(g, jobI, jobJ, jobStep); ::town::Art::above = false;
         spawns.swap(g.spawns); pickupSpawns.swap(g.pickups);
     } else if (jobStep < STEP_DONE) {
         int k = jobStep - STEP_UPLOAD;
         MeshBuilder *mb = g.slot(k);
         if (jobSub == 0 && k == SGN + 2) {   // outlines are hulls turned inside out: the lids face the camera, so they never draw. Leave them out
-            auto &v = mb->v; size_t w = 0; for (size_t i = 0; i + 2 < v.size(); i += 3) { V3 a = {v[i + 1].x - v[i].x, v[i + 1].y - v[i].y, v[i + 1].z - v[i].z}, b = {v[i + 2].x - v[i].x, v[i + 2].y - v[i].y, v[i + 2].z - v[i].z}, n = cross(a, b); if (n.y > 0 && n.y * n.y > 0.72f * dot(n, n)) continue; if (w != i) { v[w] = v[i]; v[w + 1] = v[i + 1]; v[w + 2] = v[i + 2]; } w += 3; } v.resize(w);
+            dropLids(*mb);
         }
         if (jobSub == 0) { const bool front = (k > 0 && k < 4) || k == SGN + 3 || k == SGN + 4; if (k == 0 || front || (k > 8 && k < SGN)) { weather_(*mb, k > 8 && k < SGN, jobPos, jobPos + 9000, front ? 0.55f : 1.f); jobPos += 9000; if (jobPos < mb->v.size()) return false; } jobSub = 1; jobPos = 0; if (mb->v.size() > 6000) return false; }
         const bool lean = k == 0 || k == 8 || k == SGN + 2;   // the untextured ones carry no texture coordinates
@@ -2317,6 +2332,26 @@ bool blocksShot(float x, float z, float y) {
         if (forBoxes(c, x, z, x, z, [&](const Box &b) { return x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.top > y; })) return true;
     }
     return false;
+}
+static void mapAlleys(std::vector<uint8_t> &mm) {   // thin and dashed: a road you're not supposed to take
+    const float k = (float)MM / SIZE; for (int bz = 0; bz < NC / 12; bz++) for (int bx = 0; bx < NC / 12; bx++) { const Alley &a = alleyOf(bx, bz); if (!a.on) continue; const float c = a.c * k - 0.5f; const int c0 = (int)floorf(c), t0 = (int)(a.a0 * k), t1 = (int)ceilf(a.a1 * k); for (int t = t0; t <= t1; t++) if ((t - t0) % 5 < 4) for (int s = -1; s < 3; s++) { const float w = clampf(1.35f - fabsf(c0 + s - c), 0, 1); const int x = a.ns ? c0 + s : t, y = a.ns ? t : c0 + s; if (x < 0 || y < 0 || x >= MM || y >= MM) continue; uint8_t *p = &mm[(y * MM + x) * 4]; for (int q = 0; q < 3; q++) p[q] = (uint8_t)std::min(255.f, p[q] + (255 - p[q]) * w); } }
+}
+// can you get from one end to the other, on foot and in a car? (test builds: "alleyaudit")
+void alleyAudit() {
+    int n = 0, foot = 0, wheels = 0; std::vector<uint8_t> seen; std::vector<int> q;
+    for (int bz = 0; bz < NC / 12; bz++) for (int bx = 0; bx < NC / 12; bx++) { const Alley &a = alleyOf(bx, bz); if (!a.on) continue; n++; for (int j = bz / 2 - 1; j <= bz / 2 + 1; j++) for (int i = bx / 2 - 1; i <= bx / 2 + 1; i++) if (i >= 0 && j >= 0 && i < NCH && j < NCH && !chunks[j * NCH + i].loaded) genChunk(i, j);
+        for (int pass = 0; pass < 2; pass++) { const float r = pass ? 1.05f : 0.35f, st = 0.3f, lo = a.a0 - 5, hi = a.a1 + 5; const int L = (int)((hi - lo) / st), W = (int)((a.w + 3) / st); seen.assign((L + 1) * (W + 1), 0); q.clear(); auto ok = [&](int u, int v) { const float al = lo + u * st, ac = a.c - (a.w + 3) / 2 + v * st, x = a.ns ? ac : al, z = a.ns ? al : ac; float px, pz; return !collide(x, z, r, 0.5f, height(x, z) + 0.2f, px, pz); };
+            for (int v = 0; v <= W; v++) if (ok(0, v)) { q.push_back(v); seen[v] = 1; } bool through = false; float far = 0; for (size_t h = 0; h < q.size() && !through; h++) { const int u = q[h] / (W + 1), v = q[h] % (W + 1); far = std::max(far, u * st); if (u == L) through = true; static const int D4[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}; for (auto &d : D4) { const int uu = u + d[0], vv = v + d[1]; if (uu < 0 || vv < 0 || uu > L || vv > W || seen[uu * (W + 1) + vv]) continue; seen[uu * (W + 1) + vv] = 1; if (ok(uu, vv)) q.push_back(uu * (W + 1) + vv); } }
+            if (through) (pass ? wheels : foot)++; else printf("BLOCKED %s %s c %.1f from %.1f to %.1f gets to %.1f\n", pass ? "car" : "foot", a.ns ? "ns" : "ew", a.c, a.a0, a.a1, lo + far); } if (n % 8 == 0) for (int i = 0; i < NCH * NCH; i++) if (chunks[i].loaded && (abs(i / NCH - bz / 2) > 2 || abs(i % NCH - bx / 2) > 2)) freeChunk(chunks[i]); }
+    printf("ALLEYS %d, through on foot %d, by car %d\n", n, foot, wheels);
+}
+void alleyBins(std::vector<V3> &out) { for (int bz = 0; bz < NC / 12; bz++) for (int bx = 0; bx < NC / 12; bx++) { V3 p; if (alleyBin(bx, bz, p.x, p.z, p.y)) out.push_back(p); } }
+// How shut in is it here? 0 out in the street, 1 with a wall at each elbow. An alley counts all the way through, even where it passes the back gardens
+float tight(float x, float z, float y) {
+    if (alleyIn(x - 0.1f, z - 0.1f, x + 0.1f, z + 0.1f)) return 1; const float R = 9; float d[4] = {R, R, R, R}; const int i0 = (int)floorf((x - R - 14) / CHUNK), i1 = (int)floorf((x + R + 14) / CHUNK), j0 = (int)floorf((z - R - 14) / CHUNK), j1 = (int)floorf((z + R + 14) / CHUNK);
+    for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) { if (i < 0 || j < 0 || i >= NCH || j >= NCH) continue; Chunk &c = chunks[j * NCH + i]; if (!c.loaded) continue;
+        forBoxes(c, x - R, z - R, x + R, z + R, [&](const Box &b) { if (b.top < y + 4 || b.x1 - b.x0 < 2.5f || b.z1 - b.z0 < 2.5f) return false; if (b.z0 < z + 0.8f && b.z1 > z - 0.8f) { if (b.x1 <= x + 0.3f) d[0] = std::min(d[0], x - b.x1); else if (b.x0 >= x - 0.3f) d[1] = std::min(d[1], b.x0 - x); } if (b.x0 < x + 0.8f && b.x1 > x - 0.8f) { if (b.z1 <= z + 0.3f) d[2] = std::min(d[2], z - b.z1); else if (b.z0 >= z - 0.3f) d[3] = std::min(d[3], b.z0 - z); } return false; }); }
+    float t = 0; for (int k = 0; k < 4; k += 2) if (d[k] < R - 0.01f && d[k + 1] < R - 0.01f) t = std::max(t, clampf((11.f - d[k] - d[k + 1]) / 4.f, 0, 1)); return t;
 }
 float tallestNear(float x, float z, float r) {
     float m = 0; const float e = r + 14; const int i0 = (int)floorf((x - e) / CHUNK), i1 = (int)floorf((x + e) / CHUNK), j0 = (int)floorf((z - e) / CHUNK), j1 = (int)floorf((z + e) / CHUNK);
@@ -2440,10 +2475,10 @@ static void computeVisible() {
             if (c.cbox[0] > c.cbox[3] || !cull::box(c.cbox[0], c.cbox[1], c.cbox[2], c.cbox[3], c.cbox[4], c.cbox[5])) continue;
             for (int t = 0; t < NT; t++) {
                 const float *b = c.tbox[t];
-                if (b[0] <= b[3] && cull::box(b[0], b[1], b[2], b[3], b[4], b[5])) { c.vis |= 1 << t;
-                    float dx = std::max(0.f, std::max(b[0] - eyeP.x, eyeP.x - b[3])), dy = std::max(0.f, eyeP.y - b[4]), dz = std::max(0.f, std::max(b[2] - eyeP.z, eyeP.z - b[5])); if (dx * dx + dy * dy + dz * dz > 62 * 62 || (eyeP.y - (b[1] + 3) > 62 && dy * dy + dx * dx + dz * dz > 40 * 40)) c.far_ |= 1 << t; }
+                if (b[0] <= b[3] && cull::box(b[0], b[1], b[2], b[3], b[4], b[5])) { c.vis |= 1ull << t;
+                    float dx = std::max(0.f, std::max(b[0] - eyeP.x, eyeP.x - b[3])), dy = std::max(0.f, eyeP.y - b[4]), dz = std::max(0.f, std::max(b[2] - eyeP.z, eyeP.z - b[5])); if (dx * dx + dy * dy + dz * dz > 62 * 62 || (eyeP.y - (b[1] + 3) > 62 && dy * dy + dx * dx + dz * dz > 40 * 40)) c.far_ |= 1ull << t; }
             }
-        } else c.vis = 0xFFFF;
+        } else c.vis = ~0ull;
         visList[nVis++] = idx;
     }
 }
@@ -2466,8 +2501,8 @@ static void drawSlot(Chunk &c, int k) {
     int rs = -1, re = -1;
     bool bound = false; const bool lod = (k == 0 || k == SGN + 2) && c.far_; const int *fine = k ? c.fineInk : c.fine;
     for (int t = 0; t < NT; t++) {
-        if (!(c.vis & (1 << t)) || off[t + 1] == off[t]) continue; 
-        const int end = lod && (c.far_ & (1 << t)) ? fine[t] : off[t + 1]; if (end == off[t]) continue;
+        if (!(c.vis >> t & 1) || off[t + 1] == off[t]) continue; 
+        const int end = lod && (c.far_ >> t & 1) ? fine[t] : off[t + 1]; if (end == off[t]) continue;
         if (rs >= 0 && off[t] - re <= 240) { re = end; continue; }   // merge across a short gap
         if (rs >= 0) { if (!bound) { m->bind(); bound = true; } m->drawRange(rs, re - rs); }
         rs = off[t]; re = end;
@@ -2477,7 +2512,7 @@ static void drawSlot(Chunk &c, int k) {
 }
 static int slotVerts(Chunk &c, int k) {
     int n = 0; const int *off = c.toff[k];
-    for (int t = 0; t < NT; t++) if (c.vis & (1 << t)) n += off[t + 1] - off[t];
+    for (int t = 0; t < NT; t++) if (c.vis >> t & 1) n += off[t + 1] - off[t];
     return n;
 }
 static void drawSigns() {   // the same quads by day and, additively, lit up at night (vertex alpha = how bright)

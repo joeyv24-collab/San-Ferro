@@ -50,6 +50,7 @@ vita_create_vpk(${PROJECT_NAME}.vpk ${VITA_TITLEID} eboot.bin
   FILE sce_sys/livearea/contents/template.xml sce_sys/livearea/contents/template.xml
   FILE assets/neato.mdl assets/neato.mdl
   FILE assets/cast.bin assets/cast.bin
+  FILE assets/kirby.bin assets/kirby.bin
   FILE assets/nyx.mdl assets/nyx.mdl
   FILE assets/nexa.mdl assets/nexa.mdl
   FILE assets/font.bin assets/font.bin

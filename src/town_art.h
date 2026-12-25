@@ -7,6 +7,8 @@
 namespace town {
 static const RGB INKC = rgb(14, 8, 24);
 struct Art {
+    static inline bool above = false;   // the city is only ever looked down on: while this is set, the little undersides nobody can see aren't built
+    static bool under(V3 n, V3 a, V3 c) { const V3 d = c - a; return above && n.y < 0 && n.y * n.y > 0.72f * dot(n, n) && dot(d, d) < 9; }
     MeshBuilder *op, *ink; M4 S, X; float iw = 0.07f;      // S: the site's frame (x = along the front, y up, z = towards the front)
     Art(MeshBuilder *o, MeshBuilder *i, const M4 &s) : op(o), ink(i), S(s), X(s) {}
     static M4 frame(const Site &s, float y) { static const float A[4] = {0, PI, PI / 2, -PI / 2}; return m4trans(s.x, y, s.z) * m4roty(A[s.dir]); }
@@ -15,9 +17,10 @@ struct Art {
     V3 w(V3 p) const { return m4xform(X, p); }
     static bool faces(V3 a, V3 b, V3 c, V3 from) { V3 n = cross(b - a, c - a), m = (a + b + c) * (1 / 3.f); return dot(n, m - from) >= 0; }
     void raw(MeshBuilder *m, V3 a, V3 b, V3 c, RGB col, bool lit) { if (lit) { V3 n = cross(b - a, c - a); if (dot(n, n) < 1e-10f) return; col = shade(col, faceLight(n)); } m->tri(a, b, c, col); }
+    void out(V3 a, V3 b, V3 c, RGB col) { if (above && under(cross(b - a, c - a), a, c)) return; raw(op, a, b, c, col, true); }   // known to face away from the middle of whatever it's part of
     void face(V3 a, V3 b, V3 c, V3 d, V3 from, RGB col) {   // world points; wound to look away from `from`
-        if (faces(a, b, c, from)) { V3 n = cross(c - a, d - b); if (dot(n, n) < 1e-10f) return; op->quad(a, b, c, d, shade(col, faceLight(n))); }
-        else { V3 n = cross(d - b, c - a); if (dot(n, n) < 1e-10f) return; op->quad(d, c, b, a, shade(col, faceLight(n))); }
+        if (faces(a, b, c, from)) { V3 n = cross(c - a, d - b); if (dot(n, n) < 1e-10f || under(n, a, c)) return; op->quad(a, b, c, d, shade(col, faceLight(n))); }
+        else { V3 n = cross(d - b, c - a); if (dot(n, n) < 1e-10f || under(n, a, c)) return; op->quad(d, c, b, a, shade(col, faceLight(n))); }
     }
     void inkq(V3 a, V3 b, V3 c, V3 d, V3 from) { if (!ink) return; if (faces(a, b, c, from)) ink->quad(a, b, c, d, INKC); else ink->quad(d, c, b, a, INKC); }
     void quad(V3 a, V3 b, V3 c, V3 d, RGB col, bool lit = false) { a = w(a); b = w(b); c = w(c); d = w(d); if (lit) { V3 n = cross(b - a, c - a); if (n.y < 0) n = n * -1.f; col = shade(col, faceLight(n)); } op->quad(a, b, c, d, col); }
@@ -26,7 +29,7 @@ struct Art {
         V3 p[8] = {{x0,y0,z0},{x1,y0,z0},{x1,y0,z1},{x0,y0,z1},{x0,y1,z0},{x1,y1,z0},{x1,y1,z1},{x0,y1,z1}};
         static const int F[6][4] = {{3,2,6,7},{1,0,4,5},{2,1,5,6},{0,3,7,4},{7,6,5,4},{0,1,2,3}};
         V3 q[8]; for (int i = 0; i < 8; i++) q[i] = w(p[i]);
-        for (int f = 0; f < 6; f++) { if (f == 5 && X.m[5] > 0.99f) continue; V3 a = q[F[f][0]], b = q[F[f][1]], c = q[F[f][2]], d = q[F[f][3]]; op->quad(a, b, c, d, shade(col, faceLight(cross(b - a, c - a)))); }
+        for (int f = 0; f < 6; f++) { if (f == 5 && X.m[5] > 0.99f) continue; V3 a = q[F[f][0]], b = q[F[f][1]], c = q[F[f][2]], d = q[F[f][3]]; if (above && f > 3 && under(cross(b - a, c - a), a, c)) continue; op->quad(a, b, c, d, shade(col, faceLight(cross(b - a, c - a)))); }
         if (inked && ink) { float e = iw; V3 r[8] = {{x0-e,y0-e,z0-e},{x1+e,y0-e,z0-e},{x1+e,y0-e,z1+e},{x0-e,y0-e,z1+e},{x0-e,y1+e,z0-e},{x1+e,y1+e,z0-e},{x1+e,y1+e,z1+e},{x0-e,y1+e,z1+e}};
             for (int i = 0; i < 8; i++) r[i] = w(r[i]); for (int f = 0; f < 6; f++) ink->quad(r[F[f][0]], r[F[f][1]], r[F[f][2]], r[F[f][3]], INKC); }
     }
@@ -48,8 +51,8 @@ struct Art {
         for (int j = 0; j < nv; j++) for (int i = 0; i < nu; i++) {
             V3 d[4] = {dir(i, j), dir(i + 1, j), dir(i + 1, j + 1), dir(i, j + 1)}, p[4], q[4]; for (int k = 0; k < 4; k++) { p[k] = w({c.x + d[k].x * r.x, c.y + d[k].y * r.y, c.z + d[k].z * r.z}); if (inked) q[k] = w({c.x + d[k].x * (r.x + iw), c.y + d[k].y * (r.y + iw), c.z + d[k].z * (r.z + iw)}); }
             V3 md = norm(d[0] + d[1] + d[2] + d[3]); RGB cc = col(md);
-            if (j == 0) { if (faces(p[1], p[2], p[3], m)) raw(op, p[1], p[2], p[3], cc, true); else raw(op, p[3], p[2], p[1], cc, true); }
-            else if (j == nv - 1) { if (faces(p[0], p[1], p[2], m)) raw(op, p[0], p[1], p[2], cc, true); else raw(op, p[2], p[1], p[0], cc, true); }
+            if (j == 0) { if (faces(p[1], p[2], p[3], m)) out(p[1], p[2], p[3], cc); else out(p[3], p[2], p[1], cc); }
+            else if (j == nv - 1) { if (faces(p[0], p[1], p[2], m)) out(p[0], p[1], p[2], cc); else out(p[2], p[1], p[0], cc); }
             else face(p[0], p[1], p[2], p[3], m, cc);
             if (inked && ink) { if (j == 0) { bool f = faces(q[1], q[2], q[3], m); ink->tri(f ? q[1] : q[3], q[2], f ? q[3] : q[1], INKC); } else { bool f = faces(q[0], q[1], q[2], m); if (j == nv - 1) ink->tri(f ? q[0] : q[2], q[1], f ? q[2] : q[0], INKC); else if (f) ink->quad(q[0], q[1], q[2], q[3], INKC); else ink->quad(q[3], q[2], q[1], q[0], INKC); } }
         }
@@ -62,7 +65,7 @@ struct Art {
             V3 t = norm(p[k + 1 < n ? k + 1 : k] - p[k ? k - 1 : 0]), nn = k == 0 ? (fabsf(t.z) < 0.9f ? V3{0, 0, 1} : V3{0, 1, 0}) : prevN; nn = norm(nn - t * dot(nn, t)); prevN = nn; V3 b = cross(t, nn);
             std::vector<V3> cr, ci; for (int i = 0; i < sides; i++) { float a = i * 2 * PI / sides, ca = cosf(a), sa = sinf(a); cr.push_back(w(p[k] + nn * (ca * r[k] * flat) + b * (sa * r[k]))); if (inked) ci.push_back(w(p[k] + nn * (ca * (r[k] * flat + iw)) + b * (sa * (r[k] + iw)))); }
             V3 c0 = w(p[k]);
-            auto cap = [&](V3 fr, V3 ce, int ck) { for (int i = 0; i < sides; i++) { int j = (i + 1) % sides; bool f = faces(c0, cr[i], cr[j], fr); raw(op, c0, f ? cr[i] : cr[j], f ? cr[j] : cr[i], col(ck, i), true); if (inked) { f = faces(ce, ci[i], ci[j], fr); ink->tri(ce, f ? ci[i] : ci[j], f ? ci[j] : ci[i], INKC); } } };
+            auto cap = [&](V3 fr, V3 ce, int ck) { for (int i = 0; i < sides; i++) { int j = (i + 1) % sides; bool f = faces(c0, cr[i], cr[j], fr); out(c0, f ? cr[i] : cr[j], f ? cr[j] : cr[i], col(ck, i)); if (inked) { f = faces(ce, ci[i], ci[j], fr); ink->tri(ce, f ? ci[i] : ci[j], f ? ci[j] : ci[i], INKC); } } };
             if (k == 0) cap(w(p[1]), w(p[0] - t * iw), 0);
             else { V3 m = (c0 + w(p[k - 1])) * 0.5f; for (int i = 0; i < sides; i++) { int j = (i + 1) % sides; face(pr[i], pr[j], cr[j], cr[i], m, col(k - 1, i)); if (inked) inkq(prI[i], prI[j], ci[j], ci[i], m); } }
             if (k == n - 1) cap(w(p[n - 2]), w(p[k] + t * iw), n - 2);

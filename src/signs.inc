@@ -179,7 +179,7 @@ static void wallSigns(Gen &g, size_t k0, size_t k1, int di) {
     if (di >= 0 && signsReady()) {
         Style st = DISTRICTS[di].style; float pb = di == 10 ? 0.6f : di == 6 || di == 12 || di == 8 || di == 13 ? 0.4f : st == S_MID || st == S_TOWER ? 0.25f : st == S_WARE ? 0.18f : 0.05f, pp = st == S_WARE ? 0.55f : st == S_MID ? 0.4f : st == S_ROW ? 0.12f : 0.3f;
         for (size_t k = k0; k < k1; k++) {
-            Box b = g.boxes[k]; if (b.x1 - b.x0 < 5 || b.z1 - b.z0 < 5) continue;
+            Box b = g.boxes[k]; if (b.x1 - b.x0 < 5 || b.z1 - b.z0 < 5) continue; { const int qx = (int)((b.x0 + b.x1) / 2 / BLOCK), qz = (int)((b.z0 + b.z1) / 2 / BLOCK); if (stripBy(qx, qz) >= 0) pb = 0.42f; }
             for (int fk = 0; fk < 4; fk++) {
                 Face f = boxFace(b, fk); if (!onStreet(f, f.len / 2)) continue; Rng r(hash2((int)(b.x0 * 4) + fk, (int)(b.z0 * 4), 9109)); float gy = faceGround(f, 0, f.len), hgt = b.top - gy; if (hgt < 5) continue;
                 if (r.f() < pb && hgt > 8.5f) { bladeSign(g, f, r.f() < 0.5f ? 0.9f : f.len - 0.9f, gy + 4.7f, b.top - 0.2f, bladeFor(di, r.next() >> 4)); }

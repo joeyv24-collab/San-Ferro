@@ -91,6 +91,34 @@ static const Want WANTS[] = {
     {SCRAM, 3, 6, 80, 20, W_KERB, 7, 4, 0, 0, 0, 0, false}, {SCRAM, 4, 4, 80, 20, W_KERB, 7, 4, 0, 0, 0, 0, false}, {SCRAM, 5, 13, 60, -40, W_KERB, 7, 4, 0, 0, 0, 0, false},
     {SCRAM, 6, 15, 80, 40, W_KERB, 7, 4, 0, 0, 0, 0, false}, {SCRAM, 7, 14, 20, 100, W_KERB, 7, 4, 0, 0, 0, 0, false}, {SCRAM, 8, 10, 90, -40, W_KERB, 7, 4, 0, 0, 0, 0, false},
     {SCRAM, 9, 11, 70, -60, W_KERB, 7, 4, 0, 0, 0, 0, false}, {SCRAM, 10, 2, -40, 90, W_KERB, 7, 4, 0, 0, 0, 0, false}, {SCRAM, 11, 1, -50, -60, W_KERB, 7, 4, 0, 0, 0, 0, false},
+    // the south side. A block each, spread so there's always one a couple of minutes away. At the end of the list, so nothing already in town had to move
+    {MOTEL, 0, 2, -330, 180, W_LOT, 8, 8, 6, 6, "SEA YOU LATER MOTEL", "By the night, by the hour, by accident.", true},
+    {CHURCH, 0, 2, 230, 330, W_LOT, 8, 8, 6, 6, "OUR LADY OF PERPETUAL PARKING", "Sundays are free. All other sins, $4 an hour.", true},
+    {BIGBUNS, 0, 2, 150, -260, W_LOT, 8, 8, 6, 6, "BIG BUNS DRIVE-THRU", "Would you like to go large? They already did.", true},
+    {GUTTERBALLS, 0, 5, -300, 300, W_LOT, 8, 8, 6, 6, "GUTTER BALLS", "Two hundred shoes. One sock. No, you can't have it back.", true},
+    {SKATEPARK, 0, 6, -260, 330, W_LOT, 8, 8, 6, 6, "THE FACEPLANT", "Opened on a Tuesday. First ambulance, also a Tuesday.", true},
+    {CARWASH, 0, 6, 200, 260, W_LOT, 8, 8, 6, 6, "SUDS & DUDES", "They missed a bit. They always miss a bit. Go round again.", true},
+    {STORAGE, 0, 18, -60, 330, W_LOT, 8, 8, 6, 6, "U-STASH-IT", "Nobody's in 114. Stop asking about 114.", true},
+    {JUNKYARD, 0, 7, -120, -240, W_LOT, 8, 8, 6, 6, "REST IN PIECES", "In for an oil change. Out as a cube.", true},
+    {NUMBERTWO, 0, 7, 120, 260, W_LOT, 8, 8, 6, 6, "NUMBER TWO", "The city's busiest works. Everybody contributes.", true},
+    {BIGEMPTY, 0, 7, -260, 620, W_LOT, 8, 8, 6, 6, "THE BIG EMPTY", "Parking for a mall that never came. Nobody's complained.", true},
+    {FLEAS, 0, 17, -260, -260, W_LOT, 8, 8, 6, 6, "THE FLEAS MARKET", "Everything must go. It already went once, from your car.", true},
+    {DRIVEIN, 0, 17, 330, 40, W_LOT, 8, 8, 6, 6, "THE BACK SEAT DRIVE-IN", "Nobody's ever seen the end of a film here.", true},
+    {KNOCKS, 0, 17, -230, 330, W_LOT, 8, 8, 6, 6, "THE SCHOOL OF HARD KNOCKS", "Adult education. Graduates: none. Survivors: most.", true},
+    {CEMETERY, 0, 17, 420, 560, W_LOT, 8, 8, 6, 6, "GRAVE MISTAKES", "Dead centre of town. The wifi's excellent.", true},
+    {BIGBUNS, 1, 17, 60, 760, W_LOT, 8, 8, 6, 6, "BIG BUNS SOUTH", "Same buns. Later hours. Fewer napkins.", true},
+    {MINIGOLF, 0, 16, 300, -300, W_LOT, 8, 8, 6, 6, "PUTT UGLY", "Eighteen holes, eleven left. The clown took the others.", true},
+    {GARDEN, 0, 16, 460, 180, W_LOT, 8, 8, 6, 6, "LEGALLY TOMATOES", "Nine feet tall and very relaxed. The tomatoes too.", true},
+    {TRAILERS, 0, 16, -160, 500, W_LOT, 8, 8, 6, 6, "DOUBLE WIDES", "Mobile homes. Immobile people.", true},
+    {BIGEMPTY, 1, 16, 420, 640, W_LOT, 8, 8, 6, 6, "THE OTHER BIG EMPTY", "They built the parking twice.", true},
+    // and the small stuff, where there wasn't any
+    {LIVER, 0, 17, 0, -120, W_KERB, 5, 3, 0, 0, "LIVER: BRIDGE TROLL II", "They ran out of ideas at eleven. This is twelve.", false}, {LIVER, 3, 5, 160, 300, W_KERB, 5, 3, 0, 0, "LIVER: LAST ORDERS", "It asked for one more in 2004.", false}, {LIVER, 8, 7, 0, 60, W_KERB, 5, 3, 0, 0, "LIVER: NIGHT SHIFT", "Clocks on when you do.", false}, {LIVER, 5, 18, 60, 160, W_KERB, 5, 3, 0, 0, "LIVER: SEED ROUND", "Pre-revenue. Pre-hepatitis.", false},
+    {PIANO, 3, 17, 160, 120, W_WALL, 5, 4, 0, 0, "STREET PIANO", "Someone's learning. Everyone's suffering.", false}, {PIANO, 0, 2, 60, 260, W_WALL, 5, 4, 0, 0, "STREET PIANO", "Full of sand. Sounds better.", false}, {PIANO, 1, 16, 220, 60, W_WALL, 5, 4, 0, 0, "STREET PIANO", "It's in B flat. So is the battery.", false}, {PIANO, 2, 7, -60, -80, W_WALL, 5, 4, 0, 0, "STREET PIANO", "Do not look inside. We looked inside.", false},
+    {PARKLET, 0, 17, -120, 200, W_KERB, 9, 4, 0, 0, "PARKLET", "It was a parking space. It misses it.", false}, {PARKLET, 1, 2, -120, 120, W_KERB, 9, 4, 0, 0, "PARKLET", "Sheltered from the fog on one side: the inside.", false}, {PARKLET, 2, 16, 60, 240, W_KERB, 9, 4, 0, 0, "PARKLET", "Four stools. One's a trap.", false}, {PARKLET, 3, 18, -80, 60, W_KERB, 9, 4, 0, 0, "PARKLET", "Standing desks, outdoors. Nobody asked.", false},
+    {PARROTS, 0, 17, 220, 420, W_KERB, 14, 2, 0, 0, "THE WILD PARROTS", "The breakaway flock. They've got a podcast.", false}, {PARROTS, 1, 16, 260, 380, W_KERB, 14, 2, 0, 0, "THE WILD PARROTS", "They repeat everything you say. In court.", false}, {PARROTS, 0, 2, 200, 120, W_KERB, 14, 2, 0, 0, "THE WILD PARROTS", "Down for the season. The season's never.", false},
+    {LIBRARY, 0, 17, 300, 300, W_WALL, 3, 3, 0, 0, "TINY LIBRARY", "Three copies of the same divorce.", false}, {LIBRARY, 1, 7, -200, 200, W_WALL, 3, 3, 0, 0, "TINY LIBRARY", "It's just manuals for a boat.", false}, {LIBRARY, 2, 5, 120, 360, W_WALL, 3, 3, 0, 0, "TINY LIBRARY", "Overdue: everything. Fine: also everything.", false},
+    {ROBOTAXI, 0, 17, 40, 60, W_KERB, 7, 4, 0, 0, "WAYNO", "It came south for one passenger. It lives here now.", false}, {ROBOTAXI, 1, 2, 0, -120, W_KERB, 7, 4, 0, 0, "WAYNO", "'Recalculating.' Same, mate.", false}, {ROBOTAXI, 2, 16, -40, 160, W_KERB, 7, 4, 0, 0, "WAYNO", "Its door's been open since March.", false}, {ROBOTAXI, 3, 18, 0, 240, W_KERB, 7, 4, 0, 0, "WAYNO", "Got a parking ticket. Is contesting it.", false},
+    {SCRAM, 12, 17, -60, 0, W_KERB, 7, 4, 0, 0, 0, 0, false}, {SCRAM, 13, 17, 200, 260, W_KERB, 7, 4, 0, 0, 0, 0, false}, {SCRAM, 14, 16, 100, -60, W_KERB, 7, 4, 0, 0, 0, 0, false}, {SCRAM, 15, 16, 340, 420, W_KERB, 7, 4, 0, 0, 0, 0, false}, {SCRAM, 16, 7, 60, 0, W_KERB, 7, 4, 0, 0, 0, 0, false}, {SCRAM, 17, 18, 40, 80, W_KERB, 7, 4, 0, 0, 0, 0, false}, {SCRAM, 18, 2, 260, 40, W_KERB, 7, 4, 0, 0, 0, 0, false},
 };
 // ---------------------------------------------------------------- finding a home
 struct Keep { float x, z, r; };
@@ -124,7 +152,7 @@ static void spread(float x0, float z0, float x1, float z1, float &lo, float &hi)
 static bool crowded(const Want &q, float x, float z) { if (q.where == W_WATER || q.where == W_PEAK) return false; for (auto &s : S) if (s.hw > 9 && fabsf(s.x - x) < 70 && fabsf(s.z - z) < 70) return true; return false; }
 static bool findArea(const Want &q, float tx, float tz, int w, int d, Site &out) {
     unsigned mask = q.where == W_LOT ? M_LOT : q.where == W_WATER ? M_WATER : q.where == W_SAND ? M_BEACH : q.where == W_PEAK ? M_PARK | M_LOT : M_PARK;
-    int tcx = (int)(tx / CELL), tcz = (int)(tz / CELL), R = q.where == W_PEAK ? 60 : 110; float best = 1e9f, slopeOK = q.kind == WIGGLE || q.where == W_PEAK ? 40.f : q.kind == POINTY ? 14.f : q.kind == MOOPALACE ? 2.6f : q.kind == GUNSHOP ? 1.6f : q.kind == STARTERJAR || q.kind == GRILL || q.kind == ROCKET || q.kind == CASTLE ? 3.5f : 9.f;
+    int tcx = (int)(tx / CELL), tcz = (int)(tz / CELL), R = q.where == W_PEAK ? 60 : 110; float best = 1e9f, slopeOK = q.kind == WIGGLE || q.where == W_PEAK ? 40.f : q.kind == POINTY ? 14.f : q.kind == MOOPALACE ? 2.6f : q.kind == GUNSHOP ? 1.6f : q.kind == STARTERJAR || q.kind == GRILL || q.kind == ROCKET || q.kind == CASTLE ? 3.5f : q.kind >= MOTEL ? 4.6f : 9.f;
     for (int r = 0; r <= R; r++) {
         if (q.where != W_PEAK && r * CELL > best + (q.kind == WIGGLE ? 170 : 0)) break;   // a peak wants the whole neighbourhood looked at
         for (int j = -r; j <= r; j++) for (int i = -r; i <= r; i += (abs(j) == r || r == 0) ? 1 : 2 * r) for (int dir = 0; dir < (q.kind >= MOOPALACE ? 1 : 4); dir++) {   // the new ones only ever face the camera
@@ -229,9 +257,9 @@ static void bird(Art &a, RGB body, RGB head, RGB wing, RGB beak, float flap, boo
     a.blob({0, 0.34f, 0}, {0.2f, 0.24f, 0.3f}, 6, 4, body, false); a.blob({0, 0.66f, 0.18f}, {0.17f, 0.18f, 0.18f}, 6, 4, head, false); a.tri({-0.07f, 0.66f, 0.32f}, {0.07f, 0.66f, 0.32f}, {0, 0.58f, 0.52f}, beak, false); a.tri({-0.1f, 0.3f, -0.24f}, {0.1f, 0.3f, -0.24f}, {0, 0.18f, -0.3f - tail}, wing);
     for (int sd = -1; sd <= 1; sd += 2) { if (flying) { a.tri({sd * 0.15f, 0.44f, 0.18f}, {sd * 0.15f, 0.44f, -0.2f}, {sd * 0.85f, 0.44f + flap * 0.6f, -0.05f}, wing); a.tri({sd * 0.85f, 0.44f + flap * 0.6f, -0.05f}, {sd * 0.15f, 0.44f, -0.2f}, {sd * 0.7f, 0.42f + flap * 0.45f, -0.4f}, shade(wing, 0.8f)); } else a.tri({sd * 0.21f, 0.5f, 0.14f}, {sd * 0.23f, 0.26f, 0.1f}, {sd * 0.14f, 0.26f, -0.42f}, wing); a.box(sd * 0.14f - 0.025f, 0.68f, 0.24f, sd * 0.14f + 0.025f, 0.74f, 0.3f, rgb(16, 12, 18)); }
 }
-struct Flock { float fly = 0; }; static Flock flock[128];
+struct Flock { float fly = 0; }; static Flock flock[MAXS];
 static void flockAt(int si, const M4 &base, int n, const V3 *perch, const float *yaw, bool parrots) {   // perched, or wheeling about shouting
-    float f = flock[si & 127].fly;
+    float f = flock[si & (MAXS - 1)].fly;
     for (int i = 0; i < n; i++) {
         float k = smooth(clampf(std::min(f * 0.8f, (9.f - f) * 1.4f) - bump(i, 3) * 0.5f, 0, 1)); if (f <= 0) k = 0; float t = clk * (1.5f + bump(i, 1) * 0.5f) + i * 1.3f, R = 5.f + bump(i, 2) * 5; V3 p = perch[i], c = {perch[0].x * 0.2f + cosf(t) * R, perch[i].y + 5 + sinf(t * 1.7f) * 1.6f, sinf(t) * R};
         V3 q = {lerpf(p.x, c.x, k), lerpf(p.y, c.y, k), lerpf(p.z, c.z, k)}; float y = k > 0.02f ? atan2f(-sinf(t), cosf(t)) : yaw[i] + (sinf(clk * 0.7f + i * 2) > 0.8f ? 0.8f : 0), bob = k > 0.02f ? 0 : fabsf(sinf(clk * 3 + i * 1.9f)) * (sinf(clk * 0.4f + i) > 0.5f ? 0.08f : 0);
@@ -262,7 +290,7 @@ static void stack(Heap &h) {
     const Site &s = S[h.site]; h.s.clear(); h.hit = false; h.t = 0; int n = 6 + (int)(bump(h.site, 1) * 3);
     for (int i = 0; i < n; i++) { float a = (bump(h.site, 10 + i) - 0.5f) * 3.6f, b = (bump(h.site, 30 + i) - 0.5f) * 1.7f; V3 p = local(s, a, b); bool stood = i == n - 1; Scoot q; q.p = {p.x, p.y + (stood ? 0 : 0.18f + i * 0.13f), p.z}; q.v = {0, 0, 0}; q.yaw = bump(h.site, 50 + i) * 6.28f; q.roll = stood ? 0.08f : (bump(h.site, 70 + i) < 0.5f ? 1.45f : -1.45f) + (bump(h.site, 90 + i) - 0.5f) * 0.4f; q.tilt = stood ? 0 : (bump(h.site, 110 + i) - 0.5f) * 0.45f; q.spin = 0; q.loose = false; h.s.push_back(q); }
 }
-static float cardT = 0, cardA = 0; static int cardI = -1; static const char *cardN = 0, *cardJ = 0; static uint8_t shown[128];
+static float cardT = 0, cardA = 0; static int cardI = -1; static const char *cardN = 0, *cardJ = 0; static uint8_t shown[MAXS];
 static void scatter(Heap &h, const Car &c) {
     h.hit = true; h.t = 0; float sp = sqrtf(c.vx * c.vx + c.vz * c.vz); int i = 0;
     for (auto &q : h.s) { float a = bump(i, 5) * 6.28f, k = 1.5f + bump(i, 6) * 3.5f; q.v = {c.vx * (0.5f + bump(i, 9) * 0.6f) + cosf(a) * k, 5.f + bump(i, 7) * 5 + sp * 0.14f, c.vz * (0.5f + bump(i, 9) * 0.6f) + sinf(a) * k}; q.spin = (bump(i, 8) - 0.5f) * 18; q.loose = true; i++; }
@@ -276,19 +304,19 @@ void update(float dt) {
     sites(); static bool ready = false; if (!ready) { ready = true; setup(); }
     clk += dt; if (clk > 3600) clk -= 3600;
     float pv = P.car >= 0 ? fabsf(carSpeed(cars[P.car])) : P.speed; if (!bannerUp()) cardT -= dt;
-    static int rot = 0; rot = (rot + 1) % 128;
+    static int rot = 0; rot = (rot + 1) % MAXS;
     for (size_t i = 0; i < S.size(); i++) {
         const Site &s = S[i]; float dx = s.x - P.x, dz = s.z - P.z, d2 = dx * dx + dz * dz;
         if ((int)i == rot && (fabsf(dx) > CHUNK * 4.5f || fabsf(dz) > CHUNK * 4.5f)) dropInk(rot);
-        if (d2 > 150 * 150) { if (i < 128) shown[i] = 0; continue; }
+        if (d2 > 150 * 150) { if (i < MAXS) shown[i] = 0; continue; }
         float d = sqrtf(d2), rd = rectDist(s, P.x, P.z);
-        if (s.kind == PARROTS || s.kind == PIERPLAZA) { float &f = flock[i & 127].fly; if (f > 0) f = std::max(0.f, f - dt); else if (d < (s.kind == PARROTS ? 9.f : 16.f) && pv > (P.car >= 0 ? 7.f : 6.4f)) { f = 9; audio::critter(1, s.x, s.z, s.kind == PARROTS ? 1.f : 0.72f); } else if (s.kind == PARROTS && d < 30 && act::rnd() < dt * 0.25f) audio::critter(1, s.x, s.z, 1.1f + act::rnd() * 0.3f); }
+        if (s.kind == PARROTS || s.kind == PIERPLAZA) { float &f = flock[i & (MAXS - 1)].fly; if (f > 0) f = std::max(0.f, f - dt); else if (d < (s.kind == PARROTS ? 9.f : 16.f) && pv > (P.car >= 0 ? 7.f : 6.4f)) { f = 9; audio::critter(1, s.x, s.z, s.kind == PARROTS ? 1.f : 0.72f); } else if (s.kind == PARROTS && d < 30 && act::rnd() < dt * 0.25f) audio::critter(1, s.x, s.z, 1.1f + act::rnd() * 0.3f); }
         if (s.kind == SEALIONS && d < 90 && act::rnd() < dt * 1.7f) audio::critter(0, s.x, s.z, 0.8f + act::rnd() * 0.45f);
         if (s.kind == SPILL && d < 60 && act::rnd() < dt * 0.35f) audio::critter(4, s.x, s.z, 0.85f + act::rnd() * 0.5f);
         if (s.kind == DRUMS && d < 60) { bongoT -= dt; if (bongoT <= 0) { static const uint8_t PAT[16] = {2, 0, 3, 3, 0, 2, 3, 0, 2, 0, 3, 0, 2, 2, 3, 3}; int k = PAT[bongoN++ & 15]; bongoT += 0.17f; if (bongoT < 0) bongoT = 0.17f; if (k && act::rnd() < 0.9f) audio::critter(k, s.x, s.z, 0.94f + act::rnd() * 0.12f); } }   // nearly in time
         if (s.kind == PIANO && P.car < 0 && P.downT <= 0) { V3 p = local(s, 0, 1.9f); if (dist(P.x, P.z, p.x, p.z) < 1.7f && P.speed < 0.4f) { pianoT -= dt; if (pianoT <= 0) { static const float SC[8] = {1, 1.125f, 1.25f, 1.5f, 1.6875f, 2, 2.25f, 2.5f}; pianoN = std::max(0, std::min(7, pianoN + (int)(act::rnd() * 5) - 2)); audio::critter(6, s.x, s.z, SC[pianoN] * (act::rnd() < 0.08f ? 1.06f : 1)); pianoT = act::rnd() < 0.25f ? 0.52f : 0.26f; } } }
         // the brass plaque
-        if (s.name && i < 128) { bool calm = playing() && police::stars() == 0 && !rob::active() && !jobs::active() && !act::modal() && pv < (P.car >= 0 ? 5.f : 9.f); float reach = s.kind == SEALIONS || s.kind == SPILL ? 12.f : s.big ? 2.5f : 2.2f; if (rd > 30) shown[i] = 0; else if (rd < reach && !shown[i] && calm && cardT <= 0) { shown[i] = 1; cardI = (int)i; cardN = s.name; cardJ = s.joke; cardT = 7; } if (cardI == (int)i && rd > reach + 12) cardT = std::min(cardT, 0.f); }
+        if (s.name && i < MAXS) { bool calm = playing() && police::stars() == 0 && !rob::active() && !jobs::active() && !act::modal() && pv < (P.car >= 0 ? 5.f : 9.f); float reach = s.kind == SEALIONS || s.kind == SPILL ? 12.f : s.big ? 2.5f : 2.2f; if (rd > 30) shown[i] = 0; else if (rd < reach && !shown[i] && calm && cardT <= 0) { shown[i] = 1; cardI = (int)i; cardN = s.name; cardJ = s.joke; cardT = 7; } if (cardI == (int)i && rd > reach + 12) cardT = std::min(cardT, 0.f); }
     }
     for (auto &h : heaps) {
         const Site &s = S[h.site]; float d = dist(s.x, s.z, P.x, P.z);

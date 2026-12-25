@@ -375,4 +375,17 @@ jobs:
           printf '1 tut\n6 pvstat\n7 quit\n' > kb2.txt
           SF_LOG=1 SF_SAVE=kb.sav SF_SCRIPT=kb2.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee kb2.log
           grep -q "PV 0 Vela GT sideways 1 out 0" kb2.log
+          # the alleys: you can get all the way through every one, on foot and in a car
+          printf '0 time 13\n1 weather 0\n1 tut\n5 alleyaudit\n6 quit\n' > alley.txt
+          SF_LOG=1 SF_SAVE=alley.sav SF_SCRIPT=alley.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee alley.log
+          grep -q "^ALLEYS" alley.log && test $(grep "^ALLEYS" alley.log | sed "s/ALLEYS \([0-9]*\), through on foot \([0-9]*\), by car \([0-9]*\)/\1 \2 \3/" | awk '$1 > 280 && $1 == $2 && $1 == $3' | wc -l) -eq 1
+          # the camera comes down when you duck into one and goes back up when you leave. And nowhere in the south is too busy to draw
+          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n5 tpw 2264 3524\n80 pos  \n85 goalley 148\n180 pos  \n185 tpw 2264 3524\n280 pos  \n285 tpw 2420 2716\n300 tris\n305 tpw 3476 2908\n320 tris\n325 tpw 2264 3424\n340 tris\n341 quit\n' > shut.txt
+          SF_LOG=1 SF_SAVE=shut.sav SF_SCRIPT=shut.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee shut.log
+          test $(grep "^POS" shut.log | sed "s/.* cam \([0-9]*\).*/\1/" | tr "\n" " " | awk '$1 >= $2 + 4 && $3 >= $2 + 4' | wc -l) -eq 1
+          test $(grep "^TRIS" shut.log | sed "s/.*: \([0-9]*\) in.*/\1/" | awk '$1 > 5000 && $1 < 58000' | wc -l) -eq 3
+          # her own model, every bone of it
+          printf '0 time 13\n1 tut\n5 tp 1500 1500\n40 kstat\n45 kpose 4 0\n60 kpose 3 0\n80 kpose 7 1\n95 kstat\n96 quit\n' > kmodel.txt
+          SF_LOG=1 SF_SAVE=kmodel.sav SF_SCRIPT=kmodel.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee kmodel.log
+          test $(grep "^KIRBY out" kmodel.log | grep -c "model 787") -eq 2
           test -s shot.ppm

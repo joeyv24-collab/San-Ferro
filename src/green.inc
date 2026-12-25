@@ -20,7 +20,7 @@ static bool kept(float x, float z) {   // mown: somebody's stage, terrace or sea
     static const float K[][4] = {{1182, 90, 1230, 126}, {1392, 4, 1412, 48}, {1338, 2126, 1382, 2175}, {2552, 200, 2642, 224}, {2580, 230, 2600, 246}, {4142, 1132, 4178, 1174}, {4134, 1176, 4186, 1280}, {746, 3920, 758, 3940}, {184, 1704, 228, 1730}, {1822, 2542, 1851, 2570}, {1534, 2124, 1594, 2162}, {300, 2150, 360, 2196}, {1270, 2128, 1310, 2168}};
     for (auto &k : K) if (x > k[0] && x < k[2] && z > k[1] && z < k[3]) return true; return false;
 }
-static void tree(Gen &g, float x, float z, float s) {
+static void tree(Gen &g, float x, float z, float s) { if (alleyIn(x - 1, z - 1, x + 1, z + 1)) return;
     if (kept(x, z) || act::clearZone(x, z) || !townOK(x, z)) return;   // stunt ramp run-off: keep the landing clear
     float y = height(x, z), warm = g.r.f(); uint32_t h = hash2((int)(x * 3), (int)(z * 3), 616); uint8_t cell = cellAt(x, z); const bool street = cell == C_WALK || cell == C_PLAZA; const int di = districtAt(x, z);
     RGB leaf = mix(rgb(62, 146, 74), rgb(130, 178, 62), warm), bark = rgb(122, 82, 58); int kind = (h >> 8) % 100; bool blossom = h % 9 == 0, turned = !blossom && h % 13 == 0; if (blossom) leaf = rgb(248, 156, 184); else if (turned) leaf = rgb(240, 156, 58);

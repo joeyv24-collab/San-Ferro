@@ -148,6 +148,8 @@ static void genDumpsters() {
         dumps.push_back({x + DX[d] * 2.6f, z + DZ[d] * 2.6f, atan2f((float)DX[d], (float)DZ[d]), -1});
     }
 }
+// one down every other alley too. Asked for once the town's all been put somewhere, since the alleys go round it
+static void alleyDumps() { static bool done = false; if (done) return; done = true; std::vector<V3> v; world::alleyBins(v); int n = 0; for (auto &p : v) { bool far = true; for (auto &q : dumps) if (dist(q.x, q.z, p.x, p.z) < 60) { far = false; break; } if (far) { dumps.push_back({p.x, p.z, p.y, -1}); n++; } } plat_log("alleys %d, bins in %d", (int)v.size(), n); }
 static int nearDump() { for (size_t i = 0; i < dumps.size(); i++) if (act::near(dumps[i].x, dumps[i].z, 2.4f)) return (int)i; return -1; }
 static void loot(Dumpster &d) {
     d.day = day; dumpsLooted++;
@@ -378,7 +380,7 @@ void init() { genRamps(); handRamps(); buildRampGrid(); genDumpsters(); genPacka
 bool busy() { return raceOn >= 0 || rampActive >= 0 || pit::on(); }
 bool digging() { return diving >= 0; }
 bool update(float dt, const Input &in) {
-    bool used = false;
+    bool used = false; alleyDumps();
     updateStunts(dt); updateRampage(dt); updateRace(dt);
     // packages + rampage tokens: walk (or drive) through them
     for (int i = 0; i < (int)pkgs.size(); i++) if (!((pkgGot >> i) & 1) && dist(P.x, P.z, pkgs[i].x, pkgs[i].z) < 2.2f) { pkgGot |= 1ull << i; rewardPackage(); audio::ui(1); }
@@ -573,6 +575,10 @@ bool debug(const char *s) {
             if (P.car >= 0) { Car &c = cars[P.car]; c.h = r.h; c.vx = sinf(r.h) * 28; c.vz = cosf(r.h) * 28; } }
         return true; }
     if (!strcmp(s, "rampinfo")) { for (auto &r : ramps) printf("RAMP %.0f %.0f h %.2f car %.2f %.0f %.0f cell %d\n", r.x, r.z, r.h, P.car >= 0 ? cars[P.car].h : -9.f, P.x, P.z, world::cellAt(r.x + sinf(r.h) * 12, r.z + cosf(r.h) * 12)); return true; }
+    { int k; if (sscanf(s, "goalley %d", &k) == 1 || sscanf(s, "goto alley%d", &k) == 1) { std::vector<V3> v; world::alleyBins(v); if (!v.empty()) { const V3 p = v[k % v.size()]; P.car = -1; P.x = p.x - sinf(p.y) * 1.9f; P.z = p.z - cosf(p.y) * 1.9f; P.y = world::height(P.x, P.z); printf("ALLEY %d of %d at %.0f %.0f %s\n", k, (int)v.size(), P.x, P.z, fabsf(sinf(p.y)) > 0.5f ? "ns" : "ew"); } return true; } }
+    if (!strcmp(s, "alleyaudit")) { world::alleyAudit(); fflush(stdout); return true; }
+    { int k; if (sscanf(s, "alleyrun %d", &k) == 1) { std::vector<V3> v; world::alleyBins(v); if (v.empty()) return true; const V3 p = v[k % v.size()]; const bool ns = fabsf(sinf(p.y)) > 0.5f; Car c; c.type = CAR_VELA; c.color = 3; c.h = ns ? PI : -PI / 2; c.x = ns ? p.x - sinf(p.y) * 2.2f : p.x + 44; c.z = ns ? p.z + 44 : p.z - cosf(p.y) * 2.2f; c.y = world::height(c.x, c.z); world::stream(c.x, c.z, true); addCar(c); debugEnterCar((int)cars.size() - 1); printf("RUN %d %s\n", k, ns ? "ns" : "ew"); return true; } }
+    if (!strncmp(s, "alleylist", 9)) { std::vector<V3> v; world::alleyBins(v); for (size_t i = 0; i < v.size(); i++) printf("AL %d %.0f %.0f %s %s\n", (int)i, v[i].x, v[i].z, fabsf(sinf(v[i].y)) > 0.5f ? "ns" : "ew", world::districtName(world::districtAt(v[i].x, v[i].z))); return true; }
     if (!strcmp(s, "goto dump")) { if (!dumps.empty()) { P.x = dumps[0].x - sinf(dumps[0].h) * 1.5f; P.z = dumps[0].z - cosf(dumps[0].h) * 1.5f; P.y = world::height(P.x, P.z); } return true; }
     if (!strcmp(s, "goto pkg")) { if (!pkgs.empty()) { P.x = pkgs[0].x + 4; P.z = pkgs[0].z; P.y = world::height(P.x, P.z); } return true; }
     if (!strcmp(s, "goto rampage")) { if (!rampages.empty()) { P.x = rampages[0].x + 4; P.z = rampages[0].z; P.y = world::height(P.x, P.z); } return true; }

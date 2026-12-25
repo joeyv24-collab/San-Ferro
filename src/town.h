@@ -7,9 +7,11 @@
 #include <vector>
 #include <functional>
 namespace town {
+enum { MAXS = 256 };
 enum Kind { POINTY, CITYHALL, PIERPLAZA, STANDOFF, SISTERS, WIGGLE, PALACE, COOKIE, SPOON, LAKE, BURRITO, LAVALAMP, FOGMACHINE, SANDCASTLE,
             CANNONS, DRUMS, FORK, NOZZLE, SPILL, SEALIONS, LIVER, PIANO, LIBRARY, PARKLET, ROBOTAXI, SCRAM, PARROTS, RAINBOW,
-            MOOPALACE, CASTLE, ROCKET, CROWN, STARTERJAR, GRILL, GUNSHOP, NKINDS };
+            MOOPALACE, CASTLE, ROCKET, CROWN, STARTERJAR, GRILL, GUNSHOP,
+            MOTEL, DRIVEIN, TRAILERS, KNOCKS, CARWASH, SKATEPARK, GARDEN, CHURCH, JUNKYARD, FLEAS, CEMETERY, STORAGE, MINIGOLF, BIGBUNS, NUMBERTWO, BIGEMPTY, GUTTERBALLS, NKINDS };   // MOTEL on: a whole block each, all down south
 struct Site {
     int kind, var; float x, z, y;          // centre; y = the highest ground under it
     float hw, hd;                          // half width (along the front) and half depth
@@ -27,6 +29,7 @@ struct Out {
     std::function<void(float, float, float)> tree, palm;                          // x z size
     std::function<void(float, float, float, float)> lamp;                         // x z, arm direction
     std::function<void(float, float, float, float, float, RGB, RGB, int)> house;  // a gabled row house: x0 z0 x1 z1, height, wall, roof, which face is the front (0 S 1 N 2 E 3 W)
+    std::function<void(float, float, float, int)> park;                           // a real car, yours if you want it: x z, heading, type
 };
 bool blocks(float x0, float z0, float x1, float z1);     // world gen: a landmark stands here, build nothing else on it
 void build(int ci, int cj, Out &o, int step, int steps); // everything whose centre is in this chunk, a share of it per step

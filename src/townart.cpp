@@ -2,6 +2,7 @@
 // x along the front of the plot, z towards the street, y up from the highest ground on the plot.
 #include "town_art.h"
 #include "platform.h"
+#include "game.h"
 #include <algorithm>
 #include <stdio.h>
 #include <stdlib.h>
@@ -458,13 +459,14 @@ static void rainbow(B &q) {
     for (float b : {d + 0.12f, -d - 0.12f}) for (int j = 0; j < n; j++) { float a0 = -w + j * 2 * w / n, a1 = a0 + 2 * w / n; A.quad({a0, q.H(a0, b) + 0.09f, b + 0.12f}, {a1, q.H(a1, b) + 0.09f, b + 0.12f}, {a1, q.H(a1, b) + 0.09f, b - 0.12f}, {a0, q.H(a0, b) + 0.09f, b - 0.12f}, WHITE); }
 }
 #include "landmarks2.inc"
-static Mesh inkMesh[128];
+#include "landmarks3.inc"
+static Mesh inkMesh[MAXS];
 void drawInk(const std::vector<int> &near) {   // the outlines: drawn inside out so only the rim shows
-    bool any = false; for (int i : near) if (i < 128 && inkMesh[i].n) any = true;
+    bool any = false; for (int i : near) if (i < MAXS && inkMesh[i].n) any = true;
     if (!any) return;
-    glEnable(GL_CULL_FACE); glCullFace(GL_FRONT); for (int i : near) if (i < 128 && inkMesh[i].n) inkMesh[i].draw(); glCullFace(GL_BACK); glDisable(GL_CULL_FACE);
+    glEnable(GL_CULL_FACE); glCullFace(GL_FRONT); for (int i : near) if (i < MAXS && inkMesh[i].n) inkMesh[i].draw(); glCullFace(GL_BACK); glDisable(GL_CULL_FACE);
 }
-void dropInk(int i) { if (i < 128) inkMesh[i].free(); }
+void dropInk(int i) { if (i < MAXS) inkMesh[i].free(); }
 void build(int ci, int cj, Out &o, int step, int steps) {
     const std::vector<Site> &S = sites();
     for (size_t i = 0; i < S.size(); i++) {
@@ -475,9 +477,11 @@ void build(int ci, int cj, Out &o, int step, int steps) {
         case COOKIE: cookie(q); break; case SPOON: spoon(q); break; case LAKE: lake(q); break; case BURRITO: burrito(q); break; case LAVALAMP: lavalamp(q); break; case FOGMACHINE: fogmachine(q); break; case SANDCASTLE: sandcastle(q); break; case CANNONS: cannons(q); break; case DRUMS: drums(q); break;
         case FORK: fork(q); break; case NOZZLE: nozzle(q); break; case SPILL: spill(q); break; case SEALIONS: sealions(q); break; case LIVER: liver(q); break; case PIANO: piano(q); break; case LIBRARY: library(q); break; case PARKLET: parklet(q); break; case PARROTS: parrots(q); break; case RAINBOW: rainbow(q); break;
         case MOOPALACE: moopalace(q); break; case CASTLE: castle(q); break; case ROCKET: rocket(q); break; case CROWN: crown(q); break; case STARTERJAR: starterjar(q); break; case GRILL: grill(q); break; case GUNSHOP: gunshop(q); break;
+        case MOTEL: motel(q); break; case DRIVEIN: drivein(q); break; case TRAILERS: trailers(q); break; case KNOCKS: knocks(q); break; case CARWASH: carwash(q); break; case SKATEPARK: skatepark(q); break; case GARDEN: garden(q); break; case CHURCH: church(q); break; case JUNKYARD: junkyard(q); break;
+        case FLEAS: fleas(q); break; case CEMETERY: cemetery(q); break; case STORAGE: storage(q); break; case MINIGOLF: minigolf(q); break; case BIGBUNS: bigbuns(q); break; case NUMBERTWO: numbertwo(q); break; case BIGEMPTY: bigempty(q); break; case GUTTERBALLS: gutterballs(q); break;
         case ROBOTAXI: q.solid(-2.4f, -1.0f, 2.4f, 1.0f, 1.5f); if (s.var & 1) q.cone(3.0f, 0.8f); break;
         }
-        if (i < 128) inkMesh[i].upload(ink);
+        if (i < MAXS) { ::world::dropLids(ink); inkMesh[i].uploadLean(ink); }
         if (getenv("SF_LOG")) printf("TOWN built %s %d: %d solid, %d outline, %d night tris, %.2f ms\n", s.name ? s.name : "scooters", s.var, (int)(o.op.v.size() - v0) / 3, (int)ink.v.size() / 3, (int)(o.neon.v.size() - n0) / 3, (plat_time() - t0) * 1000);
     }
 }

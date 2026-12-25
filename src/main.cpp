@@ -220,15 +220,18 @@ static void doorSpot(const Car &c, float side, float &x, float &z);
 static void enterCar(int best);
 void debugTeleport(float x, float z) { char t[64]; snprintf(t, sizeof t, "tp %.1f %.1f", x, z); debugCmd(t); }
 void debugEnterCar(int idx) { enterCar(idx); }
+static int dbgTris = 0, dbgDraws = 0;
 static void debugCmd(const char *s) {
     float a, b; char w[32];
     { char t[64]; snprintf(t, sizeof t, "%s", s); int n = (int)strlen(t); while (n > 0 && t[n - 1] == ' ') t[--n] = 0; if (act::debug(t) || town::debug(t) || sneak::debug(t) || moves::debug(t)) return; }
+    if (!strcmp(s, "tris  ")) { printf("TRIS %.0f %.0f: %d in %d\n", P.x, P.z, dbgTris, dbgDraws); return; }
     if (sscanf(s, "tp %f %f", &a, &b) == 2) {
         P.x = a; P.z = b; P.y = world::height(a, b);
         if (P.car >= 0) { Car &c = cars[P.car]; c.x = a; c.z = b; c.y = P.y; c.vx = c.vz = 0; }
         camX = a; camZ = b; camY = P.y; camH = std::max(30.f, std::min(world::tallestNear(a, b, 22) - P.y + 12, 90.f));
         world::stream(a, b, true); spawnCars();
     }
+    else if (sscanf(s, "tpw %f %f", &a, &b) == 2) { float x, z; if (world::nearestCell(a, b, world::C_WALK, 300, x, z)) { P.x = x; P.z = z; P.y = world::height(x, z); P.car = -1; camX = x; camZ = z; camY = P.y; camH = 30; world::stream(x, z, true); spawnCars(); } }   // the nearest pavement
     else if (!strcmp(s, "pos  ")) {   // state trace for play-feel scripts
         if (P.car >= 0) { Car &c = cars[P.car]; printf("POS car %.1f %.1f h %.2f v %.1f side %.1f hp %.0f stars %d cam %.1f yaw %.2f\n", c.x, c.z, c.h, carSpeed(c), c.vx * cosf(c.h) - c.vz * sinf(c.h), c.health, police::stars(), camH, camYaw); }
         else printf("POS foot %.1f %.1f h %.2f sp %.1f hp %.0f stars %d cam %.1f lock %d hard %d peds %d\n", P.x, P.z, P.h, P.speed, P.health, police::stars(), camH, lockPed, (int)hard.on, (int)peds::list.size());
@@ -1041,7 +1044,7 @@ static void drawWords(float dt) {
 }
 // The Chinatown Wars camera: always the same high angle, always trying to get round behind you so that the way you're going is up the screen.
 // It turns like something with a little weight (no jerks), leaves your aim alone, and D-PAD LEFT puts it straight there.
-static float camTurn = 0, camSnap = 0;
+static float camTurn = 0, camSnap = 0, shut = 0;   // shut: how closed in it is where you are, eased
 static void swingTo(float h, float k, float most, float dt) {
     const float d = wrapAngle(h - camYaw), w = fabsf(d) < 0.03f ? 0.f : clampf(d * k, -most, most); camTurn = approach(camTurn, w, (fabsf(w) > fabsf(camTurn) ? 9.f : 16.f) * dt);
 }
@@ -1063,6 +1066,9 @@ static void updateCamera(float dt) {
         if (pit::on()) { swingTo(PI, 2.2f, 2.2f, dt); turning = true; }   // ringside: the seats don't move
         else if (!busy && (P.speed > 0.6f || (still > 0.35f && still < 2.5f))) { swingTo(P.h, P.speed > 0.6f ? 2.2f : 1.8f, (P.speed > 0.6f ? 1.0f + 0.22f * P.speed : 1.6f) * (rob::inActiveRoom(P.x, P.z) ? 0.5f : 1), dt); turning = true; }
     }
+    {   // down an alley, or anywhere with a wall at each elbow: come in close
+        static float ask = 0, is = 0; if ((ask -= dt) <= 0) { ask = 0.10f; is = gameState == ST_PLAY && !P.hide ? world::tight(P.x, P.z, P.y) : 0; } shut = approach(shut, is, (is > shut ? 2.4f : 1.1f) * dt); const float k = smooth(clampf(shut, 0, 1)); wantH *= 1 - (P.car >= 0 ? 0.22f : 0.27f) * k; wlx *= 1 - 0.35f * k; wlz *= 1 - 0.35f * k;
+    }
     if (!turning) camTurn = approach(camTurn, 0, 16 * dt);
     if (camSnap > 0) { camSnap -= dt; camTurn = 0; float h = P.car >= 0 ? cars[P.car].h : P.h, d = wrapAngle(h - camYaw); camYaw = wrapAngle(camYaw + d * (1 - expf(-24 * dt))); if (fabsf(d) < 0.02f) camSnap = 0; }
     else camYaw = wrapAngle(camYaw + camTurn * dt);
@@ -1081,7 +1087,7 @@ static void updateCamera(float dt) {
     camX = lerpf(camX, tx, k); camZ = lerpf(camZ, tz, k);
     pit::camera(tx, tz, wantH);
     if (moves::holding()) wantH *= 0.80f;   // closer while she's got somebody
-    camY = lerpf(camY, P.y, k); camH = lerpf(camH, wantH, clampf((sneak::busy() ? 4.f : moves::holding() ? 3.f : 1.5f) * dt, 0, 1));
+    camY = lerpf(camY, P.y, k); camH = lerpf(camH, wantH, clampf((sneak::busy() ? 4.f : moves::holding() ? 3.f : shut > 0.02f ? 2.8f : 1.5f) * dt, 0, 1));
     shake = std::max(0.f, shake - dt * (1.5f + shake * 3));
 }
 float debugCamH = 0;   // test harness: pull the camera in for model close-ups
@@ -1848,7 +1854,7 @@ int main() {
     rob::init();
     crew::init();
     double tb5 = plat_time(); boot::step(0.86f);
-    act::init();
+    act::init(); world::minimap();   // and the map, now it's settled where the alleys are
     double tb6 = plat_time(); boot::step(0.92f); bool loaded = false;
     int slot = prop::newest(); const bool titled = !getenv("SF_SCRIPT") || getenv("SF_TITLE"); if (const char *fs = getenv("SF_SLOT")) slot = atoi(fs);   // test: that one
     auto wake = [&](int h, bool pop) { auto &q = prop::houses[h]; P.x = q.x; P.z = q.z + 1.2f; P.y = world::height(P.x, P.z); camX = P.x; camZ = P.z; camY = P.y; world::stream(P.x, P.z, true); if (pop) showPopup(loaded ? "WELCOME BACK" : "WELCOME TO SAN FERRO"); };
@@ -1871,7 +1877,7 @@ int main() {
         double now = plat_time();
         static double perfU = 0, perfR = 0, perfMax = 0; static long perfD = 0, perfT = 0; static int perfN = 0; double tFrame0 = now;
         lgDraws += perfDraws; lgTris += perfTris;   // last frame's counters, for the log
-        perfDraws = perfTris = 0;
+        dbgTris = perfTris; dbgDraws = perfDraws; perfDraws = perfTris = 0;
         float dt = plat_fixed_step() ? 1 / 30.f : (float)clampf((float)(now - last), 0.001f, 0.05f);
         hitStopWait -= dt; if (hitStop > 0) { hitStop -= dt; dt *= 0.06f; }
         animDt = dt;

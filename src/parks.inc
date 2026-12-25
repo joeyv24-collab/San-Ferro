@@ -107,6 +107,7 @@ static bool bare(float x, float z, float r, float slope, bool park) {   // room 
     for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) { const float px = x + a * r, pz = z + b * r; const int cx = (int)(px / CELL), cz = (int)(pz / CELL); if (cx < 0 || cz < 0 || cx >= NC || cz >= NC || over[cz * NC + cx]) return false; const uint8_t t = C(cx, cz); if (park ? t != C_PARK && t != C_LOT : t != C_LOT) return false; }
     for (auto &o : nearBoxes) if (o.x0 < x + r && o.x1 > x - r && o.z0 < z + r && o.z1 > z - r) return false;
     float lo = 1e9f, hi = -1e9f; for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) { const float y = height(x + a * r, z + b * r); lo = std::min(lo, y); hi = std::max(hi, y); } if (hi - lo > slope) return false;
+    if (alleyIn(x - r, z - r, x + r, z + r)) return false;
     if (act::clearZone(x, z) || reserved(x, z) || town::blocks(x - r, z - r, x + r, z + r)) return false; for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) if (kept(x + a * r, z + b * r)) return false; return true;
 }
 static void parkLife(Gen &g, int bx, int bz) {
