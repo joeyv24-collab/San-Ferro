@@ -9,6 +9,7 @@ A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
 - **Weapons:** hold SQUARE. Three rows: what you swing, what you shoot, what you throw. HOLD R to aim a throw, let go to throw.
 - **WEB** (phone, last tab): LEMONLOT for cars, PEW & SONS for guns by drone, SKIPLIST for things nobody needs.
 - **The Moo Palace:** the pink cow on the map, down south. TRIANGLE in the ring to start. Walk out of the gate between rounds to keep the pot.
+- **The sisters:** D-pad → twice for the obvious order. Hold L and press D-pad → to send them somewhere, or at somebody. They fight with what you're fighting with, and pick each other up.
 - **Kirby:** follows you, fights for you, rides in the car, and can't be hurt. TRIANGLE when it's quiet to pet her. Her cat tree is in the safehouse.
 
 ## Sneaking about
@@ -504,8 +505,9 @@ Goods now travel in **bags**, not in your pockets.
 | R | fire / punch | gas |
 | L | whatever the tab at the top left says: lock on / next target, start a robbery, shout, whistle (crouched) | brake / reverse |
 | △ | steal car, use, enter, pick up | get out / Spray & Pray / garage |
-| □ | tap: reload. Hold: weapons page (time stops): weapons, mask, outfit. In a robbery next to someone cowering: hostage | tap: reload. Hold: weapons page |
-| D-pad → | crew wheel (time stops): switch, follow, drive, loot, attack, bags | same |
+| □ | tap: reload. Twice: swap to your sword (once more for the gun). Hold: weapons page (time stops): weapons, mask, outfit. In a robbery next to someone cowering: hostage | tap: reload. Hold: weapons page |
+| D-pad → | crew wheel (time stops): ✕ her, □ both, △ play as her. **Press it twice:** the obvious order | same |
+| L + D-pad → | send them: that one, or over there | |
 | D-pad ↑ | hold: mask on / off | film camera, when somebody else drives |
 | D-pad ↓ | hold: drop a bag | radio page (time stops): point at a station to hear it, ✕ keeps it, ○ puts the old one back |
 | D-pad ← | tap: center the camera behind you; hold: look at a nearby landmark | same |
@@ -590,6 +592,7 @@ The game picks the mesh per crew slot in `selectModel()` in `main.cpp`.
 | `src/cast.cpp` | the same people as bodies: outfits, poses, skinning, dogs |
 | `src/police.cpp` | wanted level, witnesses, takedowns, evasion |
 | `src/arms.cpp`, `src/arms.inc` | everything you swing, throw or carry on your shoulder, runs, fires, shields and the people who need them |
+| `src/kit.h`, `src/menus.inc` | what every menu is made of, and the menus |
 | `src/web.cpp` | the phone's shops: cars, guns by drone, things nobody needs |
 | `src/pit.cpp` | fight night at the Moo Palace |
 | `src/kirby.cpp` | the cat |

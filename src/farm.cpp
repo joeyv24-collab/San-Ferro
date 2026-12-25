@@ -349,8 +349,8 @@ void drawWorld(float t) {
 void blips(BlipFn fn) { for (auto &f : F) if (f.ok) act::blipName = f.name, fn(f.x, f.z, !f.owned ? rgb(255, 210, 60) : f.stage == READY || f.stock ? rgb(255, 255, 255) : tone(f.kind), mi(f.kind == WEED ? MI_LEAF : MI_FLASK)); }
 int markers(float *xz, RGB *col, int max) { if (raid < 0 || max < 1) return 0; xz[0] = F[raid].x; xz[1] = F[raid].z; col[0] = rgb(255, 70, 60); return 1; }
 void hud() {
-    if (raid < 0) return; char b[72]; int s = (int)std::max(0.f, raidEnd - gm()); if (raidLive) { int n = 0; for (auto &p : peds::list) if (p.post == -4 && p.state != PED_DEAD) n++; snprintf(b, sizeof b, "CLEAR THEM OUT   %d LEFT", n); } else snprintf(b, sizeof b, "DEFEND %s   %d:%02d", F[raid].name, s / 60, s % 60);
-    float w = textWidth(b, 2.2f) + 44, x = SCREEN_W / 2 - w / 2; hud::panel2D(x, 14, w, 36, 8, rgb(24, 18, 44), 225); hud::slant2D(x, 14, 8, 36, 8, rgb(255, 70, 60), 255); text2D(x + 24, 24, b, 2.2f, rgb(255, 255, 255), 255, 0, false);
+    if (raid < 0) return; char b[72]; const float left = std::max(0.f, raidEnd - gm()); const RGB rc = rgb(255, 96, 80); int n = 0; for (auto &p : peds::list) if (p.post == -4 && p.state != PED_DEAD) n++;
+    const hud::Card k = hud::task2D("RAID", rc, F[raid].name, 340, 32, 16, raidLive ? 0.f : 24.f); if (raidLive) snprintf(b, sizeof b, "CLEAR THEM OUT. %d LEFT", n); else snprintf(b, sizeof b, "GET BACK THERE AND STOP THEM"); text2D(k.x + 20, k.y + 9, b, 1.9f, rgb(255, 255, 255), 255, 0, false); if (!raidLive) hud::clock2D(k.x + k.w + 6, k.y + 6, 26, left, 120, rc);
 }
 bool raiding() { return raid >= 0; }
 int count() { return NF; } bool mine(int i) { return i >= 0 && i < NF && F[i].owned; }

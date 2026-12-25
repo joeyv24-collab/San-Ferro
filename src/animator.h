@@ -8,11 +8,11 @@ namespace clip {
 enum { IDLE, WALK, JOG, RUN, AIMF, AIMB, AIML, AIMR, RUNSTART, RUNSTOP, PISTOL, SMG, SHOTGUN, PISTOLFIRE, SMGFIRE, SHOTGUNFIRE, DRAW, HOLSTER, GUARD,
        PUNCHL, PUNCHR, PUNCHX, HITF, HITB, FALLB, FALLF, GETUPB, GETUPF, DEATH, CARIN, CAROUT, CARJACK, CARINR, CAROUTR, CARJACKR, SURPRISED, ROLL, CROUCH, SNEAK, PICK, JIM, SMASH, CHOKE,
        JOGSTOP, PIVOT, STEPTURN, WINDED, GRAB, HOLD, HOLDGUN, SHOVE, FRISK, BARGE, SLIDE, PICKUP, WHISTLE, HAIL, SLEEPER, MASKON, MASKOFF, RELOADP, RELOADM, RELOADS, GUNOUT, SHOUT, JAM, SHAKEOFF, DROPBAG,
-       KATHOLD, KATA, KATB, KATC, KATCARRY, BATCARRY, KATDRAW, BATHOLD, BATA, BATB, BATC, CHOPA, CHOPB, GOLF, SAWHOLD, SAWGO, RIFLE, MAGNUM, MINI, ROCKET, RIFLEFIRE, MAGNUMFIRE, MINIFIRE, ROCKETFIRE, RELOADV, RELOADX, THROWHOLD, THROW, COUNT };
+       KATHOLD, KATA, KATB, KATC, KATCARRY, BATCARRY, KATDRAW, BATHOLD, BATA, BATB, BATC, CHOPA, CHOPB, GOLF, SAWHOLD, SAWGO, RIFLE, MAGNUM, MINI, ROCKET, RIFLEFIRE, MAGNUMFIRE, MINIFIRE, ROCKETFIRE, RELOADV, RELOADX, THROWHOLD, THROW, HELPUP, SEND, BECKON, COUNT };
 static const char *NAME[COUNT] = {"Idle", "Walk", "Jog", "Run", "AimF", "AimB", "AimL", "AimR", "RunStart", "RunStop", "Pistol", "Smg", "Shotgun", "PistolFire", "SmgFire",
        "ShotgunFire", "Draw", "Holster", "Guard", "PunchL", "PunchR", "PunchX", "HitF", "HitB", "FallB", "FallF", "GetUpB", "GetUpF", "Death", "CarIn", "CarOut", "CarJack",
        "CarInR", "CarOutR", "CarJackR", "Surprised", "Roll", "Crouch", "Sneak", "Pick", "Jim", "Smash", "Choke", "JogStop", "Pivot", "StepTurn", "Winded", "Grab", "Hold", "HoldGun", "Shove", "Frisk", "Barge", "Slide", "Pickup", "Whistle", "Hail", "Sleeper", "MaskOn", "MaskOff", "ReloadP", "ReloadM", "ReloadS", "GunOut", "Shout", "Jam", "ShakeOff", "DropBag",
-       "KatHold", "KatA", "KatB", "KatC", "KatCarry", "BatCarry", "KatDraw", "BatHold", "BatA", "BatB", "BatC", "ChopA", "ChopB", "Golf", "SawHold", "SawGo", "Rifle", "Magnum", "Mini", "Rocket", "RifleFire", "MagnumFire", "MiniFire", "RocketFire", "ReloadV", "ReloadX", "ThrowHold", "Throw"};
+       "KatHold", "KatA", "KatB", "KatC", "KatCarry", "BatCarry", "KatDraw", "BatHold", "BatA", "BatB", "BatC", "ChopA", "ChopB", "Golf", "SawHold", "SawGo", "Rifle", "Magnum", "Mini", "Rocket", "RifleFire", "MagnumFire", "MiniFire", "RocketFire", "ReloadV", "ReloadX", "ThrowHold", "Throw", "HelpUp", "Send", "Beckon"};
 static int id[COUNT];
 static void init(const Model &m) { for (int i = 0; i < COUNT; i++) id[i] = m.find(NAME[i]); }
 // how each gun is held, fired and filled. In the order of weapons::W_*

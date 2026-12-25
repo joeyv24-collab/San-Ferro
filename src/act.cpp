@@ -6,6 +6,7 @@
 #include "mart.h"
 #include "web.h"
 #include "hud.h"
+#include "kit.h"
 #include "audio.h"
 #include <stdlib.h>
 #include <algorithm>
@@ -78,27 +79,15 @@ static void menuUpdate(const Input &in) {
     } else if (in.pressed & (B_CIRCLE | B_TRIANGLE)) { menuOn = false; MenuFn f = mFn; f(-1); }
 }
 static void menuDraw() {
-    mOpenT += 1 / 30.f; mClock += 1 / 30.f; mirrorCheerT += 1 / 30.f; if (mMirror) mMirror(mCur, mClock);
-    begin2D();
-    if (!mMirror) rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(18, 14, 13), 150);
-    float w = 560, rowH = 34, h = 96 + rowH * std::min((int)mItems.size(), 9);
-    float k = hud::easeBack(mOpenT * 4), x = mMirror ? 34 : SCREEN_W / 2 - w / 2, y = SCREEN_H / 2 - h / 2 + (1 - k) * 60;
-    hud::panel2D(x, y, w, h, 0, rgb(244, 238, 222), 245);
-    hud::slant2D(x - 10, y - 14, w * 0.7f, 48, 12, hud::INK, 255);
-    hud::slant2D(x - 6, y - 10, w * 0.7f - 8, 40, 12, hud::ORANGE, 255);
-    hud::comicText(x + 14, y - 2, mTitle.c_str(), 3, rgb(255, 255, 255), 255, 0.2f, false);
-    int first = std::max(0, std::min(mCur - 4, (int)mItems.size() - 9));
-    for (int i = first; i < (int)mItems.size() && i < first + 9; i++) {
-        float ry = y + 50 + (i - first) * rowH;
-        bool sel = i == mCur;
-        Item &it = mItems[i];
-        RGB c = !it.enabled ? rgb(154, 141, 120) : sel ? rgb(255, 255, 255) : hud::INK;
-        if (sel) hud::slant2D(x + 8, ry - 5, w - 16, rowH - 2, 8, it.enabled ? rgb(64, 52, 46) : rgb(80, 65, 57), 255);
-        text2D(x + 22, ry, it.label, 2.3f, c, 255, sel ? 0.12f : 0, sel);
-        if (it.right[0]) text2D(x + w - 22 - textWidth(it.right, 2.3f), ry, it.right, 2.3f, sel ? rgb(255, 220, 90) : rgb(40, 120, 60), 255, 0, sel);
+    static kit::Slide sl; static int frame = 0; frame++; mOpenT += 1 / 30.f; mClock += 1 / 30.f; mirrorCheerT += 1 / 30.f; if (mMirror) mMirror(mCur, mClock); begin2D();
+    const float w = 580, rowH = 38; const int n = (int)mItems.size(), show = std::min(n, 9); const float h = 92 + rowH * show, x = mMirror ? 34 : SCREEN_W / 2 - w / 2, y0 = SCREEN_H / 2 - h / 2 + 10, y = y0 + kit::sheet(x, y0, w, h, mTitle.c_str(), mOpenT * (mMirror ? 9 : 1), 0, !mMirror);
+    const int first = std::max(0, std::min(mCur - 4, n - 9)); sl.step(y + 42 + (mCur - first) * rowH, frame); kit::bar(sl, x + 12, w - 24, rowH - 4, mClock);
+    for (int i = first; i < n && i < first + 9; i++) {
+        const float ry = y + 50 + (i - first) * rowH; const bool sel = i == mCur; const Item &it = mItems[i]; const float rw = it.right[0] ? std::min(200.f, textWidth(it.right, 2.3f)) : 0;
+        kit::put(x + 34, ry, kit::commas(it.label), 2.3f, w - 80 - rw, !it.enabled ? sel ? rgb(168, 150, 126) : kit::OFF : sel ? rgb(255, 255, 255) : hud::INK, sel ? 0.1f : 0); if (it.right[0]) kit::putR(x + w - 28, ry, kit::commas(it.right), 2.3f, 200, !it.enabled ? kit::OFF : sel ? kit::GOLD : kit::GOOD);
     }
-    hud::drawPrompt(x + 16, y + h - 26, mHint.c_str(), 1.8f, 255, 0, rgb(72, 58, 51), false);   // button glyphs, GTA 6 style
-    end2D();
+    if (first > 0) kit::arrow(x + w / 2, y + 36, 6, 2, kit::SUB); if (first + 9 < n) kit::arrow(x + w / 2, y + 42 + show * rowH + 4, 6, 3, kit::SUB);   // there's more
+    kit::foot(x + 24, y + h - 22, 0, mHint.c_str()); end2D();
 }
 
 // ---------------------------------------------------------------- stamina
@@ -195,7 +184,7 @@ void stats(char out[][48], int &n) {
 }
 bool debug(const char *s) {
     if (!strncmp(s, "stam ", 5)) { stamina = (float)atof(s + 5); return true; }
-    return arms::debug(s) || web::debug(s) || kirby::debug(s) || pit::debug(s) || comic::debug(s) || controls::debug(s) || flow::debug(s) || events::debug(s) || story::debug(s) || home::debug(s) || wallet::debug(s) || heists::debug(s) || gangs::debug(s) || bags::debug(s) || tattoo::debug(s) || extras::debug(s) || biz::debug(s) || farm::debug(s) || errands::debug(s) || mart::debug(s) || ledger::debug(s) || cable::debug(s) || boats::debug(s);
+    return crew::debug(s) || arms::debug(s) || web::debug(s) || kirby::debug(s) || pit::debug(s) || comic::debug(s) || controls::debug(s) || flow::debug(s) || events::debug(s) || story::debug(s) || home::debug(s) || wallet::debug(s) || heists::debug(s) || gangs::debug(s) || bags::debug(s) || tattoo::debug(s) || extras::debug(s) || biz::debug(s) || farm::debug(s) || errands::debug(s) || mart::debug(s) || ledger::debug(s) || cable::debug(s) || boats::debug(s);
 }
 // ---------------------------------------------------------------- save blob: tagged sections, so any piece can grow later
 void save(std::vector<uint8_t> &out) {

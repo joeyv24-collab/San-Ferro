@@ -314,3 +314,31 @@ Everything in the city that scored 8 or lower got another go.
 242. **She's got nine lives and lends them.** A little row of paws says how many are left. She gets them back when she's been home for a snack and a nap; she's got her own cat tree there.
 243. **The rest of the map is as good as the good bits.** Parks have things going on in them, the gaps between buildings have yards, sheds, washing and pools, and there are new places to steer by: a castle, a rocket, a giant jar of sourdough starter called Doreen.
 244. **Fixed:** your own marker and the pins going missing at the very top of the big map.
+
+## Christmas Eve, late: the polish pass
+
+**The sisters**
+
+245. **D-pad → twice: the obvious order.** Nobody around: come here. In a fight: attack. In a shop: grab the loot. Off doing something: on me. In the car: you drive. The wheel says which one it'll be before you press it again.
+246. **Hold L, then D-pad →: send them.** Over there, wherever you're facing or aiming. If you've got somebody in your sights, him.
+247. **On the wheel:** × is her, □ is both of them, △ is play as her. You don't have to change tabs any more.
+248. **You can see they've heard you.** A picture of the order over each of them, a ring where they're going, an arrow over whoever they're going for. If one's off the edge of the screen her letter sits at the edge, with how far.
+249. **They keep up.** They match your pace, one each side, close enough to see at a sprint. No stopping and starting, no walking through you or each other.
+250. **They fight the way you're fighting.** Sword out, theirs come out: Nyx has a bat. They leave you the one you're on and don't both go for the same one.
+251. **They pick each other up** if you're busy. Kneeling down, a shake, up you get. You do the same now.
+252. Called over, they're with you in about ten seconds instead of nearly thirty. Stuck in traffic, they get out and run.
+253. In the car they shoot at gangs as well as police. When it's over somebody celebrates. Standing around, they get bored.
+254. **Fixed:** standing next to one of them, △ opened the bags instead of getting you in the car. △ also petted Kirby when your ride was waiting.
+
+**Menus**
+
+255. Every screen out in the world is the same sheet of paper: dealers, garages, the car lot, Spray & Pray, the stash, trunks, houses, all of it. Pictures of the goods, green and red arrows for a good or a bad price, a car that turns round with its numbers under it, bags you can see into.
+256. **The phone's tabs are pictures**, and the one you're on opens up. PROPERTY lets you point at a place and × marks it. STATS shows how much of the city's yours. CONTROLS has everything on it, the sisters included.
+257. **The tattoo job has an arm in it**, a machine that buzzes, and a customer with a face, who lets you know.
+258. Jobs, races, robberies, raids, turf wars and people on the street all use one kind of card at the top, with a clock hanging off it. Robberies show what's left to take. Races count you in properly.
+259. Hotwiring shows you the wires.
+260. The turf name only turns up when you walk into it, and stays if they're looking for you.
+
+**Playing it**
+
+261. **□ twice: sword. □ again: gun.** The little picture under the weapon says what you'd get.

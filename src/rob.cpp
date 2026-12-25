@@ -199,7 +199,7 @@ static bool robbing = false;
 static float regProg = 0, regCash = 0; static int regState = 0;   // 0 filling, 1 bag on the counter, 2 taken, 3 smashable (clerk down)
 static const char *shoutTxt = ""; static float stallT = 0, sayT = 0, shoutT = 0, shoutCool = 0, warnT = 0;
 static int report = 0;                   // 0 nobody knows, 1 cops on the way, 2 they're here
-static float etaT = 0; static int reportStars = 2;
+static float etaT = 0; static int reportStars = 2; static float etaFull(float e) { static float f = 1, l = 0; if (e > l + 0.5f) f = std::max(1.f, e); l = e; return f; }   // how long it was to start with
 static bool sawFace = false, camSaw = false, maskedRobbery = false, incognitoUsed = false;
 static int hostage = -1;
 static bool triUsed = false, locked = false;
@@ -1047,42 +1047,27 @@ void drawHUD() {
         return;
     }
     Store &s = stores[act]; const Layout &L = s.L;
-    float w = 430, x = SCREEN_W / 2 - w / 2, y = 14;
-    rect2D(x + 5, y + 5, w, 92, rgb(0, 0, 0), 110);
-    rect2D(x, y, w, 92, rgb(32, 26, 23), 225);
-    rect2D(x, y, 7, 92, TYPE_COL[L.type]);
-    char b[80]; snprintf(b, sizeof b, "ROBBING THE %s", TYPE_NAME[L.type]);
-    text2D(x + 16, y + 8, b, 2.3f, rgb(255, 255, 255));
-    // loot line
-    if (L.type == BANK) {
-        int dr = 0, tr = 0; for (int k = 0; k < 3; k++) { dr += s.drawerTaken[k]; tr += s.trolleyTaken[k]; }
-        snprintf(b, sizeof b, "DRAWERS %d/3  SAFE %s  VAULT %s", dr, s.safeOpen ? "OK" : (s.codeKnown ? "CODE" : "--"),
-                 vaultOpenNow(s) || vaultAlarmT >= 0 ? (tr ? "BAGGING" : "OPEN") : "SHUT");
-    } else if (L.type == JEWEL) {
-        int sm = 0; for (int k = 0; k < 6; k++) sm += s.caseSmashed[k];
-        snprintf(b, sizeof b, "CASES %d/6  SAFE %s", sm, s.safeOpen ? "OK" : (s.codeKnown ? "CODE" : "--"));
-    } else {
-        const char *rs = regState == 0 ? "FILLING" : regState == 1 ? "ON COUNTER" : regState == 2 ? "TAKEN" : "SMASH IT";
-        snprintf(b, sizeof b, "REGISTER %s  SAFE %s", rs, s.safeOpen ? "OK" : (s.codeKnown ? "CODE" : "--"));
-    }
-    text2D(x + 16, y + 36, b, 1.9f, rgb(255, 230, 90));
-    if (regState == 0 && L.type != BANK && L.type != JEWEL && robbing) {
-        rect2D(x + w - 120, y + 38, 100, 10, rgb(56, 46, 40));
-        rect2D(x + w - 120, y + 38, 100 * clampf(regProg, 0, 1), 10, rgb(120, 220, 120));
-    }
+    char b[80]; const RGB tc = mix(TYPE_COL[L.type], rgb(255, 255, 255), 0.2f); snprintf(b, sizeof b, "%s", TYPE_NAME[L.type]); const hud::Card q = hud::task2D("ROBBERY", tc, b, 440, 62, 16, report == 1 ? 26.f : 0.f); const float w = q.w, x = q.x, y = q.y - 27;
+    // what there is, and how much of it you've had: a chip each
+    float cx = x + 18; auto chip = [&](const char *t, int st, float k) {   // st: 0 not yet, 1 now, 2 done
+        const float cw = textWidth(t, 1.5f) + 22; hud::slant2D(cx - 2, y + 34, cw + 4, 22, 5, hud::INK, 255); hud::slant2D(cx, y + 36, cw, 18, 4, st == 2 ? rgb(84, 176, 96) : rgb(92, 76, 66), 255); if (st == 1) hud::slant2D(cx, y + 36, cw * clampf(k, 0, 1), 18, 4, rgb(236, 168, 50), 255); text2D(cx + 11, y + 40, t, 1.5f, st ? rgb(255, 255, 255) : rgb(206, 189, 161), 255, 0, false); cx += cw + 7; };
+    const int safe = s.safeOpen ? 2 : s.codeKnown ? 1 : 0; const char *sf = s.safeOpen ? "SAFE" : s.codeKnown ? "SAFE: YOU'VE GOT THE CODE" : "SAFE";
+    if (L.type == BANK) { int dr = 0, tr = 0; for (int k = 0; k < 3; k++) { dr += s.drawerTaken[k]; tr += s.trolleyTaken[k]; } char d[24]; snprintf(d, sizeof d, "DRAWERS %d/3", dr); chip(d, dr >= 3 ? 2 : 1, dr / 3.f); chip(s.codeKnown && !s.safeOpen ? "SAFE: GOT CODE" : "SAFE", safe, 1); const bool vo = vaultOpenNow(s) || vaultAlarmT >= 0; char v[24]; snprintf(v, sizeof v, vo ? "VAULT %d/3" : "VAULT", tr); chip(v, tr >= 3 ? 2 : vo ? 1 : 0, tr / 3.f + 0.05f); }
+    else if (L.type == JEWEL) { int sm = 0; for (int k = 0; k < 6; k++) sm += s.caseSmashed[k]; char d[24]; snprintf(d, sizeof d, "CASES %d/6", sm); chip(d, sm >= 6 ? 2 : 1, sm / 6.f); chip(sf, safe, 1); }
+    else { chip(regState == 0 ? "THE TILL" : regState == 1 ? "IT'S ON THE COUNTER" : regState == 2 ? "THE TILL" : "SMASH THE TILL", regState == 2 ? 2 : 1, regState == 0 ? robbing ? regProg : 0 : 1); chip(sf, safe, 1); }
     // heat line
     RGB hc; const char *ht;
     int calling = 0; for (auto &n : npcs) if (n.state == N_CALL) calling++;
     if (report == 2) { ht = "POLICE ON SCENE"; hc = rgb(255, 80, 80); snprintf(b, sizeof b, "%s", ht); }
-    else if (report == 1) { int sec = (int)ceilf(etaT); snprintf(b, sizeof b, "COPS ON THE WAY  0:%02d", sec); hc = fmodf(etaT, 0.5f) < 0.25f ? rgb(255, 80, 80) : rgb(255, 255, 255); }
+    else if (report == 1) { int sec = (int)ceilf(etaT); (void)sec; snprintf(b, sizeof b, "COPS ON THE WAY"); hc = fmodf(etaT, 0.5f) < 0.25f ? rgb(255, 80, 80) : rgb(255, 255, 255); }
     else if (calling) { snprintf(b, sizeof b, "WITNESS CALLING - STOP THEM!"); hc = fmodf(now(), 1.f) < 0.5f ? rgb(255, 160, 60) : rgb(255, 255, 255); }
     else { snprintf(b, sizeof b, "NOT REPORTED%s", s.camAlive && !maskOn ? " - CAMERA'S ON YOU" : ""); hc = rgb(120, 220, 120); }
-    text2D(x + 16, y + 62, b, 2.0f, hc);
+    if (report == 1) hud::clock2D(x + w + 6, y + 38, 28, etaT, etaFull(etaT), rgb(255, 170, 80)); text2D(x + 18, y + 66, b, 1.8f, hc, 255, 0, false);
     // gray stars while it's only been reported
-    if (report == 1) for (int k = 0; k < reportStars; k++) star2D(x + w - 22 - k * 24, y + 70, 10, rgb(163, 150, 128), (uint8_t)(fmodf(now(), 1.f) < 0.5f ? 255 : 150));
-    if (!maskOn && robbing) text2D(x + w - 116, y + 8, "NO MASK", 1.8f, rgb(255, 120, 120));
+    if (report == 1) for (int k = 0; k < reportStars; k++) star2D(x + w - 24 - k * 24, y + 73, 10, rgb(163, 150, 128), (uint8_t)(fmodf(now(), 1.f) < 0.5f ? 255 : 150));
+    if (!maskOn && robbing) text2D(x + w - (report == 1 ? 40 : 14) - textWidth("NO MASK", 1.6f), y + 40, "NO MASK", 1.6f, rgb(255, 120, 120), 255, 0, false);
     bool reach = false; if (robbing && !hostageHeld() && P.car < 0 && armed()) for (auto &n : npcs) if ((n.state == N_DOWN || n.state == N_HANDSUP || n.state == N_IDLE) && n.role != R_GUARD && n.role >= 0 && dist(n.x, n.z, P.x, P.z) < 1.8f) reach = true;   // only when there's somebody to grab
-    const float hy = y + 104; if (hostageHeld()) hud::drawPrompt(SCREEN_W / 2 + 60, hy, P.car < 0 && inRoom(s, P.x, P.z) ? "COPS HOLD THEIR FIRE. WALK OUT   SQUARE: LET GO" : "COPS HOLD THEIR FIRE   SQUARE: LET GO", 1.9f, 255, 1, rgb(255, 230, 90));
+    const float hy = y + 106; if (hostageHeld()) hud::drawPrompt(SCREEN_W / 2 + 60, hy, P.car < 0 && inRoom(s, P.x, P.z) ? "COPS HOLD THEIR FIRE. WALK OUT   SQUARE: LET GO" : "COPS HOLD THEIR FIRE   SQUARE: LET GO", 1.9f, 255, 1, rgb(255, 230, 90));
     else if (robbing && regState == 0 && L.type != BANK && L.type != JEWEL && stallT > 0.6f) hud::drawPrompt(SCREEN_W / 2 + 60, hy, "KEEP THEM COVERED   L: SHOUT", 1.9f, 255, 1, rgb(255, 90, 90));
     else if (reach) hud::drawPrompt(SCREEN_W / 2 + 60, hy, "SQUARE: TAKE THEM HOSTAGE", 1.9f, 255, 1, rgb(255, 230, 90));
 }

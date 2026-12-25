@@ -11,6 +11,7 @@
 #include "phone.h"
 #include "web.h"
 #include "taxi.h"
+#include "kit.h"
 #include <stdio.h>
 #include <string.h>
 #include <algorithm>
@@ -25,7 +26,7 @@ namespace gps { void line(float px, float pz, float gx, float gz, std::vector<V3
 namespace ui {
 static float mapX, mapZ;   // PDA map cursor
 static float mapK = 0.36f, mapWant = 0.36f; static int mapPin = -1;   // zoom, 0 the whole city .. 1 street by street, and the icon you're on
-static void pinsUpdate(); static void mapInput(const Input &in); static float mapPx();
+static void propInput(uint32_t p); static void pinsUpdate(); static void mapInput(const Input &in); static float mapPx();
 static char note[64]; static float noteT;
 static const char *TABS[] = {"MAP", "TEXTS", "TRADE", "MONEY", "PROPERTY", "STATS", "CONTROLS", "HOW TO", "WEB"};
 static float animT, openT, selY = -1, selTY, selX, selW, selH = 30; static int selFrame, frameNo;
@@ -96,6 +97,7 @@ void update(const Input &in) {
         }
         if (tab == 2) { static int was = -9; if (was != frameNo - 1 && was != frameNo) phone::openTrade(); was = frameNo; bool shut = false; phone::updateTrade(in, shut); if (shut) { close(); break; } }
         if (tab == 3 && (left || right)) ledger::flip(right ? 1 : -1);
+        if (tab == 4) propInput(p);
         if (tab == 1 && !econ::mail.empty()) {
             move((int)econ::mail.size());
             econ::Mail &m = econ::mail[cur % econ::mail.size()];
@@ -242,6 +244,7 @@ void update(const Input &in) {
         int n = (int)mine.size() + (int)tr.size();
         if (n == 0) { if (ok) close(); break; }
         move(n);
+        if (left || right) { const int a = (int)mine.size(), b = (int)tr.size(); if (cur < a && b) cur = a + std::min(cur, b - 1); else if (cur >= a && a) cur = std::min(cur - a, a - 1); }   // across to the other side
         cur = std::min(cur, n - 1);
         if (ok) {   // move the selected bag to the other side
             if (cur < (int)mine.size()) {
@@ -315,6 +318,7 @@ static void row(float x, float y, float w, bool sel, const char *a, const char *
 }
 static void hint(float x, float y, const char *s) { text2D(x, y, s, 1.8f, DIM, 255, 0, false); }
 #include "map.inc"
+#include "menus.inc"
 void draw() {
     if (mode == NONE) return;
     if (mode == SAVES) { saves::draw(); return; }
@@ -330,173 +334,20 @@ void draw() {
         for (int i = 0; i < 9; i++) hud::slant2D(-200 + i * 150, 0, 60, SCREEN_H, 180, rgb(53, 43, 38), 70);   // comic diagonal bands
         hud::slant2D(0, SCREEN_H - 40, SCREEN_W, 40, 0, rgb(32, 26, 23), 255);
         hud::slant2D(0, SCREEN_H - 42, SCREEN_W, 3, 0, hud::ORANGE, 255);
-        static float tabX = -1; float ttx = 28 + place(tab) * TABW; tabX = tabX < 0 ? ttx : lerpf(tabX, ttx, 0.35f);
-        for (int i = 0; i < NTABS; i++) {
-            float x = 28 + i * TABW;
-            hud::slant2D(x + 3, 24 + 5, 92, 40, 10, rgb(0, 0, 0), 120);
-            hud::slant2D(x - 3, 21, 98, 46, 10, hud::INK, 255);
-            hud::slant2D(x, 24, 92, 40, 10, rgb(56, 46, 40), 255);
-        }
-        float pop = 1 - hud::easeBack(openT / 0.2f);
-        hud::slant2D(tabX - 4, 16, 100, 54, 12, hud::INK, 255);
-        hud::slant2D(tabX - 1, 19 + pop * 6, 94, 44, 12, hud::ORANGE, 255);
-        hud::slant2D(tabX - 1, 59, 94, 4, 1, HI, 255);
-        for (int i = 0; i < NTABS; i++) {
-            float x = 28 + i * TABW;
-            const char *T = TABS[AT[i]]; float ts = std::min(2.2f, 72 / textWidth(T, 1));
-            if (AT[i] == tab) hud::comicText(x + 48 - textWidth(T, ts + 0.2f) / 2, 31, T, ts + 0.2f, rgb(255, 255, 255), 255, 0.15f, false);
-            else text2D(x + 48 - textWidth(T, ts) / 2, 33, T, ts, DIM, 255, 0.1f, false);
-        }
+        tabs();
         selBar();
-        hint(40, SCREEN_H - 28, tab == WEB ? "L/R CHANGE TAB    START CLOSE" : "L/R CHANGE TAB    O OR START CLOSE"); if (tab == 0) { const int mi_ = prop::minutesOut(); if (mi_ < 1) snprintf(a, sizeof a, "SAVED JUST NOW"); else snprintf(a, sizeof a, "%d MIN SINCE YOU SAVED. GET TO A SAFEHOUSE", mi_); text2D(936 - textWidth(a, 1.8f), SCREEN_H - 28, a, 1.8f, mi_ < 5 ? rgb(150, 224, 110) : mi_ < 20 ? rgb(255, 214, 110) : rgb(255, 116, 84), 255, 0, false); }
+        hud::drawPrompt(30, SCREEN_H - 30, tab == WEB ? "L: BACK A PAGE   R: NEXT PAGE   START: CLOSE" : "L: BACK A PAGE   R: NEXT PAGE   O: CLOSE", 1.8f, 255, 0, DIM, false); if (tab == 0) { const int mi_ = prop::minutesOut(); if (mi_ < 1) snprintf(a, sizeof a, "SAVED JUST NOW"); else snprintf(a, sizeof a, "%d MIN SINCE YOU SAVED. GET TO A SAFEHOUSE", mi_); text2D(936 - textWidth(a, 1.8f), SCREEN_H - 28, a, 1.8f, mi_ < 5 ? rgb(150, 224, 110) : mi_ < 20 ? rgb(255, 214, 110) : rgb(255, 116, 84), 255, 0, false); }
         if (tab == 0) drawMap();
         else if (tab == 1) {
             phone::drawTexts(cur);
         } else if (tab == 2) phone::drawTrade();
         else if (tab == 3) {
             ledger::drawPage(34, 84, 892, 388); hud::drawPrompt(936, 512, "DPAD: OTHER WEEKS", 1.8f, 255, 2);
-        } else if (tab == 4) {
-            snprintf(a, sizeof a, "GARAGE SPACES %d/%d", (int)prop::pvs.size(), prop::slots()); text2D(60, 90, a, 2.4f, HI, 255, 0, false);
-            for (size_t i = 0; i < prop::houses.size(); i++) {
-                auto &h = prop::houses[i];
-                snprintf(a, sizeof a, "%s\t\x17" "%s", h.name, h.garage ? "GARAGE" : "");
-                if (h.owned) snprintf(b, sizeof b, "OWNED"); else snprintf(b, sizeof b, "$%d", h.price);
-                float y = 122 + (i % 9) * 25, x = i < 9 ? 50 : 490;
-                text2D(x, y, a, 1.9f, h.owned ? rgb(120, 255, 140) : INK, 255, 0, false);
-                text2D(x + 420 - textWidth(b, 1.9f), y, b, 1.9f, h.owned ? rgb(120, 255, 140) : HI, 255, 0, false);
-            }
-            for (int i = 0; i < farm::count(); i++) { char l[40], r[40]; RGB c; if (!farm::line(i, l, sizeof l, r, sizeof r, c)) continue; float y = 390 + i * 24; text2D(490, y, l, 1.7f, c, 255, 0, false); text2D(910 - textWidth(r, 1.7f), y, r, 1.7f, c, 255, 0, false); }
-            text2D(50, 362, "YOUR CARS", 2.2f, HI, 255, 0, false); text2D(490, 362, "FARMS + LABS", 2.2f, HI, 255, 0, false);
-            for (size_t i = 0; i < prop::pvs.size() && i < 8; i++) {
-                auto &v = prop::pvs[i];
-                snprintf(a, sizeof a, "%s @ %s%s", CAR_TYPES[v.type].name, prop::houses[v.house].name, v.out ? " (OUT)" : "");
-                text2D(50, 390 + i * 13.5f, a, 1.5f, INK, 255, 0, false);
-            }
-        } else if (tab == 5) {
-            int owned = 0; for (auto &h : prop::houses) owned += h.owned;
-            int found = 0; for (auto &d : econ::dealers) found += d.found;
-            snprintf(a, sizeof a, "CASH $%d  BANK $%d", money, wallet::bank); text2D(60, 100, a, 2.6f, INK, 255, 0, false);
-            snprintf(a, sizeof a, "SAFEHOUSES\t\x10" "%d/%d", owned, (int)prop::houses.size()); text2D(60, 136, a, 2.6f, INK, 255, 0, false);
-            snprintf(a, sizeof a, "CARS OWNED\t\x10" "%d", (int)prop::pvs.size()); text2D(60, 172, a, 2.6f, INK, 255, 0, false);
-            snprintf(a, sizeof a, "DEALERS FOUND\t\x10" "%d/%d", found, (int)econ::dealers.size()); text2D(60, 208, a, 2.6f, INK, 255, 0, false);
-            snprintf(a, sizeof a, "CCTV DESTROYED\t\x10" "%d/%d", econ::camerasDestroyed(), econ::NCAMS); text2D(60, 244, a, 2.6f, INK, 255, 0, false);
-            snprintf(a, sizeof a, "DAY %d", day + 1); text2D(60, 280, a, 2.6f, INK, 255, 0, false);
-            snprintf(a, sizeof a, "STORES ROBBED %d   BEST SPREE %d", rob::robbed, arms::bestSpree()); text2D(500, 100, a, 2.6f, INK, 255, 0, false);
-            { char ls[24][48]; int n = 0; act::stats(ls, n); for (int i = 0; i < n && i < 7; i++) text2D(500, 140 + i * 26, ls[i], 2.f, INK, 255, 0, false); }
-            text2D(60, 330, "SIDE JOBS", 2.4f, HI, 255, 0, false);
-            for (int j = 0; j < NJOBS; j++) {
-                bool g = jobs::gold(j);
-                snprintf(a, sizeof a, "%s\t\x11" "%d/%d", jobs::name(j), std::min(jobs::best[j], jobs::goldMark(j)), jobs::goldMark(j));
-                text2D(60, 362 + j * 23, a, 1.9f, g ? rgb(255, 210, 60) : INK, 255, 0, false);
-                snprintf(a, sizeof a, "%s%s", g ? "GOLD: " : "PERK: ", jobs::perk(j));
-                text2D(500, 362 + j * 23, a, 1.9f, g ? rgb(255, 210, 60) : rgb(163, 150, 128), 255, 0, false);
-            }
+        } else if (tab == 4) { drawProperty();
+        } else if (tab == 5) { drawStats();
         } else if (tab == WEB) web::drawPage(); else if (tab == 7) guide::drawPage();
         else controls::drawPage();
-    } else {
-        float X = 190, Y = 70, W = 580;
-        if (mode == HOUSE) {
-            panel(X, Y, W, 250, prop::houses[target].name);
-            const char *it[] = {"SAVE GAME", "STASH", "SLEEP 6 HOURS", "LEAVE"};
-            for (int i = 0; i < 4; i++) row(X + 10, Y + 60 + i * 40, W - 20, i == cur, it[i], 0);
-        } else if (mode == STASH) {
-            panel(X - 60, Y, W + 120, 380, "STASH BOX");
-            snprintf(a, sizeof a, "BAGS %d/%d", econ::carried(), econ::capacity());
-            text2D(X - 40, Y + 52, a, 2, HI, 255, 0, false); for (int q = 0; q < 2; q++) { const char *t = q ? "STASH" : "ON YOU"; text2D(X + (q ? W + 38 : W - 72) - textWidth(t, 2), Y + 52, t, 2, DIM, 255, 0, false); }
-            for (int g = 0; g < econ::NGOODS; g++) {
-                row(X - 50, Y + 78 + g * 26, W + 100, g == cur, econ::GOODS[g].name, 0); for (int q = 0; q < 2; q++) { int v = q ? econ::stash[g] : econ::have(g); snprintf(b, sizeof b, "%d", v); text2D(X + (q ? W + 38 : W - 72) - textWidth(b, 2.4f), Y + 78 + g * 26, b, 2.4f, v ? INK : DIM, 255, 0, false); }
-            }
-            { int m = 0; for (auto &bg : econ::mine()) m += bg.marked;
-              row(X - 50, Y + 78 + econ::NGOODS * 26, W + 100, cur == econ::NGOODS, "MARKED BILLS", 0); for (int q = 0; q < 2; q++) { int v = q ? econ::stashMarked : m; snprintf(b, sizeof b, "$%d", v); text2D(X + (q ? W + 38 : W - 72) - textWidth(b, 2.4f), Y + 78 + econ::NGOODS * 26, b, 2.4f, v ? INK : DIM, 255, 0, false); } }
-            row(X - 50, Y + 78 + (econ::NGOODS + 1) * 26, W + 100, cur == econ::NGOODS + 1, "STORE EVERYTHING", "");
-            hint(X - 40, Y + 350, "LEFT STORE  RIGHT TAKE  (HOLD L/R: x5)  O DONE");
-        } else if (mode == BUYHOUSE) {
-            auto &h = prop::houses[target];
-            panel(X, Y, W, 210, "FOR SALE");
-            text2D(X + 20, Y + 60, h.name, 3, INK, 255, 0, false);
-            snprintf(a, sizeof a, "$%d   %s", h.price, h.garage ? "WITH 2-CAR GARAGE" : "NO GARAGE"); text2D(X + 20, Y + 100, a, 2.4f, HI, 255, 0, false);
-            snprintf(a, sizeof a, "YOU HAVE $%d (CASH $%d + BANK $%d)", wallet::total(), money, wallet::bank); text2D(X + 20, Y + 134, a, 2.2f, DIM, 255, 0, false);
-            hint(X + 20, Y + 176, "X BUY     O LEAVE");
-        } else if (mode == GARAGE) {
-            panel(X, Y, W, 280, "GARAGE");
-            int n = 0;
-            for (size_t i = 0; i < prop::pvs.size(); i++) if (prop::pvs[i].house == target && !prop::pvs[i].out) {
-                row(X + 10, Y + 60 + n * 40, W - 20, n == cur, CAR_TYPES[prop::pvs[i].type].name, "TAKE OUT"); n++;
-            }
-            if (!n) text2D(X + 20, Y + 70, "EMPTY. DRIVE A REGISTERED CAR IN TO STORE IT.", 2, DIM, 255, 0, false);
-            hint(X + 20, Y + 250, "X TAKE OUT     O LEAVE");
-        } else if (mode == SPRAY && P.car >= 0) {
-            Car &c = cars[P.car];
-            panel(X, Y, W, 290, "SPRAY & PRAY");
-            row(X + 10, Y + 60, W - 20, cur == 0, police::stars() ? "RESPRAY - LOSE THE HEAT" : "RESPRAY & REPAIR", "$100");
-            if (c.personal >= 0) snprintf(b, sizeof b, "YOURS"); else if (c.cop) snprintf(b, sizeof b, "NO"); else snprintf(b, sizeof b, "$%d", prop::registerCost(c.type));
-            row(X + 10, Y + 100, W - 20, cur == 1, "REGISTER TO GARAGE", b);
-            snprintf(b, sizeof b, "+$%d (%d/3)", prop::sellValue(c.type) * (int)(c.health + 20) / 120, prop::soldToday);
-            row(X + 10, Y + 140, W - 20, cur == 2, "SELL THIS CAR", c.cop || c.personal >= 0 ? "NO" : b);
-            row(X + 10, Y + 180, W - 20, cur == 3, "LEAVE", 0);
-            snprintf(a, sizeof a, "GARAGE SPACE %d FREE", prop::freeSlots()); hint(X + 20, Y + 236, a);
-        } else if (mode == TRADE) {
-            auto &d = econ::dealers[target];
-            snprintf(a, sizeof a, "%s DEALER", world::districtName(d.district));
-            panel(X - 90, Y - 20, W + 180, 400, a);
-            text2D(X - 70, Y + 30, "GOOD", 2, DIM, 255, 0, false);
-            text2D(X + 200, Y + 30, "HE SELLS\t\x0c" "HE PAYS\t\x19" "YOU HAVE", 2, DIM, 255, 0, false);
-            for (int i = 0; i < econ::NDRUGS + 2; i++) {
-                int g = econ::tradeGood(i), s = econ::sellPrice(target, g), bp = econ::buyPrice(target, g), base = econ::GOODS[g].base;
-                float y = Y + 58 + i * 30;
-                if (i == cur) select(X - 80, y - 5, W + 160, 27);
-                rect2D(X - 70, y, 8, 18, econ::GOODS[g].col);
-                text2D(X - 54, y, econ::GOODS[g].name, 2.3f, i == cur ? HI : INK, 255, 0, false);
-                if (s) { snprintf(b, sizeof b, "$%d", s); text2D(X + 200, y, b, 2.3f, s < base ? rgb(110, 255, 120) : rgb(255, 120, 110), 255, 0, false); }
-                else text2D(X + 200, y, "--", 2.3f, DIM, 255, 0, false);
-                snprintf(b, sizeof b, "$%d", bp); text2D(X + 344, y, b, 2.3f, bp > base ? rgb(110, 255, 120) : rgb(255, 120, 110), 255, 0, false);
-                snprintf(b, sizeof b, "%d", econ::have(g)); text2D(X + 500, y, b, 2.3f, INK, 255, 0, false);
-            }
-            snprintf(a, sizeof a, "CASH $%d   BANK $%d   BAGS %d/%d", money, wallet::bank, econ::carried(), econ::capacity()); text2D(X - 70, Y + 300, a, 2.2f, HI, 255, 0, false);
-            {   // how you're paying: cash, or VENMOO (the friendly blue app with a cow on it)
-                float px = X + 380, py = Y + 262;
-                bool ok = wallet::venmooOK(target);
-                hud::slant2D(px - 4, py - 4, 258, 34, 8, hud::INK, 255);
-                hud::slant2D(px, py, 250, 26, 8, venmoo ? rgb(61, 149, 206) : rgb(60, 140, 70), 255);
-                if (venmoo) { circle2D(px + 18, py + 13, 10, rgb(255, 255, 255), 255, 12); circle2D(px + 14, py + 10, 3, rgb(30, 30, 30), 255, 6); circle2D(px + 21, py + 15, 3, rgb(30, 30, 30), 255, 6); }   // cow spots
-                else rect2D(px + 8, py + 6, 20, 13, rgb(170, 230, 160));                                                                                                 // a bill
-                text2D(px + 36, py + 4, venmoo ? "VENMOO (BANK)" : "CASH (POCKET)", 2.1f, rgb(255, 255, 255), 255, 0, false);
-                text2D(px + 4, py + 32, ok ? "SQUARE: SWITCH" : "CASH ONLY", 1.6f, DIM, 255, 0, false);
-            }
-            hint(X - 70, Y + 262, cur >= econ::NDRUGS ? "HOME-MADE: SPREAD IT ROUND, HE PAYS LESS EACH TIME" : "JEWELRY + ELECTRONICS: SEE A FENCE");
-            hint(X - 70, Y + 340, "RIGHT BUY  LEFT SELL  (HOLD L/R: x5)   GREEN = GOOD DEAL   X/O DONE");
-        } else if (mode == TRUNK) {
-            Car *c = bagMate >= 0 ? 0 : carById(trunkCar);
-            if (bagMate >= 0) snprintf(a, sizeof a, "SWAP BAGS WITH %s", crew::name(bagMate));
-            else snprintf(a, sizeof a, "%s TRUNK", c ? CAR_TYPES[c->type].name : "");
-            panel(X - 40, Y, W + 80, 330, a);
-            if (c || bagMate >= 0) {
-                auto &mine = econ::mine(); auto &tr = c ? c->trunk : econ::carry[bagMate];
-                int i = 0;
-                auto bagRow = [&](const Bag &bg, float y, bool sel, const char *where) {
-                    char s1[64], s2[32];
-                    snprintf(s1, sizeof s1, "%s  %d/%d UNITS", where, econ::units(bg), econ::bagCap);
-                    snprintf(s2, sizeof s2, "$%d", econ::value(bg));
-                    row(X - 30, y, W + 60, sel, s1, s2, rgb(255, 210, 120));
-                };
-                snprintf(a, sizeof a, "ON YOU (%d/%d)", (int)mine.size(), (int)econ::MAX_CARRY); text2D(X - 20, Y + 52, a, 2, DIM, 255, 0, false);
-                for (auto &bg : mine) { bagRow(bg, Y + 80 + i * 34, i == cur, "BAG"); i++; }
-                float ty = Y + 90 + std::max(1, (int)mine.size()) * 34;
-                if (c) snprintf(a, sizeof a, "IN TRUNK (%d/%d)", (int)tr.size(), trunkCap(c->type));
-                else snprintf(a, sizeof a, "%s CARRIES (%d/%d)", crew::name(bagMate), (int)tr.size(), (int)econ::MAX_CARRY);
-                text2D(X - 20, ty, a, 2, DIM, 255, 0, false);
-                for (size_t k = 0; k < tr.size(); k++) { bagRow(tr[k], ty + 28 + k * 34, i == cur, "BAG"); i++; }
-                if (!i) text2D(X - 20, Y + 90, "NOTHING TO MOVE", 2.2f, DIM, 255, 0, false);
-            }
-            hint(X - 20, Y + 306, bagMate >= 0 ? "X MOVE BAG   O CLOSE   (WHOEVER GETS BUSTED LOSES THEIR BAGS)" : "X MOVE BAG   O CLOSE   (BUSTED IN THIS CAR = TRUNK SEIZED)");
-        } else if (mode == DEALER_SHOP) {
-            panel(X, Y - 40, W, 380, "FERRO MOTORS");
-            for (int i = 0; i < NSHOP; i++) { snprintf(b, sizeof b, "$%d", SHOP_PRICES[i]); row(X + 10, Y + 20 + i * 40, W - 20, i == cur, CAR_TYPES[SHOP_TYPES[i]].name, b); }
-            row(X + 10, Y + 20 + NSHOP * 40, W - 20, cur == NSHOP, "LEAVE", 0);
-            Car tmp; tmp.color = shopColor; rect2D(X + 20, Y + 306, 30, 18, carColor(tmp));
-            hint(X + 60, Y + 308, "LEFT/RIGHT PAINT   X BUY   O LEAVE");
-        }
-    }
+    } else sheets();
     if (noteT > 0) {
         float w = textWidth(note, 2.6f), k = hud::easeBack((2.5f - noteT) / 0.25f);
         float h = 36 * (0.5f + 0.5f * k);

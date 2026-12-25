@@ -378,17 +378,14 @@ void hud() {
     Run *best = 0; float bd = 1e9f;
     for (auto &r : runs) if (r.state == S_DRIVE && r.kind != K_AMMU && r.tailing) if (Car *c = carById(r.car)) { float d = dist(P.x, P.z, c->x, c->z); if (d < bd) { bd = d; best = &r; } }
     if (!best) return;
-    float w = 300, x = SCREEN_W / 2 - w / 2, y = 60;
-    hud::panel2D(x, y, w, 58, 6, rgb(35, 29, 25), 225);
-    char b[64]; snprintf(b, sizeof b, "TAILING: %s", runName(*best));
-    text2D(x + 12, y + 6, b, 1.9f, runColor(*best), 255, 0, false);
+    char b[64]; snprintf(b, sizeof b, "%s", runName(*best)); const RGB rc = mix(runColor(*best), rgb(255, 255, 255), 0.2f); const hud::Card q = hud::task2D("TAIL IT", rc, b, 330, 40); const float x = q.x, y = q.y - 22, w = q.w;
     // distance strip: too close (red) | sweet spot (green) | losing them (amber)
-    float sx = x + 12, sw = w - 24, sy = y + 30;
+    const float sx = x + 20, sw = w - 150, sy = y + 32; rect2D(sx - 2, sy - 2, sw + 4, 21, hud::INK);
     rect2D(sx, sy, sw * 0.12f, 10, rgb(200, 50, 50)); rect2D(sx + sw * 0.12f, sy, sw * 0.55f, 10, rgb(70, 190, 90)); rect2D(sx + sw * 0.67f, sy, sw * 0.33f, 10, rgb(230, 160, 40));
     float k = clampf(bd / 175.f, 0, 1);
     rect2D(sx + sw * k - 2, sy - 4, 4, 18, rgb(255, 255, 255));
     rect2D(sx, sy + 14, sw * clampf(best->sus, 0, 1), 5, rgb(255, 80, 60));   // how suspicious they are
-    text2D(x + w - 12 - textWidth(bd < 16 ? "TOO CLOSE!" : bd > 120 ? "LOSING THEM" : "GOOD", 1.6f), y + 8, bd < 16 ? "TOO CLOSE!" : bd > 120 ? "LOSING THEM" : "GOOD", 1.6f, bd < 16 ? rgb(255, 90, 80) : rgb(211, 194, 165), 255, 0, false);
+    text2D(x + w - 12 - textWidth(bd < 16 ? "TOO CLOSE!" : bd > 120 ? "LOSING THEM" : "GOOD", 1.6f), y + 36, bd < 16 ? "TOO CLOSE!" : bd > 120 ? "LOSING THEM" : "GOOD", 1.6f, bd < 16 ? rgb(255, 90, 80) : rgb(211, 194, 165), 255, 0, false);
 }
 void drawWorld(float t) {
     MeshBuilder &m = act::mesh();
@@ -434,7 +431,7 @@ void blips(BlipFn f) {
     bool want = false; for (auto &r : runs) if (r.state == S_JACKED && r.cargo) want = true;
     for (auto &l : locks) if (l.ok && want) act::blipName = "DROP THE VAN HERE", f(l.x, l.z, rgb(180, 100, 255), mi(MI_DROP));
 }
-void stats(char out[][48], int &n) { snprintf(out[n++], 48, "VANS CRACKED %d  TAILS PULLED OFF %d", cracked, tails); }
+void stats(char out[][48], int &n) { snprintf(out[n++], 48, "VANS CRACKED: %d", cracked); snprintf(out[n++], 48, "TAILS PULLED OFF: %d", tails); }
 bool debug(const char *s) {
     { int n; float h; if (sscanf(s, "lineup %d %f", &n, &h) == 2) { peds::debugLineup = n; peds::debugLineupH = h; return true; } if (sscanf(s, "lineup %d", &n) == 1) { peds::debugLineup = n; return true; } }
     { float h; if (sscanf(s, "camh %f", &h) == 1) { ::debugCamH = h; return true; } }

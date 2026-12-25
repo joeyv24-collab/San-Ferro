@@ -4,6 +4,7 @@
 // stars, district card and the WASTED / BUSTED screens. Header-only so it can be
 // shared by main.cpp (HUD) and ui.cpp (menus) without touching the build lists.
 #include "render.h"
+#include "platform.h"
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,7 +18,7 @@ static const RGB INK = {14, 10, 26};
 inline float easeOut(float t) { t = clampf(t, 0, 1); return 1 - (1 - t) * (1 - t) * (1 - t); }
 inline float easeBack(float t) { t = clampf(t, 0, 1) - 1; const float c1 = 1.9f; return 1 + (c1 + 1) * t * t * t + c1 * t * t; }
 
-inline void quad2D(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, RGB c, uint8_t a) {
+inline void quad2D(float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, RGB c, uint8_t a = 255) {
     Vtx v[6] = {{x0, y0, 0, 0, 0, c.r, c.g, c.b, a}, {x1, y1, 0, 0, 0, c.r, c.g, c.b, a}, {x2, y2, 0, 0, 0, c.r, c.g, c.b, a},
                 {x0, y0, 0, 0, 0, c.r, c.g, c.b, a}, {x2, y2, 0, 0, 0, c.r, c.g, c.b, a}, {x3, y3, 0, 0, 0, c.r, c.g, c.b, a}};
     drawArrays(v, 6);
@@ -216,6 +217,17 @@ inline float updateStars(int s, int i, float dt) {   // returns pulse 0..1 for s
     return 0;
 }
 
+// ------------------------------------------------------------ what you're in the middle of: one card at the top for every job, race, robbery and war
+struct Card { float x, y, w, h; };
+inline Card task2D(const char *title, RGB c, const char *right, float w, float body, float y = 16, float pad = 0) {   // pad: room at the end for a clock
+    w = std::max(w, textWidth(title, 2.0f) + (right ? textWidth(right, 1.8f) + 36 + pad : 0) + 34); const float x = SCREEN_W / 2 - w / 2, h = 25 + body; panel2D(x, y, w, h, 8, rgb(43, 35, 31), 236); slant2D(x + 6, y, w + 2, 25, 2, c, 255); slant2D(x + 6, y, w + 2, 4, 1, mix(c, rgb(255, 255, 255), 0.4f), 255);
+    text2D(x + 17, y + 7, title, 2.0f, INK, 255, 0.1f, false); if (right) text2D(x + w - 6 - pad - textWidth(right, 1.8f), y + 8, right, 1.8f, INK, 255, 0, false); return {x, y + 25, w, body};
+}
+inline void meter2D(float x, float y, float w, float h, float k, RGB c) { rect2D(x - 2, y - 2, w + 4, h + 4, INK); rect2D(x, y, w, h, rgb(78, 64, 55)); rect2D(x, y, w * clampf(k, 0, 1), h, c); rect2D(x, y, w * clampf(k, 0, 1), h * 0.35f, rgb(255, 255, 255), 60); }
+inline void clock2D(float cx, float cy, float r, float secs, float full, RGB c) {   // hanging off the end of the card, emptying
+    const bool late = secs < 10; const int s = (int)ceilf(std::max(0.f, secs)); const float R = r * (late ? 1 + 0.06f * fabsf(sinf(secs * 6)) : 1), k = full > 0 ? clampf(secs / full, 0, 1) : 1; const RGB q = late ? rgb(255, 80, 66) : c; circle2D(cx + 3, cy + 4, R + 3, rgb(0, 0, 0), 90, 28); circle2D(cx, cy, R + 3, INK, 255, 32); circle2D(cx, cy, R, rgb(78, 64, 55), 255, 32);
+    for (int i = 0; i < 36 * k; i++) { const float a0 = -PI / 2 + i * 2 * PI / 36, a1 = a0 + 2 * PI / 36 + 0.02f; quad2D(cx, cy, cx + cosf(a0) * R, cy + sinf(a0) * R, cx + cosf(a1) * R, cy + sinf(a1) * R, cx, cy, q); } circle2D(cx, cy, R - 7, rgb(35, 29, 25), 255, 28); char b[12]; snprintf(b, sizeof b, s >= 60 ? "%d:%02d" : "%d", s >= 60 ? s / 60 : s, s % 60); const float z = s >= 60 ? 1.8f : 2.6f; text2D(cx - textWidth(b, z) / 2 + 1, cy - z * 3.5f, b, z, late ? rgb(255, 130, 116) : rgb(255, 255, 255), 255, 0, false);
+}
 // ------------------------------------------------------------ district card
 inline void drawDistrict(const char *name, float t, float W, float H) {   // t counts down 3.5 -> 0
     if (t <= 0) return;

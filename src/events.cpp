@@ -165,9 +165,8 @@ void drawWorld(float clock) {
 }
 void hud() {
     if (ev == E_NONE || !line[0]) return;
-    float in = hud::easeOut(t / 0.35f), w = std::max(260.f, textWidth(line, 2.2f) + 44), px = SCREEN_W / 2 - w / 2, y = 14 - 60 * (1 - (phase ? 1 : in)); RGB c = colour();
-    hud::panel2D(px, y, w, 44, 8, rgb(35, 29, 25), 225); hud::slant2D(px, y, 8, 44, 8, c, 255); text2D(px + 24, y + 9, line, 2.2f, rgb(255, 255, 255), 255, 0.08f);
-    static const float FULL[] = {1, 60, 110, 100, 170, 100}; float k = clampf(timer / FULL[ev], 0, 1); rect2D(px + 14, y + 35, (w - 28) * k, 4, k < 0.25f ? rgb(255, 80, 70) : c);
+    static const char *NM[] = {"", "STOP, THIEF", "STREET RACE", "GETAWAY CAR", "WANTED: ONE CAR", "SOMEBODY NEEDS A LIFT"}; static const float FULL[] = {1, 60, 110, 100, 170, 100}; const RGB c = mix(colour(), rgb(255, 255, 255), 0.15f); const float in = phase ? 1.f : hud::easeOut(t / 0.35f); char ti[72], bo[72]; const char *g = strstr(line, ": "); if (g && g - line < 26) { snprintf(ti, sizeof ti, "%.*s", (int)(g - line), line); snprintf(bo, sizeof bo, "%s", g + 2); } else { snprintf(ti, sizeof ti, "%s", NM[ev % 6]); snprintf(bo, sizeof bo, "%s", line); }
+    const hud::Card k = hud::task2D(ti, c, 0, std::max(300.f, textWidth(bo, 1.9f) + 76), 32, 16 - 80 * (1 - in)); text2D(k.x + 20, k.y + 9, bo, 1.9f, rgb(255, 255, 255), 255, 0, false); hud::clock2D(k.x + k.w + 6, k.y + 6, 26, timer, FULL[ev], c);
 }
 void save(ByteW &w) { w.put(done); }
 void load(ByteR &r) { int d = r.get<int>(); if (r.ok) done = d; }

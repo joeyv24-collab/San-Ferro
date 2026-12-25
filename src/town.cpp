@@ -275,7 +275,7 @@ static float rectDist(const Site &s, float x, float z) { float dx = std::max(0.f
 void update(float dt) {
     sites(); static bool ready = false; if (!ready) { ready = true; setup(); }
     clk += dt; if (clk > 3600) clk -= 3600;
-    float pv = P.car >= 0 ? fabsf(carSpeed(cars[P.car])) : P.speed; cardT -= dt;
+    float pv = P.car >= 0 ? fabsf(carSpeed(cars[P.car])) : P.speed; if (!bannerUp()) cardT -= dt;
     static int rot = 0; rot = (rot + 1) % 128;
     for (size_t i = 0; i < S.size(); i++) {
         const Site &s = S[i]; float dx = s.x - P.x, dz = s.z - P.z, d2 = dx * dx + dz * dz;
@@ -343,7 +343,8 @@ void drawNight(float night, float) {   // after the time-of-day grade: things th
 }
 // ---------------------------------------------------------------- the plaque: what it is and what's wrong with it
 void hud(float dt) {
-    cardA = approach(cardA, cardT > 0 && playing() ? 1.f : 0.f, dt * 5); if (cardA < 0.01f || !cardN || !cardJ) return;
+    cardA = approach(cardA, cardT > 0 && playing() && !bannerUp() ? 1.f : 0.f, dt * 5);   // after the district's had its say
+    if (cardA < 0.01f || !cardN || !cardJ) return;
     char ln[4][72]; int n = chatWrap(cardJ, 1.9f, 330, ln, 4); float tw = textWidth(cardN, 2.3f), w = tw + 48; for (int i = 0; i < n; i++) w = std::max(w, chatWidth(ln[i], 1.9f) + 34);
     float h = 40 + n * 20.f, x = SCREEN_W - 18 - w + (1 - hud::easeBack(cardA)) * 60, y = 318; uint8_t a = (uint8_t)(255 * cardA); begin2D();
     hud::panel2D(x, y, w, h, 6, rgb(40, 33, 29), (uint8_t)(a * 0.95f)); hud::slant2D(x, y, w, 27, 4, rgb(246, 190, 60), a); hud::slant2D(x + 1, y + 25, w - 2, 3, 1, hud::INK, a);

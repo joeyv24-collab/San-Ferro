@@ -234,7 +234,7 @@ static void updateRampage(float dt) {
 enum { NRACE = 5 };
 struct Race { float x, z; uint32_t seed; float bestT; bool won; std::vector<V3> cps; };
 static std::vector<Race> races;
-static int raceOn = -1; static bool trial = false; static int cpIdx = 0; static float raceT = 0, countT = 0;
+static int raceOn = -1; static bool trial = false; static int cpIdx = 0; static float raceT = 0, countT = 0, goT = 0;
 static struct Racer { uint32_t id; int cp; bool done; float t; } racers[3]; static int nRacers = 0, finishers = 0;
 static bool roadSeg(float x0, float z0, float x1, float z1) {
     int n = (int)(dist(x0, z0, x1, z1) / 6);
@@ -309,8 +309,8 @@ static void updateRace(float dt) {
     if (countT > 0) {
         float before = countT; countT -= dt;
         me.vx *= 0.5f; me.vz *= 0.5f;
-        for (int k = 3; k >= 1; k--) if (before > k - 1 && countT <= k - 1 && k > 1) { char b[8]; snprintf(b, sizeof b, "%d", k - 1); showPopup(b); }
-        if (countT <= 0) { showPopup("GO!"); for (int i = 0; i < nRacers; i++) if (Car *c = carById(racers[i].id)) c->hasDriver = true; }
+        for (int k = 3; k >= 1; k--) if (before > k - 1 && countT <= k - 1 && k > 1) audio::ui(5);
+        if (countT <= 0) { goT = 0.9f; audio::ui(1); for (int i = 0; i < nRacers; i++) if (Car *c = carById(racers[i].id)) c->hasDriver = true; }
         return;
     }
     raceT += dt;
@@ -510,33 +510,26 @@ void hud() {
     char b[64];
     if (raceOn >= 0) {
         Race &r = races[raceOn];
-        float x = SCREEN_W / 2 - 170, y = 14;
-        rect2D(x, y, 340, 56, rgb(20, 16, 40), 215); rect2D(x, y, 6, 56, rgb(255, 120, 40));
-        if (trial) snprintf(b, sizeof b, "TIME TRIAL  %.1f / PAR %.0f", raceT, par(r));
-        else snprintf(b, sizeof b, "POSITION %d/%d   %.1fs", racePosition(), nRacers + 1, raceT);
-        text2D(x + 16, y + 8, b, 2.4f, rgb(255, 255, 255), 255, 0, false);
-        snprintf(b, sizeof b, "CHECKPOINT %d/%d", std::min(cpIdx, (int)r.cps.size() - 1), (int)r.cps.size() - 1);
-        text2D(x + 16, y + 34, b, 2.f, rgb(255, 230, 90), 255, 0, false);
-        if (countT > 0) { snprintf(b, sizeof b, "%d", (int)ceilf(countT)); hud::comicText(SCREEN_W / 2 - textWidth(b, 9) / 2, SCREEN_H / 2 - 80, b, 9, rgb(255, 230, 90), 255, 0.15f); }
+        const int n = (int)r.cps.size() - 1, at = std::min(cpIdx, n); char q[32]; snprintf(q, sizeof q, trial ? "PAR %.0f" : "%d OF %d", trial ? par(r) : 0.f, nRacers + 1); if (!trial) snprintf(q, sizeof q, "%s OF %d", racePosition() == 1 ? "1ST" : racePosition() == 2 ? "2ND" : racePosition() == 3 ? "3RD" : "LAST", nRacers + 1);
+        const RGB c = trial ? raceT < par(r) * 0.8f ? rgb(130, 226, 130) : raceT < par(r) ? rgb(255, 206, 64) : rgb(255, 96, 80) : racePosition() == 1 ? rgb(130, 226, 130) : rgb(255, 140, 60); const hud::Card k = hud::task2D(trial ? "TIME TRIAL" : "STREET RACE", c, q, 340, 40); snprintf(b, sizeof b, "%d:%04.1f", (int)raceT / 60, fmodf(raceT, 60)); text2D(k.x + 20, k.y + 9, b, 2.9f, rgb(255, 255, 255), 255, 0.08f, false); snprintf(b, sizeof b, "%d/%d", at, n); const float bw = textWidth(b, 1.8f); text2D(k.x + k.w - 14 - bw, k.y + 14, b, 1.8f, rgb(214, 196, 166), 255, 0, false); hud::meter2D(k.x + 142, k.y + 16, k.w - 170 - bw, 9, at / (float)std::max(1, n), c);
+        if (countT > 0 || goT > 0) {   // each one lands and shrinks; GO goes
+            const bool go = countT <= 0; if (go) goT -= 1 / 30.f; const float f = go ? 1 - goT / 0.9f : ceilf(countT) - countT, z = go ? 11 + 7 * hud::easeOut(f * 3) + 10 * clampf(f - 0.6f, 0, 1) : 13 - 4 * hud::easeOut(clampf(f * 4, 0, 1)); const uint8_t al = go ? (uint8_t)(255 * clampf((1 - f) * 3, 0, 1)) : 255; snprintf(b, sizeof b, go ? "GO!" : "%d", (int)ceilf(countT)); hud::comicText(SCREEN_W / 2 - textWidth(b, z) / 2, SCREEN_H / 2 - 60 - z * 3.5f, b, z, go ? rgb(130, 240, 130) : rgb(255, 230, 90), al, 0.15f);
+        }
     }
     if (rampActive >= 0) {
         Rampage &r = rampages[rampActive];
-        snprintf(b, sizeof b, "RAMPAGE  %d/%d  %d", rampKills, r.goal, (int)ceilf(rampT));
-        float w = textWidth(b, 3) + 40, x = SCREEN_W / 2 - w / 2;
-        rect2D(x, 14, w, 44, rgb(60, 10, 14), 225); rect2D(x, 14, 6, 44, rgb(255, 40, 40));
-        text2D(x + 20, 24, b, 3, rgb(255, 255, 255), 255, 0.1f);
+        snprintf(b, sizeof b, "%d OF %d", rampKills, r.goal); const hud::Card k = hud::task2D("RAMPAGE", rgb(255, 86, 74), b, 340, 26, 16, 24); hud::meter2D(k.x + 20, k.y + 9, k.w - 64, 9, rampKills / (float)std::max(1, r.goal), rgb(255, 86, 74)); hud::clock2D(k.x + k.w + 6, k.y + 4, 26, rampT, 60, rgb(255, 86, 74));
     }
     if (diving >= 0) {   // four arrows: flick the stick each way in turn
         float w = 300, x = SCREEN_W / 2 - w / 2, y = SCREEN_H / 2 + 40;
-        rect2D(x, y, w, 92, rgb(20, 16, 40), 225);
-        text2D(x + 14, y + 8, "DIG: FLICK THE STICK", 2.f, rgb(255, 255, 255), 255, 0, false);
+        hud::panel2D(x, y, w, 92, 6, rgb(43, 35, 31), 236); hud::plate2D(x - 6, y - 18, "DIG", 255, 2.0f); text2D(x + 92, y + 8, "FLICK THE STICK", 1.8f, rgb(255, 255, 255), 255, 0, false);
         for (int k = 0; k < 4; k++) {
             float cx = x + 45 + k * 70, cy = y + 56;
             bool done = k < digStep, cur = k == digStep;
-            circle2D(cx, cy, 22, done ? rgb(60, 160, 80) : cur ? rgb(255, 210, 60) : rgb(60, 54, 80), 255, 18);
+            circle2D(cx, cy, cur ? 26 : 24, hud::INK, 255, 22); circle2D(cx, cy, cur ? 23 : 21, done ? rgb(90, 200, 110) : cur ? rgb(255, 210, 60) : rgb(92, 76, 66), 255, 22);
             static const float AX[4] = {0, 1, 0, -1}, AY[4] = {-1, 0, 1, 0};
             float ax = AX[digDir[k]], ay = AY[digDir[k]];
-            RGB ink = rgb(20, 16, 40);   // arrow: shaft + head
+            RGB ink = hud::INK;   // arrow: shaft + head
             float px = -ay, py = ax;
             hud::quad2D(cx - ax * 12 + px * 3, cy - ay * 12 + py * 3, cx + ax * 2 + px * 3, cy + ay * 2 + py * 3, cx + ax * 2 - px * 3, cy + ay * 2 - py * 3, cx - ax * 12 - px * 3, cy - ay * 12 - py * 3, ink, 255);
             hud::quad2D(cx + ax * 15, cy + ay * 15, cx + ax * 15, cy + ay * 15, cx + ax * 1 - px * 10, cy + ay * 1 - py * 10, cx + ax * 1 + px * 10, cy + ay * 1 + py * 10, ink, 255);
@@ -590,6 +583,7 @@ bool debug(const char *s) {
         if (raceOn >= 0 && P.car >= 0) { V3 c = races[raceOn].cps[cpIdx]; Car &me = cars[P.car]; me.x = c.x; me.z = c.z; me.y = world::height(c.x, c.z); me.vx = me.vz = 0; }
         return true;
     }
+    if (!strcmp(s, "rampgo")) { startRampage(0); return true; }
     if (!strcmp(s, "rampkill")) { if (rampActive >= 0) rampKills = rampages[rampActive].goal; return true; }
     if (!strcmp(s, "extrasinfo")) { printf("EXTRAS ramps %d dumps %d pkgs %d rampages %d races %d\n", (int)ramps.size(), (int)dumps.size(), (int)pkgs.size(), (int)rampages.size(), (int)races.size()); return true; }
     return false;

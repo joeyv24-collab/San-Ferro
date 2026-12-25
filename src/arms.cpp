@@ -20,7 +20,7 @@ static const Blade KAT = {4.1f, 95, 5.0f, 2.4f, 9, 0.045f, true, false, 3, 0, 1,
 static const Blade *blade(int w) { return w == W_KATANA ? &KAT : w == W_BAT ? &BAT : w == W_MACHETE ? &MACH : w == W_GOLF ? &GOLF : w == W_BREAD ? &BREAD : 0; }
 static const float DEG = PI / 180;
 
-struct Arc { float t, len, from, to, t0, t1, reach, h; RGB c; bool fierce; }; static std::vector<Arc> arcs;   // the sweep of it, drawn in the air
+struct Arc { float t, len, from, to, t0, t1, reach, h; RGB c; bool fierce; const Player *who = 0; }; static std::vector<Arc> arcs;   // the sweep of it, drawn in the air
 static float swingT = 0, sinceT = 0, chainT = 0, guard = 0, sawT = 0, sawHit = 0, spreeT = 0, flash = 0, paidT = 0, lobT = -1, lobRel = -1, frenzy = 0, best_ = 0; static int step = 0, swingId = 0, count = 0, paid = 0, best = 0, paidN = 0, lastSide = 1, rank_ = 0; static bool queued = false, struck = false, biting = false, first = false; static const Blade *cur = 0; static const Swing *sw = 0;
 static float lobX = 0, lobZ = 0; static int lobW = 0; static bool aiming = false;
 bool ready() { return guard > 0; } bool sawing() { return sawT > 0 && biting; } int side() { return lastSide; } int spree() { return count; } int bestSpree() { return best; }
@@ -73,6 +73,23 @@ void melee(const Input &in, float dt, bool down, bool rolling, float mag, float 
     else if (!run) { const float v = step == 2 ? 3.4f : 2.2f; P.lungeX = sinf(P.h) * v; P.lungeZ = cosf(P.h) * v; P.lungeT = sw->t0 + 0.04f; }
     if (w == W_BREAD && rand() % 40 == 0) showPopup("BAKED TUESDAY. STILL SOLID");
     arcs.push_back({0, sw->t1 + 0.13f, sw->from * DEG, sw->to * DEG, sw->t0, sw->t1, b->reach, P.h, frenzy > 0 && b->sharp ? RGB{255, 120, 120} : w == W_KATANA && web::goldBlade ? RGB{255, 214, 90} : b->c, step == 2});
+}
+// a sister's swing: the same blades, the same clips, none of your score
+float bladeReach(int w) { const Blade *b = blade(w); return b ? b->reach : 0; }
+bool mate(Player &p, int w, Mate &m, float dt, bool go) {
+    const Blade *b = blade(w); if (!b) return false; m.chain -= dt; bool hit = false;
+    if (m.on) {
+        m.t += dt; const Swing &q = b->s[m.step % b->n]; if (!m.hit && m.t >= q.t0 + (q.t1 - q.t0) * 0.45f) {
+            m.hit = true; const bool whole = fabsf(q.to - q.from) > 300, big = m.step == 2; peds::Blow k; k.reach = b->reach + 0.3f; k.arc = whole ? 7.f : (fabsf(q.to - q.from) * 0.5f + 12) * DEG; k.dmg = b->dmg * 0.8f; k.fling = b->fling; k.up = b->up; k.side = q.to > q.from ? 1.f : -1.f; k.sharp = b->sharp; k.heavy = b->heavy || big; k.id = ++swingId;
+            const peds::Hurt h = peds::hack(p.x, p.z, p.h, k); if (h.n) { audio::blade(h.blocked ? 2 : b->hit, p.x, p.z, 1.05f); hit = true; }
+        }
+        if (m.t >= q.len) m.on = false;
+    }
+    if (go && !m.on) {
+        m.step = m.chain > 0 ? (m.step + 1) % b->n : 0; const Swing &q = b->s[m.step]; m.on = true; m.hit = false; m.t = 0; m.chain = q.len + 0.6f; bodyClip(p, q.clip, p.speed < 3); audio::blade(b->air, p.x, p.z, 1.06f);
+        arcs.push_back({0, q.t1 + 0.13f, q.from * DEG, q.to * DEG, q.t0, q.t1, b->reach, p.h, b->c, m.step == 2, &p});
+    }
+    return hit;
 }
 // A gun going off at you with the sword on the move: it goes back
 bool parry(float x, float z) { if (inv.cur != W_KATANA || swingT <= 0 || P.downT > 0 || fabsf(wrapAngle(atan2f(x - P.x, z - P.z) - P.h)) > 1.35f) return false; static int told = 0; if (told < 2) { told++; showPopup("SENT IT BACK"); } return true; }
@@ -151,8 +168,8 @@ static void hoop(VtxVec &v, float x, float z, float r, float w, RGB c, uint8_t a
 void drawWorld() {
     static VtxVec v, s; static MeshBuilder m; v.clear(); s.clear(); m.clear();
     for (auto &a : arcs) {   // a crescent: thin at the back, bright at the edge that's doing the work
-        const float u = clampf((a.t - a.t0 * 0.9f - 0.012f) / (a.t1 - a.t0 * 0.9f + 0.012f), 0, 1), e = u * u * (3 - 2 * u), fade = 1 - clampf((a.t - a.t1) / 0.13f, 0, 1), head = lerpf(a.from, a.to, e), dir = a.to > a.from ? 1.f : -1.f, len = std::min(fabsf(head - a.from), (a.fierce && a.to - a.from > 5 ? 3.6f : 1.9f)) * (0.35f + 0.65f * fade); if (len < 0.05f) continue; const int N = 18; const float base = P.y + 1.75f;
-        for (int i = 0; i < N; i++) { const float k0 = i / (float)N, k1 = (i + 1) / (float)N; Vtx q[4]; for (int j = 0; j < 4; j++) { const float k = j == 0 || j == 3 ? k0 : k1, an = a.h + head - dir * len * k, th = (1 - k) * (1 - k * 0.3f), ro = a.reach * (0.98f - 0.05f * k), r = j < 2 ? ro : ro - 1.7f * th; const float al = 235 * fade * (1 - k) * (j < 2 ? 1 : 0.12f); q[j] = {P.x + sinf(an) * r, base + 0.45f * sinf(an - a.h) * dir * (a.fierce ? 0.2f : 1), P.z + cosf(an) * r, 0, 0, a.c.r, a.c.g, a.c.b, (uint8_t)al}; } const Vtx t[6] = {q[0], q[1], q[2], q[0], q[2], q[3]}; v.insert(v.end(), t, t + 6); }
+        const float u = clampf((a.t - a.t0 * 0.9f - 0.012f) / (a.t1 - a.t0 * 0.9f + 0.012f), 0, 1), e = u * u * (3 - 2 * u), fade = 1 - clampf((a.t - a.t1) / 0.13f, 0, 1), head = lerpf(a.from, a.to, e), dir = a.to > a.from ? 1.f : -1.f, len = std::min(fabsf(head - a.from), (a.fierce && a.to - a.from > 5 ? 3.6f : 1.9f)) * (0.35f + 0.65f * fade); if (len < 0.05f) continue; const int N = 18; const Player &W = a.who ? *a.who : P; const float base = W.y + 1.75f;
+        for (int i = 0; i < N; i++) { const float k0 = i / (float)N, k1 = (i + 1) / (float)N; Vtx q[4]; for (int j = 0; j < 4; j++) { const float k = j == 0 || j == 3 ? k0 : k1, an = a.h + head - dir * len * k, th = (1 - k) * (1 - k * 0.3f), ro = a.reach * (0.98f - 0.05f * k), r = j < 2 ? ro : ro - 1.7f * th; const float al = 235 * fade * (1 - k) * (j < 2 ? 1 : 0.12f); q[j] = {W.x + sinf(an) * r, base + 0.45f * sinf(an - a.h) * dir * (a.fierce ? 0.2f : 1), W.z + cosf(an) * r, 0, 0, a.c.r, a.c.g, a.c.b, (uint8_t)al}; } const Vtx t[6] = {q[0], q[1], q[2], q[0], q[2], q[3]}; v.insert(v.end(), t, t + 6); }
     }
     for (auto &q : shots) {
         if (q.w == W_ROCKET) { const float h = atan2f(q.v.x, q.v.z); m.obox(q.p, 0.13f, 0.13f, 0.42f, h, rgb(214, 60, 44)); m.obox({q.p.x + sinf(h) * 0.5f, q.p.y, q.p.z + cosf(h) * 0.5f}, 0.07f, 0.07f, 0.14f, h, rgb(244, 196, 70)); }

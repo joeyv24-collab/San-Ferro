@@ -14,7 +14,7 @@ struct Player {
     float health = 100, downT = 0, punchT = 0, bustT = 0, aimT = 0, steer = 0;
     float vx = 0, vz = 0;
     float cool = 0, hitDir = 0; int punchN = 0, punchKind = 0, hitN = 0, rollN = 0; float rollT = 0, rollH = 0, lungeT = 0, lungeX = 0, lungeZ = 0; bool stagger = false;   // for the animator: see animator.h
-    int turnN = 0, oneN = 0, oneClip = 0, bitN = 0, bitClip = 0, hold = 0; float look = 0, nod = 0, lookW = 0;   // doubled back; a clip to play, whole body or waist up; somebody by the neck; where she's looking
+    bool squared = false; int emo = -1; float emoT = 0; int turnN = 0, oneN = 0, oneClip = 0, bitN = 0, bitClip = 0, hold = 0; float look = 0, nod = 0, lookW = 0;   // doubled back; a clip to play, whole body or waist up; somebody by the neck; where she's looking
     int extra = -1; float extraT = 0, shrink = 0, offX = 0, offZ = 0;   // partners: a clip to play right now, and how far into a car they are
     int car = -1;
     bool passenger = false;   // riding in a crew-driven car (getaway driver)
@@ -28,9 +28,9 @@ extern std::vector<Car> cars;
 extern int money;
 extern float minutes;     // time of day, 0..1440
 extern int day;
-void showPopup(const char *s);
+void showPopup(const char *s); bool screenAt(V3 p, float &x, float &y); int lockedPed(); extern float aimPush;   // where that is on the screen (false: it's not on it); who she's got her gun on (-1)
 enum { EM_CHEER, EM_LAUGH, EM_SHRUG, EM_SURPRISE, EM_WAVE, EM_CROSS, EM_THINK, EM_FLIP, NEMOTES };
-void playerEmote(int e);
+void playerEmote(int e); float emoteLen(int e); bool bannerUp();   // the district's name is across the screen
 struct TapHold { float t = -1; bool done = false;   // one button, two jobs. 1: it was a tap (when it's let go). 2: it's a hold (the moment it's been down long enough, once)
     int step(bool press, bool held, float dt, float need) { if (press) { t = 0; done = false; } if (t < 0) return 0; if (held) { t += dt; if (!done && t >= need) { done = true; return 2; } return 0; } t = -1; return done ? 0 : 1; }
     bool thinking() const { return t >= 0 && !done; } };
@@ -229,6 +229,7 @@ void update(float dt); void drawWorld(); void hud(); void reset();
 void toss(int w, V3 from, float tx, float tz, int by, float t = 0); void special(int w, float x, float z, float y, float h, int by, uint32_t ignoreCar);   // a bottle or a grenade to there; a rocket or a tongue of flame that way
 void blast(V3 p, float r, float dmg, int by); void ignite(float x, float z, float r, float secs, int by); bool burning(float x, float z, float r);
 bool swat(float x, float z, float r, bool go);   // send back anything thrown at you that's about to arrive
+struct Mate { bool on = false, hit = false; float t = 0, chain = 0; int step = 0; }; bool mate(Player &p, int w, Mate &m, float dt, bool go); float bladeReach(int w);   // a sister swinging something; true when it lands
 bool parry(float x, float z);          // a bullet on its way to you from there: did it meet the sword?
 bool ready();                          // still squared up from the last swing
 bool sawing(); int side(); float topSpeed(float want); int spree(); int bestSpree(); void onDown(float x, float z);   // side: which way the last swing went
@@ -478,11 +479,12 @@ namespace flow { float boost(const Car &c); bool active(); }
 namespace tutorial { bool cardUp(); extern unsigned mask; bool finished(); void update(const Input &in, float dt); void draw(); }
 namespace wheels {   // what stops time: SQUARE held = weapons, D-PAD RIGHT = crew, D-PAD DOWN in a car = radio
 bool active();
+void takeOut(int w); int other();   // put that in her hand, properly; and what a tap of SQUARE would swap to
 int page();   // 0 none, 1 weapons, 2 crew, 3 radio
 void openWeapons(); void openCrew(); void openRadio(); extern int used;   // bit 0: picked something on the weapon wheel, bit 1: the crew wheel
 void update(const Input &in, float realDt);
 void draw(float realDt);
-void weaponIcon(int w, float x, float y, float s, uint8_t a, bool plain = false);   // plain: dark, for a light background
+void orderIcon(int ic, float x, float y, float s, RGB c, RGB bg, uint8_t a); void weaponIcon(int w, float x, float y, float s, uint8_t a, bool plain = false);   // plain: dark, for a light background
 }
 namespace crew {
 extern bool stripUp;                    // the crew strip is on screen (prompts sit above it)
@@ -492,6 +494,11 @@ enum { IC_NONE, IC_SWITCH, IC_FOLLOW, IC_WAIT, IC_CALL, IC_WHEEL, IC_CAR, IC_FAS
 struct WheelSlot { const char *name, *text; int op, icon; bool ok; };
 void wheelSlots(int f, WheelSlot *out8);     // the crew wheel's orders for partner f (econ::CREW = both)
 bool wheelPick(int f, int slot);
+struct Smart { const char *name = ""; int slot = -1, who = -1; };   // the obvious order, right now: which slice, and who for (econ::CREW: all of them)
+bool canAll(int op); void orderAll(int slot, int op); int partners(); Smart smart(); bool smartGo();          // D-PAD RIGHT twice
+int sendAt(); void point(float h);                    // L + D-PAD RIGHT: that one, or over there
+int bagMate();                          // somebody standing next to you to swap bags with, when that's plausibly what TRIANGLE's for
+void reviveTime(float &k);              // 0..1 while you're getting somebody up
 int defaultFocus();
 float healthOf(int i);
 const char *status(int i);
@@ -503,7 +510,7 @@ void boarding(uint32_t id);       // you're climbing into this car (0: you've st
 uint32_t ridingIn(int i);          // the car she's sitting in, 0 if she's on foot
 bool armedPartnerNear(float x, float z, float r);
 int partnerAt(float x, float z, float r);
-bool downedNear(float x, float z);
+void react(int e); bool downedNear(float x, float z); bool debug(const char *s);
 void onEnterCar(int carIdx);
 void onExitCar();
 void onRespawn();

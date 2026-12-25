@@ -347,4 +347,17 @@ jobs:
           SF_LOG=1 SF_SAVE=kirby.sav SF_SCRIPT=kirby.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee kirby.log
           grep -q "^KIRBY out 1 st 3 " kirby.log && grep -q "KIRBY'LL CATCH YOU UP" kirby.log && grep -q "KIRBY LENT YOU A LIFE. 8 LEFT" kirby.log
           grep -q "^KIRBY out 1 st [45] " kirby.log
+          # the sisters: sent over there, called back, one picks the other up, and they bring something sharp when you do
+          printf '0 time 13\n1 weather 0\n3 tp 1500 1500\n5 crewhere\n6 nokirby\n30 hold l\n34 hold right\n36 release right\n38 release l\n120 crewstat\n130 hold right\n132 release right\n138 hold right\n140 release right\n200 crewstat\n210 crewdown 1\n420 crewstat\n430 wield 11\n432 foe 1 9\n434 foe 1 12\n436 foe 1 15\n470 crewstat\n600 crewstat\n610 quit\n' > sis.txt
+          SF_LOG=1 SF_SAVE=sis.sav SF_SCRIPT=sis.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee sis.log
+          grep -q "^POINT 1[0-9]" sis.log && grep -q "^SMART ON ME 3" sis.log && grep -q "UP YOU GET" sis.log
+          grep -q "^MATE 1 .* edge 12 blade 2" sis.log && test $(grep "^MATE" sis.log | sed -n "3,4p" | awk '$12 < 5' | wc -l) -eq 2
+          # called over they are with you in fifteen seconds, in the car with you, and one of them takes the wheel
+          printf '0 time 13\n1 weather 0\n3 tp 2700 1300\n5 nokirby\n30 hold right\n32 release right\n40 hold right\n42 release right\n450 crewstat\n460 car 0\n470 hold triangle\n472 release triangle\n540 crewstat\n550 hold right\n552 release right\n560 hold right\n562 release right\n600 crewstat\n610 quit\n' > ride.txt
+          SF_LOG=1 SF_SAVE=ride.sav SF_SCRIPT=ride.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee ride.log
+          test $(grep "^MATE" ride.log | sed -n "1,2p" | awk '$12 < 6' | wc -l) -eq 2 && grep -q "^SMART YOU DRIVE" ride.log && grep -q "^MATE . in 1 mode 4 car 1 drv 1" ride.log
+          # SQUARE twice: the sword. Once more: the gun
+          printf '0 time 13\n3 tp 2700 1330\n5 nokirby\n10 armstat\n20 hold square\n22 release square\n27 hold square\n29 release square\n40 armstat\n80 hold square\n82 release square\n95 armstat\n100 quit\n' > swap.txt
+          SF_LOG=1 SF_SAVE=swap.sav SF_SCRIPT=swap.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee swap.log
+          test "$(grep "^ARMS" swap.log | awk '{print $3}' | tr "\n" " ")" = "1 11 1 "
           test -s shot.ppm

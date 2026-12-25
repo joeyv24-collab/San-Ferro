@@ -448,17 +448,10 @@ void drawWorld(float t) {
 void hud() {
     char b[80];
     if (warD >= 0) {
-        if (waveT > 0) snprintf(b, sizeof b, "TURF WAR: %s  - GET READY", world::districtName(warD));
-        else snprintf(b, sizeof b, "TURF WAR  WAVE %d/3  %d LEFT", wave + 1, waveLeft());
-        float w = textWidth(b, 2.6f) + 40, x = SCREEN_W / 2 - w / 2;
-        rect2D(x, 14, w, 42, rgb(40, 10, 14), 225); rect2D(x, 14, 6, 42, COLS[warGang]);
-        text2D(x + 20, 24, b, 2.6f, rgb(255, 255, 255), 255, 0.1f);
+        const RGB gc = mix(COLS[warGang], rgb(255, 255, 255), 0.25f); snprintf(b, sizeof b, "WAVE %d OF 3", wave + 1); const hud::Card k = hud::task2D("TURF WAR", gc, b, 340, 34); if (waveT > 0) snprintf(b, sizeof b, "%s. GET READY", world::districtName(warD)); else snprintf(b, sizeof b, "%d LEFT", waveLeft()); text2D(k.x + 20, k.y + 10, b, 2.1f, rgb(255, 255, 255), 255, 0, false);
+        for (int i = 0; i < 3; i++) { const float cx = k.x + k.w - 62 + i * 21, cy = k.y + 17; circle2D(cx, cy, 8.5f, hud::INK, 255, 14); circle2D(cx, cy, 6.5f, i < wave ? rgb(110, 214, 120) : i == wave ? gc : rgb(92, 76, 66), 255, 14); }
     } else if (attackD >= 0) {
-        int mins = (int)std::max(0.f, attackDeadline - gameMin());
-        snprintf(b, sizeof b, attackLive ? "DEFEND %s!" : "DEFEND %s  %d:%02d", world::districtName(attackD), mins / 60, mins % 60);
-        float w = textWidth(b, 2.2f) + 30, x = SCREEN_W / 2 - w / 2;
-        rect2D(x, 62, w, 32, rgb(20, 16, 40), 215); rect2D(x, 62, 5, 32, COLS[attackGang]);
-        text2D(x + 16, 70, b, 2.2f, rgb(255, 230, 90), 255, 0, false);
+        const float left = std::max(0.f, attackDeadline - gameMin()); const RGB gc = mix(COLS[attackGang], rgb(255, 255, 255), 0.25f); const hud::Card k = hud::task2D(attackLive ? "THEY'RE HERE" : "THEY'RE COMING", gc, NAMES[attackGang], 340, 32, 16, attackLive ? 0.f : 24.f); snprintf(b, sizeof b, "DEFEND %s", world::districtName(attackD)); text2D(k.x + 20, k.y + 9, b, 2.0f, rgb(255, 255, 255), 255, 0, false); if (!attackLive) hud::clock2D(k.x + k.w + 6, k.y + 6, 26, left, 180, gc);
     }
     if (holdHide >= 0 && holdItem >= 0 && holdHide < (int)hides.size()) {
         Hideout &h = hides[holdHide];
@@ -468,12 +461,10 @@ void hud() {
         rect2D(x - 3, y - 3, w + 6, 20, rgb(14, 8, 24)); rect2D(x, y, w * clampf(k, 0, 1), 14, drill ? rgb(255, 170, 60) : rgb(120, 220, 120));
     }
     // whose turf: a small tag under the district banner when it changes hands
-    int d = districtHere();
-    if (d >= 0 && d < MAXD && P.car < 0) {
-        snprintf(b, sizeof b, "%s TURF", own[d] == CREW_TURF ? "YOUR" : NAMES[own[d]]);
-        float w = textWidth(b, 1.6f) + 16;
-        rect2D(SCREEN_W - w - 18, 290, w, 20, rgb(20, 16, 40), 190); rect2D(SCREEN_W - w - 18, 290, 4, 20, COLS[own[d]]);
-        text2D(SCREEN_W - w - 8, 294, b, 1.6f, heat[own[d] < NGANGS ? own[d] : 0] > 0.5f && own[d] != CREW_TURF ? rgb(255, 120, 100) : rgb(230, 230, 240), 255, 0, false);
+    const int d = districtHere(); static int was = -2; static float t = 0, in_ = 0; const bool cross = d >= 0 && d < MAXD && own[d] < NGANGS && heat[own[d]] > 0.5f; if (d != was) { was = d; t = 5; }
+    const bool up = d >= 0 && d < MAXD && P.car < 0 && !bannerUp() && (t > 0 || cross); if (!bannerUp() && t > 0) t -= 1 / 30.f; in_ = clampf(in_ + (up ? 1 : -1) / 6.f, 0, 1);   // when you walk into it, and for as long as they're looking for you
+    if (in_ > 0.01f && d >= 0 && d < MAXD) {
+        snprintf(b, sizeof b, cross ? "%s TURF. THEY KNOW YOU" : "%s TURF", own[d] == CREW_TURF ? "YOUR" : NAMES[own[d]]); const float w = textWidth(b, 1.6f) + 26, x = SCREEN_W - w * hud::easeOut(in_), y = 288; hud::slant2D(x - 3, y - 3, w + 20, 30, 7, hud::INK, 255); hud::slant2D(x, y, w + 14, 24, 6, rgb(43, 35, 31), 255); hud::slant2D(x, y, 8, 24, 6, COLS[own[d]], 255); text2D(x + 16, y + 6, b, 1.6f, cross ? rgb(255, 120, 100) : rgb(236, 226, 206), 255, 0, false);
     }
 }
 void blips(BlipFn f) {
@@ -514,6 +505,7 @@ void load(ByteR &r) {
 }
 bool debug(const char *s) {
     int i;
+    if (!strcmp(s, "warhud")) { warD = districtHere(); warGang = 2; wave = 1; waveT = 0; return true; } if (!strcmp(s, "atthud")) { warD = -1; attackD = districtHere(); attackGang = 1; attackDeadline = gameMin() + 100; attackLive = false; return true; }
     if (sscanf(s, "goto hideout %d", &i) == 1) { if (i < (int)hides.size()) { V3 p = hides[i].L.at(0, 45); debugTeleport(p.x, p.z); } return true; }
     if (sscanf(s, "inhideout %d", &i) == 1) { if (i < (int)hides.size()) { V3 p = hides[i].L.at(0, -2); debugTeleport(p.x, p.z); } return true; }
     if (!strcmp(s, "clearguards")) { for (auto &p : peds::list) if (p.post >= 100) { p.state = PED_DEAD; p.hp = 0; } return true; }

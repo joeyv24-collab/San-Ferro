@@ -23,6 +23,7 @@ static int radioWas = -1;
 bool active() { return mode != OFF; }
 int page() { return mode; }
 int used = 0;
+static Smart quick;   // what a second press of D-PAD RIGHT would do
 static int at_ = 0;   // which slot the weapon in your hand is
 static void fillWeapons() {   // in the order you flick through them; then the mask and the hats
     static char ammo[weapons::NW][40]; static const char *NAMES[weapons::NW] = {"FISTS", "PISTOL", "SMG", "SHOTGUN", "MAGNUM", "RIFLE", "MINIGUN", "LAUNCHER", "FLAMETHROWER", "GRENADES", "MOLOTOVS", "KATANA", "BAT", "MACHETE", "CHAINSAW", "9-IRON", "SOURDOUGH"};
@@ -49,16 +50,28 @@ void openWeapons() { open(WEAPONS, controls::phys(B_SQUARE)); sel = at_; }
 void openCrew() {
     int f = defaultFocus(), k = 0; tab = 0;
     for (int i = 0; i < econ::CREW; i++) if (i != econ::who) { if (i == f) tab = k; k++; }
-    open(CREWW, B_RIGHT); sel = 1;
+    open(CREWW, B_RIGHT); sel = 1; quick = smart(); if (quick.who == econ::CREW) sel = quick.slot; else if (quick.who >= 0) { sel = quick.slot; int k = 0; for (int i = 0; i < econ::CREW; i++) if (i != econ::who) { if (i == quick.who) tab = k; k++; } }
 }
 static void close(int snd) { if (mode == RADIOP) { audio::radioDial(false); if (snd == 2) audio::radioSet(radioWas); audio::radioShow(); } mode = OFF; audio::ui(snd); }
 static void listen() { if (sel <= nS - 2) audio::radioSet(sel == nS - 2 ? -1 : sel); }   // you hear it as you go over it
+static int lastGun = weapons::W_PISTOL, lastEdge = weapons::W_KATANA;
+int other() {   // sword out: the gun you had. Gun out: the sword you had
+    const int c = weapons::inv.cur, k = weapons::kind(c); auto got = [&](int w) { return weapons::inv.ammo[w] > 0 && !(weapons::heavy(w) && econ::mine().size() >= 2); };
+    if (k == weapons::K_GUN || k == weapons::K_THROW) lastGun = c; else if (k == weapons::K_BLADE && c) lastEdge = c;
+    if (k == weapons::K_GUN) { if (got(lastEdge)) return lastEdge; for (int i = 0; i < weapons::NW; i++) if (weapons::kind(i) == weapons::K_BLADE && i && got(i)) return i; return weapons::W_FISTS; }
+    if (got(lastGun)) return lastGun; for (int i = 1; i < weapons::NW; i++) if (weapons::isGun(i) && got(i)) return i; return -1;
+}
+void takeOut(int w) {
+    const bool swap = weapons::inv.cur != w; other(); weapons::inv.cur = w; other(); if (!swap || !w || P.car >= 0 || P.downT > 0) return;
+    if (weapons::isGun(w)) { if (P.speed < 9) bodyClip(P, "GunOut"), audio::reload(2); } else if (w == weapons::W_KATANA || w == weapons::W_MACHETE) bodyClip(P, "KatDraw"), audio::swordOut(); else audio::blade(6, P.x, P.z);
+}
+static bool both(int i) { return i > 0 && canAll(S[i].op); }
 static void pick() {
     if (sel < 0 || sel >= nS || !S[sel].ok) { denyT = 0.35f; audio::ui(2); return; }
     if (mode == RADIOP && sel == nS - 1) { audio::setVolume(1, audio::volume(1) + 1); audio::ui(0); return; }
     int m = mode, i = sel, f = who(); if (m == RADIOP) listen(); close(1); used |= m == WEAPONS ? 1 : m == RADIOP ? 4 : 2; if (m == RADIOP) { P.dialT = 0.5f; return; }
     if (m == CREWW) { wheelPick(f, i); return; }
-    if (i < weapons::NW) { const int w = weapons::ORDER[i]; const bool swap = weapons::inv.cur != w; weapons::inv.cur = w; showPopup(S[i].name); if (swap && w && P.car < 0 && P.downT <= 0) { if (weapons::isGun(w)) { if (P.speed < 9) bodyClip(P, "GunOut"), audio::reload(2); } else if (w == weapons::W_KATANA || w == weapons::W_MACHETE) bodyClip(P, "KatDraw"), audio::swordOut(); else audio::blade(6, P.x, P.z); } }
+    if (i < weapons::NW) { takeOut(weapons::ORDER[i]); showPopup(S[i].name); }
     else if (i == weapons::NW) rob::toggleMask(); else biz::openQuickLook();
 }
 void update(const Input &in, float dt) {
@@ -84,8 +97,13 @@ void update(const Input &in, float dt) {
     }
     if (sel != was) { audio::ui(5); if (mode == RADIOP) listen(); }
     if (mode == CREWW && (in.pressed & (B_L | B_R))) { tab = (tab + ((in.pressed & B_R) ? 1 : 2)) % 3; fill(); audio::ui(0); }
+    if (mode == CREWW && openT > 0.03f) {
+        if (in.pressed & B_RIGHT) { if (pointed) pick(); else if (quick.slot >= 0) { close(1); used |= 2; smartGo(); } else close(2); return; }   // the same button again: the obvious thing
+        if (in.pressed & B_SQUARE) { if (sel < 0 || !both(sel)) { denyT = 0.35f; audio::ui(2); } else { const int i = sel, op = S[sel].op; close(1); used |= 2; orderAll(i, op); } return; }   // all of them
+        if ((in.pressed & B_TRIANGLE) && who() < econ::CREW) { if (!S[0].ok) { sel = 0; denyT = 0.35f; audio::ui(2); } else { const int f = who(); close(1); used |= 2; wheelPick(f, 0); } return; }
+    }
     if (in.pressed & B_CROSS) { pick(); return; }
-    if ((in.pressed & (B_CIRCLE | B_START)) || (openT > 0.05f && mode != RADIOP && (in.pressed & opener))) { close(2); return; }
+    if ((in.pressed & (B_CIRCLE | B_START)) || (openT > 0.05f && mode == WEAPONS && (in.pressed & opener))) { close(2); return; }
     if (held && !(in.held & opener)) { held = false; if (openT > 0.25f && pointed && sel >= 0 && S[sel].ok) pick(); }   // held, pointed, let go
 }
 
@@ -143,6 +161,7 @@ static void key(float x, float y, const char *k, const char *t, uint8_t a) {   /
 }
 static float keyW(const char *k, const char *t) { return textWidth(k, 1.7f) + 20 + textWidth(t, 1.7f); }
 
+void orderIcon(int ic, float x, float y, float s, RGB c, RGB bg, uint8_t a) { icon(ic, x, y, s, c, bg, a); }
 void weaponIcon(int w, float x, float y, float s, uint8_t a, bool plain) {   // the HUD's silhouette: white with an ink edge
     static const float OX[] = {-2, 2, 0, 0, -1.5f, 1.5f, -1.5f, 1.5f}, OY[] = {0, 0, -2, 2, -1.5f, -1.5f, 1.5f, 1.5f}; const int ic = IC_W0 + (w < 0 || w >= weapons::NW ? 0 : w);
     if (!plain) for (int i = 0; i < 8; i++) icon(ic, x + OX[i], y + OY[i], s, hud::INK, hud::INK, a);
@@ -211,6 +230,7 @@ void draw(float dt) {
         RGB bgc = s ? (ok ? col : rgb(134, 123, 105)) : ok ? rgb(62, 51, 44) : rgb(37, 30, 26), fg = s ? rgb(29, 23, 21) : ok ? rgb(255, 255, 255) : rgb(125, 114, 98);
         rect2D(x, y, w, hh, bgc, A); if (!s && ok) rect2D(x, y, w, 3, mix(bgc, rgb(255, 255, 255), 0.22f), A);
         if (current && !s) rect2D(x, y + hh - 5, w, 5, col, A);
+        if (quick.slot == i && (quick.who == f || quick.who == econ::CREW) && !pointed) { const float p = 0.5f + 0.5f * sinf(animT * 7); hud::slant2D(ix - 54, y - 17, 108, 22, 5, hud::INK, A); hud::slant2D(ix - 51, y - 14, 102, 16, 4, mix(rgb(255, 255, 255), rgb(255, 226, 120), p), A); hud::buttonGlyph(ix - 44, y - 6, hud::BG_DPAD, 1.5f, A); text2D(ix - 24, y - 11, "PRESS AGAIN", 1.25f, rgb(29, 23, 21), A, 0, false); }
         icon(S[i].icon, ix, iy - 12, (mode == WEAPONS ? 1.35f : 1.1f) * grow, fg, bgc, A);
         float ts = std::min(1.9f, (w - 14) / textWidth(S[i].name, 1)); centred(ix, y + hh - 21, S[i].name, ts, fg, A, false);
         if (mode == WEAPONS && i && i < weapons::NW) { char n[12]; snprintf(n, sizeof n, "%d", weapons::inv.ammo[i]); text2D(x + w - textWidth(n, 1.7f) - 7, y + 7, n, 1.7f, fg, A, 0, false); }
@@ -240,8 +260,12 @@ void draw(float dt) {
         const char *t = S[sel].text; float w = std::max(260.f, textWidth(t, 1.8f) + 44), y = 487; RGB c = S[sel].ok ? col : rgb(255, 120, 100);
         hud::panel2D(cx - w / 2, y, w, 25, 7, rgb(43, 35, 31), A); hud::slant2D(cx - w / 2, y, 7, 25, 7, c, A); centred(cx + 3, y + 7, t, 1.8f, S[sel].ok ? rgb(255, 255, 255) : rgb(255, 170, 150), A, false);
     }
-    float w = keyW("X", "CHOOSE") + keyW("O", "CLOSE") + keyW("STICK", "POINT") + 60, x = cx - w / 2, y = 523;
-    key(x, y, "STICK", "POINT", A); x += keyW("STICK", "POINT") + 30; key(x, y, "X", "CHOOSE", A); x += keyW("X", "CHOOSE") + 30; key(x, y, "O", "CLOSE", A);
+    {   // the buttons along the bottom: what each would do with the slice you're on
+        struct { int g; const char *t; bool on; } K[4]; int n = 0; static char sw[24]; const bool one = f < econ::CREW;
+        K[n++] = {hud::BG_CROSS, one ? "HER" : "GO", sel >= 0 && S[sel].ok}; if (one && partners() > 1) K[n++] = {hud::BG_SQ, "BOTH", sel >= 0 && both(sel)}; if (one) { snprintf(sw, sizeof sw, "PLAY AS %s", name(f)); K[n++] = {hud::BG_TRI, sw, S[0].ok}; } K[n++] = {hud::BG_CIRC, "CLOSE", true};
+        float w = -30; for (int i = 0; i < n; i++) w += 30 + textWidth(K[i].t, 1.7f) + 32; float x = cx - w / 2, y = 531;
+        for (int i = 0; i < n; i++) { const uint8_t a = K[i].on ? A : (uint8_t)(A * 0.4f); hud::buttonGlyph(x, y, K[i].g, 2.4f, a); text2D(x + 28, y - 6, K[i].t, 1.7f, rgb(255, 255, 255), a); x += 30 + textWidth(K[i].t, 1.7f) + 32; }
+    }
     end2D();
 }
 }

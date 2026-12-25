@@ -50,23 +50,23 @@ void leave() { waiting = false; }
 void drawPage() {
     const RGB HI = hud::ORANGE, DIM = rgb(178, 163, 139), INK = rgb(236, 216, 184);
     for (int c = 0; c < 2; c++) {
-        float x = c ? 492 : 40, w = 428; text2D(x + 12, 84, c ? "DRIVING" : "ON FOOT", 2.4f, HI, 255, 0, false);
+        float x = c ? 496 : 44, w = 420; hud::frame2D(c ? 486 : 34, 84, 440, 294, 255); text2D(x + 44, 97, c ? "DRIVING" : "ON FOOT", 2.0f, HI, 255, 0, false);
         for (int i = 0; i < 8; i++) {
-            float y = 108 + i * 33; bool sel = c == col && i == row; RGB t = sel ? rgb(255, 255, 255) : INK;
-            if (sel) hud::slant2D(x, y - 4, w, 31, 8, rgb(196, 74, 24), 255);
+            float y = 124 + i * 31; bool sel = c == col && i == row; RGB t = sel ? rgb(255, 255, 255) : INK;
+            if (sel) { hud::slant2D(x, y - 5, w, 32, 7, hud::INK, 255); hud::slant2D(x + 2, y - 3, w - 4, 28, 7, rgb(196, 74, 24), 255); }
             if (i < 6) {
                 text2D(x + 16, y + 3, JOB[c][i], 2.1f, t, 255, 0, false);
                 if (sel && waiting) { if (fmodf(blink, 0.6f) < 0.4f) { const char *s = "PRESS A BUTTON"; text2D(x + w - 16 - textWidth(s, 1.9f), y + 4, s, 1.9f, rgb(255, 220, 90), 255, 0, false); } }
                 else { int k = map_[c][i], g = GLYPH[k]; float gw = hud::buttonGlyph(0, 0, g, 2.4f, 255, false); hud::buttonGlyph(x + w - 46 - gw / 2, y + 11, g, 2.4f, 255); }
-            } else if (i == 7) { text2D(x + 16, y + 3, c ? "RADIO VOLUME" : "SOUND VOLUME", 2.1f, t, 255, 0, false); const int v = audio::volume(c); for (int k = 0; k < 10; k++) rect2D(x + w - 156 + k * 14, y + 17 - k * 1.1f, 10, 5 + k * 1.1f, k < v ? sel ? rgb(255, 220, 90) : hud::ORANGE : rgb(78, 66, 58), 255); if (!v) text2D(x + w - 196, y + 4, "OFF", 1.8f, t, 255, 0, false);   // X turns it up, and past ten it comes back round to nothing
+            } else if (i == 7) { text2D(x + 16, y + 3, c ? "RADIO VOLUME" : "SOUND VOLUME", 2.1f, t, 255, 0, false); const int v = audio::volume(c); for (int k = 0; k < 10; k++) rect2D(x + w - 162 + k * 14, y + 17 - k * 1.1f, 10, 5 + k * 1.1f, k < v ? sel ? rgb(255, 220, 90) : hud::ORANGE : rgb(78, 66, 58), 255); if (!v) text2D(x + w - 202, y + 4, "OFF", 1.8f, t, 255, 0, false);   // X turns it up, and past ten it comes back round to nothing
             } else if (c == 0) { text2D(x + 16, y + 3, "SPRINT STYLE", 2.1f, t, 255, 0, false); const char *s = toggleSprint ? "TAP TO RUN" : "HOLD TO RUN"; text2D(x + w - 20 - textWidth(s, 2.f), y + 4, s, 2.f, sel ? rgb(255, 220, 90) : rgb(120, 230, 140), 255, 0, false); }
             else text2D(x + 16, y + 3, "RESET EVERYTHING", 2.1f, t, 255, 0, false);
         }
     }
-    static const char *FIX[] = {"L STICK: MOVE / STEER", "R STICK: AIM", "D-PAD RIGHT: CREW WHEEL", "D-PAD LEFT: CENTER CAMERA", "D-PAD UP, HOLD: MASK", "D-PAD DOWN: RADIO IN A CAR", "D-PAD DOWN, HOLD: DROP BAG", "SELECT: SIDE JOB IN A WORK VEHICLE"};
-    for (int i = 0; i < 8; i++) text2D(56 + (i % 3) * 300, 386 + (i / 3) * 22, FIX[i], 1.6f, INK, 255, 0, false);
-    text2D(56, 454, "MENUS ALWAYS USE X TO PICK AND CIRCLE TO GO BACK", 1.5f, DIM, 255, 0, false);
-    hud::drawPrompt(904, 452, waiting ? "START: CANCEL" : "X: CHANGE", 1.8f, 255, 2, DIM, false);
+    // the ones that stay put
+    hud::frame2D(34, 392, 892, 88, 255); static const struct { const char *k, *t; bool girls; } FIX[] = {{"SQUARE TWICE", "SWORD, OR GUN", false}, {"R STICK", "AIM", false}, {"SELECT", "WORK, IN A WORK VAN", false}, {"D-PAD LEFT", "BEHIND YOU. HOLD: LOOK", false}, {"D-PAD UP", "HOLD: MASK", false}, {"D-PAD DOWN", "RADIO. HOLD: DROP A BAG", false}, {"D-PAD RIGHT", "THE GIRLS", true}, {"RIGHT TWICE", "THE OBVIOUS ORDER", true}, {"L + RIGHT", "SEND THEM", true}};
+    for (int i = 0; i < 9; i++) { const float x = 58 + (i % 3) * 288, y = 406 + (i / 3) * 22, kw = textWidth(FIX[i].k, 1.25f) + 14; rect2D(x, y - 2, kw, 16, FIX[i].girls ? hud::ORANGE : rgb(235, 216, 184), 255); text2D(x + 7, y + 1.5f, FIX[i].k, 1.25f, rgb(29, 23, 21), 255, 0, false); const float s = std::min(1.55f, (282 - kw) / textWidth(FIX[i].t, 1)); text2D(x + kw + 8, y + 1, FIX[i].t, s, INK, 255, 0, false); }
+    hud::drawPrompt(936, 514, waiting ? "START: NEVER MIND" : row == 7 ? "X: LOUDER" : row == 6 ? col ? "X: PUT THEM ALL BACK" : "X: SWITCH" : "X: MOVE IT TO ANOTHER BUTTON", 1.8f, 255, 2, DIM, false);
 }
 void save(ByteW &w) { w.put(map_); w.put((uint8_t)toggleSprint); w.put((uint8_t)audio::volume(0)); w.put((uint8_t)audio::volume(1)); }
 void load(ByteR &r) {

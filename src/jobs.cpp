@@ -2,6 +2,7 @@
 // Get in the right vehicle and press SELECT to start or quit. Each job levels up;
 // hitting the gold mark unlocks a permanent perk.
 #include "game.h"
+#include "hud.h"
 #include "mapicons.h"
 #include "world.h"
 #include "audio.h"
@@ -615,18 +616,9 @@ void drawHUD() {
     else if (kind == J_AMMU) snprintf(b, sizeof b, "PEW & SONS  ROUND %d", level);
     else if (kind == J_MED) snprintf(b, sizeof b, "PARAMEDIC  SAVED %d", count);
     else snprintf(b, sizeof b, "%s  LEVEL %d", NAMES[kind], level);
-    float w = std::max(textWidth(b, 2.4f), textWidth(objective, 2.f)) + 120;
-    float x = SCREEN_W / 2 - w / 2, y = 14;
-    rect2D(x, y, w, 56, rgb(32, 26, 23), 215);
-    rect2D(x, y, 6, 56, kind == J_TAXI ? rgb(242, 196, 36) : kind == J_VIG ? rgb(60, 110, 255) : kind == J_FIRE ? rgb(230, 60, 40) : kind == J_NOODLE ? rgb(255, 160, 60) : kind == J_AMMU ? rgb(120, 200, 90) : rgb(240, 240, 240));
-    text2D(x + 16, y + 8, b, 2.4f, rgb(255, 255, 255), 255, 0, false);
-    text2D(x + 16, y + 34, objective, 2.f, rgb(255, 230, 90), 255, 0, false);
-    if (tm >= 0) {
-        int s = (int)ceilf(std::max(0.f, tm));
-        snprintf(b, sizeof b, "%d:%02d", s / 60, s % 60);
-        RGB c = tm < 10 && fmodf(tm, 0.5f) < 0.25f ? rgb(255, 80, 80) : rgb(255, 255, 255);
-        text2D(x + w - textWidth(b, 3) - 14, y + 14, b, 3, c, 255, 0, false);
-    }
+    const RGB jc = kind == J_TAXI ? rgb(248, 204, 50) : kind == J_VIG ? rgb(96, 150, 255) : kind == J_FIRE ? rgb(250, 96, 70) : kind == J_NOODLE ? rgb(255, 170, 74) : kind == J_AMMU ? rgb(140, 214, 110) : rgb(236, 236, 240);
+    char ti[48], ri[48] = ""; { const char *g = strstr(b, "  "); if (g) { snprintf(ti, sizeof ti, "%.*s", (int)(g - b), b); snprintf(ri, sizeof ri, "%s", g + 2); } else snprintf(ti, sizeof ti, "%s", b); } static float full = 1, last = -1; if (tm > last + 2 || tm < 0) full = std::max(1.f, tm); last = tm;
+    const float w = std::max(330.f, textWidth(objective, 2.f) + (tm >= 0 ? 92 : 44)); const hud::Card c = hud::task2D(ti, jc, *ri ? ri : 0, w, 36, 16, tm >= 0 ? 24.f : 0.f); text2D(c.x + 20, c.y + 11, objective, 2.f, rgb(255, 255, 255), 255, 0, false); if (tm >= 0) hud::clock2D(c.x + c.w + 6, c.y + 10, 27, tm, full, jc);
 }
 void addTimeForTest(float s) { timer += s; }
 }

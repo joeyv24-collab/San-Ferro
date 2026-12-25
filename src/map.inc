@@ -106,6 +106,9 @@ static void drawMap() {
     for (int i = 0; i < econ::CREW; i++) { float gx, gz; if (!crew::mapSpot(i, gx, gz)) continue; circle2D(lx + 10, y + 12, 11, hud::INK, 255, 16); circle2D(lx + 10, y + 12, 9.5f, crew::color(i), 255, 16); text2D(lx + 10 - textWidth(crew::initial(i), 1.6f) / 2, y + 6, crew::initial(i), 1.6f, hud::INK, 255, 0, false); text2D(lx + 30, y, crew::name(i), 2.f, INK, 255, 0, false);
         float m = sqrtf((gx - P.x) * (gx - P.x) + (gz - P.z) * (gz - P.z)); snprintf(b, sizeof b, m < 1000 ? "%s, %.0f M" : "%s, %.1f KM", crew::status(i), m < 1000 ? floorf(m / 5) * 5 : m / 1000); text2D(lx + 30, y + 18, b, std::min(1.6f, 1.6f * (LW - 30) / textWidth(b, 1.6f)), DIM, 255, 0, false); y += 44; }
     const bool here = mapPin >= 0 && waypoint && fabsf(wpX - pins[mapPin].x) < 12 && fabsf(wpZ - pins[mapPin].z) < 12;
-    hint(lx, MY + MH - 128, "RIGHT STICK: ZOOM"); hint(lx, MY + MH - 104, "OR DRAG IT AND TAP THINGS"); hint(lx, MY + MH - 80, "D-PAD: NEXT ICON"); hint(lx, MY + MH - 56, here ? "X CLEAR WAYPOINT" : mapPin >= 0 ? "X GO THERE" : "X SET WAYPOINT"); hint(lx, MY + MH - 32, "TRIANGLE BACK TO YOU");
+    {   // the buttons, as pictures
+        const float ky = MY + MH - 122; struct { int g; const char *t; } K[4] = {{hud::BG_CROSS, here ? "TAKE THE PIN OFF" : mapPin >= 0 ? "GO THERE" : "DROP A PIN"}, {hud::BG_DPAD, "NEXT ICON"}, {hud::BG_TRI, "BACK TO YOU"}, {-1, "ZOOM. OR DRAG AND TAP"}};
+        for (int i = 0; i < 4; i++) { const float y = ky + i * 31; if (K[i].g >= 0) hud::buttonGlyph(lx, y + 6, K[i].g, 2.3f, 255); else { circle2D(lx + 10.6f, y + 6, 12, hud::INK, 255, 18); circle2D(lx + 10.6f, y + 6, 10.6f, rgb(42, 34, 30), 255, 18); circle2D(lx + 10.6f + 3 * sinf(animT * 2.4f), y + 6, 6, rgb(235, 216, 184), 255, 16); } text2D(lx + 32, y, K[i].t, 1.8f, i ? rgb(214, 196, 166) : rgb(255, 255, 255), 255, 0, false); }
+    }
 }
 void mapList() { pinsUpdate(); for (auto &p : pins) printf("PIN %.1f %.1f icon %d pri %d %s | %s\n", p.x, p.z, miOf(p.ch), p.pri, p.name, p.sub); }   // test harness

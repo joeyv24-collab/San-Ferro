@@ -175,54 +175,46 @@ static void dots(VtxVec &v, float x, float y, float r, RGB c, uint8_t a) {
                 {x-r,y-r,0,0,0,c.r,c.g,c.b,a},{x+r,y+r,0,0,0,c.r,c.g,c.b,a},{x-r,y+r,0,0,0,c.r,c.g,c.b,a}};
     v.insert(v.end(), q, q + 6);
 }
+// somebody who's had two drinks and a think
+static void customer(float x, float y, float s, int look, float mood) {   // mood: 1 delighted, -1 on the phone to a lawyer
+    static const RGB HAIR[6] = {rgb(60, 40, 36), rgb(190, 90, 50), rgb(236, 206, 120), rgb(90, 200, 210), rgb(236, 90, 160), rgb(120, 114, 112)}, TOP[5] = {rgb(224, 66, 56), rgb(62, 140, 206), rgb(250, 206, 74), rgb(120, 190, 110), rgb(150, 100, 190)}; const RGB h = HAIR[look % 6], tp = TOP[look / 3 % 5], I = hud::INK; auto O = [&](float a, float b, float r, RGB c) { circle2D(x + a * s, y + b * s, r * s, c, 255, 24); }; auto B = [&](float a, float b, float w, float hh, RGB c) { rect2D(x + a * s, y + b * s, w * s, hh * s, c, 255); };
+    hud::quad2D(x - 30 * s, y + 46 * s, x - 19 * s, y + 20 * s, x + 19 * s, y + 20 * s, x + 30 * s, y + 46 * s, I); hud::quad2D(x - 26 * s, y + 46 * s, x - 17 * s, y + 23 * s, x + 17 * s, y + 23 * s, x + 26 * s, y + 46 * s, tp); B(-7, 12, 14, 14, I); B(-5, 12, 10, 13, shade(skin, 0.86f));
+    if (look % 3 == 1) { O(0, -4, 24.5f, I); B(-24.5f, -4, 49, 24, I); O(0, -4, 21.5f, h); B(-21.5f, -4, 43, 21, h); } O(0, 0, 20, I); O(0, 0, 17.5f, skin); O(-18, 2, 4.5f, I); O(18, 2, 4.5f, I); O(-17.6f, 2, 2.6f, skin); O(17.6f, 2, 2.6f, skin);
+    if (look % 3 == 0) { for (int k = -2; k <= 2; k++) hud::quad2D(x + (k * 7 - 5) * s, y - 11 * s, x + (k * 7 + 5) * s, y - 11 * s, x + k * 8.5f * s, y - 27 * s, x + k * 8.5f * s, y - 27 * s, h); B(-17, -13, 34, 5, h); } else if (look % 3 == 1) { hud::quad2D(x - 18 * s, y - 4 * s, x - 12 * s, y - 16 * s, x + 12 * s, y - 16 * s, x + 18 * s, y - 9 * s, h); } else { O(-9, -15, 8, h); O(2, -18, 9, h); O(12, -13, 7, h); }
+    const float ey = mood < -0.5f ? -1.f : 0.f; for (int k = -1; k <= 1; k += 2) { if (mood > 0.5f) { hud::quad2D(x + (k * 7 - 4) * s, y + 1 * s, x + k * 7 * s, y - 4 * s, x + k * 7 * s, y - 1.6f * s, x + (k * 7 - 2.4f) * s, y + 1.4f * s, I); hud::quad2D(x + (k * 7 + 4) * s, y + 1 * s, x + k * 7 * s, y - 4 * s, x + k * 7 * s, y - 1.6f * s, x + (k * 7 + 2.4f) * s, y + 1.4f * s, I); } else { O(k * 7, ey, 4.2f, rgb(255, 255, 255)); O(k * 7, ey + 0.6f, 2.0f, I); } hud::quad2D(x + (k * 7 - 4.5f) * s, y - (mood < -0.5f ? 5.f + k * 2.0f : 7.5f) * s, x + (k * 7 + 4.5f) * s, y - (mood < -0.5f ? 5.f - k * 2.0f : 7.5f) * s, x + (k * 7 + 4.5f) * s, y - (mood < -0.5f ? 2.8f - k * 2.0f : 5.4f) * s, x + (k * 7 - 4.5f) * s, y - (mood < -0.5f ? 2.8f + k * 2.0f : 5.4f) * s, I); }
+    if (mood > 0.5f) { O(0, 7, 5.6f, I); B(-6, 1, 12, 6, skin); B(-5.6f, 6.4f, 11.2f, 1.8f, rgb(255, 255, 255)); } else if (mood < -0.5f) { O(0, 9.5f, 4.2f, I); O(0, 10, 2.4f, rgb(150, 50, 60)); } else B(-4.5f, 8.4f, 9, 2, I);
+}
 void draw() {
     if (!on) return;
-    begin2D();
-    // the studio: dark booth, neon edge, the customer's skin as the canvas
-    rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(18, 10, 26), 250);
-    for (int i = 0; i < 9; i++) hud::slant2D(-200 + i * 150, 0, 60, SCREEN_H, 180, rgb(40, 18, 52), 90);
-    hud::slant2D(0, SCREEN_H - 6, SCREEN_W, 6, 0, rgb(255, 60, 170), 255);
-    float half = CS / 2 + 26;
-    hud::panel2D(CX - half - 6, CY - half - 6, half * 2 + 12, half * 2 + 12, 0, hud::INK, 255);
-    hud::panel2D(CX - half, CY - half, half * 2, half * 2, 0, skin, 255);
-    for (int i = 0; i < 5; i++) rect2D(CX - half + 20, CY - half + 30 + i * 70, half * 2 - 40, 2, shade(skin, 0.94f), 255);   // skin creases
+    begin2D(); static float t = 0; t += 1 / 30.f; const float half = CS / 2 + 26; char b[96]; const RGB NEON = rgb(255, 60, 170), P1 = rgb(26, 14, 38);
+    // the booth: tiles, a shelf of inks, a lamp
+    rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(18, 10, 26), 255); for (int i = 0; i < 16; i++) for (int k = 0; k < 9; k++) if ((i + k) & 1) rect2D(i * 60, k * 62, 60, 62, P1, 255); hud::slant2D(0, SCREEN_H - 6, SCREEN_W, 6, 0, NEON, 255);
+    grad2D(CX - 460, 0, 460, SCREEN_H, rgb(255, 180, 200), 0, 70, 20, 0); grad2D(CX, 0, 480, SCREEN_H, rgb(255, 180, 200), 70, 0, 0, 20);
+    // an arm, on a cushion. The design goes in the middle of it
+    const float aw = half + 22; rect2D(CX - aw - 40, SCREEN_H - 66, aw * 2 + 80, 66, hud::INK, 255); rect2D(CX - aw - 34, SCREEN_H - 60, aw * 2 + 68, 60, rgb(122, 36, 70), 255); rect2D(CX - aw - 34, SCREEN_H - 60, aw * 2 + 68, 7, rgb(170, 62, 100), 255);
+    rect2D(CX - aw - 5, 0, aw * 2 + 10, SCREEN_H - 40, hud::INK, 255); rect2D(CX - aw, 0, aw * 2, SCREEN_H - 45, skin, 255); for (int i = 0; i < 6; i++) { const float w = 9.f; rect2D(CX - aw + i * w, 0, w, SCREEN_H - 45, shade(skin, 0.80f + 0.034f * i), 255); rect2D(CX + aw - (i + 1) * w, 0, w, SCREEN_H - 45, shade(skin, 0.74f + 0.043f * i), 255); }
+    hud::quad2D(CX - aw - 14, 0, CX + aw + 14, 0, CX + aw + 9, 40, CX - aw - 9, 52, hud::INK); hud::quad2D(CX - aw - 14, 0, CX + aw + 14, 0, CX + aw + 7, 33, CX - aw - 7, 45, rgb(62, 140, 206));   // a sleeve, rolled up
     static VtxVec v; v.clear();
-    // stencil: purple transfer dashes
-    for (size_t i = 0; i < path.size(); i++) if ((i / 3) % 2 == 0) dots(v, path[i].x, path[i].y, 2.2f, rgb(90, 70, 200), 200);
-    // fresh ink, with a red halo (it's sore)
-    for (auto &d : ink) dots(v, d.x, d.y, 6.5f, rgb(230, 120, 120), 70);
-    for (auto &d : ink) dots(v, d.x, d.y, 3.6f, rgb(20, 18, 30), 255);
-    glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    drawArrays(v.data(), (int)v.size());
-    // needle (desktop / no touch)
-    rect2D(needleX - 1, needleY - 16, 2, 12, rgb(255, 255, 255)); rect2D(needleX - 1, needleY + 4, 2, 12, rgb(255, 255, 255));
-    rect2D(needleX - 16, needleY - 1, 12, 2, rgb(255, 255, 255)); rect2D(needleX + 4, needleY - 1, 12, 2, rgb(255, 255, 255));
-    // customer card
-    char b[96];
-    float lx = 26, ly = 70;
-    hud::slant2D(lx - 10, ly - 52, 300, 44, 12, rgb(255, 60, 170), 255);
-    hud::comicText(lx, ly - 46, parlors[parlor].name, 2.4f, rgb(255, 255, 255), 255, 0.2f, false);
-    snprintf(b, sizeof b, "CUSTOMER %d/5", cust); text2D(lx, ly, b, 2, rgb(214, 198, 172), 255, 0, false);
-    text2D(lx, ly + 28, CUSTOMERS[custLook % 10], 2.6f, rgb(255, 255, 255));
-    snprintf(b, sizeof b, "WANTS: %s", designs[design].name); text2D(lx, ly + 60, b, 2, rgb(255, 220, 90), 255, 0, false);
-    text2D(lx, ly + 86, ASKS[(custLook / 10) % 8], 1.7f, rgb(214, 198, 172), 255, 0, false);
-    snprintf(b, sizeof b, "SHIFT: $%d", shiftPay); text2D(lx, ly + 130, b, 2.2f, rgb(120, 255, 140));
-    for (int i = 0; i < 2; i++) { RGB c = i < botches ? rgb(255, 70, 70) : rgb(70, 60, 90); circle2D(lx + 10 + i * 26, ly + 176, 9, c, 255, 12); }
-    text2D(lx + 60, ly + 168, "BOTCHES", 1.7f, rgb(168, 150, 128), 255, 0, false);
-    // timer
-    int s = (int)ceilf(std::max(0.f, timeLeft));
-    snprintf(b, sizeof b, "%d", s);
-    RGB tc = timeLeft < 5 && fmodf(timeLeft, 0.5f) < 0.25f ? rgb(255, 80, 80) : rgb(255, 255, 255);
-    hud::comicText(SCREEN_W - 120, 40, b, 6, tc, 255, 0.15f);
-    text2D(SCREEN_W - 270, SCREEN_H - 66, "STICK: STEER THE NEEDLE", 1.8f, rgb(214, 198, 172), 255, 0, false);
-    text2D(SCREEN_W - 270, SCREEN_H - 44, "SQUARE DONE   START QUIT", 1.8f, rgb(214, 198, 172), 255, 0, false);
+    for (size_t i = 0; i < path.size(); i++) if ((i / 3) % 2 == 0) dots(v, path[i].x, path[i].y, 2.4f, rgb(90, 70, 200), 210);   // the stencil
+    for (auto &d : ink) dots(v, d.x, d.y, 7.0f, rgb(230, 100, 100), 60); for (auto &d : ink) dots(v, d.x, d.y, 3.8f, rgb(20, 18, 30), 255); for (auto &d : ink) dots(v, d.x - 1, d.y - 1.2f, 1.2f, rgb(90, 86, 120), 200);   // wet, and sore round the edges
+    glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); drawArrays(v.data(), (int)v.size());
+    {   // the machine, buzzing
+        const float j = resultT > 0 ? 0 : 1.2f * sinf(t * 90), nx = needleX, ny = needleY + j, ux = 0.55f, uy = -0.835f; auto Q = [&](float a0, float a1, float w0, float w1, RGB c) { hud::quad2D(nx + ux * a0 - uy * w0, ny + uy * a0 + ux * w0, nx + ux * a0 + uy * w0, ny + uy * a0 - ux * w0, nx + ux * a1 + uy * w1, ny + uy * a1 - ux * w1, nx + ux * a1 - uy * w1, ny + uy * a1 + ux * w1, c); };
+        circle2D(nx, needleY, 4, rgb(255, 255, 255), 150, 12); Q(0, 26, 1.4f, 1.4f, hud::INK); Q(16, 44, 4, 8, hud::INK); Q(18, 43, 2.4f, 5.6f, rgb(200, 206, 220)); Q(42, 92, 12, 12, hud::INK); Q(45, 89, 9, 9, NEON); Q(52, 58, 9, 9, rgb(255, 170, 220)); Q(90, 128, 7, 6, hud::INK); Q(92, 126, 4.4f, 3.6f, rgb(90, 84, 104)); circle2D(nx + ux * 70, ny + uy * 70, 5, hud::INK, 255, 14); circle2D(nx + ux * 70, ny + uy * 70, 2.6f, rgb(255, 226, 120), 255, 12);
+    }
+    // the customer
+    const float mood = resultT > 0 && lastScore >= 0 ? lastScore >= 70 ? 1.f : lastScore < 45 ? -1.f : 0.f : 0.f; hud::frame2D(26, 74, 214, 290, 255); hud::plate2D(16, 34, parlors[parlor].name, 255, 2.2f); rect2D(44, 94, 178, 112, hud::INK); rect2D(47, 97, 172, 106, rgb(70, 52, 92)); customer(133, 152 + (mood ? 2 * sinf(t * 22) : 0), 1.05f, custLook, mood); rect2D(44, 206, 178, 3, hud::ORANGE);
+    { const float s = std::min(2.3f, 180 / textWidth(CUSTOMERS[custLook % 10], 1)); text2D(44, 218, CUSTOMERS[custLook % 10], s, rgb(255, 255, 255), 255, 0.1f, false); } snprintf(b, sizeof b, "WANTS: %s", designs[design].name); text2D(44, 242, b, std::min(1.8f, 180 / textWidth(b, 1)), rgb(255, 220, 90), 255, 0, false);
+    { char row[4][72]; const int k = chatWrap(ASKS[(custLook / 10) % 8], 1.7f, 178, row, 3); for (int i = 0; i < k; i++) chat2D(44, 264 + i * 18, row[i], 1.7f, rgb(214, 198, 172)); }
+    snprintf(b, sizeof b, "NUMBER %d OF 5", cust); text2D(44, 336, b, 1.5f, rgb(168, 150, 128), 255, 0, false); for (int i = 0; i < 2; i++) { const float x = 190 + i * 24; circle2D(x, 341, 9, hud::INK, 255, 16); circle2D(x, 341, 7, i < botches ? rgb(255, 70, 70) : rgb(78, 66, 58), 255, 16); if (i < botches) { hud::quad2D(x - 4, 341.f - 2.4f, x - 2.4f, 341.f - 4, x + 4, 341.f + 2.4f, x + 2.4f, 341.f + 4, rgb(255, 255, 255)); hud::quad2D(x + 2.4f, 341.f - 4, x + 4, 341.f - 2.4f, x - 2.4f, 341.f + 4, x - 4, 341.f + 2.4f, rgb(255, 255, 255)); } }
+    // the clock, and what you've made
+    const int s = (int)ceilf(std::max(0.f, timeLeft)); const bool late = timeLeft < 5; snprintf(b, sizeof b, "%d", s); const float cx = SCREEN_W - 112, cy = 104, R = 54 + (late ? 3 * sinf(t * 16) : 0); circle2D(cx, cy, R + 5, hud::INK, 255, 40); circle2D(cx, cy, R, rgb(62, 42, 84), 255, 40); const float full = std::max(1.f, startT), k_ = clampf(timeLeft / full, 0, 1); for (int i = 0; i < 48 * k_; i++) { const float a0 = -PI / 2 + i * 2 * PI / 48, a1 = a0 + 2 * PI / 48 + 0.01f; hud::quad2D(cx, cy, cx + cosf(a0) * R, cy + sinf(a0) * R, cx + cosf(a1) * R, cy + sinf(a1) * R, cx, cy, late ? rgb(255, 80, 80) : NEON); } circle2D(cx, cy, R - 13, rgb(26, 14, 38), 255, 36); hud::comicText(cx - textWidth(b, 5) / 2, cy - 17, b, 5, late ? rgb(255, 120, 110) : rgb(255, 255, 255), 255, 0, false);
+    text2D(SCREEN_W - 190, 186, "THIS SHIFT", 1.5f, rgb(168, 150, 128), 255, 0, false); snprintf(b, sizeof b, "$%d", shiftPay); text2D(SCREEN_W - 190, 202, b, 3.6f, rgb(120, 255, 140), 255, 0.1f);
+    circle2D(SCREEN_W - 180, 420, 12, hud::INK, 255, 18); circle2D(SCREEN_W - 180, 420, 10.6f, rgb(42, 34, 30), 255, 18); circle2D(SCREEN_W - 180 + 3 * cosf(t * 3), 420 + 3 * sinf(t * 3), 6, rgb(235, 216, 184), 255, 16); text2D(SCREEN_W - 158, 414, "STEER, OR DRAW IT", 1.6f, rgb(255, 255, 255), 255, 0, false); hud::drawPrompt(SCREEN_W - 192, 446, "SQUARE: THAT'LL DO", 1.7f, 255, 0); hud::drawPrompt(SCREEN_W - 192, 476, "START: WALK OUT", 1.7f, 255, 0);
     if (resultT > 0 && lastScore >= 0) {
-        const char *verdict = lastScore >= 88 ? "FLAWLESS!" : lastScore >= 70 ? "NICE WORK" : lastScore >= 45 ? "...IT'LL HEAL" : "WHAT IS THIS?!";
-        float k = hud::easeBack((2.6f - resultT) * 4);
-        hud::comicText(CX - textWidth(verdict, 6) / 2, CY - 40 - (1 - k) * 40, verdict, 6, lastScore >= 45 ? rgb(255, 230, 90) : rgb(255, 80, 80), 255, 0.15f);
-        snprintf(b, sizeof b, "%d%%  %s", lastScore, lastPay ? "" : "NO PAY");
-        if (lastPay) snprintf(b, sizeof b, "%d%%   +$%d", lastScore, lastPay);
-        text2D(CX - textWidth(b, 3) / 2, CY + 30, b, 3, rgb(255, 255, 255));
+        const char *verdict = lastScore >= 88 ? "FLAWLESS!" : lastScore >= 70 ? "NICE WORK" : lastScore >= 45 ? "...IT'LL HEAL" : "WHAT IS THIS?!"; const float k = hud::easeBack((2.6f - resultT) * 4);
+        rect2D(0, CY - 62, SCREEN_W, 126, hud::INK, (uint8_t)(200 * clampf(k, 0, 1))); rect2D(0, CY - 62, SCREEN_W, 4, NEON, 255); rect2D(0, CY + 60, SCREEN_W, 4, NEON, 255); hud::comicText(CX - textWidth(verdict, 6) / 2, CY - 42 - (1 - k) * 40, verdict, 6, lastScore >= 45 ? rgb(255, 230, 90) : rgb(255, 80, 80), 255, 0.15f);
+        if (lastPay) snprintf(b, sizeof b, "%d%% ON THE LINES   +$%d", lastScore, lastPay); else snprintf(b, sizeof b, "%d%% ON THE LINES   NO PAY", lastScore); text2D(CX - textWidth(b, 2.6f) / 2, CY + 26, b, 2.6f, rgb(255, 255, 255));
     }
     end2D();
 }
