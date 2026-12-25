@@ -69,7 +69,7 @@ def city():
 def grow(mask, r): return mask.filter(ImageFilter.MaxFilter(r * 2 + 1))
 def girls():
     K2 = 2; layer = Image.new('RGBA', (W * K2, H * K2), (0, 0, 0, 0))
-    for name, cx, foot, sc in (('nyx', 545, 742, 1.26), ('nexa', 854, 752, 1.28), ('neato', 700, 806, 1.46)):   # back to front
+    for name, cx, foot, sc in (('nyx', 592, 790, 1.42), ('neato', 792, 856, 1.56)):   # back to front. The third sister's a stand-in, so she's not in the art
         g = Image.open(f'{H0}/art/boot/{name}.png'); g = g.resize((int(g.width * sc * K2), int(g.height * sc * K2)), Image.LANCZOS); pad = 40; c = Image.new('RGBA', (g.width + 2 * pad, g.height + 2 * pad), (0, 0, 0, 0)); c.alpha_composite(g, (pad, pad)); a = c.split()[3]
         m = a.point(lambda v: 255 if v > 100 else 0); ink = grow(m, 7).filter(ImageFilter.GaussianBlur(1.2)); rim = grow(m, 11).filter(ImageFilter.GaussianBlur(1.0)); x, y = int(cx * K2 - c.width / 2), int(foot * K2 - c.height)
         px = np.array(c.convert('RGB'), float); hh = np.linspace(0, 1, c.height)[:, None, None]; px = px * (1.04 - .10 * hh) + np.array([30, 9, 0]) * (1 - hh) * (px.mean(2, keepdims=True) / 255)   # evening light on them
