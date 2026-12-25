@@ -48,7 +48,7 @@ void stats(char out[][48], int &n);
 namespace biz {
 void init(); bool update(float dt, const Input &in); void drawWorld(float t); const char *prompt(); void blips(BlipFn f);
 void save(ByteW &w); void load(ByteR &r); bool debug(const char *s); void applyLook(int who); void stats(char out[][48], int &n);
-GLuint outfitTex(int who); void openWardrobe(); bool doorNear(float x, float z, float r);
+void openWardrobe(); bool doorNear(float x, float z, float r);
 // hats + glasses (GTA 6: the quickest way to stop matching the description)
 uint32_t lookKey(int who);                    // everything visible: clothes, hair, hat, glasses
 int hat(int who); int glasses(int who);

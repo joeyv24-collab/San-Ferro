@@ -136,6 +136,12 @@ jobs:
           SF_SAVE=biz.sav SF_SCRIPT=biz1.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop
           SF_SAVE=biz.sav SF_SCRIPT=biz2.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee biz.log
           grep -q "CAR WASH ok 1 owned 1" biz.log
+          # the wardrobe: Neato and Nyx both dye, the stand-in doesn't; buying in the mirror sticks, costs what it says once, and the black in their hair isn't touched
+          grep -q "OUTFIT neato 1 nyx 1 nexa 0" biz.log && grep -q "FILE assets/wear.bin" CMakeLists.txt
+          if python3 -c "import numpy" 2>/dev/null; then cp assets/wear.bin wear.was && python3 tools/wear.py && cmp assets/wear.bin wear.was; fi
+          printf '0 time 13\n1 tut\n2 money 1000\n3 swapto 1\n40 money 1000\n60 openhair\n80 hold down\n82 release down\n90 hold down\n92 release down\n100 hold cross\n102 release cross\n140 wearstat\n150 hold up\n152 release up\n160 hold up\n162 release up\n170 hold cross\n172 release cross\n200 wearstat\n210 hold down\n212 release down\n220 hold down\n222 release down\n230 hold cross\n232 release cross\n260 wearstat\n261 quit\n' > dye.txt
+          SF_LOG=1 SF_SAVE=dye.sav SF_SCRIPT=dye.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee dye.log
+          grep "^WEAR" dye.log | awk '{printf "%d:%s/%s/%s ", NR, $4, $6, $8}' > dye.out; cat dye.out; grep -q "1:0,0,2/880/0 2:0,0,0/880/0 3:0,0,2/880/0 " dye.out
           # phase 7: gangs, hideouts, GTA 6 bags
           printf '0 time 13\n3 turfwar\n60 killwave\n200 killwave\n340 killwave\n420 save\n421 quit\n' > turf.txt
           SF_LOG=1 SF_SAVE=turf.sav SF_SCRIPT=turf.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee turf.log

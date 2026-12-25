@@ -510,6 +510,8 @@ Wheels: point with either stick and press ✕, or hold the button, point and let
 
 **Saving:** eight slots of your own plus one the autosave keeps to itself. Both only happen in a safehouse: SQUARE opens the save menu, and the autosave writes itself as you come in the door and again as you leave. Nothing's saved on the street; the map page says how long it's been. The title screen carries on from the newest (START) or lists them all (TRIANGLE), with NEW GAME at the end. Files are in `ux0:data/SanFerro/`: `save.dat` is slot 1, `save2.dat` to `save8.dat` the rest, `auto.dat` the autosave, each with the one before it as `.bak`. The code's in `saves.cpp`.
 
+**Looks:** Threadz (tops, legs, hats, glasses), Clipperz (hair) and the wardrobe in any safehouse, all with a mirror. `tools/wear.py` works out which bit of each model is which and writes `assets/wear.bin`; run it again if a model changes, and add a line to its RULES for a new one. The dye is `wear.cpp`, the hats and glasses `hats.inc`.
+
 **How to:** the last page of the phone (START, then L). Twelve lessons; ✕ shows you on the street, a step at a time. They're a table at the top of `guide.cpp`.
 
 **Map:** START. Right stick zooms, or drag it with a finger; tap an icon to pick it, tap it again (or ✕) to set a waypoint.

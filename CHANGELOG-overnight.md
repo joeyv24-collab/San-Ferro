@@ -292,3 +292,9 @@ Everything in the city that scored 8 or lower got another go.
 
 224. Holding SELECT to put a lesson away no longer turns the debug numbers on. The city starts up a little quicker.
 225. The loading screen, the splash and the bubble are Neato and Nyx only. Nexa is a stand-in model until the real one arrives, so she stays out of the art.
+226. **Clothes and hair dye work on Neato and Nyx, every piece of them.** Before, only one of Neato's pictures was ever repainted, and Nyx paid for things that never showed. Now it's worked out from the models themselves what's top, legs and hair (`tools/wear.py`). On Nyx it's her jacket, her tights and the yellow half of her hair.
+227. **The black in their hair stays black**, whatever colour the rest is. So do trims, belts, boots, skin and Neato's tattoo.
+228. **A mirror.** Threadz, Clipperz and the wardrobe at home show her next to the list, wearing whatever you're pointing at before you pay for it. It moves in close for hair, hats and glasses. Right stick (or a finger) turns her round. Buying keeps you in the shop.
+229. **Hats and glasses remade.** Curved bills, a rolled beanie cuff, a creased cowboy hat, a crown with points on it, aviators that are actually aviators. They're inked like everything else and the ears stick out of the sides.
+230. Four new tops, four new legs and four new hair colours, including each other's.
+231. Nexa's a stand-in, so the shops don't sell her clothes or dye that wouldn't show. Hats and glasses are fine.

@@ -528,7 +528,7 @@ bool riding();                                     // on a cable car
 bool frozen();                                     // a stick minigame owns the sticks
 void ride(const Input &in, float dt);
 void stats(char out[][48], int &n);                // PDA stats lines
-GLuint outfitTex(int who);                         // recoloured clothes/hair texture for a crew member (0 = default)
+void withMirror(void (*draw)(int cur, float t), int at); void mirrorCheer(); extern float mirrorYaw, mirrorCheerT;   // after openMenu: somebody to look at while you choose, and where the cursor starts
 }
 // ------------------------------------------------ safehouse rooms (home.cpp)
 namespace home {

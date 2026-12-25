@@ -3,6 +3,7 @@ extern int gpsRuns;
 // San Ferro: main loop, player, camera, HUD.
 #include "platform.h"
 #include "boot.h"
+#include "wear.h"
 #include "mapicons.h"
 #include "render.h"
 extern long vboBytes;
@@ -57,6 +58,10 @@ static void selectModel(int m) {   // crew slot 1 is Nyx; everyone else wears Ne
     curModel = m; nmp = &models[m];
     headV = minfo[m].headV; headLo = minfo[m].headLo; headHi = minfo[m].headHi;
 }
+struct Outfit {   // while this is alive the model wears what its owner bought (wear.cpp)
+    GLuint was[12]; int m, n = 0; Outfit(int who) : m(curModel) { if (who != curModel || !wear::has(who)) return; n = std::min(12, (int)models[m].tex.size()); for (int i = 0; i < n; i++) { was[i] = models[m].tex[i]; if (GLuint t = wear::tex(who, i)) models[m].tex[i] = t; } }
+    void off() { for (int i = 0; i < n; i++) models[m].tex[i] = was[i]; n = 0; } ~Outfit() { off(); }
+};
 static float animLen(int a) { return neato.len(a); }
 void emoteOff() { emote = -1; stillT = 0; }
 void playerEmote(int e) {
@@ -1111,7 +1116,7 @@ static int crewPass = 0;   // 1: only work out the pose (the bending goes to the
 void drawCrewBody(const Player &p, RGB tint, bool gun, int weapon, bool down, int who) {
     if (!cull::sphere(p.x, p.y + 0.9f, p.z, 2.5f)) return;   // off screen (always drawn when culling is off, e.g. safehouse)
     selectModel(who);
-    struct OutfitSwap { GLuint saved; OutfitSwap(int w) { saved = neato.tex.size() > 3 && curModel == 0 ? neato.tex[3] : 0; if (w >= 0 && curModel == 0 && neato.tex.size() > 3) if (GLuint t = act::outfitTex(w)) neato.tex[3] = t; } ~OutfitSwap() { if (curModel == 0 && neato.tex.size() > 3) neato.tex[3] = saved; } } swap(who);
+    Outfit dressed(who);
     AnimIn an; an.x = p.x; an.z = p.z; an.h = p.h; an.speed = p.speed; an.idleT = p.idleT; an.unit = PLAYER_SCALE * 1.15f * crewDrawScale * MODEL_SCALE[curModel];
     { static Gaze gz[NMODELS]; if (crewPass != 2 && who >= 0 && who < NMODELS && !down) gaze(const_cast<Player &>(p), gz[who], false, animDt); }
     poseOf(an, p); if (p.extra >= 0) { static const int C[4] = {clip::CARIN, clip::CARINR, clip::CAROUT, clip::CAROUTR}; an.extra = clip::id[C[(p.extra - 5) & 3]]; an.extraT = p.extraT; } an.weapon = weapon; an.aiming = gun; an.crouch = p.crouch; an.cool = p.cool; an.down = down; an.downLeft = down ? 9.f : 0.f; an.hitN = p.hitN; an.hitDir = p.hitDir;
@@ -1138,7 +1143,7 @@ void drawTalkers(int left, int right, int speaking, const char *clip, float t, f
     glMatrixMode(GL_PROJECTION); M4 pr = m4persp(24.f * PI / 180.f, (float)SCREEN_W / SCREEN_H, 1.f, 60.f); glLoadMatrixf(pr.m);
     glMatrixMode(GL_MODELVIEW); M4 v = m4lookat({0, 2.75f, 9.2f}, {0, 2.12f, 0}, {0, 1, 0}); glLoadMatrixf(v.m);
     for (int k = 0; k < 2; k++) {
-        int who = k ? right : left; bool on = who == speaking; selectModel(who); float s = PLAYER_SCALE * 1.15f * (1 + (MODEL_SCALE[curModel] - 1) * 0.6f), x = k ? 2.05f : -2.05f;
+        int who = k ? right : left; bool on = who == speaking; selectModel(who); Outfit dressed(who); float s = PLAYER_SCALE * 1.15f * (1 + (MODEL_SCALE[curModel] - 1) * 0.6f), x = k ? 2.05f : -2.05f;
         AnimIn an; an.unit = s; an.idleT = clk + k * 1.7f; an.x = 5.f + who; an.h = k ? -0.42f : 0.42f; if (on && clip) { an.extra = neato.find(clip); an.extraT = t; }
         Animator &A = act_[curModel]; A.update(neato, an, dt);
         if (on && t < 3.2f && neato.cell[0] != 2) { static const int M_[] = {2, 13, 3, 1}; int m = M_[(int)(t * 9) & 3]; neato.cell[2] = m < 13 ? m : 3; }   // lips move while the line types out
@@ -1152,14 +1157,32 @@ void drawTalkers(int left, int right, int speaking, const char *clip, float t, f
 }
 // one of the sisters standing on a set, holding a pose. Face: -1 leaves it to the clip
 void drawActress(int who, float x, float y, float z, float yaw, const char *clip, float ct, const int *face, RGB tint, int slot, bool fresh) {
-    static Animator S[6]; Animator &A = S[slot % 6]; if (fresh) A = Animator(); selectModel(who); GLuint saved = neato.tex.size() > 3 && curModel == 0 ? neato.tex[3] : 0; if (saved) if (GLuint t = act::outfitTex(who)) neato.tex[3] = t;
+    static Animator S[6]; Animator &A = S[slot % 6]; if (fresh) A = Animator(); selectModel(who); Outfit dressed(who);
     float s = 1.09f * (1 + (MODEL_SCALE[curModel] - 1) * 0.8f); AnimIn an; an.unit = s; an.x = 3.f + who; an.idleT = 1.3f + who; if (clip) { an.extra = neato.find(clip); an.extraT = ct; } if (fresh) { A.update(neato, an, 0.4f); A.update(neato, an, 0.4f); } else A.update(neato, an, 0.0001f);
     if (face) { static const int R_[3] = {0, 2, 3}; for (int k = 0; k < 3; k++) if (face[k] >= 0) neato.cell[R_[k]] = face[k]; }
     M4 m = m4trans(x, y, z) * m4roty(yaw) * m4scale(s); glPushMatrix(); glMultMatrixf(m.m);
     { M4 o = m4trans(0, -0.006f, 0) * m4scale3(1.045f, 1.008f, 1.045f); glPushMatrix(); glMultMatrixf(o.m); glDepthMask(GL_FALSE); neato.render(false, rgb(14, 8, 16), 255); glDepthMask(GL_TRUE); glPopMatrix(); }
     glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.5f); neato.render(true, tint); glDisable(GL_ALPHA_TEST);
     if (neato.headBone >= 0) { M4 hm = neato.boneMatrix(neato.headBone); glPushMatrix(); glMultMatrixf(hm.m); biz::drawAccessories(who, headLo, headLo, headHi); glPopMatrix(); }
-    glPopMatrix(); if (saved) neato.tex[3] = saved; selectModel(econ::who); glDisable(GL_TEXTURE_2D);
+    glPopMatrix(); dressed.off(); selectModel(econ::who); glDisable(GL_TEXTURE_2D);
+}
+// trying things on: her, in a tall mirror. Close up for hair, hats and glasses, all of her for the rest
+void drawMirror(int who, float x, float y, float w, float h, float face, float t) {
+    static Animator A; static int was = -1; static float close = 0; static float last = 0; const float dt = clampf(t - last, 0, 0.1f); last = t; selectModel(who); if (was != who) { was = who; A = Animator(); act::mirrorYaw = 0; } Outfit dressed(who); close = lerpf(close, face, 1 - expf(-dt * 9));
+    begin2D(); rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(18, 14, 13), 170); rect2D(x + 8, y + 10, w, h, rgb(0, 0, 0), 120); rect2D(x - 5, y - 5, w + 10, h + 10, hud::INK, 255); rect2D(x, y, w, h, hud::ORANGE, 255); rect2D(x + 5, y + 5, w - 10, h - 10, hud::INK, 255);
+    rect2D(x + 8, y + 8, w - 16, h - 16, rgb(96, 60, 104)); { const RGB a = rgb(255, 176, 110), b = rgb(86, 48, 104); grad2D(x + 8, y + 8, w - 16, h - 16, b, 255, 255, 0, 0); grad2D(x + 8, y + 8 + (h - 16) * 0.35f, w - 16, (h - 16) * 0.65f, a, 0, 0, 190, 190); }
+    for (int i = 0; i < 2; i++) hud::quad2D(x + 40 + i * 60, y + 8, x + 74 + i * 78, y + 8, x + 8 + i * 60, y + 150 + i * 60, x + 8, y + 96 + i * 70, rgb(255, 255, 255), 16);   // glass
+    circle2D(x + w / 2, y + h - 34, 1, hud::INK, 0, 6); hud::quad2D(x + 8, y + h - 46, x + w - 8, y + h - 46, x + w - 8, y + h - 8, x + 8, y + h - 8, rgb(70, 40, 74), 255); end2D(); sfSync();
+    const int X = (int)x + 8, Y = (int)y + 8, W = (int)w - 16, H = (int)h - 16; glViewport(X, SCREEN_H - Y - H, W, H); glClear(GL_DEPTH_BUFFER_BIT); glDisable(GL_BLEND); glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDepthMask(GL_TRUE); cull::off();
+    const float s = 1 + (MODEL_SCALE[curModel] - 1) * 0.6f, tall = headHi.y * s, cy = lerpf(tall * 0.505f, tall * 0.885f, sqrtf(close)), far_ = lerpf(tall * 3.45f, tall * 1.32f, close);
+    glMatrixMode(GL_PROJECTION); M4 pr = m4persp(20.f * PI / 180.f, W / (float)H, 0.2f, 30.f); glLoadMatrixf(pr.m); glMatrixMode(GL_MODELVIEW); M4 v = m4lookat({0, cy + 0.12f * far_ * 0.35f, far_}, {0, cy, 0}, {0, 1, 0}); glLoadMatrixf(v.m);
+    AnimIn an; an.unit = s; an.x = 9.f + who; an.idleT = 0.6f + fmodf(t, 40.f); static int cheer = 0; static bool cheering = false; const bool c = act::mirrorCheerT < 1.5f; if (c && !cheering) cheer = (cheer + 1) % 3; cheering = c; if (c) { static const char *C[3] = {"Power", "Laugh", "Wave"}; an.extra = neato.find(C[cheer]); an.extraT = act::mirrorCheerT; } A.update(neato, an, dt);
+    M4 m = m4roty(0.30f + act::mirrorYaw) * m4scale(s); glPushMatrix(); glMultMatrixf(m.m);
+    { M4 o = m4trans(0, -0.006f, 0) * m4scale3(1.045f, 1.008f, 1.045f); glPushMatrix(); glMultMatrixf(o.m); glDepthMask(GL_FALSE); neato.render(false, rgb(14, 8, 16), 255); glDepthMask(GL_TRUE); glPopMatrix(); }
+    glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.5f); neato.render(true, rgb(255, 255, 255)); glDisable(GL_ALPHA_TEST);
+    if (neato.headBone >= 0) { M4 hm = neato.boneMatrix(neato.headBone); glPushMatrix(); glMultMatrixf(hm.m); biz::drawAccessories(who, headLo, headLo, headHi); glPopMatrix(); }
+    glPopMatrix(); dressed.off(); selectModel(econ::who); glDisable(GL_TEXTURE_2D); glDisable(GL_DEPTH_TEST); glViewport(0, 0, SCREEN_W, SCREEN_H);
+    begin2D(); rect2D(x + 8, y + h - 42, w - 16, 34, hud::INK, 200); hud::drawPrompt(x + w / 2, y + h - 31, "RIGHT STICK TURNS HER ROUND", 1.5f, 220, 1, rgb(255, 226, 196), false); end2D();
 }
 // her face in a small circle, for texts. A ring drawn first at the front of the depth buffer cuts the square picture to a disc
 void drawFace(int who, float cx, float cy, float r, RGB bg) {
@@ -1171,7 +1194,7 @@ void drawFace(int who, float cx, float cy, float r, RGB bg) {
     glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); drawArrays(v.data(), (int)v.size()); v.clear();
     for (int i = 0; i < 24; i++) { float a = i * PI / 12, b = (i + 1) * PI / 12; P2(0, 0, -0.99f, mix(bg, rgb(255, 255, 255), 0.25f), 255); P2(a, 1, -0.99f, bg, 255); P2(b, 1, -0.99f, bg, 255); }
     drawArrays(v.data(), (int)v.size()); glDisable(GL_BLEND);
-    selectModel(who); GLuint saved = neato.tex.size() > 3 && curModel == 0 ? neato.tex[3] : 0; if (saved) if (GLuint t = act::outfitTex(who)) neato.tex[3] = t;
+    selectModel(who); Outfit dressed(who);
     struct Bust { bool made = false; Mesh m, ink; std::vector<Model::Piece> p; M4 head; int cell[4]; }; static Bust bust_[NMODELS]; Bust &B = bust_[curModel];   // posed once and kept: a face the size of a coin isn't worth moving a whole body for, sixty times a second
     if (!B.made) { B.made = true; Animator A; AnimIn an; an.unit = 1; an.idleT = 0.4f; for (int i = 0; i < 20; i++) A.update(neato, an, 1 / 30.f); std::vector<Vtx> v; neato.bust(neato.eyes.y - 0.75f, v, B.p); B.m.upload(v.data(), (int)v.size());
         std::vector<LeanVtx> k(v.size()); for (size_t i = 0; i < v.size(); i++) k[i] = {v[i].x, v[i].y, v[i].z, 14, 8, 24, 255}; B.ink.uploadLean(k.data(), (int)k.size()); B.head = neato.headBone >= 0 ? neato.boneMatrix(neato.headBone) : m4trans(0, 0, 0); for (int i = 0; i < 4; i++) B.cell[i] = neato.restCell[i]; }
@@ -1182,7 +1205,7 @@ void drawFace(int who, float cx, float cy, float r, RGB bg) {
     { M4 q = m4trans(0, -0.004f, 0) * m4scale3(1.05f, 1.006f, 1.05f); glPushMatrix(); glMultMatrixf(q.m); glDepthMask(GL_FALSE); glDisable(GL_TEXTURE_2D); B.ink.draw(); glDepthMask(GL_TRUE); glPopMatrix(); }
     glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.5f); B.m.bind(); for (auto &p : B.p) { bool hide = false; const GLuint tx = neato.subTex(p.sub, hide); if (hide) continue; if (tx) { glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, tx); } else glDisable(GL_TEXTURE_2D); B.m.drawRange(p.first, p.count); } Mesh::unbind(); glDisable(GL_TEXTURE_2D); glDisable(GL_ALPHA_TEST);
     if (neato.headBone >= 0) { glPushMatrix(); glMultMatrixf(B.head.m); biz::drawAccessories(who, headLo, headLo, headHi); glPopMatrix(); }
-    for (int i = 0; i < 4; i++) neato.cell[i] = cellWas[i]; if (saved) neato.tex[3] = saved; selectModel(econ::who); glDisable(GL_TEXTURE_2D); glViewport(0, 0, SCREEN_W, SCREEN_H);
+    for (int i = 0; i < 4; i++) neato.cell[i] = cellWas[i]; dressed.off(); selectModel(econ::who); glDisable(GL_TEXTURE_2D); glViewport(0, 0, SCREEN_W, SCREEN_H);
 }
 static V3 s_xrayEye = {0, 0, 0};
 static float boardScale = 1; static V3 boardOff = {0, 0, 0};
@@ -1226,9 +1249,7 @@ static void animatePlayer() {   // once a frame, before she's drawn
 static void drawPlayer(bool xray) {
     if (P.car >= 0 || (xray && board.kind && board.t > 0.1f)) return;   // no see-through silhouette while she's half inside a car
     selectModel(econ::who);
-    GLuint savedTex = neato.tex.size() > 3 && curModel == 0 ? neato.tex[3] : 0;
-    if (curModel == 0 && neato.tex.size() > 3) if (GLuint t = act::outfitTex(econ::who)) neato.tex[3] = t;
-    struct Restore { GLuint s; int m; ~Restore() { if (m == 0 && neato.tex.size() > 3) neato.tex[3] = s; } } restore{savedTex, curModel};
+    Outfit dressed(econ::who);
     V3 xs = {0, 0, 0};
     if (xray) {   // nudged toward the camera so the ground under her shoes doesn't count as cover
         V3 d = s_xrayEye - V3{P.x, P.y + 1.f, P.z}; float l = sqrtf(d.x * d.x + d.y * d.y + d.z * d.z);

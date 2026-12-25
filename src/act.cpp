@@ -57,8 +57,10 @@ bool shopSpot(float x, float z, float &ox, float &oz, float &h) {
 
 // ---------------------------------------------------------------- list menu
 static bool menuOn = false; static std::string mTitle, mHint; static std::vector<Item> mItems; static MenuFn mFn; static int mCur; static float mOpenT;
+static void (*mMirror)(int, float) = 0; static float mClock = 0; float mirrorYaw = 0, mirrorCheerT = 9;   // somebody to look at while you choose
+void withMirror(void (*draw)(int cur, float t), int at) { mMirror = draw; if (at > 0 && at < (int)mItems.size()) mCur = at; mOpenT = 1; } void mirrorCheer() { mirrorCheerT = 0; }
 void openMenu(const char *title, const std::vector<Item> &items, MenuFn fn, const char *hint) {
-    mTitle = title; mItems = items; mFn = fn; mCur = 0; menuOn = true; mOpenT = 0; mHint = hint ? hint : "X SELECT   O BACK";
+    mTitle = title; mItems = items; mFn = fn; mCur = 0; menuOn = true; mOpenT = 0; mMirror = 0; mHint = hint ? hint : "X SELECT   O BACK";
     while (mCur < (int)mItems.size() - 1 && !mItems[mCur].enabled) mCur++;
     audio::ui(1);
 }
@@ -68,17 +70,18 @@ static void menuUpdate(const Input &in) {
     if (in.pressed & B_UP) mv = -1; if (in.pressed & B_DOWN) mv = 1;
     if (fabsf(in.ly) > 0.6f) { rep -= 1 / 30.f; if (rep <= 0) { mv = in.ly > 0 ? 1 : -1; rep = 0.18f; } } else rep = 0;
     if (mv && n) { mCur = (mCur + mv + n) % n; audio::ui(0); }
+    if (mMirror) { if (fabsf(in.rx) > 0.15f) mirrorYaw = wrapAngle(mirrorYaw + in.rx * 3.2f / 30); if (in.touches > 0 && in.tx > 640) { static float tx = 0; static double at = 0; const double now = plat_time(); if (now - at < 0.15) mirrorYaw = wrapAngle(mirrorYaw + (in.tx - tx) * 0.012f); tx = in.tx; at = now; } }
     if (in.pressed & B_CROSS) {
         if (n && mItems[mCur].enabled) { menuOn = false; audio::ui(1); MenuFn f = mFn; f(mCur); }
         else audio::ui(2);
     } else if (in.pressed & (B_CIRCLE | B_TRIANGLE)) { menuOn = false; MenuFn f = mFn; f(-1); }
 }
 static void menuDraw() {
-    mOpenT += 1 / 30.f;
+    mOpenT += 1 / 30.f; mClock += 1 / 30.f; mirrorCheerT += 1 / 30.f; if (mMirror) mMirror(mCur, mClock);
     begin2D();
-    rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(18, 14, 13), 150);
+    if (!mMirror) rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(18, 14, 13), 150);
     float w = 560, rowH = 34, h = 96 + rowH * std::min((int)mItems.size(), 9);
-    float k = hud::easeBack(mOpenT * 4), x = SCREEN_W / 2 - w / 2, y = SCREEN_H / 2 - h / 2 + (1 - k) * 60;
+    float k = hud::easeBack(mOpenT * 4), x = mMirror ? 34 : SCREEN_W / 2 - w / 2, y = SCREEN_H / 2 - h / 2 + (1 - k) * 60;
     hud::panel2D(x, y, w, h, 0, rgb(244, 238, 222), 245);
     hud::slant2D(x - 10, y - 14, w * 0.7f, 48, 12, hud::INK, 255);
     hud::slant2D(x - 6, y - 10, w * 0.7f - 8, 40, 12, hud::ORANGE, 255);
@@ -179,7 +182,6 @@ int markers(float *xz, RGB *col, int max) { int n = extras::markers(xz, col, max
 void onKill(float x, float z) { extras::onKill(x, z); }
 float rampH(float x, float z) { return extras::rampH(x, z); }
 bool clearZone(float x, float z) { return extras::clearZone(x, z); }
-GLuint outfitTex(int who) { return biz::outfitTex(who); }
 void stats(char out[][48], int &n) {
     snprintf(out[n++], 48, "BEST STYLE COMBO: $%d", flow::bestCombo()); snprintf(out[n++], 48, "STREET EVENTS WON: %d", events::count());
     snprintf(out[n++], 48, "TATTOOS INKED: %d", tattoo::done());
