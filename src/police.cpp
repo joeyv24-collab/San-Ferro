@@ -96,7 +96,7 @@ void chaseTarget(const Car &c, float &tx, float &tz, bool &live) {
     tx = lkX + lkVX * lead + cosf(a) * rr * ((c.id & 1) ? 1 : 0.5f);
     tz = lkZ + lkVZ * lead + sinf(a) * rr * ((c.id & 1) ? 1 : 0.5f);
 }
-void crime(float minStars, float add, float x, float z, bool needWitness) {
+void crime(float minStars, float add, float x, float z, bool needWitness) { if (story::lawless()) return;
     if (pit::on()) return;   // what happens in the Palace
     if (needWitness && !copSees(x, z, 48)) {   // no cop saw it: it's down to whoever did - and they need time to make the call
         peds::reportCrime(x, z, minStars, add);

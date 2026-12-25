@@ -471,7 +471,7 @@ int product(int g);                                         // the good a gang m
 }
 // ------------------------------------------------ the crew (phase 5)
 namespace crew { void debugSwap(int t); }
-namespace story { enum { U_ROB, U_DEAL }; bool open(int what); void sold(int n); }   // has the story got that far yet? and: that much not-oregano just went
+namespace story { enum { U_ROB, U_DEAL }; bool open(int what); void sold(int n); bool lawless(); }   // has the story got that far yet? and: that much not-oregano just went
 namespace controls { void apply(Input &in, float dt); uint32_t phys(uint32_t job); const char *label(uint32_t job, bool driving); bool sprintToggles(); void glyphs(bool game); }
 namespace guide {   // HOW TO: every racket in town, a step at a time (guide.cpp)
 extern uint32_t done, offered; int count(); bool on(); void start(int lesson); void watch(); void card(const char *name, RGB c, int key, const char *t, int k, int n, int state, float slide, float skip, const char *foot); void arrow(V3 p, RGB c, float t); void update(const Input &in, float dt); void draw(); bool menu(const Input &in); void drawPage(); bool debug(const char *s);

@@ -179,7 +179,7 @@ bool update(float dt, const Input &in, bool busy) {
     if (cur == STARTER) { rob::look(L); if (rob::clerkDead()) { lose("DOUG WAS BEING SO NICE ABOUT IT"); return false; } if (step >= 3 && step <= 4 && !L.robbing && !L.inside && stepT > 2) { lose("YOU LEFT WITHOUT THE MONEY"); return false; } }
     if (cur == LASTCALL) {
         if (step < 3 && P.health < 28) P.health = 28;   // nobody loses the first fight
-        if (step < 4) { if (police::stars() > 0) police::reset(); if (peds::calling()) peds::hangUp(); gangs::calm();   // it's Pier Row. Nobody calls it in
+        if (step < 4) { if (police::stars() > 0) police::reset(); if (peds::calling()) peds::hangUp(); gangs::calm();
             for (auto &p : peds::list) if (p.ev == 2 && !p.sleepy && p.state != PED_DEAD) { p.alert = step > 0 || t_ > 6; const bool dn = p.state == PED_DOWN; if (dn && !p.mugged) p.hp -= 30; p.mugged = dn; if (dn && p.hp <= 0 && p.air <= 0) peds::toSleep(p); } }
         if (step >= 3) { Car *c = car(); if (!c || c->wrecked || c->health <= 0) { lose("RICHIE'S CAR GOT WRECKED"); return false; } if (step >= 4 && step < 7 && dist(c->x, c->z, P.x, P.z) > 160) { lose("YOU LEFT RICHIE'S CAR BEHIND"); return false; } }
         if (step >= 3 && P.car >= 0 && !P.passenger && !inRide()) { if (Car *c = car()) c->job = 0; ride = cars[P.car].id; }   // or any car. We're not precious
@@ -196,6 +196,7 @@ static const char *goal(char *b, int n) {
     if (cur == BLEND && soldN < BOX && econ::have(econ::G_WEED) <= base - 0 && econ::have(econ::G_WEED) + soldN < BOX) return "GO BACK FOR THE OREGANO";
     return s.goal;
 }
+bool lawless() { return cur == LASTCALL && step < 6; }   // it's three in the morning on Pier Row: nobody calls it in
 void sold(int n) { if (cur == BLEND) soldN += n; }
 int tradeRow() { return cur == BLEND ? 4 : -1; }   // the trade screen opens on it
 const char *tradeTip() { if (cur != BLEND) return 0; const int left = (step <= 1 ? BOX / 2 : BOX) - soldN; static char b[64]; if (left <= 0) return step <= 1 ? "THAT'S HALF. O TO SAY GOODBYE" : "THAT'S ALL OF IT. O TO SAY GOODBYE"; snprintf(b, sizeof b, "PRESS LEFT TO SELL IT. %d MORE TO GO", left); return b; }
