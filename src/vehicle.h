@@ -45,7 +45,7 @@ struct Car {
     bool goFast = false, pullOver = false;   // AI_CREW: 0 drive to (goX,goZ) and wait there, 1 hold, 2 getaway run       // civilian driver spooked by gunfire: floors it away from you
     int jobVeh = -1;       // spawned at a job depot (noodle / Ammu-Nation vans only start their job from these)
     uint32_t id = 0;
-    float yawV = 0, slip = 0, slipV = 0, drift = 0, driftT = 0, eng = 0, brk = 0, nose = 0, noseV = 0, lean = 0, leanV = 0; int8_t side = 0;   // yours only: see drive() in vehicle.cpp
+    float yawV = 0, slip = 0, slipV = 0, drift = 0, driftT = 0, eng = 0, brk = 0, stab = 9, tap = 0, gas0 = 0, donut = 0, lock = 0, tidy = 0, nose = 0, noseV = 0, lean = 0, leanV = 0; int8_t side = 0; bool sideways = false;   // yours only: see drive() in vehicle.cpp. sideways: she's had the drift setup
     float doorA[2] = {0, 0}, doorV[2] = {0, 0}, doorHold[2] = {0, 0};   // front doors, left then right: how far open, swinging how fast, held open for how long
     float ghostT = 0;      // nobody at the wheel and still in gear
     float gripK = 1;       // tyre bite: drops in a slide or a handbrake turn, recovers over ~half a second
@@ -77,5 +77,5 @@ void drawCarShadow(const Car &c);
 float carSpeed(const Car &c);       // forward speed m/s
 void carCircles(const Car &c, float out[2][2], float &r);
 RGB carColor(const Car &c);
-void damageCar(Car &c, float amount); void setCat(bool in);   // somebody small on the parcel shelf
+void damageCar(Car &c, float amount); bool canSideways(int type); void setCat(bool in);   // somebody small on the parcel shelf
 int trunkCap(int type);

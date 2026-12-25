@@ -342,3 +342,14 @@ Everything in the city that scored 8 or lower got another go.
 **Playing it**
 
 261. **□ twice: sword. □ again: gun.** The little picture under the weapon says what you'd get.
+
+## Going sideways
+
+262. **Drifting works the way it does in GTA 6.** Off the gas, turn in and hold X, let go as soon as the back moves, steer the other way, and tap R. She stays sideways as long as you keep tapping. The old way (gas and stick into the corner) still works.
+263. **A dab of the brake starts one too.** Turning flat out, touch L and get back on the gas. Not in a van.
+264. **Donuts.** Stopped, hold R and X and the stick over. The camera stays still while you go round.
+265. **Drift setup.** $5,000 at Spray & Pray, on a car that's yours. Slides start at lower speed, go further and last longer. It's saved with the car.
+266. **Proper tyre smoke.** Thick and white off the back wheels, dimmer at night, dirt on grass and sand, spray in the rain.
+267. **GO SIDEWAYS**, on the phone's HOW TO page: the whole thing, a step at a time. It never turns up by itself, and it pays nothing.
+268. **You can see the counter-steer.** On full lock the front wheels turn right out of the arches, with a pale edge so they show up from above.
+269. **She snaps straight.** Stick back to the middle and your foot down: the tail comes in quick, wags once, and she lines up with the street by herself.

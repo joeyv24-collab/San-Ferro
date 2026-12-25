@@ -70,7 +70,7 @@ int lastHouse() { return lastH; }
 
 void spawnPV(int i, float x, float z, float h) {
     Car c; c.type = pvs[i].type; c.color = pvs[i].color; c.x = x; c.z = z; c.h = h; c.y = world::height(x, z);
-    c.personal = i; c.lights = true; c.trunk = pvs[i].trunk;
+    c.personal = i; c.lights = true; c.trunk = pvs[i].trunk; c.sideways = pvs[i].sideways;
     int idx = addCar(c);
     pvs[i].out = true; pvs[i].carId = cars[idx].id;
 }

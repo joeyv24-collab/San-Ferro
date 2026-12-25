@@ -70,7 +70,7 @@ static int nearestGarageHouse(float x, float z) {
 }
 static const int SHOP_TYPES[] = {CAR_PICO, CAR_FEROCE, CAR_CABBIE, CAR_BISON, CAR_MULE, CAR_VELA};
 static const int SHOP_PRICES[] = {2500, 4000, 5000, 7000, 6000, 18000};
-static const int NSHOP = 6;
+static const int NSHOP = 6, KIT = 5000;
 
 void update(const Input &in) {
     if (noteT > 0) noteT -= 1 / 30.f;
@@ -166,7 +166,7 @@ void update(const Input &in) {
     }
     case SPRAY: {
         if (back || P.car < 0) { close(); break; }
-        move(4);
+        move(5);
         Car &c = cars[P.car];
         if (ok) {
             if (cur == 0) {   // respray + repair; clears the wanted level if nobody saw you drive in
@@ -190,7 +190,10 @@ void update(const Input &in) {
                 c.personal = (int)prop::pvs.size() - 1; c.health = 100; fixDents(c);
                 char b[64]; snprintf(b, sizeof b, "REGISTERED -$%d  HOME: %s", cost, prop::houses[home].name); showPopup(b);
                 close();
-            } else if (cur == 2) {   // sell (3 a day)
+            } else if (cur == 2) {   // wheels that turn further, and a back end that's been spoken to
+                if (c.personal < 0) { say("ONLY ON A CAR THAT'S YOURS"); break; } if (!canSideways(c.type)) { say("NOBODY MAKES A KIT FOR THAT"); break; } if (c.sideways) { say("SHE'S ALREADY SIDEWAYS"); break; }
+                if (wallet::total() < KIT) { say("NOT ENOUGH MONEY"); break; } ledger::tag(ledger::CARS); wallet::pay(KIT); c.sideways = prop::pvs[c.personal].sideways = true; audio::spray(); showPopup("DRIFT SETUP FITTED. TUG X EARLY, TUG IT OFTEN"); close();
+            } else if (cur == 3) {   // sell (3 a day)
                 if (c.personal >= 0) { say("SELL FROM YOUR GARAGE? NOT HERE"); break; }
                 if (c.cop || prop::sellValue(c.type) == 0) { say("NOBODY BUYS HOT COP CARS"); break; }
                 if (prop::soldToday >= 3) { say("WE'VE BOUGHT ENOUGH TODAY"); break; }

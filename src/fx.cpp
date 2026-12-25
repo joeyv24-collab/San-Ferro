@@ -5,10 +5,10 @@
 #include <algorithm>
 
 namespace fx {
-enum { SMOKE, FIRE, FLASH, DEBRIS, BLOOD, SPARK, DUST, WATER, STEAM, CASING, SHOCK, JET };
+enum { SMOKE, FIRE, FLASH, DEBRIS, BLOOD, SPARK, DUST, WATER, STEAM, CASING, SHOCK, JET, TYRE, DIRT };
 struct Part { V3 p, v; float life, max, size; int type; };
 static std::vector<Part> parts;
-static GLuint tex;
+static GLuint tex; float dark = 0;   // how much of the daylight's gone: smoke is only as bright as the street
 void init() {
     static uint8_t px[32 * 32 * 4];
     for (int y = 0; y < 32; y++) for (int x = 0; x < 32; x++) {
@@ -85,6 +85,8 @@ void gore(V3 p, float dx, float dz) {
 }
 void sparks(V3 p) { for (int i = 0; i < 4; i++) parts.push_back({p, {(rnd() - .5f) * 8, rnd() * 5, (rnd() - .5f) * 8}, 0.2f, 0.2f, 0.25f, SPARK}); }
 void dust(V3 p) { if (parts.size() < 600) parts.push_back({p, {(rnd() - .5f), 1.2f + rnd(), (rnd() - .5f)}, 1.1f, 1.1f, 0.9f + rnd() * 0.5f, DUST}); }
+// tyre smoke: rolls off the wheel low and thick, then opens out and hangs over the road. dirt: the same off grass and sand
+void tyre(V3 p, V3 v, float k, bool dirt) { if (parts.size() < 540) { const float l = (dirt ? 0.8f : 1.25f) * (0.75f + rnd() * 0.5f); parts.push_back({p, {v.x + (rnd() - .5f) * 1.6f, 0.5f + rnd() * 0.9f, v.z + (rnd() - .5f) * 1.6f}, l, l, (0.42f + rnd() * 0.25f) * (0.6f + 0.4f * k), dirt ? DIRT : TYRE}); } }
 void water(V3 p, V3 v) { if (parts.size() < 700) parts.push_back({p, v, 0.9f, 0.9f, 0.55f + rnd() * 0.35f, WATER}); }
 void steam(V3 p) { if (parts.size() < 650) parts.push_back({p, {(rnd() - .5f) * 2, 3 + rnd() * 2, (rnd() - .5f) * 2}, 1.4f, 1.4f, 1.6f + rnd(), STEAM}); }
 void muzzle(V3 p) { parts.push_back({p, {0, 0, 0}, 0.06f, 0.06f, 1.1f, FLASH}); }
@@ -112,6 +114,7 @@ void update(float dt) {
         p.life -= dt;
         p.p = p.p + p.v * dt;
         if (p.type == SMOKE || p.type == DUST) { p.v = p.v * (1 - 0.8f * dt); p.size += dt * 1.6f; }
+        if (p.type == TYRE || p.type == DIRT) { const float q = 1 - 2.2f * dt; p.v.x *= q; p.v.z *= q; p.size += dt * (p.life > p.max * 0.6f ? 3.4f : 1.1f); }
         if (p.type == BLOOD || p.type == SPARK) p.v.y -= 12 * dt;
         if (p.type == FIRE) p.v.y += 2 * dt;
         if (p.type == JET) { p.size += dt * 4.4f; p.v = p.v * (1 - 1.1f * dt); p.v.y += 3 * dt; const float g = world::height(p.p.x, p.p.z) + 0.3f; if (p.p.y < g) { p.p.y = g; p.v.y = 0; } }
@@ -155,6 +158,8 @@ void draw(V3 r, V3 u) {
         else if (p.type == SHOCK) quad(fi, p.p, p.size, {1, 0, 0}, {0, 0, 1}, rgb(255, 200, 140), (uint8_t)(160 * k));
         else if (p.type == BLOOD) quad(sm, p.p, p.size, r, u, rgb(150, 15, 20), (uint8_t)(230 * k));
         else if (p.type == DUST) quad(sm, p.p, p.size, r, u, rgb(205, 200, 195), (uint8_t)(110 * k));
+        else if (p.type == TYRE) quad(sm, p.p, p.size, r, u, mix(rgb(240, 240, 244), rgb(122, 122, 150), dark), (uint8_t)(205 * std::min(1.f, (1 - k) * 9 + 0.35f) * std::min(1.f, k * 1.5f)));
+        else if (p.type == DIRT) quad(sm, p.p, p.size, r, u, mix(rgb(150, 122, 86), rgb(70, 60, 62), dark), (uint8_t)(170 * std::min(1.f, k * 1.6f)));
         else if (p.type == WATER) quad(sm, p.p, p.size, r, u, rgb(190, 225, 255), (uint8_t)(200 * k));
         else if (p.type == STEAM) quad(sm, p.p, p.size, r, u, rgb(235, 235, 240), (uint8_t)(120 * k));
         else if (p.type == SPARK) quad(fi, p.p, p.size, r, u, rgb(255, 230, 140), 255);

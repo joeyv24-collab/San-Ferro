@@ -242,6 +242,9 @@ static void debugCmd(const char *s) {
 #ifndef __vita__
     else if (sscanf(s, "driftmap %f", &a) == 1) { if (P.car >= 0) driftMap((int)a); }
 #endif
+    else if (!strcmp(s, "mine  ")) { if (P.car >= 0 && cars[P.car].personal < 0) { Car &c = cars[P.car]; prop::pvs.push_back({c.type, c.color, 0, true, true, c.id, {}}); c.personal = (int)prop::pvs.size() - 1; } }   // test harness: it's yours
+    else if (!strcmp(s, "kit  ")) { if (P.car >= 0) { cars[P.car].sideways = !cars[P.car].sideways; if (cars[P.car].personal >= 0) prop::pvs[cars[P.car].personal].sideways = cars[P.car].sideways; } }
+    else if (!strcmp(s, "pvstat  ")) { for (size_t i = 0; i < prop::pvs.size(); i++) printf("PV %d %s sideways %d out %d\n", (int)i, CAR_TYPES[prop::pvs[i].type].name, prop::pvs[i].sideways, prop::pvs[i].out); printf("PVMONEY %d\n", wallet::total()); }
     else if (!strncmp(s, "drivetest", 9)) { if (P.car >= 0) for (int i = 0; i <= CAR_BISON; i++) driveTest(i); }
     else if (sscanf(s, "vol %f %f", &a, &b) == 2) audio::setVolume((int)a, (int)b);
     else if (!strncmp(s, "mixcost", 7)) printf("MIXCOST %.4f\n", audio::mixCost());
@@ -468,13 +471,13 @@ static void explode(Car &c) {
     }
 }
 static void updateCarsFx(float dt) {
-    static float acc; acc += dt; bool emit = acc > 0.06f; if (emit) acc = 0;
+    static float acc, ac2; acc += dt; ac2 += dt; bool emit = acc > 0.06f; if (emit) acc = 0; const bool puff = ac2 > 0.045f; if (puff) ac2 = 0;
     for (auto &c : cars) {
         float dx = c.x - P.x, dz = c.z - P.z; bool near = dx * dx + dz * dz < 200 * 200;
         if (c.alarmT > 0) { float o = c.alarmT; c.alarmT -= dt; c.blink = c.alarmT > 0 ? 2 : 0; c.blinkT += dt; if ((int)(o * 2.2f) != (int)(c.alarmT * 2.2f) && near) audio::lock(5, c.x, c.z); if (c.driven && c.alarmT > 2.5f) c.alarmT = 2.5f; }   // shouting for help
         // skid marks + tyre smoke from the rear wheels when sliding
         float sp = sqrtf(c.vx * c.vx + c.vz * c.vz);
-        if (near && !c.air && c.skid > 0.4f && sp > 5) {
+        if (near && !c.air && c.skid > 0.4f && (sp > 5 || c.donut > 0.25f || (c.driven && c.skid > 0.6f && sp > 0.5f))) {
             const CarType &t = CAR_TYPES[c.type];
             float fx = sinf(c.h), fz = cosf(c.h), rx = cosf(c.h), rz = -sinf(c.h), L = t.len * 0.34f, W = t.wid * 0.46f;
             float wx[2], wz[2];
@@ -483,7 +486,8 @@ static void updateCarsFx(float dt) {
                 float ox = c.skidPos[k * 2], oz = c.skidPos[k * 2 + 1], ex = rx * 0.18f, ez = rz * 0.18f;
                 float y0 = world::height(ox, oz) + 0.1f, y1 = world::height(wx[k], wz[k]) + 0.1f;
                 fx::skid({ox - ex, y0, oz - ez}, {ox + ex, y0, oz + ez}, {wx[k] - ex, y1, wz[k] - ez}, {wx[k] + ex, y1, wz[k] + ez});
-                if (emit && c.skid > 0.65f) fx::dust({wx[k], y1 + 0.4f, wz[k]});
+                if (c.driven && c.skid > 0.55f) { if (puff) { const uint8_t g = world::cellAt(wx[k], wz[k]); const bool dirt = g == world::C_PARK || g == world::C_BEACH; if (dirt || weather::wetness() < 0.4f) fx::tyre({wx[k], y1 + 0.35f, wz[k]}, {c.vx * 0.22f - fx * 2.2f, 0, c.vz * 0.22f - fz * 2.2f}, c.skid, dirt); else fx::dust({wx[k], y1 + 0.3f, wz[k]}); } }
+                else if (emit && c.skid > 0.65f) fx::dust({wx[k], y1 + 0.4f, wz[k]});
             }
             for (int k = 0; k < 2; k++) { c.skidPos[k * 2] = wx[k]; c.skidPos[k * 2 + 1] = wz[k]; }
             c.skidOn = true;
@@ -1049,7 +1053,7 @@ static void updateCamera(float dt) {
         wlx = c.vx * 0.6f; wlz = c.vz * 0.6f; wantH = P.hide ? 27 : 38 + std::min(sp, 45.f) * 0.7f;
         float l = sqrtf(wlx * wlx + wlz * wlz); if (l > 22) { wlx *= 22 / l; wlz *= 22 / l; }
         // behind the way you're travelling, leaning towards where the nose points: a drift opens the corner up, a spin doesn't whip it round. Reversing leaves it be
-        const float v = carSpeed(c); if ((v > 1.5f || vel > 6) && v > -1 && !c.air) { const float trav = vel > 4 ? atan2f(c.vx, c.vz) : c.h; swingTo(wrapAngle(trav + clampf(wrapAngle(c.h - trav), -0.9f, 0.9f) * 0.45f), 1.5f + vel * 0.07f, 2.9f, dt); turning = true; }
+        const float v = carSpeed(c); if ((v > 1.5f || vel > 6) && v > -1 && !c.air && c.donut < 0.15f) {   /* donuts: the street stays put and she goes round */ const float trav = vel > 4 ? atan2f(c.vx, c.vz) : c.h; swingTo(wrapAngle(trav + clampf(wrapAngle(c.h - trav), -0.9f, 0.9f) * 0.45f), 1.5f + vel * 0.07f, 2.9f, dt); turning = true; }
     } else if (P.aimT > 0 && weapons::armed(weapons::inv.cur) && gameState == ST_PLAY) {   // aiming: ease in a little, peek ahead
         wantH = 25; wlx = sinf(P.h) * 4; wlz = cosf(P.h) * 4;
     } else if (gameState == ST_PLAY) {   // on foot: lead a little where you're running; pull back when the cops are on you
@@ -2059,7 +2063,7 @@ int main() {
         GP(5);
         {
             V3 r = {view.m[0], view.m[4], view.m[8]}, u = {view.m[1], view.m[5], view.m[9]};
-            fx::draw(r, u);
+            fx::dark = clampf(night, 0, 1); fx::draw(r, u);
             weapons::draw(); arms::drawWorld();
             fx::drawSirens(clock_);
             traffic::drawSignals(camX, camZ); town::drawNight(night, clock_);

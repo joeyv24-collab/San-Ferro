@@ -21,6 +21,12 @@ static int homemade() { return econ::have(econ::G_WEED) + econ::have(econ::G_CRY
 static bool ownFront() { char a[40], b[40]; RGB c; for (int i = 0; i < farm::count(); i++) if (farm::line(i, a, sizeof a, b, sizeof b, c) && farm::mine(i)) return true; return false; }
 static bool workCar() { if (!inCar()) return false; const int t = cars[P.car].type; return t == CAR_CABBIE || t == CAR_AMBULANCE || t == CAR_ENGINE || t == CAR_CRUISER; }
 static bool outside() { return !L.inside; }
+static bool swung = false, caught = false, out_ = false; static float fed = 0;   // what this slide has had in it so far
+static void slides(const Input &in, float dt) {
+    if (!inCar()) { swung = caught = out_ = false; fed = 0; return; } const Car &c = cars[P.car]; const bool x = (in.held & B_CROSS) != 0; static bool on = false; static float opp = 0;
+    if (c.drift > 0) { if (!on) { swung = caught = out_ = false; fed = opp = 0; } if (c.slip > 0.26f && x) swung = true; const bool away = !x && in.lx * c.side < -0.3f; opp = away ? opp + dt : 0; if (opp > 0.18f) caught = true; if (away && c.tap > 0 && c.slip > 0.16f) fed += dt; }
+    else if (on) out_ = fed > 0.7f && carSpeed(c) > 6 && (in.held & B_R); on = c.drift > 0;
+}
 static const Lesson LS[] = {
     {"HOLD UP A STORE", "THE CLASSIC. START WITH A 25/8.", MI_BASKET, rgb(255, 128, 48), {
         {BQ, "HOLD IT, PICK A GUN, AND WALK INTO THE STORE", gunIn, false, rob::PT_DOOR},
@@ -81,13 +87,19 @@ static const Lesson LS[] = {
         {BT, "BORROW A CAB, AN AMBULANCE, A FIRE ENGINE OR A COP CAR", workCar, false, B_NONE},
         {BSEL, "STARTS THE JOB. TAP IT AGAIN TO QUIT", [] { return jobs::active(); }, false, B_NONE},
         {BDOT, "FOLLOW THE MARKER AND BEAT THE CLOCK. GOLD GETS YOU A PERK FOR GOOD", [] { return !jobs::active(); }, true, B_NONE}, {0, 0, 0, false, 0}}},
+    {"GO SIDEWAYS", "PAYS NOTHING. LOOKS INCREDIBLE.", MI_CAR, rgb(255, 98, 36), {
+        {BT, "GET IN SOMETHING LOW AND QUICK. A VAN WON'T THANK YOU FOR THIS", [] { return inCar() && canSideways(cars[P.car].type); }, false, B_NONE},
+        {BX, "GET SOME SPEED UP, COME OFF THE GAS, TURN INTO A CORNER AND HOLD IT. THE BACK SWINGS OUT", [] { return swung; }, true, B_NONE},
+        {BLS, "AGAIN. THE MOMENT THE BACK MOVES, LET GO OF X AND STEER THE OTHER WAY", [] { return caught; }, true, B_NONE},
+        {BR, "AGAIN. STEERING THE OTHER WAY, GIVE IT SHORT PRESSES. TAP, TAP, TAP: YOU STAY SIDEWAYS", [] { return fed > 0.7f; }, true, B_NONE},
+        {BR, "ONE MORE. THIS TIME LET THE STICK GO STRAIGHT AND FLOOR IT", [] { return out_; }, true, B_NONE}, {0, 0, 0, false, 0}}},
 };
-enum { HOLDUP, HOSTAGE, BACKDOOR, SAFE, BANKJOB, COPS, GRAB, DEAL, GROW, SISTERS, VAN, WORK, N };
+enum { HOLDUP, HOSTAGE, BACKDOOR, SAFE, BANKJOB, COPS, GRAB, DEAL, GROW, SISTERS, VAN, WORK, SIDEWAYS, N };
 static_assert(sizeof LS / sizeof LS[0] == N && N <= 16, "lessons");
-static int cur = -1, step = 0, sel = 0; static float inT = 0, okT = 0, skipT = 0, doneT = 0, quiet = 0; static bool byItself = false;
+static const int ROW = 31; static int cur = -1, step = 0, sel = 0; static float inT = 0, okT = 0, skipT = 0, doneT = 0, quiet = 0; static bool byItself = false;
 int count() { return N; } bool on() { return cur >= 0; }
 static int steps(int i) { int n = 0; while (LS[i].s[n].t) n++; return n; }
-void start(int i) { cur = i; step = 0; inT = okT = skipT = doneT = 0; byItself = false; offered |= 1u << i; whoStart = econ::who; cleanStart = rob::cleanJobs; sold_ = bought_ = home_ = met_ = farm_ = van_ = false; have0 = homemade(); wheels::used &= ~2; plat_log("lesson %d", i); }
+void start(int i) { cur = i; step = 0; inT = okT = skipT = doneT = 0; byItself = false; offered |= 1u << i; whoStart = econ::who; cleanStart = rob::cleanJobs; sold_ = bought_ = home_ = met_ = farm_ = van_ = false; have0 = homemade(); swung = caught = out_ = false; fed = 0; wheels::used &= ~2; plat_log("lesson %d", i); }
 static void stop() { cur = -1; quiet = 25; }
 static bool place(int i, float &x, float &z) {   // the nearest somewhere to try it
     float bd = 1e18f; auto see = [&](float a, float b) { if (a < 0) return; const float d = (a - P.x) * (a - P.x) + (b - P.z) * (b - P.z); if (d < bd) { bd = d; x = a; z = b; } };
@@ -96,11 +108,11 @@ static bool place(int i, float &x, float &z) {   // the nearest somewhere to try
     else if (i == WORK) { float a, b; RGB c; const char *ch; for (int k = 0; jobs::depot(k, a, b, c, ch); k++) if (miOf(ch) == MI_TAXI || miOf(ch) == MI_CROSS) see(a, b); }
     return bd < 1e17f;
 }
-static void finish() { const int i = cur; const bool first = !((done >> i) & 1); done |= 1u << i; char b[72]; if (first) { wallet::earn(250); int n = 0; for (int k = 0; k < N; k++) n += (done >> k) & 1; if (n == N) { wallet::earn(5000); snprintf(b, sizeof b, "THAT'S EVERY RACKET IN TOWN: +$5,250"); } else snprintf(b, sizeof b, "LEARNED: %s +$250", LS[i].name); showPopup(b); } audio::win(1); stop(); }
+static void finish() { const int i = cur; const bool first = !((done >> i) & 1); done |= 1u << i; char b[72]; if (i == SIDEWAYS) showPopup("YOU CAN DRIFT. TELL NOBODY WHERE YOU LEARNED"); else if (first) { wallet::earn(250); int n = 0; for (int k = 0; k < SIDEWAYS; k++) n += (done >> k) & 1; if (n == SIDEWAYS) { wallet::earn(5000); snprintf(b, sizeof b, "THAT'S EVERY RACKET IN TOWN: +$5,250"); } else snprintf(b, sizeof b, "LEARNED: %s +$250", LS[i].name); showPopup(b); } audio::win(1); stop(); }
 static void offer(int i) { if (cur >= 0 || quiet > 0 || ((offered | done) >> i) & 1) return; start(i); byItself = true; audio::popup(); }
 void watch() { if (home::active()) home_ = true; if (farm::active()) farm_ = true; if (heists::active()) van_ = true; }   // screens of their own, which stop everything else
 void update(const Input &in, float dt) {
-    fdt = dt; rob::look(L); if (quiet > 0) quiet -= dt; { static int c0 = -1, m0 = 0; const int c = econ::carried(); if (ui::wasTrading() && c0 >= 0) { met_ = true; if (c > c0) bought_ = true; if (c < c0 || money > m0) sold_ = true; } c0 = c; m0 = money; }
+    fdt = dt; rob::look(L); slides(in, dt); if (quiet > 0) quiet -= dt; { static int c0 = -1, m0 = 0; const int c = econ::carried(); if (ui::wasTrading() && c0 >= 0) { met_ = true; if (c > c0) bought_ = true; if (c < c0 || money > m0) sold_ = true; } c0 = c; m0 = money; }
     if (cur < 0) {   // new to you? Then somebody ought to say something
         if (tutorial::cardUp()) return;
         if (L.robbing && L.till == 0 && L.type != rob::BANK) offer((done >> HOLDUP) & 1 ? HOSTAGE : HOLDUP); if (L.robbing && L.type == rob::BANK) offer(BANKJOB); if (L.inside && L.armed && !L.robbing) offer(HOLDUP); if (L.atSafe) offer(SAFE); if (L.picking) offer(BACKDOOR);
@@ -135,17 +147,17 @@ void draw() {
 // ---------------------------------------------------------------- the page in the phone
 bool menu(const Input &in) {   // true: off you go, shut the phone
     const uint32_t p = in.pressed; if (p & B_UP) sel = (sel + N - 1) % N; if (p & B_DOWN) sel = (sel + 1) % N; static float rep = 0; if (fabsf(in.ly) > 0.6f) { if ((rep -= 1 / 30.f) <= 0) { sel = (sel + (in.ly > 0 ? 1 : N - 1)) % N; audio::ui(0); rep = 0.2f; } } else rep = 0;
-    static bool was = false; const bool t = in.touches > 0; bool go = (p & B_CROSS) != 0; if (t && !was) { if (in.tx < 350 && in.ty > 84 && in.ty < 84 + N * 33) { sel = (int)((in.ty - 84) / 33); audio::ui(0); } else if (in.tx > 640 && in.ty > 440 && in.ty < 500) go = true; } was = t;
+    static bool was = false; const bool t = in.touches > 0; bool go = (p & B_CROSS) != 0; if (t && !was) { if (in.tx < 350 && in.ty > 84 && in.ty < 84 + N * ROW) { sel = (int)((in.ty - 84) / ROW); audio::ui(0); } else if (in.tx > 640 && in.ty > 440 && in.ty < 500) go = true; } was = t;
     if (!go) return false; start(sel); float x, z; if (place(sel, x, z)) { ui::waypoint = true; ui::wpX = x; ui::wpZ = z; audio::waypoint(0); } return true;
 }
 void drawPage() {
     inT += cur < 0 ? 1 / 30.f : 0; for (int i = 0; i < N; i++) {
-        const float y = 84 + i * 33; const bool on = i == sel, dn = (done >> i) & 1; if (on) { hud::slant2D(31, y - 2, 318, 32, 5, hud::INK, 255); hud::slant2D(33, y, 314, 28, 5, hud::ORANGE, 255); } VtxVec v; hud::bCircle(v, 52, y + 14, 12, hud::INK, 255, 18); hud::bCircle(v, 52, y + 14, 10.5f, dn ? rgb(96, 224, 128) : LS[i].c, 255, 18); drawArrays(v.data(), (int)v.size()); VtxVec m; miAdd(m, LS[i].icon, 52, y + 14, 16, miInk(dn ? rgb(96, 224, 128) : LS[i].c), 255); miDraw(m);
+        const float y = 84 + i * ROW; const bool on = i == sel, dn = (done >> i) & 1; if (on) { hud::slant2D(31, y - 2, 318, 32, 5, hud::INK, 255); hud::slant2D(33, y, 314, 28, 5, hud::ORANGE, 255); } VtxVec v; hud::bCircle(v, 52, y + 14, 12, hud::INK, 255, 18); hud::bCircle(v, 52, y + 14, 10.5f, dn ? rgb(96, 224, 128) : LS[i].c, 255, 18); drawArrays(v.data(), (int)v.size()); VtxVec m; miAdd(m, LS[i].icon, 52, y + 14, 16, miInk(dn ? rgb(96, 224, 128) : LS[i].c), 255); miDraw(m);
         text2D(74, y + 7, LS[i].name, 2.05f, on ? rgb(255, 255, 255) : rgb(235, 222, 200), 255, 0, false); if (dn) text2D(338 - textWidth("GOT IT", 1.4f), y + 9, "GOT IT", 1.4f, on ? rgb(255, 255, 255) : rgb(96, 224, 128), 255, 0, false);
     }
     const Lesson &q = LS[sel]; hud::panel2D(372, 84, 556, 400, 8, rgb(43, 35, 31), 255); hud::slant2D(376, 84, 556, 40, 4, q.c, 255); text2D(394, 93, q.name, 3.2f, rgb(29, 23, 21), 255, 0.1f, false); text2D(394, 134, q.line, 1.9f, rgb(255, 214, 160), 255, 0, false);
     float y = 160; controls::glyphs(true); for (int i = 0; q.s[i].t; i++) { char w[4][64]; const int nl = wrap(q.s[i].t, 1.75f, 470, w, 4); const float h = std::max(30.f, nl * 17.f + 10); key(q.s[i].key, 408, y + h / 2 - 3, 2.4f, 255); for (int k = 0; k < nl; k++) text2D(438, y + (h - nl * 17) / 2 + k * 17 - 1, w[k], 1.75f, rgb(255, 255, 255), 255, 0, false); y += h + 5; } controls::glyphs(false);
-    hud::slant2D(686, 446, 226, 32, 6, hud::INK, 255); hud::slant2D(689, 449, 220, 26, 6, hud::ORANGE, 255); hud::drawPrompt(799, 455, "X: SHOW ME", 2.2f, 255, 1, rgb(255, 255, 255), false); if (!((done >> sel) & 1)) text2D(394, 456, "PAYS $250, ONCE", 1.7f, rgb(150, 224, 110), 255, 0, false);
+    hud::slant2D(686, 446, 226, 32, 6, hud::INK, 255); hud::slant2D(689, 449, 220, 26, 6, hud::ORANGE, 255); hud::drawPrompt(799, 455, "X: SHOW ME", 2.2f, 255, 1, rgb(255, 255, 255), false); if (sel != SIDEWAYS && !((done >> sel) & 1)) text2D(394, 456, "PAYS $250, ONCE", 1.7f, rgb(150, 224, 110), 255, 0, false);
 }
 bool debug(const char *s) {
     int a; if (sscanf(s, "lesson %d", &a) == 1) { start(std::max(0, std::min((int)N - 1, a))); return true; } if (sscanf(s, "howto %d", &a) == 1) { sel = a % N; ui::openPDA(); ui::setTab(7); return true; }

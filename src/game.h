@@ -284,7 +284,7 @@ void tickDealersFound();
 namespace prop {
 struct House { const char *name; float sx, sz; int price; bool garage; float x, z, gx, gz; bool owned; };
 struct Spray { float x, z; bool vertical; };
-struct PV { int type, color, house; bool out, alive; uint32_t carId; std::vector<Bag> trunk; };   // personal (registered) vehicle
+struct PV { int type, color, house; bool out, alive; uint32_t carId; std::vector<Bag> trunk; bool sideways = false; };   // personal (registered) vehicle
 extern std::vector<House> houses;
 extern std::vector<Spray> sprays;
 extern std::vector<PV> pvs;
@@ -578,7 +578,7 @@ void draw(V3 camRight, V3 camUp);
 void drawSirens(float t);
 void blood(V3 p);
 void sparks(V3 p); void gore(V3 p, float dx, float dz); void splat(float x, float z, float r);   // what a blade does: a sheet of it that way, and a stain
-void dust(V3 p);
+void dust(V3 p); void tyre(V3 p, V3 v, float k, bool dirt); extern float dark;
 void muzzle(V3 p);
 void water(V3 p, V3 v);
 void steam(V3 p);

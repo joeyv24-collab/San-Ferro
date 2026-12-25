@@ -360,4 +360,19 @@ jobs:
           printf '0 time 13\n3 tp 2700 1330\n5 nokirby\n10 armstat\n20 hold square\n22 release square\n27 hold square\n29 release square\n40 armstat\n80 hold square\n82 release square\n95 armstat\n100 quit\n' > swap.txt
           SF_LOG=1 SF_SAVE=swap.sav SF_SCRIPT=swap.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee swap.log
           test "$(grep "^ARMS" swap.log | awk '{print $3}' | tr "\n" " ")" = "1 11 1 "
+          # the GTA 6 way round a corner: turn in on the handbrake, let it go, steer the other way, short presses of gas. She stays sideways while you feed her, comes straight when you stop or floor it, and goes right round if you never let go
+          printf '0 time 13\n1 weather 0\n3 tp 2700 1300\n5 car 2\n7 enter\n20 drivetest\n24 quit\n' > slide.txt
+          SF_LOG=1 SF_SAVE=slide.sav SF_SCRIPT=slide.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee slide.log
+          test $(grep -E "^SLIDE (Feroce|Cabbie|Vela|Cruiser|Pico)" slide.log | sed "s/.*brake \([0-9]*\) then \([0-9]*\) to \([0-9]*\) for \([0-9]*\) frames.*no gas \([0-9]*\) | flat out \([0-9]*\) | too much: turned \([0-9]*\) | donut 3s: turned \([0-9]*\).*/\1 \2 \3 \4 \5 \6 \7 \8/" | awk '$1>30 && $2>=20 && $3<50 && $4==66 && $5<30 && $6<34 && $7>200 && $8>400' | wc -l) -eq 5
+          # and the same thing with your thumbs, at a real corner, as HOW TO teaches it
+          printf '0 time 13\n0 weather 0\n1 tut\n2 lesson 12\n3 tp 2700 1300\n5 car 2\n7 enter\n30 hold r\n77 release r\n79 stick -1 0\n79 hold cross\n89 release cross\n91 stick 0.9 0\n93 hold r\n97 release r\n103 hold r\n107 release r\n113 stick 0 0\n113 hold r\n120 guidestat\n130 release r\n130 tp 2700 1300\n135 hold r\n182 release r\n184 stick -1 0\n184 hold cross\n194 release cross\n196 stick 0.9 0\n198 hold r\n202 release r\n208 hold r\n212 release r\n218 stick 0 0\n218 hold r\n230 guidestat\n260 guidestat\n261 release r\n330 guidestat\n331 quit\n' > les.txt
+          SF_LOG=1 SF_SAVE=les.sav SF_SCRIPT=les.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee les.log
+          grep -q "GUIDE cur -1 step 5 done 1000" les.log
+          # the drift setup: bought at Spray & Pray, and it stays on the car
+          printf '1 tut\n2 nokirby\n3 tp 2700 1300\n5 car 2\n7 enter\n8 mine\n9 money 90000\n12 screen 3\n16 hold down\n17 release down\n20 hold down\n21 release down\n24 hold cross\n25 release cross\n34 pvstat\n36 save\n50 quit\n' > kb.txt
+          SF_LOG=1 SF_SAVE=kb.sav SF_SCRIPT=kb.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee kb.log
+          grep -q "PV 0 Vela GT sideways 1 out 1" kb.log && grep -q "PVMONEY 85000" kb.log
+          printf '1 tut\n6 pvstat\n7 quit\n' > kb2.txt
+          SF_LOG=1 SF_SAVE=kb.sav SF_SCRIPT=kb2.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee kb2.log
+          grep -q "PV 0 Vela GT sideways 1 out 0" kb2.log
           test -s shot.ppm
