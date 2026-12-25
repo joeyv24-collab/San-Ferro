@@ -289,3 +289,5 @@ Everything in the city that scored 8 or lower got another go.
 221. **Hostages:** the prompt only shows when there's somebody close enough to grab, and says what to do next once you've got them. It used to say GRAB A HOSTAGE the whole time.
 222. HOLD prompts show the button's picture like the rest.
 223. **The map evens out:** the south and the west had next to nothing on them. Twelve more 25/8s, pumps and pawn shops went in wherever was furthest from anything, so hardly a corner is more than a few blocks from something to rob, and three more Spray & Prays.
+
+224. Holding SELECT to put a lesson away no longer turns the debug numbers on. The city starts up a little quicker.

@@ -1845,7 +1845,7 @@ int main() {
         else {
             bool selUsed = gameState == ST_PLAY && jobs::update(in, dt, camYaw);
             guide::update(in, dt); tutorial::update(in, dt);
-            if ((in.pressed & B_SELECT) && !selUsed) showDebug = !showDebug;
+            if ((in.pressed & B_SELECT) && !selUsed && (showDebug || (!guide::on() && tutorial::finished()))) showDebug = !showDebug;   // not while SELECT's putting a lesson away
             if ((in.pressed & B_START) && gameState == ST_PLAY) { ui::openPDA(); in.pressed = 0; }
             if (!sneak::busy() && gameState == ST_PLAY) {   // D-PAD UP held: the mask. DOWN in a car: the radio (on foot, held, it drops a bag: bags.cpp)
                 static TapHold up; const int u = up.step((in.pressed & B_UP) != 0, (in.held & B_UP) != 0, dt, 0.38f);

@@ -158,13 +158,15 @@ void init() {
         if (!any && !place(d, MART, 500, 0.6f)) place(d, MART, 900, 1.1f);   // the hills make you look harder
     }
     // the map thins out towards the south and the sea: find the street corner that's furthest from anything and put something there, till nowhere's more than a few blocks out
-    static const int FILL[] = {GAS, MART, PAWN, GAS, MART, GAS, MART, PAWN}; std::vector<V3> gaveUp;
-    for (int n = 0; n < 14; n++) {
-        float bd = 0; for (float z = 96; z < world::SIZE; z += 64) for (float x = 96; x < world::SIZE; x += 64) {
-            const uint8_t c = world::cellAt(x, z); if (c != world::C_LOT && c != world::C_WALK && c != world::C_ROAD) continue; const int dd = world::districtAt(x, z); if (dd < 0 || dd >= world::NTURF) continue;
-            float d = 1e18f; for (auto &s : stores) d = std::min(d, (s.L.x - x) * (s.L.x - x) + (s.L.z - z) * (s.L.z - z)); for (auto &g : gaveUp) d = std::min(d, (g.x - x) * (g.x - x) + (g.z - z) * (g.z - z)); if (d > bd) { bd = d; gx = x; gz = z; }
-        }
-        if (bd < 430.f * 430.f) break; if (!place(-1, FILL[n % 8], 260, 0.9f)) gaveUp.push_back({gx, 0, gz});
+    static const int FILL[] = {GAS, MART, PAWN, GAS, MART, GAS, MART, PAWN};
+    struct Corner { float x, z, d; }; std::vector<Corner> cs; auto near_ = [&](float x, float z) { for (auto &c : cs) c.d = std::min(c.d, (x - c.x) * (x - c.x) + (z - c.z) * (z - c.z)); };   // each corner remembers how far it's got: only the new shop's measured
+    for (float z = 96; z < world::SIZE; z += 64) for (float x = 96; x < world::SIZE; x += 64) {
+        const uint8_t c = world::cellAt(x, z); if (c != world::C_LOT && c != world::C_WALK && c != world::C_ROAD) continue; const int dd = world::districtAt(x, z); if (dd >= 0 && dd < world::NTURF) cs.push_back({x, z, 1e18f});
+    }
+    for (auto &s : stores) near_(s.L.x, s.L.z);
+    for (int n = 0; n < 14 && !cs.empty(); n++) {
+        const Corner *b = &cs[0]; for (auto &c : cs) if (c.d > b->d) b = &c; if (b->d < 430.f * 430.f) break; gx = b->x; gz = b->z;
+        if (place(-1, FILL[n % 8], 260, 0.9f)) near_(stores.back().L.x, stores.back().L.z); else near_(gx, gz);
     }
     for (size_t i = 0; i < stores.size(); i++) {   // which of them have a back door? wherever there's room to walk round
         Layout &L = stores[i].L; if (L.type == GAS || L.type == BANK) continue; float hw = L.w / 2; L.bx = L.type == PAWN ? -1.85f : L.type == JEWEL ? 4.65f : 2.15f;
