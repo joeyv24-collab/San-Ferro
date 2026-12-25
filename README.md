@@ -3,6 +3,14 @@
 A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
 *GTA: Chinatown Wars*, set in San Ferro, a fictional San Francisco.
 
+## Swords, guns, cars and a cat (this version)
+
+- **Katana:** sprint and keep tapping R. Every hit in a run counts, and the run pays when it ends. It sends bullets back.
+- **Weapons:** hold SQUARE. Three rows: what you swing, what you shoot, what you throw. HOLD R to aim a throw, let go to throw.
+- **WEB** (phone, last tab): LEMONLOT for cars, PEW & SONS for guns by drone, SKIPLIST for things nobody needs.
+- **The Moo Palace:** the pink cow on the map, down south. TRIANGLE in the ring to start. Walk out of the gate between rounds to keep the pot.
+- **Kirby:** follows you, fights for you, rides in the car, and can't be hurt. TRIANGLE when it's quiet to pet her. Her cat tree is in the safehouse.
+
 ## Sneaking about
 
 - **Tap ○** to roll, **hold ○** to crouch. She stays down, through rolls too, until you hold it again or sprint. Crouched you're quieter and harder to spot.
@@ -581,6 +589,11 @@ The game picks the mesh per crew slot in `selectModel()` in `main.cpp`.
 | `src/peds.cpp` | pedestrians and cops on foot: what they decide to do |
 | `src/cast.cpp` | the same people as bodies: outfits, poses, skinning, dogs |
 | `src/police.cpp` | wanted level, witnesses, takedowns, evasion |
+| `src/arms.cpp`, `src/arms.inc` | everything you swing, throw or carry on your shoulder, runs, fires, shields and the people who need them |
+| `src/web.cpp` | the phone's shops: cars, guns by drone, things nobody needs |
+| `src/pit.cpp` | fight night at the Moo Palace |
+| `src/kirby.cpp` | the cat |
+| `src/parks.inc`, `src/landmarks2.inc` | what goes on in parks and yards; the castle, the rocket, the arena |
 | `src/fx.cpp` | smoke, fire, explosions, siren lights, skid marks |
 | `src/weapons.cpp` | guns, hitscan, tracers, lock-on, pickups |
 | `src/econ.cpp` | goods, dealers, gangs, tip-offs, CCTV |

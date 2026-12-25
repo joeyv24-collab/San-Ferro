@@ -37,6 +37,11 @@ const District DISTRICTS[] = {
     {"Vista Point",     1240,   60, S_FOREST, rgb(170,170,160), rgb(170,170,160), rgb(170,170,160), 0},
 };
 const int NDIST = sizeof(DISTRICTS) / sizeof(DISTRICTS[0]);
+// what people round here drive: vans with flowers on up in Hashbury, long low things in the Mission, whatever a start-up bought itself downtown. 0: same as anybody
+int localCar(int d, float k) {
+    static const uint8_t A[19] = {CAR_CROUTON, CAR_DAYDREAM, CAR_DAYDREAM, CAR_DAYDREAM, CAR_DAYDREAM, CAR_CROUTON, CAR_SUAVE, CAR_THUNDER, CAR_TOASTR, CAR_TOASTR, CAR_CROUTON, CAR_TOASTR, CAR_CROUTON, CAR_CROUTON, CAR_RAGAZZA, CAR_THUNDER, CAR_THUNDER, CAR_SUAVE, CAR_THUNDER}, B[19] = {CAR_RAGAZZA, CAR_CROUTON, CAR_THUNDER, CAR_CROUTON, CAR_CROUTON, CAR_DAYDREAM, CAR_THUNDER, CAR_SUAVE, CAR_THUNDER, CAR_RAGAZZA, CAR_SUAVE, CAR_RAGAZZA, CAR_DAYDREAM, CAR_TOASTR, CAR_TOASTR, CAR_SUAVE, CAR_CROUTON, CAR_DAYDREAM, CAR_DAYDREAM};
+    if (d < 0 || d > 18) return k < 0.04f ? (int)CAR_CROUTON : 0; return k < (A[d] == CAR_RAGAZZA ? 0.05f : 0.20f) ? A[d] : k > (B[d] == CAR_RAGAZZA ? 0.97f : 0.92f) ? B[d] : 0;
+}
 const char *districtName(int d) { return d >= 0 && d < NDIST ? DISTRICTS[d].name : ""; }
 
 static uint8_t *cells, *dists;
@@ -1822,7 +1827,7 @@ template <class F> static bool forBoxes(const Chunk &c, float qx0, float qz0, fl
 // Chunk generation runs in small resumable parts so streaming never stalls a frame for a whole chunk:
 // parts 0..GBANDS-1 = ground rows, GBANDS = shop/hideout interiors, then one part per city block, then landmarks.
 // Running every part in order on the same Gen gives exactly the same chunk as one monolithic pass.
-const int GROWS = 4, GBANDS = CHUNK / CELL / GROWS, P_ROOMS = GBANDS, P_BLOCK0 = GBANDS + 1, BSL = 4, P_LANDMARKS = P_BLOCK0 + 4 * BSL, P_TOWN = P_LANDMARKS + 1, TOWN_STEPS = 3, NPARTS = P_TOWN + TOWN_STEPS;
+const int GROWS = 4, GBANDS = CHUNK / CELL / GROWS, P_ROOMS = GBANDS, P_BLOCK0 = GBANDS + 1, BSL = 6, P_LANDMARKS = P_BLOCK0 + 4 * BSL, P_TOWN = P_LANDMARKS + 1, TOWN_STEPS = 3, NPARTS = P_TOWN + TOWN_STEPS;
 static float waterT, viewX, viewZ, viewR = 200;
 #include "sea.inc"
 static void shoreCorner(Gen &g, int cx, int cz) {   // the filled triangle of a bevelled shore cell, its sea wall and foam
@@ -1863,6 +1868,7 @@ static void townInto(Gen &g, int ci, int cj, int step) {
         fbox(g.op, f, -0.05f, f.len + 0.05f, 0, 0.35f, b.top - 0.25f, b.top + 0.15f, trim); };
     town::build(ci, cj, o, step, TOWN_STEPS); inTown = false;
 }
+#include "parks.inc"
 #include "paint.inc"
 static void genChunkPart(Gen &g, int ci, int cj, int part) {
     int c0x = ci * CHUNK / CELL, c0z = cj * CHUNK / CELL, n = CHUNK / CELL;
@@ -1984,7 +1990,7 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
             float dens = di == 0 ? 0.4f : z0 > 47 * 96 ? 0.3f : di >= NTURF ? 0.1f : 0.24f;
             if (g.r.f() < dens) tree(g, x0 + g.r.r(1.5f, 6.5f), z0 + g.r.r(1.5f, 6.5f), g.r.r(0.9f, 1.5f));
         } else if (t == C_PARK && g.r.f() < 0.12f) tree(g, x0 + 4, z0 + 4, g.r.r(0.9f, 1.3f));
-        if (!under && gm == G_GRASS && t != C_ROAD) { uint32_t gh = hash2(cx, cz, 8080); turf(g, x0, z0, gh, col); if (t == C_PARK && gh % 11 == 0 && !lawn(x0 + 4, z0 + 4)) bush(g, x0 + 1.5f + (gh >> 8 & 3), z0 + 1.5f + (gh >> 10 & 3), 1.0f + (gh >> 12 & 3) * 0.15f, gh >> 4); }
+        if (!under && gm == G_GRASS && t != C_ROAD) { uint32_t gh = hash2(cx, cz, 8080); if (townOK(x0 + 4, z0 + 4)) turf(g, x0, z0, gh, col); if (t == C_PARK && gh % 11 == 0 && !lawn(x0 + 4, z0 + 4)) bush(g, x0 + 1.5f + (gh >> 8 & 3), z0 + 1.5f + (gh >> 10 & 3), 1.0f + (gh >> 12 & 3) * 0.15f, gh >> 4); }
         if (t == C_PLAZA && !under && ((cx + cz) % 5 == 0) && !reserved(x0 + 4, z0 + 4)) tree(g, x0 + 4, z0 + 4, 0.9f);
         // cable car tracks on two north-south streets (Nob Knoll -> Lantern -> downtown)
         if (t == C_ROAD && (int)x0 % BLOCK < 16 && cx * CELL / BLOCK == 29 && z0 > 900 && z0 < 1500) {
@@ -2068,6 +2074,7 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
             g.r = keep;
         }
         continue; }
+        if (slice == 4) { nooks(g, bx, bz); continue; } if (slice == 5) { parkLife(g, bx, bz); continue; }
         const size_t firstBox = g.blkFirst, lastBuilt = g.blkLast;
         if (slice == 2) { int sd = districtAt(bx * BLOCK + 56, bz * BLOCK + 56); roofSigns(g, firstBox, lastBuilt, sd); dressBlock(g, bx, bz, firstBox, lastBuilt); wallSigns(g, firstBox, lastBuilt, sd); roadsideBoard(g, bx * BLOCK, bz * BLOCK, BLOCK, hash2(bx, bz, 8118)); continue; }
         float lxp = bx * BLOCK + 20, lzp = bz * BLOCK + 20;
@@ -2106,13 +2113,13 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
         for (int k = 0; k < 8; k++) {
             if (pr.f() > 0.55f) continue;
             bool vert = pr.f() < 0.5f, far = pr.f() < 0.5f;
-            float along = pr.r(28, 84), curb = far ? 14.7f : 1.3f;
+            float along = pr.r(28, 84), curb = far ? 14.45f : 1.55f;
             // right-hand traffic: west curb faces south, east curb north, south curb east, north curb west
             float x = vert ? bx * BLOCK + curb : bx * BLOCK + along, z = vert ? bz * BLOCK + along : bz * BLOCK + curb;
             float heading = vert ? (far ? PI : 0.f) : (far ? PI / 2 : -PI / 2);
             if (cellAt(x, z) != C_ROAD) continue;
             static const int PT[8] = {0, 1, 2, 3, 7, 8, 0, 7};
-            int type = pr.f() < 0.45f && di >= 0 ? DISTRICTS[di].carBias : PT[pr.next() % 8];
+            int type = pr.f() < 0.45f && di >= 0 ? DISTRICTS[di].carBias : PT[pr.next() % 8]; { const uint32_t q = hash2((int)(x * 3), (int)(z * 3), 41); if (const int l = localCar(di, (q & 1023) / 1024.f)) type = l; }
             if (pr.f() < 0.05f) type = 4;
             spawns.push_back({x, z, heading, type, pr.next()});
         }

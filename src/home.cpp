@@ -35,6 +35,7 @@ static const Box SOLID[] = {{-4.6f, -3.9f, -1.0f, -3.0f},   // couch
                             {4.4f, -2.0f, 4.9f, 0.6f},      // shelf
                             {4.3f, 1.0f, 4.9f, 1.75f},      // the mini-fridge
                             {-4.9f, 1.75f, -4.2f, 2.5f},    // the arcade machine
+                            {1.60f, -3.9f, 2.34f, -3.02f},  // the cat's tree
                             {-1.2f, -0.6f, 1.2f, 0.6f}};    // coffee table
 static const float CREW_POS[econ::CREW][2] = {{-2.2f, -2.0f}, {-3.6f, -1.6f}, {1.6f, 1.6f}};
 bool active() { return on; }
@@ -74,10 +75,9 @@ static int themeFor(int h) {
 // Lived in: what four people and no cleaner do to a room
 static void dress(MeshBuilder &m, MeshBuilder &mi, int th, int hs, float wh, float bz, RGB couch, RGB wall2) {
     town::Art A(&m, &mi, m4id()); A.iw = 0.03f; const RGB cream = rgb(250, 244, 230), dk = rgb(44, 38, 50), red = rgb(228, 68, 56), yel = rgb(250, 206, 84), teal = rgb(70, 170, 180), pink = rgb(246, 124, 178), wood = rgb(176, 118, 74), grn = rgb(96, 172, 98), steel = rgb(196, 202, 212), lit = rgb(255, 236, 170); const bool posh = th == T_PENTHOUSE;
-    // the sofa: three seats, four opinions about cushions, one cat
+    // the sofa: three seats, four opinions about cushions
     for (int i = 0; i < 3; i++) A.box(-4.32f + i * 1.04f, 0.5f, -3.52f, -3.34f + i * 1.04f, 0.7f, -2.95f, shade(couch, i & 1 ? 1.12f : 1.2f), true);
     { static const RGB P[4] = {rgb(250, 206, 84), rgb(70, 170, 180), rgb(250, 244, 230), rgb(246, 124, 178)}; for (int i = 0; i < 3; i++) { A.at(m4trans(-4.0f + i * 1.2f, 0.98f, -3.36f) * m4rotz(i == 1 ? 0.5f : -0.25f + i * 0.2f) * m4rotx(-0.35f)); A.blob({0, 0, 0}, {0.3f, 0.27f, 0.12f}, 8, 5, P[(i + hs) & 3], true); A.home(); } }
-    { const RGB ct = hs & 1 ? rgb(236, 150, 70) : rgb(70, 64, 76); float x = -1.05f, y = 0.86f, z = -3.35f; A.blob({x, y + 0.13f, z}, {0.16f, 0.16f, 0.32f}, 8, 5, ct, true); A.blob({x, y + 0.27f, z + 0.3f}, {0.14f, 0.13f, 0.13f}, 7, 5, ct, true); for (int e = -1; e <= 1; e += 2) A.cyl({x + e * 0.08f, y + 0.36f, z + 0.3f}, 0.05f, 0.01f, 0.1f, 4, ct, true); V3 t[4] = {{x, y + 0.1f, z - 0.28f}, {x + 0.16f, y - 0.05f, z - 0.3f}, {x + 0.2f, y - 0.32f, z - 0.26f}, {x + 0.3f, y - 0.42f, z - 0.24f}}; float r[4] = {0.05f, 0.05f, 0.045f, 0.03f}; A.tube(t, r, 4, 5, [&](int, int) { return ct; }); }
     { A.box(-3.2f, 0.7f, -3.45f, -2.3f, 0.74f, -2.9f, rgb(130, 90, 170), true); for (int i = 0; i < 3; i++) A.box(-3.1f + i * 0.3f, 0.74f, -3.42f, -3.0f + i * 0.3f, 0.75f, -2.9f, yel); A.quad({-3.2f, 0.2f, -2.88f}, {-2.3f, 0.32f, -2.88f}, {-2.3f, 0.74f, -2.9f}, {-3.2f, 0.74f, -2.9f}, rgb(114, 78, 152)); }
     // lamp by the sofa
     { float x = -4.72f, z = -2.5f; A.cyl({x, 0, z}, 0.26f, 0.22f, 0.07f, 9, dk, true); A.cyl({x, 0.07f, z}, 0.035f, 0.035f, 1.75f, 5, posh ? yel : dk); A.cyl({x, 1.75f, z}, 0.36f, 0.22f, 0.42f, 10, lit, true); A.quad({x - 0.7f, 0.035f, z + 0.9f}, {x + 0.9f, 0.035f, z + 0.9f}, {x + 0.7f, 0.035f, z - 0.4f}, {x - 0.5f, 0.035f, z - 0.4f}, mix(lit, rgb(150, 100, 64), 0.72f)); }
@@ -220,6 +220,7 @@ static bool blocked(float x, float z) {
     for (auto &b : SOLID) if (x > b.x0 - 0.3f && x < b.x1 + 0.3f && z > b.z0 - 0.3f && z < b.z1 + 0.3f) return true;
     return false;
 }
+static const float TX = 1.97f, TZ = -3.40f; static float petted = 9; static bool catNear() { const float dx = TX - me.x, dz = TZ + 0.55f - me.z; return dx * dx + dz * dz < 0.95f * 0.95f; }
 static int crewNear() {
     for (int i = 0; i < econ::CREW; i++) if (i != econ::who && crew::atHome(i)) { float dx = crewP[i].x - me.x, dz = crewP[i].z - me.z; if (dx * dx + dz * dz < 1.6f * 1.6f) return i; }
     return -1;
@@ -244,7 +245,7 @@ void enter(int h) {
     theme = themeFor(h);
     if (!built || builtTheme != theme * 1000 + h) build(theme, h);
     int c = rob::bankCash(); if (c > 0) { char b[48]; snprintf(b, sizeof b, "LAUNDERED $%d", c); showPopup(b); }
-    prop::autosave(h);
+    kirby::rested(); petted = 9; prop::autosave(h);
     audio::ui(1);
 }
 static void leave(int mode) {   // mode: 0 solo, 1 everyone, 2+ = just crew member (mode-2)
@@ -297,7 +298,7 @@ static void trophies(std::vector<act::Item> &it) {
     add("KEY TO THE CITY (ALL SAFEHOUSES)", owned == (int)prop::houses.size());
 }
 void update(const Input &in, float dt) {
-    enterT += dt;
+    enterT += dt; petted += dt;
     // walk: the camera never moves, so the stick maps straight onto the room
     float mx = in.lx, mz = in.ly, mag = sqrtf(mx * mx + mz * mz);
     float target = mag < 0.15f ? 0 : (in.held & B_CROSS) ? 4.5f : 2.8f * std::min(1.f, mag);
@@ -313,6 +314,7 @@ void update(const Input &in, float dt) {
     for (auto &c : crewP) { c.idleT += dt; float want = atan2f(me.x - c.x, me.z - c.z); c.h = wrapAngle(c.h + wrapAngle(want - c.h) * clampf(2 * dt, 0, 1)); }
     if ((in.pressed & B_SQUARE) && enterT > 0.3f) { ui::openSaves(house); return; }   // from anywhere in the room: there's always somebody sitting on the couch
     if (!(in.pressed & B_TRIANGLE) || enterT < 0.3f) return;
+    if (catNear()) { petted = 0; me.h = atan2f(TX - me.x, TZ - me.z); audio::cat(0, P.x, P.z); return; }
     int cm = crewNear();
     if (cm >= 0) {
         talkTo = cm;
@@ -372,6 +374,11 @@ void draw() {
         VtxVec v; for (int s = -1; s <= 1; s += 2) { const float x = s * (theme == T_LOFT ? 2.4f : theme == T_PENTHOUSE ? 2.6f : 2.0f), w = theme == T_LOFT ? 1.3f : theme == T_PENTHOUSE ? 2.4f : 0.9f, y = 0.045f; for (int k = 0; k < 2; k++) { const float l = x + (k ? 0.05f : -w), r = x + (k ? w : -0.05f), z0 = -3.4f, z1 = z0 + far; const Vtx p[4] = {{l + lean * 0.35f, y, z0, 0, 0, c.r, c.g, c.b, a}, {r + lean * 0.35f, y, z0, 0, 0, c.r, c.g, c.b, a}, {r + lean * 1.5f, y, z1, 0, 0, c.r, c.g, c.b, (uint8_t)(a * 0.45f)}, {l + lean * 1.5f, y, z1, 0, 0, c.r, c.g, c.b, (uint8_t)(a * 0.45f)}}; const int o[6] = {0, 1, 2, 0, 2, 3}; for (int i : o) v.push_back(p[i]); } }
         if (a > 2) { glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE); glDepthMask(GL_FALSE); drawArrays(v.data(), (int)v.size()); glDepthMask(GL_TRUE); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDisable(GL_BLEND); }
     }
+    {   // the most important furniture in the flat: a rope post, a grey bed, and whose bed it is
+        static MeshBuilder op, ink; op.clear(); ink.clear(); town::Art A(&op, &ink, m4trans(TX, 0, TZ)); A.iw = 0.022f; const RGB plush = rgb(84, 88, 108), rope = rgb(236, 222, 192); A.box(-0.36f, 0, -0.30f, 0.36f, 0.08f, 0.34f, plush, true); A.cyl({0, 0.08f, 0}, 0.085f, 0.085f, 0.92f, 8, rope, true); for (int i = 0; i < 7; i++) A.cyl({0, 0.14f + i * 0.12f, 0}, 0.089f, 0.089f, 0.018f, 8, shade(rope, 0.8f)); A.cyl({0, 0.94f, 0}, 0.10f, 0.10f, 0.08f, 8, rgb(44, 46, 60), true); static const float BD[5][2] = {{0.34f, 0}, {0.50f, 0.06f}, {0.54f, 0.17f}, {0.46f, 0.22f}, {0.38f, 0.12f}}; A.lathe({0, 1.0f, 0}, BD, 5, 14, [&](int k, int i) { return k == 3 ? shade(plush, 0.75f) : i & 1 ? plush : shade(plush, 1.08f); }); A.pipe({0.42f, 1.02f, 0.30f}, {0.44f, 0.62f, 0.34f}, 0.012f, rope, 3); A.blob({0.44f, 0.56f, 0.34f}, {0.06f, 0.06f, 0.06f}, 6, 4, rgb(236, 92, 110));
+        glEnable(GL_CULL_FACE); glCullFace(GL_FRONT); drawArrays(ink.v.data(), (int)ink.v.size()); glCullFace(GL_BACK); glDisable(GL_CULL_FACE); drawArrays(op.v.data(), (int)op.v.size());
+        const float tm = enterT; const bool up = petted > 3 && catNear(); kirby::drawAt(m4trans(TX, petted < 3 ? 1.10f : 1.08f, TZ - 0.02f) * m4roty(petted < 3 ? 1.0f : 0.35f), petted < 3 ? kirby::ROLLING : up ? kirby::SITTING : kirby::LOAFING, tm, 0.46f);
+    }
     // the crew at home, then you
     crewDrawScale = 0.5f;
     for (int i = 0; i < econ::CREW; i++) if (i != econ::who && crew::atHome(i)) drawCrewBody(crewP[i], rgb(255, 255, 255), false, 0, false, i);
@@ -389,7 +396,7 @@ void draw() {
     const char *pr2 = 0;
     int cm = crewNear(), sp = spotNear();
     static char pb[64];
-    if (cm >= 0) { snprintf(pb, sizeof pb, "TRIANGLE: TALK TO %s", crew::name(cm)); pr2 = pb; }
+    if (catNear()) pr2 = petted < 3 ? 0 : "TRIANGLE: PET KIRBY"; else if (cm >= 0) { snprintf(pb, sizeof pb, "TRIANGLE: TALK TO %s", crew::name(cm)); pr2 = pb; }
     else if (sp >= 0) { snprintf(pb, sizeof pb, "TRIANGLE: %s", SPOTS[sp].label); pr2 = pb; }
     if (pr2 && !act::modal() && !ui::active()) {
         float w = textWidth(pr2, 2.4f);

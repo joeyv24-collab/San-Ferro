@@ -52,7 +52,7 @@ static uint32_t lastCar = 0;      // the car you last drove: first pick for a ge
 const char *name(int i) { return M[i].name; }
 
 static float dist(float ax, float az, float bx, float bz) { return sqrtf((ax - bx) * (ax - bx) + (az - bz) * (az - bz)); }
-static int seats(int type) { return type == CAR_JETSKI ? 2 : type == CAR_VELA || type == CAR_ENGINE ? 3 : 4; }   // all three of you fit in anything with doors
+static int seats(int type) { return type == CAR_JETSKI ? 2 : type == CAR_VELA || type == CAR_ENGINE || type == CAR_RAGAZZA || type == CAR_CROUTON ? 3 : 4; }   // all three of you fit in anything with doors
 
 void init() {
     for (int i = 0; i < econ::CREW; i++) {
@@ -225,7 +225,7 @@ static void partnerFire(Member &m, float tx, float tz, float dt) {
     float h = atan2f(tx - m.p.x, tz - m.p.z);
     m.p.h = h; m.aimT = 0.4f;
     if (m.fireT > 0) return;
-    int w = m.inv.cur == weapons::W_FISTS ? weapons::W_PISTOL : m.inv.cur;
+    int w = weapons::isGun(m.inv.cur) && m.inv.cur != weapons::W_ROCKET && m.inv.cur != weapons::W_FLAME ? m.inv.cur : (int)weapons::W_PISTOL;   // nobody trusts a sister with the launcher
     if (!weapons::clearShot(m.p.x, m.p.z, tx, tz, m.p.y + 1.6f)) { m.blindT = 0.7f; m.fireT = 0.15f; return; }   // nothing to hit from here: move (see fighting)
     {   // you're in the way: don't shoot through you - step out to the side instead
         float fx = sinf(h), fz = cosf(h), dx = P.x - m.p.x, dz = P.z - m.p.z, along = dx * fx + dz * fz, side = fabsf(dx * fz - dz * fx);
@@ -233,7 +233,7 @@ static void partnerFire(Member &m, float tx, float tz, float dt) {
         if (P.car < 0 && along > 0 && along < tdist && side < 1.3f) { m.sideT = 0.6f; m.side = (dx * fz - dz * fx) > 0 ? -1.f : 1.f; return; }
     }
     weapons::fire(w, m.p.x, m.p.z, m.p.y + 2.1f, h, weapons::BY_PLAYER, 0, 0.06f);
-    m.fireT = w == weapons::W_SMG ? 0.25f : w == weapons::W_SHOTGUN ? 1.0f : 0.55f;
+    m.fireT = w == weapons::W_SMG || w == weapons::W_RIFLE || w == weapons::W_MINIGUN ? 0.25f : w == weapons::W_SHOTGUN || w == weapons::W_MAGNUM ? 1.0f : 0.55f;
 }
 static bool threatAt(float x, float z, float r, float &hx, float &hz) {
     if (rob::hostileNear(x, z, r, hx, hz)) return true;
@@ -840,7 +840,7 @@ static void steps(float dt) {
         }
         if (!s.kind) continue; Car *c = carById(s.car); if (!c || c->wrecked || m.downT > 0 || fabsf(carSpeed(*c)) > 7) { s.kind = 0; continue; }
         s.t += dt * (s.kind == 1 ? 1.35f : 1.45f); const float L = s.kind == 1 ? 0.84f : 0.76f; if (s.t >= L) { s.kind = 0; continue; }
-        const CarType &ct = CAR_TYPES[c->type]; const float W = s.side * (ct.wid / 2 + 0.85f), f = (ct.hgt > 1.7f && c->type != CAR_BISON ? ct.len * 0.5f - 2.15f : -0.52f) - s.back, k = cosf(c->h), n = sinf(c->h); m.p.x = c->x + k * W + n * f; m.p.z = c->z - n * W + k * f; m.p.y = world::height(m.p.x, m.p.z); m.p.h = c->h; m.p.speed = 0;
+        const CarType &ct = CAR_TYPES[c->type]; const float W = s.side * (ct.wid / 2 + 0.85f), f = (carTall(c->type) ? ct.len * 0.5f - 2.4f : -0.60f) - s.back, k = cosf(c->h), n = sinf(c->h); m.p.x = c->x + k * W + n * f; m.p.z = c->z - n * W + k * f; m.p.y = world::height(m.p.x, m.p.z); m.p.h = c->h; m.p.speed = 0;
         if (s.back == 0 && (s.kind == 1 ? s.t > 0.12f && s.t < 0.62f : s.t < 0.44f)) swingDoor(*c, s.side, 0.05f);
         auto ramp = [](float t, float a, float b) { return smooth(clampf((t - a) / (b - a), 0, 1)); }; const float q = s.kind == 1 ? ramp(s.t, 0.27f, 0.60f) : 1 - ramp(s.t, 0.08f, 0.42f);
         m.p.extra = s.kind == 1 ? (s.side < 0 ? 6 : 5) : (s.side < 0 ? 8 : 7); m.p.extraT = s.t; m.p.shrink = q; const float o = -s.side * 0.50f * q, g = 0.42f * q; m.p.offX = k * o + n * g; m.p.offZ = -n * o + k * g;
@@ -854,7 +854,7 @@ void draw(bool poseOnly) {
         if (dist(m.p.x, m.p.z, P.x, P.z) > 120) continue;
         m.p.cool = m.inv.cool;
         { static float hpWas[econ::CREW]; if (m.p.health < hpWas[i] - 0.5f && m.downT <= 0) m.p.hitN++; hpWas[i] = m.p.health; }   // flinch when hit
-        m.p.crouch = P.crouch && m.mode == M_FOLLOW && m.aimT <= 0 && m.downT <= 0 && m.p.speed < 4.2f && dist(m.p.x, m.p.z, P.x, P.z) < 18; drawCrewBody(m.p, rgb(255, 255, 255), m.aimT > 0 && m.downT <= 0, m.inv.cur == weapons::W_FISTS ? weapons::W_PISTOL : m.inv.cur, m.downT > 0, i); if (poseOnly) continue;
+        m.p.crouch = P.crouch && m.mode == M_FOLLOW && m.aimT <= 0 && m.downT <= 0 && m.p.speed < 4.2f && dist(m.p.x, m.p.z, P.x, P.z) < 18; drawCrewBody(m.p, rgb(255, 255, 255), m.aimT > 0 && m.downT <= 0, weapons::isGun(m.inv.cur) && m.inv.cur != weapons::W_ROCKET && m.inv.cur != weapons::W_FLAME ? m.inv.cur : (int)weapons::W_PISTOL, m.downT > 0, i); if (poseOnly) continue;
         // a coloured ring at their feet so you can tell them apart (and from the crowd)
         float y = m.p.y + 0.2f, r = 1.0f; RGB c = m.col; uint8_t a = 150;
         Vtx q[6] = {{m.p.x-r,y,m.p.z-r,0,0,c.r,c.g,c.b,a},{m.p.x+r,y,m.p.z-r,1,0,c.r,c.g,c.b,a},{m.p.x+r,y,m.p.z+r,1,1,c.r,c.g,c.b,a},

@@ -9,6 +9,7 @@
 #include "hud.h"
 #include "act.h"
 #include "phone.h"
+#include "web.h"
 #include "taxi.h"
 #include <stdio.h>
 #include <string.h>
@@ -26,9 +27,10 @@ static float mapX, mapZ;   // PDA map cursor
 static float mapK = 0.36f, mapWant = 0.36f; static int mapPin = -1;   // zoom, 0 the whole city .. 1 street by street, and the icon you're on
 static void pinsUpdate(); static void mapInput(const Input &in); static float mapPx();
 static char note[64]; static float noteT;
-static const char *TABS[] = {"MAP", "TEXTS", "TRADE", "MONEY", "PROPERTY", "STATS", "CONTROLS", "HOW TO"};
+static const char *TABS[] = {"MAP", "TEXTS", "TRADE", "MONEY", "PROPERTY", "STATS", "CONTROLS", "HOW TO", "WEB"};
 static float animT, openT, selY = -1, selTY, selX, selW, selH = 30; static int selFrame, frameNo;
-static const int NTABS = 8; static const float TABW = 114;
+static const int NTABS = 9; static const float TABW = 101.5f; enum { WEB = 8 }; static const int AT[NTABS] = {0, 1, 2, 8, 3, 4, 5, 6, 7};   // the order they sit in along the top
+static int place(int t) { for (int i = 0; i < NTABS; i++) if (AT[i] == t) return i; return 0; }
 void setTab(int t) { tab = t < 0 ? 0 : t % NTABS; cur = 0; }
 
 bool active() { return mode != NONE; }
@@ -36,7 +38,8 @@ static bool dealt = false; bool wasTrading() { const bool d = dealt; dealt = fal
 bool covers() { return mode == PDA || mode == SAVES; }   // the phone fills the screen: nothing behind it needs drawing
 static void say(const char *s) { snprintf(note, sizeof note, "%s", s); noteT = 2.5f; }
 static void open(Mode m, int t) { mode = m; target = t; cur = 0; noteT = 0; audio::ui(1); }
-void openPDA() { open(PDA, 0); mapX = P.x; mapZ = P.z; mapPin = -1; }
+void openPDA() { open(PDA, 0); web::open(0, false); mapX = P.x; mapZ = P.z; mapPin = -1; }
+void openWeb(int site, bool counter) { open(PDA, 0); tab = WEB; web::open(site, counter); }
 void openHouse(int h) { open(HOUSE, h); }
 static int savesFrom = NONE; void openSaves(int h) { savesFrom = mode == HOUSE ? HOUSE : NONE; open(SAVES, h); saves::open(true, h); }
 static bool stashOnly = false;
@@ -83,10 +86,11 @@ void update(const Input &in) {
         if (tab == 6 && controls::menu(in)) break;
         controls::leave();
         if (tab == 7 && guide::menu(in)) { close(); break; }
+        if (tab == WEB && web::menu(in)) break;
         if (p & B_START || back) { close(); break; }
         if (p & (B_R | B_L)) audio::ui(3);
-        if (p & B_R) tab = (tab + 1) % NTABS;
-        if (p & B_L) tab = (tab + NTABS - 1) % NTABS;
+        if (p & B_R) tab = AT[(place(tab) + 1) % NTABS];
+        if (p & B_L) tab = AT[(place(tab) + NTABS - 1) % NTABS];
         if (tab == 0) {   // map cursor
             mapInput(in);
         }
@@ -326,25 +330,25 @@ void draw() {
         for (int i = 0; i < 9; i++) hud::slant2D(-200 + i * 150, 0, 60, SCREEN_H, 180, rgb(53, 43, 38), 70);   // comic diagonal bands
         hud::slant2D(0, SCREEN_H - 40, SCREEN_W, 40, 0, rgb(32, 26, 23), 255);
         hud::slant2D(0, SCREEN_H - 42, SCREEN_W, 3, 0, hud::ORANGE, 255);
-        static float tabX = -1; float ttx = 28 + tab * TABW; tabX = tabX < 0 ? ttx : lerpf(tabX, ttx, 0.35f);
+        static float tabX = -1; float ttx = 28 + place(tab) * TABW; tabX = tabX < 0 ? ttx : lerpf(tabX, ttx, 0.35f);
         for (int i = 0; i < NTABS; i++) {
             float x = 28 + i * TABW;
-            hud::slant2D(x + 3, 24 + 5, 104, 40, 10, rgb(0, 0, 0), 120);
-            hud::slant2D(x - 3, 21, 110, 46, 10, hud::INK, 255);
-            hud::slant2D(x, 24, 104, 40, 10, rgb(56, 46, 40), 255);
+            hud::slant2D(x + 3, 24 + 5, 92, 40, 10, rgb(0, 0, 0), 120);
+            hud::slant2D(x - 3, 21, 98, 46, 10, hud::INK, 255);
+            hud::slant2D(x, 24, 92, 40, 10, rgb(56, 46, 40), 255);
         }
         float pop = 1 - hud::easeBack(openT / 0.2f);
-        hud::slant2D(tabX - 4, 16, 112, 54, 12, hud::INK, 255);
-        hud::slant2D(tabX - 1, 19 + pop * 6, 106, 44, 12, hud::ORANGE, 255);
-        hud::slant2D(tabX - 1, 59, 106, 4, 1, HI, 255);
+        hud::slant2D(tabX - 4, 16, 100, 54, 12, hud::INK, 255);
+        hud::slant2D(tabX - 1, 19 + pop * 6, 94, 44, 12, hud::ORANGE, 255);
+        hud::slant2D(tabX - 1, 59, 94, 4, 1, HI, 255);
         for (int i = 0; i < NTABS; i++) {
             float x = 28 + i * TABW;
-            float ts = std::min(2.2f, 82 / textWidth(TABS[i], 1));
-            if (i == tab) hud::comicText(x + 54 - textWidth(TABS[i], ts + 0.2f) / 2, 31, TABS[i], ts + 0.2f, rgb(255, 255, 255), 255, 0.15f, false);
-            else text2D(x + 54 - textWidth(TABS[i], ts) / 2, 33, TABS[i], ts, DIM, 255, 0.1f, false);
+            const char *T = TABS[AT[i]]; float ts = std::min(2.2f, 72 / textWidth(T, 1));
+            if (AT[i] == tab) hud::comicText(x + 48 - textWidth(T, ts + 0.2f) / 2, 31, T, ts + 0.2f, rgb(255, 255, 255), 255, 0.15f, false);
+            else text2D(x + 48 - textWidth(T, ts) / 2, 33, T, ts, DIM, 255, 0.1f, false);
         }
         selBar();
-        hint(40, SCREEN_H - 28, "L/R CHANGE TAB    O OR START CLOSE"); if (tab == 0) { const int mi_ = prop::minutesOut(); if (mi_ < 1) snprintf(a, sizeof a, "SAVED JUST NOW"); else snprintf(a, sizeof a, "%d MIN SINCE YOU SAVED. GET TO A SAFEHOUSE", mi_); text2D(936 - textWidth(a, 1.8f), SCREEN_H - 28, a, 1.8f, mi_ < 5 ? rgb(150, 224, 110) : mi_ < 20 ? rgb(255, 214, 110) : rgb(255, 116, 84), 255, 0, false); }
+        hint(40, SCREEN_H - 28, tab == WEB ? "L/R CHANGE TAB    START CLOSE" : "L/R CHANGE TAB    O OR START CLOSE"); if (tab == 0) { const int mi_ = prop::minutesOut(); if (mi_ < 1) snprintf(a, sizeof a, "SAVED JUST NOW"); else snprintf(a, sizeof a, "%d MIN SINCE YOU SAVED. GET TO A SAFEHOUSE", mi_); text2D(936 - textWidth(a, 1.8f), SCREEN_H - 28, a, 1.8f, mi_ < 5 ? rgb(150, 224, 110) : mi_ < 20 ? rgb(255, 214, 110) : rgb(255, 116, 84), 255, 0, false); }
         if (tab == 0) drawMap();
         else if (tab == 1) {
             phone::drawTexts(cur);
@@ -377,7 +381,7 @@ void draw() {
             snprintf(a, sizeof a, "DEALERS FOUND\t\x10" "%d/%d", found, (int)econ::dealers.size()); text2D(60, 208, a, 2.6f, INK, 255, 0, false);
             snprintf(a, sizeof a, "CCTV DESTROYED\t\x10" "%d/%d", econ::camerasDestroyed(), econ::NCAMS); text2D(60, 244, a, 2.6f, INK, 255, 0, false);
             snprintf(a, sizeof a, "DAY %d", day + 1); text2D(60, 280, a, 2.6f, INK, 255, 0, false);
-            snprintf(a, sizeof a, "STORES ROBBED %d", rob::robbed); text2D(500, 100, a, 2.6f, INK, 255, 0, false);
+            snprintf(a, sizeof a, "STORES ROBBED %d   BEST SPREE %d", rob::robbed, arms::bestSpree()); text2D(500, 100, a, 2.6f, INK, 255, 0, false);
             { char ls[24][48]; int n = 0; act::stats(ls, n); for (int i = 0; i < n && i < 7; i++) text2D(500, 140 + i * 26, ls[i], 2.f, INK, 255, 0, false); }
             text2D(60, 330, "SIDE JOBS", 2.4f, HI, 255, 0, false);
             for (int j = 0; j < NJOBS; j++) {
@@ -387,7 +391,7 @@ void draw() {
                 snprintf(a, sizeof a, "%s%s", g ? "GOLD: " : "PERK: ", jobs::perk(j));
                 text2D(500, 362 + j * 23, a, 1.9f, g ? rgb(255, 210, 60) : rgb(163, 150, 128), 255, 0, false);
             }
-        } else if (tab == 7) guide::drawPage();
+        } else if (tab == WEB) web::drawPage(); else if (tab == 7) guide::drawPage();
         else controls::drawPage();
     } else {
         float X = 190, Y = 70, W = 580;

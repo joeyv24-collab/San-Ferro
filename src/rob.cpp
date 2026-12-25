@@ -368,7 +368,7 @@ static void openSafe() {
 
 // ---------------------------------------------------------------- NPC brains
 static bool aimedAt(const Npc &n, float maxD, float cone) {
-    if (P.car >= 0 || !armed() || P.aimT <= 0) return false;
+    const bool blade = weapons::kind(weapons::inv.cur) == weapons::K_BLADE; if (P.car >= 0 || !armed() || (blade ? !arms::ready() : P.aimT <= 0)) return false; if (blade) maxD = std::min(maxD, 6.f);   // a sword only talks up close
     float dx = n.x - P.x, dz = n.z - P.z, d = sqrtf(dx * dx + dz * dz);
     if (d > maxD) return false;
     return fabsf(wrapAngle(atan2f(dx, dz) - P.h)) < cone;

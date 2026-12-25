@@ -600,7 +600,7 @@ void update(float dt) {
         Car c;
         if (civ < 18 && laneSpawn(140, 230, c, onDrives < 9)) {
             float k = rnd();
-            c.type = k < 0.3f ? CAR_FEROCE : k < 0.42f ? CAR_PICO : k < 0.52f ? CAR_BISON : k < 0.65f ? CAR_CABBIE : k < 0.8f ? CAR_MULE : k < 0.95f ? CAR_VELA : k < 0.975f ? CAR_ENGINE : CAR_AMBULANCE;
+            c.type = k < 0.3f ? CAR_FEROCE : k < 0.42f ? CAR_PICO : k < 0.52f ? CAR_BISON : k < 0.65f ? CAR_CABBIE : k < 0.8f ? CAR_MULE : k < 0.95f ? CAR_VELA : k < 0.975f ? CAR_ENGINE : CAR_AMBULANCE; if (const int l = world::localCar(world::districtAt(c.x, c.z), rnd())) c.type = l;
             c.color = rand() % 10; c.ai = AI_TRAFFIC;
             addCar(c);
         } else if (patrol < 2 && police::stars() == 0 && laneSpawn(150, 230, c, onDrives < 10)) {

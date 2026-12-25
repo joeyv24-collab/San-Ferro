@@ -19,7 +19,7 @@ struct ClipD { int frames; bool loop; float fps, stride; std::vector<int16_t> ke
 struct Recipe { char name[12]; int weight, body, flags; bool match; float t0, t1; int walk, idle; std::vector<int> bots, tops, heads; std::vector<std::pair<int, int>> ex; std::vector<RGB> pal[NSLOT]; };
 static const char *CN[NCLIP] = {"WalkM", "WalkF", "WalkS", "WalkH", "WalkO", "WalkD", "Jog", "Run", "Panic", "IdleM", "IdleF", "IdleO", "IdleHip", "IdlePhoto", "Phone", "Text", "TalkA", "TalkB", "Listen", "Laugh", "Brolly", "Carry", "Hold", "Tuck",
     "Cower", "HandsUp", "Duck", "Dance", "Wave", "Sit", "Pistol", "Guard", "PunchL", "PunchR", "HitF", "HitB", "FallB", "FallF", "GetUpB", "GetUpF", "Death", "Crouch",
-    "StepTurn", "JogStop", "CarIn", "CarOut", "CarInR", "CarOutR", "Held", "Grabbed", "Limp", "Stagger"};
+    "StepTurn", "JogStop", "CarIn", "CarOut", "CarInR", "CarOutR", "Held", "Grabbed", "Limp", "Stagger", "BatHold", "BatA", "Throw", "Shield", "Bash"};
 static int parent[NB]; static float upper[NB]; static V3 J[4][NB]; static std::vector<Piece> pieces; static std::vector<Recipe> rec; static ClipD clip[NCLIP]; static int totalW = 0; static bool ok = false;
 static const float LEG = 0.817f;
 static int findPiece(const char *n) { for (size_t i = 0; i < pieces.size(); i++) if (!strcmp(pieces[i].name, n)) return (int)i; return -1; }

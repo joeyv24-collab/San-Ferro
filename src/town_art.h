@@ -77,7 +77,7 @@ struct Art {
         static const char *D[10] = {"160501103041453616", "152620 1030", "05163645440040", "051636454433424130 1001 1030 1333", "30360242", "4606043443413000", "36160501103041423303", "064610", "13040516364544334241301001021333", "10304145361605041343"};
         if (c >= 'A' && c <= 'Z') return L[c - 'A'];
         if (c >= '0' && c <= '9') return D[c - '0'];
-        switch (c) { case '.': return "0000"; case '!': return "0602 0000"; case '?': return "05163645442322 2020"; case '-': return "1333"; case '\'': return "0605"; case ',': return "0100"; case '/': return "0046"; case '$': return "453616050413334241301001 2720"; case '%': return "0046 0605 4140"; case '+': return "1333 2422"; case ':': return "0404 0101"; }
+        switch (c) { case '.': return "0000"; case '!': return "0602 0000"; case '?': return "05163645442322 2020"; case '-': return "1333"; case '\'': return "0605"; case '&': return "4014152635340201102042"; case '(': return "36252130"; case ')': return "16252110"; case ',': return "0100"; case '/': return "0046"; case '$': return "453616050413334241301001 2720"; case '%': return "0046 0605 4140"; case '+': return "1333 2422"; case ':': return "0404 0101"; }
         return "";
     }
     static float adv(char c) { return c == ' ' ? 3.2f : c == 'I' || c == '!' || c == '.' || c == '\'' || c == ',' || c == ':' ? 1.7f : 5.6f; }

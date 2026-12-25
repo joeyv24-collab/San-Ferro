@@ -14,7 +14,7 @@ struct Ground { float x, z, expires; Bag b; bool fromDeath; };
 static std::vector<Ground> ground;
 static float downT = 0; static bool dropped = false;
 static float gm() { return day * 1440.f + minutes; }
-static bool twoHanded(int w) { return w == weapons::W_SMG || w == weapons::W_SHOTGUN; }
+static bool twoHanded(int w) { return weapons::heavy(w); }
 void dropAll(float x, float z, std::vector<Bag> &from) {
     for (size_t i = 0; i < from.size(); i++) {
         float a = i * 2.1f;

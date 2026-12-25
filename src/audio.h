@@ -14,6 +14,10 @@ void bullet(int what, float x, float z);         // what it hit: 0 a wall, 1 a c
 void punch(bool hit, float x, float z);          // somebody else's
 void strike(int hit, int kind, float x, float z);   // yours: peds::HIT_*, and which punch it was (3 = the clothesline)
 void bodyFall(float x, float z);
+void cat(int k, float x, float z);   // 0 purr, 1 yowl, 2 hiss, 3 mrrp, 4 her bell
+void arena(int k);   // the Moo Palace: 0 a roar, 1 a wince, 2 the bell
+void blade(int kind, float x, float z, float pitch = 1);   // 0 through the air, 1 through somebody, 2 off something hard, 3 a bat, 4 a loaf, 5 a nine-iron, 6 something heavy going round
+void swordOut(); void pin(); void spinUp(); void saw(bool biting); void flame();   // the last two: call every frame they're running
 void step(float speed, bool crouch);             // one of your feet just landed
 // cars
 void explosion(float x, float z);

@@ -59,7 +59,7 @@ static struct Slide { bool on = false; float t = 0, len = 0, x = 0, z = 0, h = 0
 static bool trySlide() {
     if (P.speed < 8.2f || P.crouch) return false; const float fx = sinf(P.h), fz = cosf(P.h);
     for (auto &c : cars) {
-        const CarType &t = CAR_TYPES[c.type]; if (c.wrecked || t.hgt > 1.62f || isBoat(c.type) || c.type == CAR_TRAM || c.vx * c.vx + c.vz * c.vz > 9) continue; const float ex = P.x - c.x, ez = P.z - c.z; if (ex * ex + ez * ez > 40) continue;
+        const CarType &t = CAR_TYPES[c.type]; if (c.wrecked || t.hgt > 1.62f * carScale(c.type) || isBoat(c.type) || c.type == CAR_TRAM || c.vx * c.vx + c.vz * c.vz > 9) continue; const float ex = P.x - c.x, ez = P.z - c.z; if (ex * ex + ez * ez > 40) continue;
         const float s = sinf(c.h), k = cosf(c.h), lx = ex * k - ez * s, lz = ex * s + ez * k, dx = fx * k - fz * s, dz = fx * s + fz * k, W = t.wid / 2, L = t.len / 2; if (fabsf(dx) < 0.72f || lx * dx > 0) continue;   // across it, not along it
         const float gap = fabsf(lx) - W; if (gap > 1.75f || gap < 0.2f) continue; float at = lz + dz / fabsf(dx) * fabsf(lx);   // where along the car she'd cross
         const float f0 = L * 0.44f, f1 = L * 0.98f, r0 = -L * 0.98f, r1 = -L * 0.62f; const bool front = at > f0 - 0.7f && at < f1 + 0.3f, rear = c.type != CAR_PICO && at > r0 - 0.3f && at < r1 + 0.7f; if (!front && !rear) continue;
@@ -107,7 +107,7 @@ void control(Input &in, float dt) {
         if (st == NONE) return;
     }
     Ped *p = mark(); T += dt; if (!p) { st = NONE; P.hold = 0; return; }   // hit by a car, shot, or gone
-    const float fx = sinf(P.h), fz = cosf(P.h); waitT -= dt; p->heldT += dt; const bool gun = weapons::inv.cur != weapons::W_FISTS; const uint32_t pr = in.pressed;
+    const float fx = sinf(P.h), fz = cosf(P.h); waitT -= dt; p->heldT += dt; const bool gun = weapons::isGun(weapons::inv.cur); const uint32_t pr = in.pressed;
     in.pressed &= ~(B_TRIANGLE | B_SQUARE | B_CIRCLE | B_L | B_RIGHT); in.held &= ~(B_CROSS | B_L); if (!gun) { in.pressed &= ~B_R; in.held &= ~B_R; }
     if (st == REACH) {   // the spring: she closes the gap, then pulls them back onto her
         in.lx = in.ly = 0; in.held = 0; in.pressed = 0; const float ax = p->x - P.x, az = p->z - P.z, d = sqrtf(ax * ax + az * az) + 1e-3f; P.h = wrapAngle(P.h + wrapAngle(atan2f(ax, az) - P.h) * clampf(22 * dt, 0, 1));
@@ -142,7 +142,7 @@ bool soak(Ped &p, float dmg) { (void)dmg; return p.state == PED_HELD; }
 float gripLeft() { return st == NONE ? 1.f : grip; }
 void drawHUD() {
     if (st == NONE) { static float a = 0; const int i = target(); a = approach(a, i >= 0 ? 1.f : 0.f, 0.12f); if (i >= 0 && a > 0.05f) hud::drawPrompt(SCREEN_W / 2, SCREEN_H - 118, "TRIANGLE: GRAB", 2.2f, (uint8_t)(255 * a)); return; }
-    if (st == SLEEP) return; const bool gun = weapons::inv.cur != weapons::W_FISTS; const float w = 210, x = SCREEN_W / 2 + 36 - w / 2, y = SCREEN_H - 142; const RGB c = grip > 0.5f ? rgb(120, 220, 120) : grip > 0.25f ? rgb(255, 200, 70) : rgb(255, 84, 70);
+    if (st == SLEEP) return; const bool gun = weapons::isGun(weapons::inv.cur); const float w = 210, x = SCREEN_W / 2 + 36 - w / 2, y = SCREEN_H - 142; const RGB c = grip > 0.5f ? rgb(120, 220, 120) : grip > 0.25f ? rgb(255, 200, 70) : rgb(255, 84, 70);
     const float sh = grip < 0.3f ? sinf(T * 60) * 2.5f : 0; rect2D(x - 3 + sh, y - 3, w + 6, 15, hud::INK); rect2D(x + sh, y, w * clampf(grip, 0, 1), 9, c);
     hud::drawPrompt(SCREEN_W / 2 + 36, y + 22, gun ? "TRIANGLE: SLEEP   SQUARE: POCKETS   L: SHOVE   R: SHOOT   O: LET GO" : "TRIANGLE: SLEEP   SQUARE: POCKETS   R: SHOVE   O: LET GO", 1.62f, 255);
 }

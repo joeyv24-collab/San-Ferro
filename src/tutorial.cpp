@@ -1,6 +1,7 @@
 // First night in San Ferro: a card in the corner that teaches one thing at a time, by doing it. Steps tick off whenever you do
 // them, in any order. Hold SELECT to skip the lot. Saved with the game, so it only happens once.
 #include "game.h"
+#include "act.h"
 #include "hud.h"
 #include "audio.h"
 #include <stdio.h>
@@ -46,6 +47,7 @@ void update(const Input &in, float dt) {
 }
 static float kwOf(const char *k) { return textWidth(k, 1.6f) + 12; }
 void draw() {
+    if (pit::on()) return;
     if (shown < 0 || (finished() && doneT <= 0) || showT < 1.5f || !playing() || rob::active() || guide::on()) return;
     Step s = S[shown]; static const uint32_t JOB[N] = {B_CROSS, B_CIRCLE, B_SQUARE, B_TRIANGLE, B_CROSS, 0, 0, 0}; if (JOB[shown]) s.key = controls::label(JOB[shown], shown == 4);
     bool ok = (mask >> shown) & 1; float k = clampf(inT / 0.25f, 0, 1); k = 1 - (1 - k) * (1 - k);

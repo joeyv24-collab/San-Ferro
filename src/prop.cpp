@@ -1,5 +1,6 @@
 // Safehouses, garages, Pay 'n' Spray (respray / register / sell), the car
 // dealership, personal (registered) vehicles, and save/load.
+#include "web.h"
 #include "game.h"
 #include "world.h"
 #include "citymap.h"
@@ -56,15 +57,15 @@ void init() {
     }
     { float x = 3400, z = 2450; city::remap(x, z); if (!world::nearestCell(x, z, world::C_WALK, 260, dealershipX, dealershipZ)) { dealershipX = x; dealershipZ = z; } }
 }
-int slots() { int n = 0; for (auto &h : houses) if (h.owned && h.garage) n += 2; return n; }
+int slots() { int n = 0; for (auto &h : houses) if (h.owned && h.garage) n += 2; return n + 2 * web::bays; }
 int freeSlots() { return slots() - (int)pvs.size(); }
 static bool near(float ax, float az, float bx, float bz, float r) { return (ax - bx) * (ax - bx) + (az - bz) * (az - bz) < r * r; }
 int atHouse(float x, float z) { for (size_t i = 0; i < houses.size(); i++) if (near(x, z, houses[i].x, houses[i].z, 2.2f)) return (int)i; return -1; }
 int atGarage(float x, float z) { for (size_t i = 0; i < houses.size(); i++) if (houses[i].owned && houses[i].garage && near(x, z, houses[i].gx, houses[i].gz, 4.5f)) return (int)i; return -1; }
 int atSpray(float x, float z) { for (size_t i = 0; i < sprays.size(); i++) if (near(x, z, sprays[i].x, sprays[i].z, 6.f)) return (int)i; return -1; }
 bool atDealership(float x, float z) { return near(x, z, dealershipX, dealershipZ, 2.2f); }
-int registerCost(int t) { static const int c[] = {800, 700, 2500, 1000, 0, 1500, 1300, 500, 900}; return c[t]; }
-int sellValue(int t) { static const int c[] = {450, 350, 1800, 600, 0, 900, 750, 300, 550}; return c[t]; }
+int registerCost(int t) { static const int c[] = {800, 700, 2500, 1000, 0, 1500, 1300, 500, 900, 0, 0, 0, 1800, 1600, 400, 2200, 900, 6000}; return c[t]; }
+int sellValue(int t) { static const int c[] = {450, 350, 1800, 600, 0, 900, 750, 300, 550, 0, 0, 0, 1300, 1150, 250, 1600, 650, 4200}; return c[t]; }
 int lastHouse() { return lastH; }
 
 void spawnPV(int i, float x, float z, float h) {
@@ -174,7 +175,7 @@ static std::vector<uint8_t> pack(int h) {
     for (int g = 0; g < 6; g++) w.put(econ::stash[g]);
     w.put(econ::bagCap);
     for (int c = 0; c < econ::CREW; c++) w.bags(econ::carry[c]);
-    for (int i = 0; i < weapons::NW; i++) w.put(weapons::inv.ammo[i]);
+    for (int i = 0; i < 4; i++) w.put(weapons::inv.ammo[i]);   // the four there were to begin with; the rest go at the end (arms::save)
     w.put(weapons::inv.cur);
     for (int i = 0; i < econ::NCAMS; i++) w.put((uint8_t)econ::camDead[i]);
     w.put((int)econ::dealers.size()); for (auto &d : econ::dealers) w.put((uint8_t)d.found);
@@ -190,6 +191,7 @@ static std::vector<uint8_t> pack(int h) {
     w.put((uint32_t)(0x54550000u | (tutorial::mask & 0xffu)));   // first-night tutorial
     w.put((uint32_t)0x32444f47); auto more = [&](const std::vector<Bag> &v) { for (auto &b : v) for (int g = 6; g < econ::NGOODS; g++) w.put(b.goods[g]); };   // "GOD2": the home-made goods of the stash and every bag, in save order
     for (int g = 6; g < econ::NGOODS; g++) w.put(econ::stash[g]); for (auto &v : pvs) more(v.trunk); for (int c = 0; c < econ::CREW; c++) more(econ::carry[c]);
+    arms::save(w.d); web::save(w.d);
     return w.d;
 }
 // Stuck on the end of every save: what it says on the box, so the save menu needn't open it. Older games just don't look this far.
@@ -251,7 +253,7 @@ bool load(int slot) {
     int cap = r.get<int>();
     std::vector<Bag> cr[econ::CREW]; for (int c = 0; c < econ::CREW; c++) cr[c] = r.bags();
     int whoLoaded = 0;
-    int am[weapons::NW]; for (int i = 0; i < weapons::NW; i++) am[i] = r.get<int>();
+    int am[4]; for (int i = 0; i < 4; i++) am[i] = r.get<int>();
     int cw = r.get<int>();
     bool cams[econ::NCAMS]; for (int i = 0; i < econ::NCAMS; i++) cams[i] = r.get<uint8_t>();
     int nd = r.get<int>(); std::vector<uint8_t> fd; for (int i = 0; i < nd && i < 256; i++) fd.push_back(r.get<uint8_t>());
@@ -279,7 +281,7 @@ bool load(int slot) {
     memcpy(econ::stash, st, sizeof st); econ::bagCap = cap > 0 ? cap : 25;
     for (int c = 0; c < econ::CREW; c++) econ::carry[c] = cr[c];
     econ::who = whoLoaded;
-    memcpy(weapons::inv.ammo, am, sizeof am); weapons::inv.cur = cw;
+    memcpy(weapons::inv.ammo, am, sizeof am); weapons::inv.cur = cw >= 0 && cw < weapons::NW ? cw : 0; arms::load(r.p, r.e); web::load(r.p, r.e);
     for (int i = 0; i < econ::NCAMS; i++) econ::camDead[i] = cams[i];
     for (size_t i = 0; i < econ::dealers.size() && i < fd.size(); i++) econ::dealers[i].found = fd[i];
     soldToday = sT; soldDay = sD;

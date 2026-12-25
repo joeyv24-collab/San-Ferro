@@ -8,7 +8,7 @@ enum { HIPS, CHEST, HEAD, UAL, FAL, HAL, UAR, FAR_, HAR, THL, SHL, FTL, THR, SHR
 struct Pose { Quat q[NB]; V3 o[NB]; };
 enum Clip { C_WALKM, C_WALKF, C_WALKS, C_WALKH, C_WALKO, C_WALKD, C_JOG, C_RUN, C_PANIC, C_IDLEM, C_IDLEF, C_IDLEO, C_IDLEHIP, C_IDLEPHOTO, C_PHONE, C_TEXT, C_TALKA, C_TALKB, C_LISTEN, C_LAUGH, C_BROLLY, C_CARRY, C_HOLD, C_TUCK,
             C_COWER, C_HANDSUP, C_DUCK, C_DANCE, C_WAVE, C_SIT, C_PISTOL, C_GUARD, C_PUNCHL, C_PUNCHR, C_HITF, C_HITB, C_FALLB, C_FALLF, C_GETUPB, C_GETUPF, C_DEATH, C_CROUCH,
-            C_STEPTURN, C_JOGSTOP, C_CARIN, C_CAROUT, C_CARINR, C_CAROUTR, C_HELD, C_GRABBED, C_LIMP, C_STAGGER, NCLIP };
+            C_STEPTURN, C_JOGSTOP, C_CARIN, C_CAROUT, C_CARINR, C_CAROUTR, C_HELD, C_GRABBED, C_LIMP, C_STAGGER, C_BATHOLD, C_BATSW, C_HURL, C_SHIELD, C_BASH, NCLIP };
 enum Kind { CIV, COP, SWAT, FIB, ARMY, GANG, CLERK, BANKER };
 enum Mask { M_ALL, M_UPPER, M_ARMR, M_ARML, M_ARMS };
 struct Memo { Pose last, prev; Carry<NB> carry; float dt0 = 0, ph = 0, upW = 0, t = 0, sp = 0, h = 0, yaw = 0, roll = 0, tilt = 0, ranT = 0, stopT = 9, stepW = 0; int clip = -1, up = -1, upWas = -1; bool has = false; };   // what somebody was just doing, so the next thing flows out of it

@@ -5,7 +5,7 @@
 #include <algorithm>
 
 namespace fx {
-enum { SMOKE, FIRE, FLASH, DEBRIS, BLOOD, SPARK, DUST, WATER, STEAM, CASING, SHOCK };
+enum { SMOKE, FIRE, FLASH, DEBRIS, BLOOD, SPARK, DUST, WATER, STEAM, CASING, SHOCK, JET };
 struct Part { V3 p, v; float life, max, size; int type; };
 static std::vector<Part> parts;
 static GLuint tex;
@@ -28,6 +28,7 @@ void fire(V3 p, float s) {
     if (parts.size() > 600) return;
     parts.push_back({{p.x + (rnd() - 0.5f) * s, p.y, p.z + (rnd() - 0.5f) * s}, {0, 3 + rnd() * 2, 0}, 0.5f, 0.5f, s * (0.6f + rnd() * 0.5f), FIRE});
 }
+void jet(V3 p, V3 v, float life) { if (parts.size() > 620) return; parts.push_back({p, v, life, life, 0.45f, JET}); }
 void explosion(V3 p) {
     audio::explosion(p.x, p.z);
     parts.push_back({p, {0, 0, 0}, 0.35f, 0.35f, 16, FLASH});
@@ -49,18 +50,19 @@ void explosion(V3 p) {
     scorch(p.x, p.z, 3.5f);
 }
 // ---- scorch marks: dark blotches left by explosions, fading over two minutes
-struct Scorch { float x, z, r, t; };
-static Scorch scorches[24]; static int scorchHead;
-void scorch(float x, float z, float r) { scorches[scorchHead] = {x, z, r, 120}; scorchHead = (scorchHead + 1) % 24; }
+struct Scorch { float x, z, r, t; bool red; };
+static Scorch scorches[40]; static int scorchHead;
+void scorch(float x, float z, float r) { scorches[scorchHead] = {x, z, r, 120, false}; scorchHead = (scorchHead + 1) % 40; }
+void splat(float x, float z, float r) { scorches[scorchHead] = {x, z, r, 45, true}; scorchHead = (scorchHead + 1) % 40; }
 void drawScorches() {
     static VtxVec v; v.clear();
     for (auto &s : scorches) {
         if (s.t <= 0) continue;
         float dx = s.x - P.x, dz = s.z - P.z; if (dx * dx + dz * dz > 150 * 150) continue;
-        uint8_t a = (uint8_t)(200 * clampf(s.t / 30.f, 0, 1));
-        float y = world::height(s.x, s.z) + 0.16f, r = s.r;
-        Vtx q[6] = {{s.x-r,y,s.z-r,0,0,15,12,10,a},{s.x+r,y,s.z-r,1,0,15,12,10,a},{s.x+r,y,s.z+r,1,1,15,12,10,a},
-                    {s.x-r,y,s.z-r,0,0,15,12,10,a},{s.x+r,y,s.z+r,1,1,15,12,10,a},{s.x-r,y,s.z+r,0,1,15,12,10,a}};
+        uint8_t a = (uint8_t)((s.red ? 225 : 200) * clampf(s.t / (s.red ? 12.f : 30.f), 0, 1)); const uint8_t c0 = s.red ? 128 : 15, c1 = s.red ? 10 : 12, c2 = s.red ? 18 : 10;
+        float y = world::height(s.x, s.z) + 0.16f, r = s.r * (s.red ? 0.55f + 0.45f * clampf((45 - s.t) * 2.5f, 0, 1) : 1);
+        Vtx q[6] = {{s.x-r,y,s.z-r,0,0,c0,c1,c2,a},{s.x+r,y,s.z-r,1,0,c0,c1,c2,a},{s.x+r,y,s.z+r,1,1,c0,c1,c2,a},
+                    {s.x-r,y,s.z-r,0,0,c0,c1,c2,a},{s.x+r,y,s.z+r,1,1,c0,c1,c2,a},{s.x-r,y,s.z+r,0,1,c0,c1,c2,a}};
         v.insert(v.end(), q, q + 6);
     }
     if (v.empty()) return;
@@ -78,6 +80,9 @@ void casing(V3 p, float h, bool mag) {
 }
 GLuint texture() { return tex; }
 void blood(V3 p) { for (int i = 0; i < 5; i++) parts.push_back({p, {(rnd() - .5f) * 4, rnd() * 3, (rnd() - .5f) * 4}, 0.45f, 0.45f, 0.5f + rnd() * 0.4f, BLOOD}); }
+void gore(V3 p, float dx, float dz) {
+    if (parts.size() > 620) return; for (int i = 0; i < 9; i++) { const float s = 3 + rnd() * 7, w = (rnd() - .5f) * 3.4f; parts.push_back({p, {dx * s + dz * w, 1.2f + rnd() * 3.4f, dz * s - dx * w}, 0.5f, 0.5f, 0.28f + rnd() * 0.42f, BLOOD}); }
+}
 void sparks(V3 p) { for (int i = 0; i < 4; i++) parts.push_back({p, {(rnd() - .5f) * 8, rnd() * 5, (rnd() - .5f) * 8}, 0.2f, 0.2f, 0.25f, SPARK}); }
 void dust(V3 p) { if (parts.size() < 600) parts.push_back({p, {(rnd() - .5f), 1.2f + rnd(), (rnd() - .5f)}, 1.1f, 1.1f, 0.9f + rnd() * 0.5f, DUST}); }
 void water(V3 p, V3 v) { if (parts.size() < 700) parts.push_back({p, v, 0.9f, 0.9f, 0.55f + rnd() * 0.35f, WATER}); }
@@ -109,6 +114,7 @@ void update(float dt) {
         if (p.type == SMOKE || p.type == DUST) { p.v = p.v * (1 - 0.8f * dt); p.size += dt * 1.6f; }
         if (p.type == BLOOD || p.type == SPARK) p.v.y -= 12 * dt;
         if (p.type == FIRE) p.v.y += 2 * dt;
+        if (p.type == JET) { p.size += dt * 4.4f; p.v = p.v * (1 - 1.1f * dt); p.v.y += 3 * dt; const float g = world::height(p.p.x, p.p.z) + 0.3f; if (p.p.y < g) { p.p.y = g; p.v.y = 0; } }
         if (p.type == STEAM) { p.v = p.v * (1 - 0.6f * dt); p.size += dt * 2.2f; }
         if (p.type == WATER) {
             p.v.y -= 16 * dt; p.size += dt * 0.8f;
@@ -152,6 +158,7 @@ void draw(V3 r, V3 u) {
         else if (p.type == WATER) quad(sm, p.p, p.size, r, u, rgb(190, 225, 255), (uint8_t)(200 * k));
         else if (p.type == STEAM) quad(sm, p.p, p.size, r, u, rgb(235, 235, 240), (uint8_t)(120 * k));
         else if (p.type == SPARK) quad(fi, p.p, p.size, r, u, rgb(255, 230, 140), 255);
+        else if (p.type == JET) quad(fi, p.p, p.size, r, u, k > 0.6f ? mix(rgb(255, 190, 80), rgb(190, 220, 255), (k - 0.6f) * 2.5f) : mix(rgb(220, 60, 16), rgb(255, 190, 80), k / 0.6f), (uint8_t)(210 * std::min(1.f, k * 2.2f)));
         else if (p.type == FIRE) {
             quad(fi, p.p, p.size, r, u, mix(rgb(255, 90, 20), rgb(255, 220, 120), k), (uint8_t)(230 * k));
             if (((size_t)&p / sizeof(Part)) % 3 == 0) { V3 g = {p.p.x, world::height(p.p.x, p.p.z) + 0.2f, p.p.z}; quad(fi, g, 3.5f, {1, 0, 0}, {0, 0, 1}, rgb(255, 110, 30), (uint8_t)(60 * k)); }   // firelight on the ground

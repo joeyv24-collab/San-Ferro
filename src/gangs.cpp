@@ -155,7 +155,7 @@ static void spawnGuards(int i) {
     int n = 4 + std::min(2, opsCleared / 2);
     for (int k = 0; k < n; k++) {
         V3 p = h.L.at(POS[k][0], POS[k][1]);
-        int w = k == 4 ? weapons::W_SHOTGUN : (k == 1 && opsCleared >= 2) ? weapons::W_SMG : weapons::W_PISTOL;
+        int w = k == 4 ? weapons::W_SHOTGUN : k == 2 ? weapons::W_BAT : (k == 1 && opsCleared >= 2) ? weapons::W_SMG : weapons::W_PISTOL;
         Ped &q = peds::spawnGang(p.x, p.z, h.gang, w); q.post = 100 + i; q.y = h.L.floorY; q.hp = 70;
     }
     for (int k = 0; k < 2; k++) {   // two on the door
@@ -173,9 +173,10 @@ static void spawnWave() {
     for (int k = 0; k < n; k++) {
         float x, z, a = rnd() * 2 * PI;
         if (!world::nearestCell(P.x + cosf(a) * 45, P.z + sinf(a) * 45, world::C_WALK, 30, x, z)) { x = P.x + cosf(a) * 30; z = P.z + sinf(a) * 30; }
-        int w = wave >= 2 && k % 3 == 0 ? weapons::W_SMG : k % 5 == 4 ? weapons::W_SHOTGUN : weapons::W_PISTOL;
+        int w = wave >= 2 && k % 3 == 0 ? weapons::W_SMG : k % 5 == 4 ? weapons::W_SHOTGUN : k % 3 == 1 ? weapons::W_BAT : weapons::W_PISTOL;
         Ped &q = peds::spawnGang(x, z, warGang, w); q.post = -2; q.alert = true; q.shootT = 1 + rnd() * 2;
     }
+    for (int k = 0; k < std::min(2, wave); k++) if (peds::spawnThrower(P.x, P.z, warGang, 26)) { peds::list.back().post = -2; peds::list.back().alert = true; }   // and somebody's gone up on a roof
     char b[64]; if (wave == 0) snprintf(b, sizeof b, "TURF WAR! %s INCOMING", NAMES[warGang]); else snprintf(b, sizeof b, "WAVE %d INCOMING", wave + 1);
     showPopup(b); shakeCamera(0.2f);
 }
@@ -190,7 +191,7 @@ static void endWar(bool won) {
     warKills[warD] = 0; warD = -1; warGang = -1;
 }
 void onKill(const Ped &p) {
-    if (p.gang < 0 || p.gang >= NGANGS) return;
+    if (p.gang < 0 || p.gang >= NGANGS || pit::on()) return;
     heat[p.gang] = 1;
     // a dead guard may have the safe code on him
     if (p.post >= 100 && p.post - 100 < (int)hides.size()) {
@@ -209,7 +210,7 @@ void onKill(const Ped &p) {
 int turfGang(float x, float z) { int d = world::districtAt(x, z); int g = d >= 0 && d < MAXD ? own[d] : 0; return g >= 0 && g < NGANGS ? g : rand() % NGANGS; }
 int angry() { int n = 0; for (int g = 0; g < NGANGS; g++) n += heat[g] > 0.5f; return n; }
 void calm() { for (float &h : heat) h = std::min(h, 0.35f); }
-void provoke(int g) { if (g >= 0 && g < NGANGS) heat[g] = std::max(heat[g], 0.9f); }
+void provoke(int g) { if (pit::on()) return; if (g >= 0 && g < NGANGS) heat[g] = std::max(heat[g], 0.9f); }
 bool hostile(int g, float x, float z) {
     if (g < 0 || g >= NGANGS) return false;
     if (g == warGang || (attackLive && g == attackGang)) return true;
@@ -239,7 +240,7 @@ void onDeal(int d, int value) {
         for (int k = 0; k < 3; k++) {
             float a = rnd() * 2 * PI, x, z;
             if (!world::nearestCell(P.x + cosf(a) * 28, P.z + sinf(a) * 28, world::C_WALK, 20, x, z)) continue;
-            Ped &q = peds::spawnGang(x, z, g, k == 0 ? weapons::W_SMG : weapons::W_PISTOL); q.alert = true;
+            Ped &q = peds::spawnGang(x, z, g, k == 0 ? weapons::W_SMG : k == 2 ? weapons::W_BAT : weapons::W_PISTOL); q.alert = true;
         }
         char b[64]; snprintf(b, sizeof b, "%s: THIS IS OUR CORNER!", NAMES[g]); showPopup(b);
     }
@@ -310,10 +311,11 @@ static void ambient(float dt) {
         if (world::districtAt(x, z) != d || dist(x, z, P.x, P.z) < 50) continue;
         int n = 2 + rand() % 2;
         for (int k = 0; k < n; k++) {
-            int w = g == CREW_TURF ? weapons::W_PISTOL : rand() % 5 == 0 ? weapons::W_FISTS : rand() % 7 == 0 ? weapons::W_SMG : weapons::W_PISTOL;
+            int w = g == CREW_TURF ? weapons::W_PISTOL : rand() % 7 == 0 ? weapons::W_FISTS : rand() % 4 == 0 ? weapons::W_BAT : rand() % 7 == 0 ? weapons::W_SMG : weapons::W_PISTOL;
             Ped &q = peds::spawnGang(x + (k - 1) * 1.3f, z + ((k & 1) ? 1.f : -0.6f), g, w);
             q.h = atan2f(-(float)(k - 1), 1.f);
         }
+        if (g != CREW_TURF && rand() % 5 < 2) peds::spawnThrower(x, z, g, 16);
         break;
     }
 }
@@ -342,8 +344,9 @@ bool update(float dt, const Input &in) {
             for (int k = 0; k < 7; k++) {
                 float a = rnd() * 2 * PI, x, z;
                 if (!world::nearestCell(P.x + cosf(a) * 40, P.z + sinf(a) * 40, world::C_WALK, 30, x, z)) continue;
-                Ped &q = peds::spawnGang(x, z, attackGang, k % 3 == 0 ? weapons::W_SMG : weapons::W_PISTOL); q.post = -3; q.alert = true;
+                Ped &q = peds::spawnGang(x, z, attackGang, k % 3 == 0 ? weapons::W_SMG : k % 3 == 1 ? weapons::W_BAT : weapons::W_PISTOL); q.post = -3; q.alert = true;
             }
+            if (peds::spawnThrower(P.x, P.z, attackGang, 26)) { peds::list.back().post = -3; peds::list.back().alert = true; }
             showPopup("THEY'RE HERE - DROP THEM ALL");
         }
         if (attackLive) {

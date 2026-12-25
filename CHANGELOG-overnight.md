@@ -298,3 +298,19 @@ Everything in the city that scored 8 or lower got another go.
 229. **Hats and glasses remade.** Curved bills, a rolled beanie cuff, a creased cowboy hat, a crown with points on it, aviators that are actually aviators. They're inked like everything else and the ears stick out of the sides.
 230. Four new tops, four new legs and four new hair colours, including each other's.
 231. Nexa's a stand-in, so the shops don't sell her clothes or dye that wouldn't show. Hats and glasses are fine.
+
+## Christmas Eve, evening: katana, cars and a cat
+
+232. **Running through people with a sword is a sport now.** Tap R while you're moving and she cuts without slowing down. Each one keeps a count going at the top of the screen, it pays when it ends, and it remembers your best.
+233. **Thirteen new weapons.** Magnum, rifle, minigun, launcher, flamethrower, grenades, molotovs. Katana (you start with it; it sends bullets back), bat, machete, chainsaw, 9-iron and a three-day-old sourdough. Every one of them has its own swing, hold and icon.
+234. **People who need handling differently:** riot shields, somebody on a roof with bottles, somebody big with a bat who winds up before he swings.
+235. **WEB**, a new page in the phone. **LEMONLOT** sells cars: it turns round in front of you, you pay, it's parked round the corner with the keys in. **PEW & SONS** sells guns by drone. **SKIPLIST** sells things nobody needs.
+236. **Pew & Sons shops**, five of them, one in each part of town. Walk up to the counter and save the delivery.
+237. **Things to spend money on:** more garage space, a gold sword, a gold-plated car, a campaign donation that makes a star go away, a gold statue of you outside your house, and treats for Kirby.
+238. **Six new cars**, and every car's about a fifth bigger. Rich streets have rich cars in them.
+239. **The Moo Palace**, down in the south. An arena. No guns, waves of people, a pot that grows, and the gate's open between rounds if you want to keep it. Something big turns up every fifth round.
+240. **Kirby.** She's a cat. She goes where you go. She jumps on whoever's having a go at you, takes shields off people, gets people off roofs and doesn't like helicopters. Nothing hurts her. TRIANGLE when it's quiet: pet her.
+241. **Kirby rides in the car with you.** You hold the door and she goes in first. If the police are on you or she's too far off she bolts and finds you later. If the car's about to go up she's out before it does.
+242. **She's got nine lives and lends them.** A little row of paws says how many are left. She gets them back when she's been home for a snack and a nap; she's got her own cat tree there.
+243. **The rest of the map is as good as the good bits.** Parks have things going on in them, the gaps between buildings have yards, sheds, washing and pools, and there are new places to steer by: a castle, a rocket, a giant jar of sourdough starter called Doreen.
+244. **Fixed:** your own marker and the pins going missing at the very top of the big map.

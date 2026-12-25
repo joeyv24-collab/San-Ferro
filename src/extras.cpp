@@ -185,7 +185,7 @@ static void rewardPackage() {
     wallet::earn(100);
     if (n == 10) { econ::bagCap += 5; snprintf(b, sizeof b, "10 PACKAGES! BAGS HOLD 5 MORE"); }
     else if (n == 20) { wallet::earn(5000); snprintf(b, sizeof b, "20 PACKAGES! +$5000"); }
-    else if (n == 30) { for (int w = 1; w < weapons::NW; w++) weapons::inv.ammo[w] += 120; snprintf(b, sizeof b, "30 PACKAGES! AMMO RESUPPLY"); }
+    else if (n == 30) { for (int w = 1; w < weapons::NW; w++) if (weapons::isGun(w)) weapons::inv.ammo[w] += w == weapons::W_ROCKET ? 5 : 120; else if (weapons::armed(w)) weapons::inv.ammo[w] += 5; snprintf(b, sizeof b, "30 PACKAGES! AMMO RESUPPLY"); }
     else if (n == NPKG) { wallet::earn(25000); snprintf(b, sizeof b, "ALL %d PACKAGES! +$25000", NPKG); }
     else snprintf(b, sizeof b, "HIDDEN PACKAGE %d/%d  +$100", n, NPKG);
     showPopup(b);
@@ -197,7 +197,7 @@ struct Rampage { float x, z; int weapon, goal; bool done; };
 static std::vector<Rampage> rampages; static int rampActive = -1, rampKills = 0; static float rampT = 0;
 static void genRampages() {
     Rng g{0x5CA1};
-    static const int W[] = {weapons::W_SMG, weapons::W_SHOTGUN, weapons::W_PISTOL, weapons::W_FISTS};
+    static const int W[] = {weapons::W_SMG, weapons::W_SHOTGUN, weapons::W_PISTOL, weapons::W_KATANA};
     for (int tries = 0; tries < 40000 && (int)rampages.size() < NRAMP; tries++) {
         int cx = 20 + g.i(world::NC - 40), cz = 20 + g.i(world::NC - 40);
         float x = cx * 8 + 4.f, z = cz * 8 + 4.f;
@@ -206,14 +206,14 @@ static void genRampages() {
         bool far = true; for (auto &q : rampages) if (dist(q.x, q.z, x, z) < 380) far = false;
         if (!far) continue;
         int w = W[rampages.size() % 4];
-        rampages.push_back({x, z, w, w == weapons::W_FISTS ? 8 : w == weapons::W_PISTOL ? 10 : 15, false});
+        rampages.push_back({x, z, w, w == weapons::W_KATANA ? 18 : w == weapons::W_PISTOL ? 10 : 15, false});
     }
 }
 void onKill(float x, float z) { if (rampActive >= 0 && dist(x, z, P.x, P.z) < 120) rampKills++; }
 static void startRampage(int i) {
     Rampage &r = rampages[i];
     rampActive = i; rampKills = 0; rampT = 60;
-    if (r.weapon != weapons::W_FISTS) { weapons::inv.ammo[r.weapon] += r.weapon == weapons::W_SHOTGUN ? 40 : 200; }
+    if (r.weapon == weapons::W_KATANA) weapons::inv.ammo[r.weapon] = 1; else { weapons::inv.ammo[r.weapon] += r.weapon == weapons::W_SHOTGUN ? 40 : 200; }
     weapons::inv.cur = r.weapon;
     char b[64]; snprintf(b, sizeof b, "RAMPAGE! %d KILLS IN 60 SECONDS - %s ONLY", r.goal, weapons::DEFS[r.weapon].name); showPopup(b);
     shakeCamera(0.3f);
@@ -375,7 +375,7 @@ static void raceMenu(int c) {
 
 // ---------------------------------------------------------------- update / interface
 void init() { genRamps(); handRamps(); buildRampGrid(); genDumpsters(); genPackages(); genRampages(); genRaces(); }
-bool busy() { return raceOn >= 0 || rampActive >= 0; }
+bool busy() { return raceOn >= 0 || rampActive >= 0 || pit::on(); }
 bool digging() { return diving >= 0; }
 bool update(float dt, const Input &in) {
     bool used = false;

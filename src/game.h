@@ -44,7 +44,7 @@ extern int g_quality;   // 0 = full, 1/2 = auto-reduced when the frame rate sags
 extern float crewDrawScale;
 void debugTeleport(float x, float z);   // test harness: tp with streaming
 void debugEnterCar(int idx);
-void shakeCamera(float amount);
+void shakeCamera(float amount); void hitPause(float seconds);   // the world holds still for a blink
 Car *carById(uint32_t id);
 int addCar(const Car &c);         // returns index, assigns id
 void removeCar(int i);
@@ -75,6 +75,8 @@ struct Ped {
     float hearT = 0, hearX = 0, hearZ = 0;   // somebody went psst
     float callT = 0, callStars = 0, callAdd = 0, callX = 0, callZ = 0, aimHold = 0;
     uint8_t unit = 0;   // cops: 0 LCPD, 1 NOOSE, 2 FIB, 3 army (CTW's ladder)
+    float fireT = 0; uint8_t burnBy = 0; int cutId = 0;   // on fire, and whose fault that is; the last swing that reached them
+    float big = 1; uint8_t foe = 0; float shieldT = 0, hurlT = 0, roofY = 0;   // 1 a runner with a bat, 2 behind a shield (shieldT: it's down for that long), 3 up on a roof with a crate of bottles
     uint8_t ev = 0;     // 1: the purse snatcher (events.cpp): never stops running from you
     float hs = 1e9f;    // drawn heading: eases toward h so snap turns read as a turn
     float downT = 0, punchT = 9, air = 0, headTurn = 0; uint8_t fall = 0, punchN = 0;   // how long they've been down, which way they went (0 back, 1 front, 2 shot), last swing
@@ -92,7 +94,7 @@ void personShadow(VtxVec &v, float x, float z, float h, float tall, bool lying, 
 void ejectDriver(const Car &c, bool cop);    // carjacking: driver hops out
 void flung(float x, float z, float vx, float vz);
 void spawnCops(Car &c, int n);
-void shove(Ped &p, float dx, float dz);      // both hands in the back: flat on their face, and into whoever's in the way
+void flingPed(Ped &p, float vx, float vz, float up, bool dead); void shove(Ped &p, float dx, float dz);      // both hands in the back: flat on their face, and into whoever's in the way
 void toSleep(Ped &p);                         // out cold for a good while
 void scare(float x, float z, float r);       // nearby peds run away
 bool reportCrime(float x, float z, float stars, float add);   // a civilian who saw it pulls out their phone (stop them and it never gets called in)
@@ -105,13 +107,15 @@ bool subdue(float x, float z);             // a partner floors a civilian brawle
 enum { HIT_NONE, HIT_JAB, HIT_FLOOR, HIT_COUNTER };
 int punch(float x, float z, float h, int kind);   // 0/1 a jab, 2 the big one, 3 at a run. Returns HIT_*
 int punchTarget(float x, float z, float h, bool steer, float reach);   // who you'd mean, or -1
+struct Blow { float reach, arc, dmg, fling, up, side; bool sharp, heavy; int id; };   // half the sweep; what it does; which way the edge was going (+ her left); id: nobody gets the same swing twice
+struct Hurt { int n = 0, dead = 0, floored = 0, blocked = 0; }; Hurt hack(float x, float z, float h, const Blow &b); bool blocks(const Ped &p, float dx, float dz); void burn(float x, float z, float r, float secs, int by);
 void clearCops();
 void build();   // poses the crowd; draw() puts it on the screen
 void drawFixture(float x, float z, float h, uint32_t look, float lie = 0, bool handsUp = false, int kind = 0, int act = -1);
 void hose(float x, float z, float h, float range);   // fire-engine water knocks people over
 bool nearestCop(float x, float z, float r, float &cx, float &cz);
 Ped &spawnThief(float x, float z);
-Ped &spawnGang(float x, float z, int gang, int weapon);   // gangs.cpp hands these out
+bool spawnThrower(float x, float z, int gang, float r); bool rooftop(float x, float z, float r, float &ox, float &oz, float &oy, float &h); Ped &spawnGang(float x, float z, int gang, int weapon);   // gangs.cpp hands these out
 }
 // ------------------------------------------------ traffic
 namespace traffic {
@@ -167,7 +171,7 @@ void updateAir(float dt);                    // chopper (4+ stars) and roadblock
 void drawAir(float t, float night);
 void shotAt(float x, float z, float h, float range, float dmg);
 bool heliOn();
-bool heliBlip(float &x, float &z);
+bool heliBlip(float &x, float &z); bool heliAt(float &x, float &y, float &z); void clawHeli();
 // GTA 6 police memory: what they've got on you (icons under the stars) + a heat zone that lingers after you lose them
 enum { ID_LOOK, ID_CAR, ID_PARTNER, ID_FACE, NIDS };
 bool idMatch(int k);                         // that icon is lit: you still match what they have
@@ -189,12 +193,16 @@ void chaseTarget(const Car &c, float &tx, float &tz, bool &live);   // where a p
 }
 // ------------------------------------------------ weapons
 namespace weapons {
-enum { W_FISTS, W_PISTOL, W_SMG, W_SHOTGUN, NW, PICK_HEALTH = 9 };
+enum { W_FISTS, W_PISTOL, W_SMG, W_SHOTGUN,   // these four are where old saves think they are
+       W_MAGNUM, W_RIFLE, W_MINIGUN, W_ROCKET, W_FLAME, W_GRENADE, W_MOLOTOV, W_KATANA, W_BAT, W_MACHETE, W_SAW, W_GOLF, W_BREAD, NW, PICK_HEALTH = 99 };
+enum { K_FIST, K_GUN, K_THROW, K_BLADE };     // what you do with it. A blade is anything you swing; its ammo is 1: you've got it
+extern const uint8_t KIND[NW], ORDER[NW]; inline int kind(int w) { return KIND[w]; } inline bool isGun(int w) { return KIND[w] == K_GUN; } inline bool armed(int w) { return KIND[w] == K_GUN || KIND[w] == K_THROW; }   // ORDER: the way they go round when you flick through them
+bool heavy(int w);         // takes both hands
 enum { BY_PLAYER, BY_COP };
 struct Def { const char *name; float dmg, rate, spread, range; int pellets, pickupAmmo; bool autoFire; RGB col; };
 extern const Def DEFS[NW];
 // ammo is everything you've got for a gun; mag is how much of that is in it (-1: nobody's looked yet, so it's full). Only ammo goes in the save
-struct Inventory { int cur = W_PISTOL; int ammo[NW] = {0, 48, 0, 0}; float cool = 0; int mag[NW] = {0, -1, -1, -1}, had[NW] = {0, 0, 0, 0}; int reW = 0, reK = 0; float reT = 0, wait = 0, clipT = 0; };
+struct Inventory { int cur = W_PISTOL; int ammo[NW], mag[NW], had[NW]; Inventory() { for (int i = 0; i < NW; i++) { ammo[i] = had[i] = 0; mag[i] = -1; } ammo[W_PISTOL] = 48; ammo[W_KATANA] = 1; } float cool = 0; int reW = 0, reK = 0; float reT = 0, wait = 0, clipT = 0; };
 int magSize(int w);
 bool trigger(bool want);   // the player's finger: true if this one goes off. An empty gun reloads itself
 void spent();              // ...and it did
@@ -213,6 +221,18 @@ void draw();
 void spawnPickup(float x, float z, int type, int amount, uint32_t key);
 void drawPickups(float t);
 void reset();
+}
+// ------------------------------------------------ everything you swing or throw, and what burns afterwards (arms.cpp)
+namespace arms {
+void melee(const Input &in, float dt, bool down, bool rolling, float mag, float want, bool steer); void lob(const Input &in, float dt, bool down, bool stick, float aimH, float aimMag);
+void update(float dt); void drawWorld(); void hud(); void reset();
+void toss(int w, V3 from, float tx, float tz, int by, float t = 0); void special(int w, float x, float z, float y, float h, int by, uint32_t ignoreCar);   // a bottle or a grenade to there; a rocket or a tongue of flame that way
+void blast(V3 p, float r, float dmg, int by); void ignite(float x, float z, float r, float secs, int by); bool burning(float x, float z, float r);
+bool swat(float x, float z, float r, bool go);   // send back anything thrown at you that's about to arrive
+bool parry(float x, float z);          // a bullet on its way to you from there: did it meet the sword?
+bool ready();                          // still squared up from the last swing
+bool sawing(); int side(); float topSpeed(float want); int spree(); int bestSpree(); void onDown(float x, float z);   // side: which way the last swing went
+void save(std::vector<uint8_t> &d); void load(const uint8_t *&p, const uint8_t *e); bool debug(const char *s);
 }
 // ------------------------------------------------ goods economy (CTW dealing, with goods)
 namespace econ {
@@ -317,7 +337,7 @@ bool debug(const char *s);
 // ------------------------------------------------ menus + PDA
 namespace ui {
 bool active(); bool covers(); void mapList();
-void openPDA(); void setTab(int t);
+void openPDA(); void setTab(int t); void openWeb(int site, bool counter);   // straight to a page of the phone's browser; counter: you're in the shop itself
 void openHouse(int h);
 void openBuyHouse(int h);
 void openGarage(int h);
@@ -462,13 +482,13 @@ int page();   // 0 none, 1 weapons, 2 crew, 3 radio
 void openWeapons(); void openCrew(); void openRadio(); extern int used;   // bit 0: picked something on the weapon wheel, bit 1: the crew wheel
 void update(const Input &in, float realDt);
 void draw(float realDt);
-void weaponIcon(int w, float x, float y, float s, uint8_t a);
+void weaponIcon(int w, float x, float y, float s, uint8_t a, bool plain = false);   // plain: dark, for a light background
 }
 namespace crew {
 extern bool stripUp;                    // the crew strip is on screen (prompts sit above it)
 void init();
 bool update(float dt, const Input &in, bool squareFree);   // true if it used this frame's square/triangle
-enum { IC_NONE, IC_SWITCH, IC_FOLLOW, IC_WAIT, IC_CALL, IC_WHEEL, IC_CAR, IC_FAST, IC_LOOT, IC_HOLD, IC_SPLIT, IC_ATTACK, IC_BAG, IC_FIST, IC_PISTOL, IC_SMG, IC_SHOTGUN, IC_MASK, IC_HAT };
+enum { IC_NONE, IC_SWITCH, IC_FOLLOW, IC_WAIT, IC_CALL, IC_WHEEL, IC_CAR, IC_FAST, IC_LOOT, IC_HOLD, IC_SPLIT, IC_ATTACK, IC_BAG, IC_FIST, IC_PISTOL, IC_SMG, IC_SHOTGUN, IC_MASK, IC_HAT, IC_W0 = 40 };   // IC_W0 + weapons::W_*: every weapon
 struct WheelSlot { const char *name, *text; int op, icon; bool ok; };
 void wheelSlots(int f, WheelSlot *out8);     // the crew wheel's orders for partner f (econ::CREW = both)
 bool wheelPick(int f, int slot);
@@ -523,7 +543,7 @@ void onKill(float x, float z);
 bool clearZone(float x, float z);                  // world gen: no trees on a ramp's landing
 float rampH(float x, float z);                     // stunt ramps raise the ground (world::height adds this)
 bool canSprint();
-void sprintBoost(float sec); float sprintMul();     // an energy drink: no getting tired, and a bit quicker
+void sprintBoost(float sec); float sprintMul(); void breath(float k);     // an energy drink: no getting tired, and a bit quicker
 bool riding();                                     // on a cable car
 bool frozen();                                     // a stick minigame owns the sticks
 void ride(const Input &in, float dt);
@@ -544,13 +564,13 @@ namespace gas { void shot(float x, float z, float dmg); void rammed(float x, flo
 namespace fx {
 void init();
 void smoke(V3 p, float size);
-void fire(V3 p, float size);
+void fire(V3 p, float size); void jet(V3 p, V3 v, float life);   // a tongue of flame going somewhere
 void explosion(V3 p);
 void update(float dt);
 void draw(V3 camRight, V3 camUp);
 void drawSirens(float t);
 void blood(V3 p);
-void sparks(V3 p);
+void sparks(V3 p); void gore(V3 p, float dx, float dz); void splat(float x, float z, float r);   // what a blade does: a sheet of it that way, and a stain
 void dust(V3 p);
 void muzzle(V3 p);
 void water(V3 p, V3 v);

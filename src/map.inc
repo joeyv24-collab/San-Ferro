@@ -57,6 +57,7 @@ static void drawMap() {
     if (zk != mapK || fabsf(vx - cx) > hx * 2) { vx = cx; vz = cz; } else { vx = lerpf(vx, cx, 0.4f); vz = lerpf(vz, cz, 0.4f); } zk = mapK; viewX = vx; viewZ = vz;
     hud::panel2D(MX - 4, MY - 4, MW + 8, MH + 8, 0, hud::INK, 255); rect2D(MX, MY, MW, MH, rgb(122, 196, 226));
     auto at = [&](float wx, float wz, float &sx, float &sy) { sx = MX + MW / 2 + (wx - vx) * K; sy = MY + MH / 2 + (wz - vz) * K; };
+    auto hold = [&](float &sx, float &sy, float m) { sx = clampf(sx, MX + m, MX + MW - m); sy = clampf(sy, MY + m, MY + MH - m); };   // somewhere right on the edge of the world still gets a whole icon: it leans in from the frame
     auto in = [&](float sx, float sy, float m) { return sx > MX + m && sx < MX + MW - m && sy > MY + m && sy < MY + MH - m; };
     { float x0, y0, x1, y1; at(0, 0, x0, y0); at(world::SIZE, world::SIZE, x1, y1); float cx0 = std::max(x0, MX), cy0 = std::max(y0, MY), cx1 = std::min(x1, MX + MW), cy1 = std::min(y1, MY + MH), u0 = (cx0 - x0) / (x1 - x0), v0 = (cy0 - y0) / (y1 - y0), u1 = (cx1 - x0) / (x1 - x0), v1 = (cy1 - y0) / (y1 - y0);
       glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, world::minimap());
@@ -79,18 +80,18 @@ static void drawMap() {
         at(world::DISTRICTS[d].sx, world::DISTRICTS[d].sz, sx, sy); float w = textWidth(world::DISTRICTS[d].name, 1.7f); if (in(sx - w / 2, sy + 10, 3) && in(sx + w / 2, sy + 24, 3)) text2D(sx - w / 2, sy + 10, world::DISTRICTS[d].name, 1.7f, rgb(255, 255, 255)); }
     static VtxVec IV; auto flush = [&] { if (!B.empty()) drawArrays(B.data(), (int)B.size()); B.clear(); miDraw(IV); }; flush(); const float grow = 0.75f + 0.45f * mapK;
     for (int lay = 2; lay >= 0; lay--) for (int i = 0; i < (int)pins.size(); i++) {   // the important ones on top
-        const Pin &p = pins[i]; if (p.pri != lay || i == mapPin || !shown(p)) continue; at(p.x, p.z, sx, sy); const int ic = miOf(p.ch); const float r = (lay ? ic == MI_SIGHT ? 5.f : 7.5f : 9.f) * grow; if (!in(sx, sy, r + 2)) continue;
+        const Pin &p = pins[i]; if (p.pri != lay || i == mapPin || !shown(p)) continue; at(p.x, p.z, sx, sy); const int ic = miOf(p.ch); const float r = (lay ? ic == MI_SIGHT ? 5.f : 7.5f : 9.f) * grow; if (!in(sx, sy, -1)) continue; hold(sx, sy, r + 3);
         hud::bCircle(B, sx, sy, r + 2, lay ? hud::INK : rgb(255, 255, 255), 255, 14); if (!lay) hud::bCircle(B, sx, sy, r + 0.8f, hud::INK, 255, 14); hud::bCircle(B, sx, sy, r, p.c, 255, 14); 
         if (ic >= 0) miAdd(IV, ic, sx, sy, r * 1.72f, miInk(p.c), 255); else if (*p.ch) { flush(); const float ts = r / 6.5f * 1.25f; text2D(sx - textWidth(p.ch, ts) / 2 + 0.5f, sy - ts * 3.5f, p.ch, ts, hud::INK, 255, 0, false); }
         if (i % 6 == 5) flush();   // near enough in order that neighbours cover each other properly
     }
     flush();
-    { at(P.x, P.z, sx, sy); if (in(sx, sy, 10)) { const float a = P.h, fx = sinf(a), fy = cosf(a); hud::bCircle(B, sx, sy, 11, hud::INK, 255, 16); hud::bCircle(B, sx, sy, 9, rgb(255, 60, 60), 255, 16); hud::bQuad(B, sx + fx * 7, sy + fy * 7, sx - fx * 4 + fy * 5, sy - fy * 4 - fx * 5, sx - fx * 2, sy - fy * 2, sx - fx * 4 - fy * 5, sy - fy * 4 + fx * 5, rgb(255, 255, 255), 255); } }
+    { at(P.x, P.z, sx, sy); if (in(sx, sy, -1)) { hold(sx, sy, 12); const float a = P.h, fx = sinf(a), fy = cosf(a); hud::bCircle(B, sx, sy, 11, hud::INK, 255, 16); hud::bCircle(B, sx, sy, 9, rgb(255, 60, 60), 255, 16); hud::bQuad(B, sx + fx * 7, sy + fy * 7, sx - fx * 4 + fy * 5, sy - fy * 4 - fx * 5, sx - fx * 2, sy - fy * 2, sx - fx * 4 - fy * 5, sy - fy * 4 + fx * 5, rgb(255, 255, 255), 255); } }
     if (!B.empty()) drawArrays(B.data(), (int)B.size()); B.clear();
     // the cursor: a cross on its own, a ring closing round the icon it's on
-    at(mapX, mapZ, sx, sy); static float ring = 0; ring = lerpf(ring, mapPin >= 0 ? 1.f : 0.f, 0.35f);
+    at(mapX, mapZ, sx, sy); hold(sx, sy, 11); static float ring = 0; ring = lerpf(ring, mapPin >= 0 ? 1.f : 0.f, 0.35f);
     if (mapPin >= 0 && mapPin < (int)pins.size()) {
-        const Pin &p = pins[mapPin]; float qx, qy; at(p.x, p.z, qx, qy); const float r = 11, q = 17 + (1 - ring) * 14 + sinf(animT * 6);
+        const Pin &p = pins[mapPin]; float qx, qy; at(p.x, p.z, qx, qy); hold(qx, qy, 17); const float r = 11, q = 17 + (1 - ring) * 14 + sinf(animT * 6);
         for (int k = 0; k < 4; k++) { const float a = animT * 1.2f + k * PI / 2; for (int j = 0; j < 5; j++) { const float a0 = a + j * 0.2f, a1 = a0 + 0.2f; hud::bQuad(B, qx + cosf(a0) * q, qy + sinf(a0) * q, qx + cosf(a1) * q, qy + sinf(a1) * q, qx + cosf(a1) * (q - 4), qy + sinf(a1) * (q - 4), qx + cosf(a0) * (q - 4), qy + sinf(a0) * (q - 4), hud::ORANGE, 255); } }
         hud::bCircle(B, qx, qy, r + 2.5f, rgb(255, 255, 255), 255, 18); hud::bCircle(B, qx, qy, r + 1, hud::INK, 255, 18); hud::bCircle(B, qx, qy, r, p.c, 255, 18); drawArrays(B.data(), (int)B.size()); B.clear(); if (miOf(p.ch) >= 0) { miAdd(IV, miOf(p.ch), qx, qy, 18, miInk(p.c), 255); miDraw(IV); } else if (*p.ch) text2D(qx - textWidth(p.ch, 2.2f) / 2 + 0.5f, qy - 7.7f, p.ch, 2.2f, hud::INK, 255, 0, false);
         const float sz = std::min(1.9f, 1.9f * 250 / textWidth(p.name, 1.9f)), w = textWidth(p.name, sz) + 18, bx = clampf(qx - w / 2, MX + 4, MX + MW - w - 4), by = qy > MY + 60 ? qy - 48 : qy + 26; hud::panel2D(bx, by, w, 22, 5, rgb(26, 21, 18), 240); text2D(bx + 9, by + 5, p.name, sz, rgb(255, 255, 255), 255, 0, false);

@@ -97,6 +97,7 @@ void chaseTarget(const Car &c, float &tx, float &tz, bool &live) {
     tz = lkZ + lkVZ * lead + sinf(a) * rr * ((c.id & 1) ? 1 : 0.5f);
 }
 void crime(float minStars, float add, float x, float z, bool needWitness) {
+    if (pit::on()) return;   // what happens in the Palace
     if (needWitness && !copSees(x, z, 48)) {   // no cop saw it: it's down to whoever did - and they need time to make the call
         peds::reportCrime(x, z, minStars, add);
         return;
@@ -279,7 +280,7 @@ static std::vector<Block> blocks;
 static float blockT = 0;
 static float rnd() { return (rand() & 1023) / 1023.f; }
 
-bool heliOn() { return heli.on; }
+bool heliOn() { return heli.on; } static void heliDown(); bool heliAt(float &x, float &y, float &z) { if (!heli.on) return false; x = heli.x; y = heli.y; z = heli.z; return true; } void clawHeli() { if (heli.on) { fx::sparks({heli.x, heli.y, heli.z}); heliDown(); } }
 static void heliSpawn() {
     float a = rnd() * 2 * PI;
     heli = Heli(); heli.on = true; heli.x = P.x + cosf(a) * 220; heli.z = P.z + sinf(a) * 220; heli.y = P.y + 18;

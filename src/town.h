@@ -8,7 +8,8 @@
 #include <functional>
 namespace town {
 enum Kind { POINTY, CITYHALL, PIERPLAZA, STANDOFF, SISTERS, WIGGLE, PALACE, COOKIE, SPOON, LAKE, BURRITO, LAVALAMP, FOGMACHINE, SANDCASTLE,
-            CANNONS, DRUMS, FORK, NOZZLE, SPILL, SEALIONS, LIVER, PIANO, LIBRARY, PARKLET, ROBOTAXI, SCRAM, PARROTS, RAINBOW, NKINDS };
+            CANNONS, DRUMS, FORK, NOZZLE, SPILL, SEALIONS, LIVER, PIANO, LIBRARY, PARKLET, ROBOTAXI, SCRAM, PARROTS, RAINBOW,
+            MOOPALACE, CASTLE, ROCKET, CROWN, STARTERJAR, GRILL, GUNSHOP, NKINDS };
 struct Site {
     int kind, var; float x, z, y;          // centre; y = the highest ground under it
     float hw, hd;                          // half width (along the front) and half depth

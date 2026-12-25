@@ -53,5 +53,6 @@ int loadedChunks();
 void creekJumps(float &xa, float &xb, float &z0, float &z1);   // the two bridge-out streets over Ferro Creek and its banks
 int vertexCount();
 void setView(float x, float z, float r);   // cull chunks outside this circle
+int localCar(int district, float k);   // 0, or something you'd only see round there. k: 0..1, the dice
 float tallestNear(float x, float z, float r); // highest roof around a point
 }

@@ -7,18 +7,25 @@
 namespace clip {
 enum { IDLE, WALK, JOG, RUN, AIMF, AIMB, AIML, AIMR, RUNSTART, RUNSTOP, PISTOL, SMG, SHOTGUN, PISTOLFIRE, SMGFIRE, SHOTGUNFIRE, DRAW, HOLSTER, GUARD,
        PUNCHL, PUNCHR, PUNCHX, HITF, HITB, FALLB, FALLF, GETUPB, GETUPF, DEATH, CARIN, CAROUT, CARJACK, CARINR, CAROUTR, CARJACKR, SURPRISED, ROLL, CROUCH, SNEAK, PICK, JIM, SMASH, CHOKE,
-       JOGSTOP, PIVOT, STEPTURN, WINDED, GRAB, HOLD, HOLDGUN, SHOVE, FRISK, BARGE, SLIDE, PICKUP, WHISTLE, HAIL, SLEEPER, MASKON, MASKOFF, RELOADP, RELOADM, RELOADS, GUNOUT, SHOUT, JAM, SHAKEOFF, DROPBAG, COUNT };
+       JOGSTOP, PIVOT, STEPTURN, WINDED, GRAB, HOLD, HOLDGUN, SHOVE, FRISK, BARGE, SLIDE, PICKUP, WHISTLE, HAIL, SLEEPER, MASKON, MASKOFF, RELOADP, RELOADM, RELOADS, GUNOUT, SHOUT, JAM, SHAKEOFF, DROPBAG,
+       KATHOLD, KATA, KATB, KATC, KATCARRY, BATCARRY, KATDRAW, BATHOLD, BATA, BATB, BATC, CHOPA, CHOPB, GOLF, SAWHOLD, SAWGO, RIFLE, MAGNUM, MINI, ROCKET, RIFLEFIRE, MAGNUMFIRE, MINIFIRE, ROCKETFIRE, RELOADV, RELOADX, THROWHOLD, THROW, COUNT };
 static const char *NAME[COUNT] = {"Idle", "Walk", "Jog", "Run", "AimF", "AimB", "AimL", "AimR", "RunStart", "RunStop", "Pistol", "Smg", "Shotgun", "PistolFire", "SmgFire",
        "ShotgunFire", "Draw", "Holster", "Guard", "PunchL", "PunchR", "PunchX", "HitF", "HitB", "FallB", "FallF", "GetUpB", "GetUpF", "Death", "CarIn", "CarOut", "CarJack",
-       "CarInR", "CarOutR", "CarJackR", "Surprised", "Roll", "Crouch", "Sneak", "Pick", "Jim", "Smash", "Choke", "JogStop", "Pivot", "StepTurn", "Winded", "Grab", "Hold", "HoldGun", "Shove", "Frisk", "Barge", "Slide", "Pickup", "Whistle", "Hail", "Sleeper", "MaskOn", "MaskOff", "ReloadP", "ReloadM", "ReloadS", "GunOut", "Shout", "Jam", "ShakeOff", "DropBag"};
+       "CarInR", "CarOutR", "CarJackR", "Surprised", "Roll", "Crouch", "Sneak", "Pick", "Jim", "Smash", "Choke", "JogStop", "Pivot", "StepTurn", "Winded", "Grab", "Hold", "HoldGun", "Shove", "Frisk", "Barge", "Slide", "Pickup", "Whistle", "Hail", "Sleeper", "MaskOn", "MaskOff", "ReloadP", "ReloadM", "ReloadS", "GunOut", "Shout", "Jam", "ShakeOff", "DropBag",
+       "KatHold", "KatA", "KatB", "KatC", "KatCarry", "BatCarry", "KatDraw", "BatHold", "BatA", "BatB", "BatC", "ChopA", "ChopB", "Golf", "SawHold", "SawGo", "Rifle", "Magnum", "Mini", "Rocket", "RifleFire", "MagnumFire", "MiniFire", "RocketFire", "ReloadV", "ReloadX", "ThrowHold", "Throw"};
 static int id[COUNT];
 static void init(const Model &m) { for (int i = 0; i < COUNT; i++) id[i] = m.find(NAME[i]); }
+// how each gun is held, fired and filled. In the order of weapons::W_*
+static const uint8_t HOLDW[weapons::NW] = {PISTOL, PISTOL, SMG, SHOTGUN, MAGNUM, RIFLE, MINI, ROCKET, MINI, THROWHOLD, THROWHOLD}, FIREW[weapons::NW] = {PISTOLFIRE, PISTOLFIRE, SMGFIRE, SHOTGUNFIRE, MAGNUMFIRE, RIFLEFIRE, MINIFIRE, ROCKETFIRE, MINI, THROWHOLD, THROWHOLD}, FILLW[weapons::NW] = {RELOADP, RELOADP, RELOADM, RELOADS, RELOADV, RELOADM, RELOADP, RELOADX, RELOADP};
+static inline bool swing(int c) { return (c >= KATA && c <= KATC) || (c >= BATA && c <= GOLF); }
+static inline bool twoHands(int c) { return c == KATHOLD || c == BATHOLD || (c >= KATA && c <= KATC) || (c >= BATA && c <= BATC) || c == GOLF; }
 }
 
 struct AnimIn {
     float x = 0, z = 0, h = 0, speed = 0, idleT = 0;
     float unit = 2;            // world size of one model unit
-    int weapon = 0;            // 0 fists, 1 pistol, 2 smg, 3 shotgun
+    int weapon = 0;            // weapons::W_*
+    int blade = 0; bool guard = false, working = false;   // something to swing in her hand: 1 trails from an arm held out, 2 over the shoulder, 3 a chainsaw. Squared up; the saw's biting
     bool aiming = false, down = false, dead = false, busted = false, stagger = false, crouch = false;
     float downLeft = 0;        // seconds until she's back in control
     float cool = 0;            // weapon cooldown: a jump upward means she just fired
@@ -37,12 +44,18 @@ struct Animator {
     int part = -1; float partT = 0;                                                    // flinch on the move: chest and arms only
     int wasExtra = -1; bool wasAim = false, wasBusted = false;
     float phase = 0, crouchW = 0, sneakPh = 0, moveW = 0, aimW = 0, sprintT = 0, stillT = 1, fireT = 9, drawT = 9, holsterT = 9, guardT = 0, dir = 0, lastCool = 0, lx = 0, lz = 0;
-    int gun = 1, lastRoll = 0, lastPunch = 0, lastHit = 0, lastTurn = 0, lastOne = 0, lastBit = 0; float gunShow = 0, recoil = 0; float reW = 0, reT = 0; int reGun = 1;   // reW: how much of her is busy with a magazine
+    int gun = 1, lastRoll = 0, lastPunch = 0, lastHit = 0, lastTurn = 0, lastOne = 0, lastBit = 0; float gunShow = 0, recoil = 0; float reW = 0, reT = 0; int reGun = 1; float bladeW = 0, bladeK = 0, two = 0, chopT = 9; int bladeS = 1;   // reW: how much of her is busy with a magazine
     float jogT = 0, tired = 0, yawR = 0, lastYaw = 0, stepW = 0, stepPh = 0, holdW = 0, headY = 0, headP = 0; bool wasStill = true; int gunHold = 1;
     V3 vel = {0, 0, 0}, lean = {0, 0, 0}, leanV = {0, 0, 0};   // lean: x to her left, z forward, y shoulders ahead of the hips
 
     float blinkT = 2, hurtT = 9, talkT = 0; V3 hairP = {0, 0, 0}, hairV = {0, 0, 0}; float lastH = 0;
     void cross(float len) { pend = len; }   // from here the old movement only carries over (Carry, model.h)
+    // only the sword arm: the rest of her goes on running
+    uint64_t armMask = 0; size_t armFor = 0;
+    void armR(const Model &M, BonePose &p, const BonePose &b, float w) {
+        if (armFor != M.bones.size()) { armFor = M.bones.size(); armMask = 0; for (size_t i = 0; i < M.bones.size(); i++) { const char *n = M.bones[i].name; if (!strncmp(n, "upper_arm.R", 11) || !strncmp(n, "forearm.R", 9) || !strncmp(n, "hand.R", 6) || !strncmp(n, "shoulder.R", 10)) armMask |= 1ull << i; } }
+        for (size_t i = 0; i < M.bones.size(); i++) if (armMask >> i & 1) { BonePose &q = p; Quat a = q.q[i], c = b.q[i]; const float d = a.x * c.x + a.y * c.y + a.z * c.z + a.w * c.w; if (d < 0) c = {-c.x, -c.y, -c.z, -c.w}; Quat r = {a.x + (c.x - a.x) * w, a.y + (c.y - a.y) * w, a.z + (c.z - a.z) * w, a.w + (c.w - a.w) * w}; const float l = 1 / sqrtf(r.x * r.x + r.y * r.y + r.z * r.z + r.w * r.w); q.q[i] = {r.x * l, r.y * l, r.z * l, r.w * l}; q.o[i] = q.o[i] + (b.o[i] - q.o[i]) * w; }
+    }
     void play(int c, float rate, float blend) { cross(blend); full = c; fullT = 0; fullRate = rate; part = -1; }
     // a cycle's phase is driven by the ground covered, so feet don't skate whatever the speed or leg length
     static void add(const Model &M, BonePose &p, float &sum, int c, float ph, float w) {
@@ -89,8 +102,8 @@ struct Animator {
         }
         if (in.punchN != lastPunch) { lastPunch = in.punchN; play(in.punchKind == 2 ? PUNCHX : in.punchKind == 1 ? PUNCHR : PUNCHL, 1.f, 0.05f); guardT = 1.1f; }
         if (in.rollN != lastRoll) { lastRoll = in.rollN; play(ROLL, 1.05f, 0.05f); }
-        if (in.oneN != lastOne) { lastOne = in.oneN; play(in.oneClip, 1.f, 0.07f); }
-        if (in.bitN != lastBit) { lastBit = in.bitN; part = in.bitClip; partT = 0; }
+        if (in.oneN != lastOne) { lastOne = in.oneN; play(in.oneClip, 1.f, swing(in.oneClip) ? 0.035f : 0.07f); if (swing(in.oneClip)) chopT = 0; }
+        if (in.bitN != lastBit) { lastBit = in.bitN; part = in.bitClip; partT = 0; if (swing(part)) { cross(0.04f); chopT = 0; if (full == RUNSTART || full == PIVOT || swing(full)) full = -1; } }
         if (in.turnN != lastTurn) { lastTurn = in.turnN; if (!lost && !in.aiming && !in.hold && !in.crouch && in.extra < 0 && (full < 0 || full == RUNSTART || full == PIVOT)) { play(PIVOT, 1.f, 0.07f); sprintT = jogT = 0; } }
         if (in.speed > 8.6f) sprintT += dt; else if (in.speed > 6.6f) sprintT = std::max(0.f, sprintT - 2 * dt);
         if (in.speed > 5.f) jogT += dt;
@@ -127,7 +140,9 @@ struct Animator {
             phase += sp * dt / std::max(0.2f, stride) * (in.speed > 4 ? std::max(0.76f, 1 - (in.speed - 4) * 0.045f) : 1.f); phase -= floorf(phase);   // longer strides, not faster ones
             BonePose idle; M.sample(idle, id[IDLE], in.idleT);
             if (guardT > 0 && aimW < 0.5f) { BonePose g; M.sample(g, id[GUARD], in.idleT); M.mix(idle, g, clampf(guardT * 3, 0, 1)); }
-            if (aimW > 0) { BonePose st; M.sample(st, id[PISTOL + gun - 1], in.idleT); M.mix(idle, st, aimW); }
+            if (aimW > 0) { BonePose st; M.sample(st, id[HOLDW[gun]], in.idleT); M.mix(idle, st, aimW); }
+            bladeW = approach(bladeW, in.blade && !in.aiming && !lost && !in.hold && !in.reW && in.extra < 0 ? 1.f : 0.f, 8 * dt); if (in.blade) bladeS = in.blade; bladeK = approach(bladeK, in.blade && in.guard ? 1.f : 0.f, (in.guard ? 12 : 4) * dt);
+            if (bladeW > 0 && bladeS < 3 && bladeK > 0) { BonePose g; M.sample(g, id[bladeS == 2 ? BATHOLD : KATHOLD], in.idleT); M.mix(idle, g, smooth(bladeK) * bladeW * (1 - aimW)); }
             stepW = approach(stepW, in.speed < 0.5f && fabsf(yawR) > 1.1f && in.extra < 0 && !in.crouch ? 1.f : 0.f, (fabsf(yawR) > 1.1f ? 11 : 6) * dt);
             if (stepW > 0.001f) { stepPh += fabsf(yawR) * dt / 1.7f + 0.8f * dt; stepPh -= floorf(stepPh); BonePose st; M.sample(st, id[STEPTURN], stepPh * M.len(id[STEPTURN])); if (aimW > 0.5f || holdW > 0.5f) { BonePose keep = idle; M.mix(st, keep, 1, true); } M.mix(idle, st, smooth(stepW)); }   // feet follow round in little steps
             if (tired > 0.38f && stillT > 0.35f && aimW < 0.1f && holdW < 0.1f && !in.crouch) { BonePose w; M.sample(w, id[WINDED], in.idleT); M.mix(idle, w, smooth((tired - 0.38f) / 0.22f) * smooth((stillT - 0.35f) / 0.4f)); }
@@ -140,11 +155,17 @@ struct Animator {
             }
         }
         if (holdW > 0.001f) { BonePose h; M.sample(h, id[gunHold == 2 ? HOLDGUN : HOLD], in.idleT); M.mix(p, h, smooth(holdW), true); }
+        // ---- the sword arm, or both on the saw
+        if (bladeW > 0.001f) {
+            const float w = smooth(bladeW); BonePose u;
+            if (bladeS == 3) { M.sample(u, id[in.working ? SAWGO : SAWHOLD], in.idleT); M.mix(p, u, w, true); }
+            else { M.sample(u, id[bladeS == 2 ? BATCARRY : KATCARRY], in.idleT); armR(M, p, u, w * (1 - smooth(bladeK) * (1 - smooth(moveW)))); }
+        }
         // ---- the gun arm(s) on top
         fireT += dt; drawT += dt; holsterT += dt; gunShow = 0; recoil = 0;
         if (aimW > 0.001f) {
-            BonePose u; int fc = id[PISTOLFIRE + gun - 1];
-            if (fireT < M.len(fc)) M.sample(u, fc, fireT); else M.sample(u, id[PISTOL + gun - 1], in.idleT);
+            BonePose u; int fc = id[FIREW[gun]];
+            if (fireT < M.len(fc)) M.sample(u, fc, fireT); else M.sample(u, id[HOLDW[gun]], in.idleT);
             float dl = M.len(id[DRAW]) / 1.6f;
             if (in.aiming && drawT < dl) { BonePose d; M.sample(d, id[DRAW], drawT * 1.6f); M.mix(u, d, 1 - smooth((drawT / dl - 0.6f) / 0.4f)); }
             M.mix(p, u, smooth(aimW), true);
@@ -152,27 +173,30 @@ struct Animator {
         }
         float hl = M.len(id[HOLSTER]) / 1.2f;
         if (!in.aiming && holsterT < hl) { BonePose d; M.sample(d, id[HOLSTER], holsterT * 1.2f); M.mix(p, d, 1 - smooth((holsterT / hl - 0.55f) / 0.45f), true); }
+        chopT += dt;
         gunShow = in.hold == 2 ? 1.f : in.aiming ? (drawT < 0.07f ? 0.f : 1.f) : holsterT < 0.22f ? 1.f : 0.f;
+        if (in.blade && !in.hold && in.extra < 0) { gunShow = 1; gun = in.weapon; }
         // ---- changing the magazine: both hands, whatever the legs are up to
         if (in.reW) { reGun = in.reW; reT = in.reT; } else if (reW > 0) reT += dt;
         reW = clampf(reW + dt * (in.reW ? 11.f : -7.f), 0, 1);
-        if (reW > 0.001f) { BonePose r; const int c = id[RELOADP + reGun - 1]; M.sample(r, c, std::min(reT, M.len(c) - 0.002f)); M.mix(p, r, smooth(reW), true); if (reW > 0.3f) { gunShow = 1; gun = reGun; } }
+        if (reW > 0.001f) { BonePose r; const int c = id[FILLW[reGun]]; M.sample(r, c, std::min(reT, M.len(c) - 0.002f)); M.mix(p, r, smooth(reW), true); if (reW > 0.3f) { gunShow = 1; gun = reGun; } }
         // ---- whole-body clips
         if (part >= 0) {
             float L = M.len(id[part]); partT += dt; if (part == GUNOUT && partT > 0.11f && partT < 0.80f) gunShow = 1;
-            if (partT < L) { BonePose d; M.sample(d, id[part], partT); M.mix(p, d, part == HITF || part == HITB ? (1 - smooth(partT / L)) * 0.85f : smooth(partT / 0.07f) * smooth((L - partT) / std::min(0.22f, L * 0.4f)), true); } else part = -1;
+            if (partT < L) { BonePose d; M.sample(d, id[part], partT); M.mix(p, d, swing(part) || part == THROW ? smooth((L - partT) / 0.20f) : part == HITF || part == HITB ? (1 - smooth(partT / L)) * 0.85f : smooth(partT / 0.07f) * smooth((L - partT) / std::min(0.22f, L * 0.4f)), true); } else part = -1;
         }
         if (full >= 0) {
             fullT += dt * fullRate; int a = id[full]; float L = M.len(a);
-            bool hold = lying || floored; bool roll = full == ROLL || full == SLIDE || full == GRAB || full == SHOVE || full == FRISK || full == SLEEPER, run = full == RUNSTOP || full == HITF || full == HITB || full == PUNCHL || full == PUNCHR || full == PUNCHX, stop = full == JOGSTOP && in.speed > 2.6f;
+            bool hold = lying || floored; bool roll = full == ROLL || full == SLIDE || full == GRAB || full == SHOVE || full == FRISK || full == SLEEPER, run = full == RUNSTOP || full == HITF || full == HITB || full == PUNCHL || full == PUNCHR || full == PUNCHX || (swing(full) && fullT > 0.22f), stop = full == JOGSTOP && in.speed > 2.6f;
             if (!hold && (fullT >= L || (run && in.speed > 1.5f && fullT > L * 0.5f) || stop || (in.aiming && !roll && fullT > 0.1f) || in.extra >= 0 || in.busted)) { if (full == RUNSTART || full == PIVOT || full == SLIDE) phase = 0.04f; else if (full == ROLL) phase = 0.0f; cross(full == RUNSTART || full == PIVOT ? 0.08f : 0.13f); full = -1; }
             else M.sample(p, a, fullT);
-            if (hold || roll) gunShow = 0;
+            if (hold || (roll && !(in.blade && full == ROLL))) gunShow = 0;
         }
         if (full < 0) {
             if (in.busted) { M.sample(p, id[SURPRISED], 0.9f); gunShow = 0; }
             else if (in.extra >= 0) { M.sample(p, in.extra, in.extraT); gunShow = 0; }
         }
+        { const int c = full >= 0 ? full : part >= 0 ? part : bladeW > 0.5f && bladeS < 3 && bladeK > 0.4f && moveW < 0.5f ? (bladeS == 2 ? BATHOLD : KATHOLD) : -1; two = approach(two, c >= 0 && twoHands(c) && !(part >= 0 && full < 0 && partT > M.len(id[part]) - 0.10f) ? 1.f : 0.f, 14 * dt); if (swing(c) && twoHands(c)) two = 1; }   // both hands on it? then it points the way they do
         body(M, in, p, dt);
         const int nb = (int)M.bones.size(); if (pend > 0) { carry.start(nb, cur.q, cur.o, prev.q, prev.o, dt0, p.q, p.o, pend); pend = 0; }
         carry.apply(nb, p.q, p.o, dt); if (dt > 1e-4f) { prev = cur; cur = p; dt0 = dt; } expression(M, in, dt, floored); hairSway(M, in, dt, sp); M.set(cur);
@@ -201,8 +225,8 @@ struct Animator {
         else if (lying) { e = 7; m = 12; b = 2; }
         else if (hurtT < 0.4f) { e = 7; m = 12; b = 3; }
         else if (in.busted) { e = 4; m = 9; b = 3; }
-        else if (full == PUNCHL || full == PUNCHR || full == PUNCHX) { e = 5; m = 12; b = 2; }
-        else if (in.aiming) { e = 5; m = fireT < 0.14f ? 12 : 10; b = 2; }
+        else if (full == PUNCHL || full == PUNCHR || full == PUNCHX || chopT < 0.45f || in.working) { e = 5; m = 12; b = 2; }
+        else if (in.aiming || in.guard) { e = 5; m = in.aiming && fireT < 0.14f ? 12 : 10; b = 2; }
         else if (full == ROLL) { e = 7; m = 12; b = 2; }
         else if (full == RUNSTOP) { e = 4; m = 3; b = 5; }
         else if (is("Laugh")) { e = 3; m = 4; }

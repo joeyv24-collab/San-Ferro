@@ -1,6 +1,7 @@
 // The camera's eye for a good view. Next to a landmark you can hold D-PAD LEFT, and the camera pulls out and slides over until the whole thing is
 // in frame, tipping down a little to show it off. Let go and it's back behind you. It never does it by itself: you've got things to do.
 #include "game.h"
+#include "act.h"
 #include "citymap.h"
 #include "town.h"
 #include "world.h"
@@ -58,7 +59,7 @@ void update(float dt, float yaw, float &wantH, bool car, float speed, bool calm,
     if (near_ >= 0 && speed < 3) shownT += dt; float k = clampf((wanted ? 3.f : 4.f) * dt, 0, 1); pitch_ = lerpf(pitch_, tP, k); sx = lerpf(sx, tX, k); sz = lerpf(sz, tZ, k); if (tW > 0) wantH = std::max(wantH, tH);
 }
 const char *prompt() {   // only while you're standing about next to one, and only for a few seconds
-    static char b[72]; if (near_ < 0 || wanted || shownT > 6 || shownT < 0.4f || police::stars() > 0) return 0; const Frame &f = F[near_]; const char *n = 0; float bd = 90 * 90;
+    static char b[72]; if (near_ < 0 || wanted || shownT > 6 || shownT < 0.4f || police::stars() > 0 || pit::on()) return 0; const Frame &f = F[near_]; const char *n = 0; float bd = 90 * 90;
     for (auto &t : town::sites()) { float q = (t.x - f.x) * (t.x - f.x) + (t.z - f.z) * (t.z - f.z); if (q < 16) { n = t.name; bd = 0; } }
     if (!n) for (int i = 0; i < city::NSIGHTS; i++) { float dx = city::sights[i].x - f.x, dz = city::sights[i].z - f.z, q = dx * dx + dz * dz; if (q < bd) { bd = q; n = city::sights[i].name; } }
     snprintf(b, sizeof b, "HOLD DPAD LEFT: SEE %s", n ? n : "THE SIGHT"); return b;

@@ -14,26 +14,28 @@ namespace wheels {
 using namespace crew;
 enum { OFF, WEAPONS, CREWW, RADIOP };
 static int mode = OFF, sel = -1, tab = 0, opener = 0;
-static float openT = 0, animT = 0, denyT = 0, hot[8]; static bool pointed = false, held = false, stale = false; static float staleA = 0;
-static WheelSlot S[8]; static int nS = 0;
+static float openT = 0, animT = 0, denyT = 0, hot[24]; static bool pointed = false, held = false, stale = false; static float staleA = 0;
+static WheelSlot S[24]; static int nS = 0;
 static const float PIE = 3.14159265f;
 
-static int cols() { return mode == RADIOP ? 4 : 3; }   // weapons: 3 x 2. Radio: 4 x 2
+static int cols() { return mode == RADIOP ? 4 : 7; }   // weapons: 7 x 3, what you swing, what you shoot, what you throw. Radio: 4 x 2
 static int radioWas = -1;
 bool active() { return mode != OFF; }
 int page() { return mode; }
 int used = 0;
-static void fillWeapons() {
-    static char ammo[weapons::NW][32]; static const int IC[] = {IC_FIST, IC_PISTOL, IC_SMG, IC_SHOTGUN}; static const char *NAMES[] = {"FISTS", "PISTOL", "SMG", "SHOTGUN"};
-    nS = 6;
+static int at_ = 0;   // which slot the weapon in your hand is
+static void fillWeapons() {   // in the order you flick through them; then the mask and the hats
+    static char ammo[weapons::NW][40]; static const char *NAMES[weapons::NW] = {"FISTS", "PISTOL", "SMG", "SHOTGUN", "MAGNUM", "RIFLE", "MINIGUN", "LAUNCHER", "FLAMETHROWER", "GRENADES", "MOLOTOVS", "KATANA", "BAT", "MACHETE", "CHAINSAW", "9-IRON", "SOURDOUGH"};
+    static const char *WORDS[weapons::NW] = {"NEVER RUNS OUT", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, "RUN AND KEEP TAPPING R. SENDS BULLETS BACK", "SENDS THEM ACROSS THE STREET", "SHORT, QUICK AND RUDE", "HOLD R AND WALK INTO THE PROBLEM", "ONE SWING. MIND THE FOLLOW-THROUGH", "THREE DAYS OLD. HARDER THAN IT LOOKS"};
+    nS = weapons::NW + 2; const bool full = econ::mine().size() >= 2;
     for (int i = 0; i < weapons::NW; i++) {
-        bool ok = i == weapons::W_FISTS || weapons::inv.ammo[i] > 0;
-        if (i) snprintf(ammo[i], 32, ok ? "%d ROUNDS" : "NO AMMO", weapons::inv.ammo[i]); else snprintf(ammo[i], 32, "NEVER RUNS OUT");
-        S[i] = {NAMES[i], ammo[i], i, IC[i], ok};
+        const int w = weapons::ORDER[i]; const bool have = w == weapons::W_FISTS || weapons::inv.ammo[w] > 0, ok = have && !(full && weapons::heavy(w)); if (w == weapons::inv.cur) at_ = i;
+        if (WORDS[w]) snprintf(ammo[i], 40, "%s", have ? WORDS[w] : "PEW & SONS SELLS THEM"); else snprintf(ammo[i], 40, !have ? "NONE. PEW & SONS SELLS THEM" : weapons::kind(w) == weapons::K_THROW ? "%d LEFT. HOLD R TO AIM, LET GO TO THROW" : w == weapons::W_FLAME ? "%d SQUIRTS LEFT" : w == weapons::W_ROCKET ? "%d ROCKETS" : "%d ROUNDS", weapons::inv.ammo[w]); if (have && !ok) snprintf(ammo[i], 40, "NEEDS BOTH HANDS. DROP A BAG");
+        S[i] = {NAMES[w], ammo[i], w, IC_W0 + w, ok};
     }
-    bool foot = P.car < 0;
-    S[4] = {rob::maskOn ? "MASK OFF" : "MASK ON", !rob::maskOwned ? "BUY ONE AT A 25/8 FIRST" : !foot ? "GET OUT OF THE CAR FIRST" : rob::maskOn ? "SHOW YOUR FACE AGAIN" : "HIDE YOUR FACE BEFORE A JOB", 0, IC_MASK, rob::maskOwned && foot};
-    S[5] = {"OUTFIT", "SWAP HATS AND GLASSES", 0, IC_HAT, true};
+    bool foot = P.car < 0; const int n = weapons::NW;
+    S[n] = {rob::maskOn ? "MASK OFF" : "MASK ON", !rob::maskOwned ? "BUY ONE AT A 25/8 FIRST" : !foot ? "GET OUT OF THE CAR FIRST" : rob::maskOn ? "SHOW YOUR FACE AGAIN" : "HIDE YOUR FACE BEFORE A JOB", 0, IC_MASK, rob::maskOwned && foot};
+    S[n + 1] = {"OUTFIT", "SWAP HATS AND GLASSES", 0, IC_HAT, true};
 }
 static int who() { int k = 0; if (tab >= 2) return econ::CREW; for (int i = 0; i < econ::CREW; i++) if (i != econ::who) { if (k == tab) return i; k++; } return econ::CREW; }
 static void fillRadio() {
@@ -43,7 +45,7 @@ static void fillRadio() {
 static void fill() { if (mode == RADIOP) fillRadio(); else if (mode == WEAPONS) fillWeapons(); else { nS = 8; wheelSlots(who(), S); } }
 static void open(int m, int btn) { mode = m; opener = btn; openT = animT = denyT = 0; pointed = false; held = stale = true; staleA = 99; sel = -1; for (float &h : hot) h = 0; fill(); audio::ui(0); }
 void openRadio() { if (!audio::stationCount()) return; open(RADIOP, B_DOWN); radioWas = audio::stationNow(); sel = radioWas < 0 ? nS - 2 : radioWas; audio::radioDial(true); }
-void openWeapons() { open(WEAPONS, controls::phys(B_SQUARE)); sel = weapons::inv.cur; }
+void openWeapons() { open(WEAPONS, controls::phys(B_SQUARE)); sel = at_; }
 void openCrew() {
     int f = defaultFocus(), k = 0; tab = 0;
     for (int i = 0; i < econ::CREW; i++) if (i != econ::who) { if (i == f) tab = k; k++; }
@@ -56,8 +58,8 @@ static void pick() {
     if (mode == RADIOP && sel == nS - 1) { audio::setVolume(1, audio::volume(1) + 1); audio::ui(0); return; }
     int m = mode, i = sel, f = who(); if (m == RADIOP) listen(); close(1); used |= m == WEAPONS ? 1 : m == RADIOP ? 4 : 2; if (m == RADIOP) { P.dialT = 0.5f; return; }
     if (m == CREWW) { wheelPick(f, i); return; }
-    if (i < weapons::NW) { const bool swap = weapons::inv.cur != i; weapons::inv.cur = i; showPopup(S[i].name); if (swap && i && P.car < 0 && P.downT <= 0 && P.speed < 9) bodyClip(P, "GunOut"), audio::reload(2); }
-    else if (i == 4) rob::toggleMask(); else biz::openQuickLook();
+    if (i < weapons::NW) { const int w = weapons::ORDER[i]; const bool swap = weapons::inv.cur != w; weapons::inv.cur = w; showPopup(S[i].name); if (swap && w && P.car < 0 && P.downT <= 0) { if (weapons::isGun(w)) { if (P.speed < 9) bodyClip(P, "GunOut"), audio::reload(2); } else if (w == weapons::W_KATANA || w == weapons::W_MACHETE) bodyClip(P, "KatDraw"), audio::swordOut(); else audio::blade(6, P.x, P.z); } }
+    else if (i == weapons::NW) rob::toggleMask(); else biz::openQuickLook();
 }
 void update(const Input &in, float dt) {
     openT += dt; if (denyT > 0) denyT -= dt;
@@ -116,6 +118,20 @@ static void icon(int k, float x, float y, float s, RGB c, RGB bg, uint8_t a) {
     case IC_PISTOL: B(-17, -9, 32, 8, c); hud::quad2D(x + 3 * s, y - 2 * s, x + 14 * s, y - 2 * s, x + 17 * s, y + 13 * s, x + 7 * s, y + 13 * s, c, a); B(-3, -1, 7, 6, c); B(-1, 0, 3.5f, 3, bg); B(8, -7, 5, 2, bg); break;
     case IC_SMG: B(-13, -9, 27, 9, c); B(-22, -6.5f, 10, 3.5f, c); B(-6, 0, 6, 15, c); B(5, 0, 6, 9, c); B(14, -7, 9, 3.5f, c); B(20, -7, 3.5f, 9, c); break;
     case IC_SHOTGUN: B(-27, -7, 40, 4.5f, c); B(-20, -2, 15, 5, c); hud::quad2D(x + 7 * s, y - 7 * s, x + 14 * s, y - 7 * s, x + 27 * s, y + 5 * s, x + 20 * s, y + 9 * s, c, a); B(3, -5, 8, 6, c); break;
+    case IC_W0 + weapons::W_FISTS: icon(IC_FIST, x, y, s, c, bg, a); break; case IC_W0 + weapons::W_PISTOL: icon(IC_PISTOL, x, y, s, c, bg, a); break; case IC_W0 + weapons::W_SMG: icon(IC_SMG, x, y, s, c, bg, a); break; case IC_W0 + weapons::W_SHOTGUN: icon(IC_SHOTGUN, x, y, s, c, bg, a); break;
+    case IC_W0 + weapons::W_MAGNUM: B(-23, -8, 24, 5, c); B(-15, -3, 14, 2.5f, c); O(4, -4, 6.5f, c); O(4, -4, 2, bg); B(6, -9, 8, 9, c); hud::quad2D(x + 8 * s, y - 2 * s, x + 16 * s, y - 3 * s, x + 22 * s, y + 11 * s, x + 13 * s, y + 13 * s, c, a); B(1, 3, 7, 2, c); break;
+    case IC_W0 + weapons::W_RIFLE: B(-28, -5, 14, 3, c); B(-16, -8, 13, 8, c); B(-4, -8, 18, 9, c); B(-1, -12, 9, 3, c); hud::quad2D(x - 1 * s, y + 1 * s, x + 5 * s, y + 1 * s, x + 2 * s, y + 13 * s, x - 5 * s, y + 11 * s, c, a); B(8, 1, 4.5f, 9, c); hud::quad2D(x + 14 * s, y - 7 * s, x + 27 * s, y - 7 * s, x + 27 * s, y + 6 * s, x + 14 * s, y - 1 * s, c, a); break;
+    case IC_W0 + weapons::W_MINIGUN: for (int i = 0; i < 3; i++) B(-28, -9 + i * 5.5f, 30, 3.6f, c); B(-18, -11, 3, 19, c); B(2, -12, 17, 21, c); B(6, -18, 9, 4, c); B(18, -7, 9, 4, c); B(18, 2, 9, 4, c); B(4, 9, 11, 7, c); break;
+    case IC_W0 + weapons::W_ROCKET: B(-20, -7, 42, 9, c); T(-20, -9, -20, 4, -30, -2.5f, c); T(27, -11, 27, 6, 18, -2.5f, c); B(-4, 2, 5, 10, c); B(8, 2, 5, 8, c); B(-10, -12, 6, 5, c); break;
+    case IC_W0 + weapons::W_FLAME: B(-14, -7, 26, 6, c); B(12, -3, 6, 4, c); hud::quad2D(x - 2 * s, y - 1 * s, x + 14 * s, y - 1 * s, x + 14 * s, y + 13 * s, x - 2 * s, y + 13 * s, c, a); T(-14, -10, -14, 2, -29, -9, c); T(-14, -8, -14, 4, -25, 3, c); B(1, 3, 10, 2, bg); break;
+    case IC_W0 + weapons::W_GRENADE: O(-1, 4, 11, c); B(-5, -12, 8, 7, c); hud::quad2D(x + 2 * s, y - 12 * s, x + 11 * s, y - 10 * s, x + 14 * s, y + 3 * s, x + 11 * s, y + 4 * s, c, a); L(-11, 3, 9, 3, 1.6f, bg); L(-1, -5, -1, 14, 1.6f, bg); break;
+    case IC_W0 + weapons::W_MOLOTOV: B(-8, -3, 16, 19, c); hud::quad2D(x - 3.5f * s, y - 11 * s, x + 3.5f * s, y - 11 * s, x + 8 * s, y - 2 * s, x - 8 * s, y - 2 * s, c, a); T(-5, -11, 6, -11, -1, -22, c); T(0, -11, 8, -11, 8, -19, c); B(-8, 3, 16, 6, bg); break;
+    case IC_W0 + weapons::W_KATANA: L(-26, 7, 6, -1.5f, 3.4f, c); L(6, -1.5f, 12, -3.4f, 3.4f, c); T(-26, 5, -26, 9, -31, 10, c); L(10, -9, 14, 3, 3, c); L(14, -4, 28, -8.5f, 4.6f, c); break;
+    case IC_W0 + weapons::W_BAT: L(20, -14, 6, -4, 4, c); hud::quad2D(x + 8 * s, y - 8 * s, x + 11 * s, y - 3 * s, x - 18 * s, y + 18 * s, x - 25 * s, y + 9 * s, c, a); O(-20, 13, 5, c); O(21, -15, 3.6f, c); break;
+    case IC_W0 + weapons::W_MACHETE: hud::quad2D(x - 27 * s, y - 2 * s, x + 6 * s, y - 6 * s, x + 6 * s, y + 3 * s, x - 22 * s, y + 9 * s, c, a); B(6, -7, 3, 12, c); hud::quad2D(x + 9 * s, y - 5 * s, x + 25 * s, y - 4 * s, x + 26 * s, y + 6 * s, x + 9 * s, y + 3 * s, c, a); O(14, -0.5f, 1.4f, bg); O(20, 0.5f, 1.4f, bg); break;
+    case IC_W0 + weapons::W_SAW: B(-29, -4, 30, 9, c); O(-28, 0.5f, 4.5f, c); for (int i = 0; i < 5; i++) { T(-26 + i * 6.f, -4, -22 + i * 6.f, -4, -25 + i * 6.f, -7.5f, c); T(-26 + i * 6.f, 5, -22 + i * 6.f, 5, -23 + i * 6.f, 8.5f, c); } B(0, -9, 19, 19, c); L(3, -9, 6, -15, 3, c); L(6, -15, 14, -15, 3, c); B(19, -5, 8, 3.5f, c); B(19, 6, 8, 3.5f, c); B(24, -5, 3.5f, 14, c); break;
+    case IC_W0 + weapons::W_GOLF: L(17, -19, -9, 12, 2.6f, c); L(20, -22.5f, 11, -12, 5, c); hud::quad2D(x - 12 * s, y + 8 * s, x - 6 * s, y + 14 * s, x - 15 * s, y + 18 * s, x - 25 * s, y + 12 * s, c, a); O(-24, 2, 3, c); break;
+    case IC_W0 + weapons::W_BREAD: L(-20, 9, 18, -8, 12, c); O(-20, 9, 6, c); O(18, -8, 6, c); for (int i = 0; i < 4; i++) L(-15 + i * 9.f, 10.5f - i * 4, -13 + i * 9.f, 1.5f - i * 4, 2, bg); break;
     case IC_MASK: for (int k = -1; k <= 1; k += 2) hud::quad2D(x + k * 5 * s, y - 9 * s, x + k * 13 * s, y - 5 * s, x + k * 13 * s, y - 17 * s, x + k * 13 * s, y - 17 * s, c, a); O(0, 0, 13.5f, c); B(-11, -4, 22, 7, bg); O(-5, -0.5f, 2.4f, c); O(5, -0.5f, 2.4f, c); O(0, 7, 2.6f, bg); break;   // a raccoon
     case IC_HAT: O(0, -1, 11, c); B(-13, -1, 26, 12, bg); B(-13, -2, 31, 4.5f, c); B(-12, 9, 10, 6, c); B(2, 9, 10, 6, c); B(-2, 10, 4, 2, c); break;
     }
@@ -127,35 +143,35 @@ static void key(float x, float y, const char *k, const char *t, uint8_t a) {   /
 }
 static float keyW(const char *k, const char *t) { return textWidth(k, 1.7f) + 20 + textWidth(t, 1.7f); }
 
-void weaponIcon(int w, float x, float y, float s, uint8_t a) {   // the HUD's silhouette: white with an ink edge
-    static const int IC[] = {IC_FIST, IC_PISTOL, IC_SMG, IC_SHOTGUN}; static const float OX[] = {-2, 2, 0, 0, -1.5f, 1.5f, -1.5f, 1.5f}, OY[] = {0, 0, -2, 2, -1.5f, -1.5f, 1.5f, 1.5f};
-    for (int i = 0; i < 8; i++) icon(IC[w & 3], x + OX[i], y + OY[i], s, hud::INK, hud::INK, a);
-    icon(IC[w & 3], x, y, s, rgb(255, 255, 255), hud::INK, a);
+void weaponIcon(int w, float x, float y, float s, uint8_t a, bool plain) {   // the HUD's silhouette: white with an ink edge
+    static const float OX[] = {-2, 2, 0, 0, -1.5f, 1.5f, -1.5f, 1.5f}, OY[] = {0, 0, -2, 2, -1.5f, -1.5f, 1.5f, 1.5f}; const int ic = IC_W0 + (w < 0 || w >= weapons::NW ? 0 : w);
+    if (!plain) for (int i = 0; i < 8; i++) icon(ic, x + OX[i], y + OY[i], s, hud::INK, hud::INK, a);
+    icon(ic, x, y, s, plain ? hud::INK : rgb(255, 255, 255), plain ? rgb(255, 98, 36) : hud::INK, a);
 }
+static void fitted(float x, float y, const char *t, float size, float w, RGB c, uint8_t a) { const float s = std::min(size, w / std::max(1.f, textWidth(t, 1))); text2D(x, y + (size - s) * 3.5f, t, s, c, a, 0, false); }
 static void drawWeaponPage(float dt) {
     animT += dt; float k = hud::easeOut(animT / 0.16f); uint8_t A = (uint8_t)(255 * k); RGB col = hud::ORANGE; begin2D();
     rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(21, 17, 15), (uint8_t)(120 * k));
-    const float TW = 186, TH = 116, G = 12, W = TW * 3 + G * 2 + 36, X = 480 - W / 2, Y = 74 + (1 - k) * 40, H = 398;
-    hud::frame2D(X, Y, W, H, A); hud::plate2D(X - 12, Y - 24, "WEAPONS", A, 3.2f);
+    const float TW = 119, TH = 90, G = 9, W = TW * 7 + G * 6 + 32, X = 480 - W / 2, Y = 58 + (1 - k) * 40, H = 424;
+    hud::frame2D(X, Y, W, H, A); hud::plate2D(X - 6, Y - 24, "WEAPONS", A, 3.2f);
     for (int i = 0; i < nS; i++) {
-        hot[i] = approach(hot[i], i == sel ? 1.f : 0.f, 14 * dt); bool ok = S[i].ok, s = i == sel, gun = i < weapons::NW, cur = gun && weapons::inv.cur == i;
-        float x = X + 18 + (i % 3) * (TW + G) + (s && denyT > 0 ? sinf(denyT * 60) * 5 * denyT / 0.35f : 0), y = Y + 36 + (i / 3) * (TH + G), e = 3 + 3 * hot[i];
-        RGB bg = s ? (ok ? col : rgb(134, 123, 105)) : ok ? rgb(80, 65, 57) : rgb(48, 39, 34), fg = s ? rgb(29, 23, 21) : ok ? rgb(255, 255, 255) : rgb(125, 114, 98);
-        rect2D(x - e, y - e, TW + 2 * e, TH + 2 * e, s ? rgb(255, 255, 255) : hud::INK, A); if (s) rect2D(x - 3, y - 3, TW + 6, TH + 6, hud::INK, A);
-        rect2D(x, y, TW, TH, bg, A); hud::quad2D(x, y, x + TW * 0.45f, y, x + TW * 0.2f, y + TH, x, y + TH, mix(bg, rgb(255, 255, 255), 0.1f), A);   // a comic slash of light
-        icon(S[i].icon, x + TW / 2, y + 48, gun ? 2.0f : 1.7f, fg, bg, A); text2D(x + 10, y + TH - 23, S[i].name, 1.9f, fg, A, 0, false);
-        if (gun && i) { char n[12]; snprintf(n, sizeof n, "%d", weapons::inv.ammo[i]); text2D(x + TW - 10 - textWidth(n, 1.9f), y + TH - 23, n, 1.9f, fg, A, 0, false); }
-        if (cur) { hud::slant2D(x + TW - 62, y + 8, 56, 18, 4, hud::INK, A); text2D(x + TW - 53, y + 12, "IN HAND", 1.1f, col, A, 0, false); }
+        hot[i] = approach(hot[i], i == sel ? 1.f : 0.f, 14 * dt); const bool ok = S[i].ok, s = i == sel, gun = i < weapons::NW; const int wp = gun ? weapons::ORDER[i] : 0; const bool cur = gun && weapons::inv.cur == wp;
+        const float x = X + 16 + (i % 7) * (TW + G) + (s && denyT > 0 ? sinf(denyT * 60) * 5 * denyT / 0.35f : 0), y = Y + 30 + (i / 7) * (TH + G), e = 2.5f + 2.5f * hot[i];
+        const RGB bg = s ? (ok ? col : rgb(134, 123, 105)) : ok ? rgb(80, 65, 57) : rgb(44, 36, 31), fg = s ? rgb(29, 23, 21) : ok ? rgb(255, 255, 255) : rgb(98, 88, 76);
+        rect2D(x - e, y - e, TW + 2 * e, TH + 2 * e, s ? rgb(255, 255, 255) : hud::INK, A); if (s) rect2D(x - 2.5f, y - 2.5f, TW + 5, TH + 5, hud::INK, A);
+        rect2D(x, y, TW, TH, bg, A); hud::quad2D(x, y, x + TW * 0.45f, y, x + TW * 0.2f, y + TH, x, y + TH, mix(bg, rgb(255, 255, 255), ok || s ? 0.1f : 0.03f), A);   // a comic slash of light
+        icon(S[i].icon, x + TW / 2, y + 38, gun ? 1.45f : 1.25f, fg, bg, A); fitted(x + 8, y + TH - 19, S[i].name, 1.6f, TW - 14, fg, A);
+        if (weapons::armed(wp) && gun && ok) { char n[12]; snprintf(n, sizeof n, "%d", weapons::inv.ammo[wp]); text2D(x + TW - 7 - textWidth(n, 1.6f), y + 7, n, 1.6f, fg, A, 0, false); }
+        if (cur) { hud::slant2D(x + 4, y + 5, 46, 15, 3, hud::INK, A); text2D(x + 11, y + 8.5f, "IN HAND", 0.95f, col, A, 0, false); }
     }
-    float y = Y + 296; rect2D(X, y, W, H - 296, rgb(26, 21, 18), A); rect2D(X, y, W, 4, col, A);   // what you're looking at
+    float y = Y + 332; rect2D(X, y, W, H - 332, rgb(26, 21, 18), A); rect2D(X, y, W, 4, col, A);   // what you're looking at
     if (sel >= 0 && sel < nS) {
-        text2D(X + 20, y + 18, S[sel].name, 3.2f, S[sel].ok ? col : rgb(255, 120, 100), A, 0, false); text2D(X + 20, y + 52, S[sel].text, 1.9f, rgb(226, 207, 176), A, 0, false);
-        if (sel < weapons::NW) { const weapons::Def &d = weapons::DEFS[sel]; const char *N[] = {"POWER", "SPEED", "RANGE"}; float V[] = {sel ? d.dmg * d.pellets / 120.f : 0.12f, d.rate / 11.f, sel ? d.range / 60.f : 0.05f};
-            for (int i = 0; i < 3; i++) { float bx = X + W - 252, by = y + 18 + i * 20; text2D(bx, by, N[i], 1.7f, rgb(206, 189, 161), A, 0, false); rect2D(bx + 74, by, 160, 12, hud::INK, A); rect2D(bx + 76, by + 2, 156 * clampf(V[i], 0, 1), 8, col, A); } }
+        text2D(X + 20, y + 17, S[sel].name, 3.0f, S[sel].ok ? col : rgb(255, 120, 100), A, 0, false); fitted(X + 20, y + 54, S[sel].text, 1.8f, W - 300, rgb(226, 207, 176), A);
+        if (sel < weapons::NW) { const int w = weapons::ORDER[sel]; const weapons::Def &d = weapons::DEFS[w]; const char *N[] = {"POWER", "SPEED", "RANGE"}; float V[] = {w ? sqrtf(d.dmg * d.pellets / 170.f) : 0.2f, sqrtf(d.rate / 20.f), w ? sqrtf(d.range / 90.f) : 0.12f}; if (w == weapons::W_SAW || w == weapons::W_FLAME) V[0] = 0.95f;
+            for (int i = 0; i < 3; i++) { float bx = X + W - 252, by = y + 18 + i * 21; text2D(bx, by, N[i], 1.7f, rgb(206, 189, 161), A, 0, false); rect2D(bx + 74, by, 160, 12, hud::INK, A); rect2D(bx + 76, by + 2, 156 * clampf(V[i], 0, 1), 8, col, A); } }
     }
-    hud::drawPrompt(480, 500, "X: CHOOSE   O: CLOSE", 2.1f, A, 1); end2D();
+    hud::drawPrompt(480, 508, "X: CHOOSE   O: CLOSE", 2.1f, A, 1); end2D();
 }
-static void fitted(float x, float y, const char *t, float size, float w, RGB c, uint8_t a) { const float s = std::min(size, w / std::max(1.f, textWidth(t, 1))); text2D(x, y + (size - s) * 3.5f, t, s, c, a, 0, false); }
 static void drawRadioPage(float dt) {   // a dashboard's worth of buttons, each in its station's colours, and what's on along the bottom
     animT += dt; const float k = hud::easeOut(animT / 0.16f); const uint8_t A = (uint8_t)(255 * k); begin2D(); rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(21, 17, 15), (uint8_t)(120 * k));
     const float TW = 190, TH = 116, G = 12, W = TW * 4 + G * 3 + 36, X = 480 - W / 2, Y = 74 + (1 - k) * 40, H = 398; hud::frame2D(X, Y, W, H, A); hud::plate2D(X - 12, Y - 24, "RADIO", A, 3.2f); const int on = audio::stationNow(), n = nS - 2;

@@ -4,6 +4,7 @@
 #include "taxi.h"
 #include "errands.h"
 #include "mart.h"
+#include "web.h"
 #include "hud.h"
 #include "audio.h"
 #include <stdlib.h>
@@ -103,6 +104,7 @@ static void menuDraw() {
 // ---------------------------------------------------------------- stamina
 static float stamina = 1; static bool winded = false; static float boostT = 0;
 void sprintBoost(float sec) { boostT = sec; stamina = 1; winded = false; }
+void breath(float k) { stamina = std::min(1.f, stamina + k); if (stamina > 0.3f) winded = false; }
 float sprintMul() { return boostT > 0 ? 1.22f : 1; }
 float stam() { return stamina; }
 bool canSprint() { return !winded; }
@@ -131,7 +133,7 @@ bool update(float dt, const Input &in) {
     cable::update(dt);
     flow::update(dt, in);
     { bool busy = jobs::active() || rob::active() || extras::busy() || cable::riding() || heists::active(); story::update(dt, in, busy || events::active()); events::update(dt, busy || story::active()); }
-    boats::update(dt); errands::update(dt);
+    boats::update(dt); errands::update(dt); web::update(dt); kirby::update(dt);
     bool used = false;
     if ((in.pressed & B_TRIANGLE) && P.car < 0 && P.downT <= 0) {
         if (cable::tryBoard()) used = true;
@@ -143,24 +145,27 @@ bool update(float dt, const Input &in) {
     if (heists::update(dt, in2)) { used = true; in2.pressed &= ~B_TRIANGLE; in2.held &= ~B_TRIANGLE; }
     if (wallet::update(dt, in2)) { used = true; in2.pressed &= ~B_TRIANGLE; }
     if (farm::update(dt, in2, jobs::active() || rob::active() || extras::busy() || cable::riding() || story::active() || events::active())) { used = true; in2.pressed &= ~B_TRIANGLE; }
+    if (pit::update(dt, in2)) { used = true; in2.pressed &= ~B_TRIANGLE; }
     used |= biz::update(dt, in2);
     if (used) in2.pressed &= ~B_TRIANGLE;
     used |= extras::update(dt, in2);
     if (taxi::update(dt, used ? Input() : in2)) used = true;
+    if (kirby::pet(used ? Input() : in2)) used = true;
     return used;
 }
 void drawWorld(float t) {
-    gangs::drawWorld(t); heists::drawWorld(t); wallet::drawWorld(t); bags::drawWorld(t); tattoo::drawWorld(t); extras::drawWorld(t); events::drawWorld(t); story::drawWorld(t); biz::drawWorld(t); taxi::drawWorld(); farm::drawWorld(t); cable::drawWorld(t);
+    web::drawWorld(t); kirby::drawWorld(t); pit::drawWorld(t); gangs::drawWorld(t); heists::drawWorld(t); wallet::drawWorld(t); bags::drawWorld(t); tattoo::drawWorld(t); extras::drawWorld(t); events::drawWorld(t); story::drawWorld(t); biz::drawWorld(t); taxi::drawWorld(); farm::drawWorld(t); cable::drawWorld(t);
     flushMarkers();
 }
 void drawHUD() {
     if (!jobs::active() && !extras::busy() && !rob::active()) { if (farm::raiding()) farm::hud(); else events::hud(); }
     if (!jobs::active() && !extras::busy() && !rob::active() && !events::active() && !farm::raiding()) story::hud();
-    flow::hud(); extras::hud(); tattoo::hud(); gangs::hud(); heists::hud(); bags::hud();
+    flow::hud(); if (P.car < 0) arms::hud(); pit::hud(); kirby::hud(); extras::hud(); tattoo::hud(); gangs::hud(); heists::hud(); bags::hud();
 }
 const char *prompt() {
     if (const char *p = cable::prompt()) return p;
     if (const char *p = heists::prompt()) return p;
+    if (const char *p = pit::prompt()) return p;
     if (const char *p = gangs::prompt()) return p;
     if (const char *p = wallet::prompt()) return p;
     if (const char *p = bags::prompt()) return p;
@@ -169,17 +174,18 @@ const char *prompt() {
     if (const char *p = biz::prompt()) return p;
     if (const char *p = extras::prompt()) return p;
     if (const char *p = crew::ridePrompt()) return p;
-    return taxi::prompt();
+    if (const char *p = taxi::prompt()) return p;
+    return kirby::prompt();
 }
 const char *blipName = 0;   // set by whoever's about to add one, so the map can say what it is
 static void (*blipAdd)(float, float, RGB, const char *);
 static void blipThunk(float x, float z, RGB c, const char *ch) { blipAdd(x, z, c, ch); }
 void blips(void (*add)(float x, float z, RGB c, const char *ch)) {
     blipAdd = add;
-    gangs::blips(blipThunk); heists::blips(blipThunk); wallet::blips(blipThunk); bags::blips(blipThunk); tattoo::blips(blipThunk); extras::blips(blipThunk); biz::blips(blipThunk); farm::blips(blipThunk); cable::blips(blipThunk); boats::blips(blipThunk);
+    web::blips(blipThunk); pit::blips(blipThunk); gangs::blips(blipThunk); heists::blips(blipThunk); wallet::blips(blipThunk); bags::blips(blipThunk); tattoo::blips(blipThunk); extras::blips(blipThunk); biz::blips(blipThunk); farm::blips(blipThunk); cable::blips(blipThunk); boats::blips(blipThunk);
 }
 int markers(float *xz, RGB *col, int max) { int n = extras::markers(xz, col, max); n += events::markers(xz + n * 2, col + n, max - n); n += farm::markers(xz + n * 2, col + n, max - n); return n + story::markers(xz + n * 2, col + n, max - n); }
-void onKill(float x, float z) { extras::onKill(x, z); }
+void onKill(float x, float z) { extras::onKill(x, z); pit::onKill(x, z); }
 float rampH(float x, float z) { return extras::rampH(x, z); }
 bool clearZone(float x, float z) { return extras::clearZone(x, z); }
 void stats(char out[][48], int &n) {
@@ -189,7 +195,7 @@ void stats(char out[][48], int &n) {
 }
 bool debug(const char *s) {
     if (!strncmp(s, "stam ", 5)) { stamina = (float)atof(s + 5); return true; }
-    return comic::debug(s) || controls::debug(s) || flow::debug(s) || events::debug(s) || story::debug(s) || home::debug(s) || wallet::debug(s) || heists::debug(s) || gangs::debug(s) || bags::debug(s) || tattoo::debug(s) || extras::debug(s) || biz::debug(s) || farm::debug(s) || errands::debug(s) || mart::debug(s) || ledger::debug(s) || cable::debug(s) || boats::debug(s);
+    return arms::debug(s) || web::debug(s) || kirby::debug(s) || pit::debug(s) || comic::debug(s) || controls::debug(s) || flow::debug(s) || events::debug(s) || story::debug(s) || home::debug(s) || wallet::debug(s) || heists::debug(s) || gangs::debug(s) || bags::debug(s) || tattoo::debug(s) || extras::debug(s) || biz::debug(s) || farm::debug(s) || errands::debug(s) || mart::debug(s) || ledger::debug(s) || cable::debug(s) || boats::debug(s);
 }
 // ---------------------------------------------------------------- save blob: tagged sections, so any piece can grow later
 void save(std::vector<uint8_t> &out) {

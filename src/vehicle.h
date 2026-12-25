@@ -9,7 +9,11 @@ struct CarType {
     float top, accel, grip, steer, mass;
 };
 extern const CarType CAR_TYPES[];
-enum { CAR_FEROCE, CAR_CABBIE, CAR_VELA, CAR_MULE, CAR_CRUISER, CAR_ENGINE, CAR_AMBULANCE, CAR_PICO, CAR_BISON, CAR_SPEEDER, CAR_JETSKI, CAR_TRAM, NCARTYPES };
+enum { CAR_FEROCE, CAR_CABBIE, CAR_VELA, CAR_MULE, CAR_CRUISER, CAR_ENGINE, CAR_AMBULANCE, CAR_PICO, CAR_BISON, CAR_SPEEDER, CAR_JETSKI, CAR_TRAM, CAR_THUNDER, CAR_SUAVE, CAR_CROUTON, CAR_TOASTR, CAR_DAYDREAM, CAR_RAGAZZA, NCARTYPES };
+// People are drawn nearly twice life size so you can read them from up there. The cars are helped along a bit too, or they'd look like toys beside them.
+// CAR_TYPES is how big they really are in the street; the bodies are modelled at the size on the brochure and scaled when they're drawn
+constexpr float carScale(int type) { return type == CAR_TRAM || type == CAR_ENGINE ? 1.f : 1.18f; }
+bool carTall(int type);   // you get in at the front, not behind the front wheel
 inline bool isBoat(int type) { return type == CAR_SPEEDER || type == CAR_JETSKI; }
 
 struct Dent { int8_t x, z; uint8_t y, d; };   // where on the body (5 cm steps), how deep (cm)
@@ -73,5 +77,5 @@ void drawCarShadow(const Car &c);
 float carSpeed(const Car &c);       // forward speed m/s
 void carCircles(const Car &c, float out[2][2], float &r);
 RGB carColor(const Car &c);
-void damageCar(Car &c, float amount);
+void damageCar(Car &c, float amount); void setCat(bool in);   // somebody small on the parcel shelf
 int trunkCap(int type);

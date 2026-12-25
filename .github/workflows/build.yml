@@ -81,7 +81,7 @@ jobs:
           SF_LOG=1 SF_SCRIPT=hand.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee hand.log
           grep -q "NYX: GOT IT" hand.log
           # both wheels by button: time stands still while they're open. Weapons page: one right of the pistol = SMG. Crew: top-right = come here
-          printf '0 time 13\n3 goto spray\n5 give 2\n6 give 1\n7 hold square\n17 release square\n19 stick 0.87 0.5\n23 hold cross\n24 stick 0 0\n25 release cross\n30 hold right\n32 release right\n34 stick 0.7 -0.7\n40 hold cross\n41 stick 0 0\n42 release cross\n50 baginfo\n60 hold circle\n62 release circle\n90 pos  \n91 quit\n' > wheel.txt
+          printf '0 time 13\n3 goto spray\n5 give 2\n6 give 1\n7 hold square\n17 release square\n19 stick 1 0\n20 stick 0 0\n21 stick 1 0\n22 stick 0 0\n24 hold cross\n25 release cross\n30 hold right\n32 release right\n34 stick 0.7 -0.7\n40 hold cross\n41 stick 0 0\n42 release cross\n50 baginfo\n60 hold circle\n62 release circle\n90 pos  \n91 quit\n' > wheel.txt
           SF_LOG=1 SF_SAVE=wheel.sav SF_SCRIPT=wheel.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee wheel.log
           grep -q "POPUP: SMG" wheel.log && grep -q "NYX: PULLING UP NOW" wheel.log
           # a farm: buy it (there's a crop up), trim it, bag it; it's replanted and still yours after a reload
@@ -164,7 +164,7 @@ jobs:
           SF_LOG=1 SF_SAVE=room.sav SF_SCRIPT=room.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee room.log
           grep -q "YOU'RE PLAYING NYX" room.log
           # money (GTA 6): ATMs bank your cash; pocket cash is lost when you go down; VENMOO at dealers
-          printf '0 time 13\n3 money 1500\n4 atm\n10 hold triangle\n11 release triangle\n14 hold cross\n15 release cross\n18 money 700\n20 hurt 300\n200 walletinfo\n201 quit\n' > atm.txt
+          printf '0 time 13\n3 money 1500\n4 atm\n10 hold triangle\n11 release triangle\n14 hold cross\n15 release cross\n16 nokirby\n18 money 700\n20 hurt 300\n200 walletinfo\n201 quit\n' > atm.txt
           SF_LOG=1 SF_SAVE=atm.sav SF_SCRIPT=atm.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee atm.log
           grep -q "DEPOSITED \$1500" atm.log && grep -q "IN YOUR POCKETS IS GONE" atm.log && grep -q "WALLET cash 0 bank 14" atm.log
           printf '0 time 13\n3 goto dealer\n4 bank 5000\n5 goods 0 5\n8 hold triangle\n9 release triangle\n12 hold square\n13 release square\n22 hold left\n23 release left\n28 hold circle\n29 release circle\n34 quit\n' > venmoo.txt
@@ -326,4 +326,25 @@ jobs:
           printf '0 time 13\n1 weather 0\n2 tp 2700 1300\n60 parked  \n64 hold triangle\n66 release triangle\n102 hold square\n104 release square\n160 aiinfo\n170 quit\n' > smash.txt
           SF_LOG=1 SF_SAVE=smash.sav SF_SCRIPT=smash.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee smash.log
           grep -qE "CAR ALARM|NO ALARM" smash.log
+          # a sword, a crowd and five minutes: running through them counts, a bottle burns the street
+          printf '0 time 13\n1 weather 0\n3 tp 2700 1300\n5 nokirby\n10 arms\n12 wield 11\n14 crowd 5 4\n16 stick 0 -1\n17 hold cross\n30 hold r\n32 release r\n42 hold r\n44 release r\n54 hold r\n56 release r\n66 hold r\n68 release r\n78 hold r\n80 release r\n90 hold r\n92 release r\n100 armstat\n101 wield 10\n102 release cross\n103 stick 0 0\n110 bottle 0 5\n120 armstat\n160 armstat\n400 armstat\n402 quit\n' > katana.txt
+          SF_LOG=1 SF_SAVE=katana.sav SF_SCRIPT=katana.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee katana.log
+          grep "^ARMS cur 11" katana.log | awk '{exit !($7 >= 2 && $17 >= 2)}'
+          grep -q "^ARMS cur 10 .* fires [1-9]" katana.log
+          # the phone shop: a car at the kerb, a drone with a box, a sword nobody needs. All of it paid for, all of it still there after a reload
+          printf '0 time 13\n1 weather 0\n2 money 200000\n4 web 1 0\n20 hold cross\n22 release cross\n40 hold cross\n42 release cross\n60 webstat\n70 web 2 1\n90 hold cross\n92 release cross\n110 hold cross\n112 release cross\n130 webstat\n140 web 3 2\n160 hold cross\n162 release cross\n180 hold cross\n182 release cross\n200 webstat\n210 web 3 3\n230 hold cross\n232 release cross\n260 webstat\n400 webstat\n402 save  \n410 quit\n' > shop.txt
+          SF_LOG=1 SF_SAVE=shop.sav SF_SCRIPT=shop.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee shop.log
+          grep -q "ROUND THE CORNER. KEYS ARE IN IT" shop.log && grep -q "^WEB cars 2 " shop.log && grep -q "^WEB .* drops [1-9]" shop.log && grep -q "^WEB .* gold 1 " shop.log
+          printf '20 webstat\n24 quit\n' > shop2.txt
+          SF_LOG=1 SF_SAVE=shop.sav SF_SCRIPT=shop2.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee shop2.log
+          grep -q "^WEB cars 2 .* gold 1 " shop2.log
+          # fight night: ring the bell, clear a wave, the pot goes up, nobody calls the police
+          printf '0 time 13\n3 pit\n40 pitstat\n50 hold triangle\n52 release triangle\n150 pitstat\n200 pitclear\n400 pitstat\n420 quit\n' > pit.txt
+          SF_LOG=1 SF_SAVE=pit.sav SF_SCRIPT=pit.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee pit.log
+          grep -q "PIT st 2 wave 1 " pit.log && grep -q "PIT st 3 wave 1 .* pot [1-9][0-9]* best 1 .* stars 0 " pit.log
+          # Kirby: in the car if there is time, off on her own if there is not, never in one that is on fire, and she lends a life when it matters
+          printf '0 time 13\n1 weather 0\n20 tp 1500 1500\n150 kstat\n155 car 1\n170 hold triangle\n173 release triangle\n240 kstat\n250 wanted 2\n290 hold triangle\n293 release triangle\n305 kstat\n330 car 1\n335 hold triangle\n338 release triangle\n350 kstat\n400 kstat\n410 wanted 0\n420 hurt 400\n424 kstat\n430 quit\n' > kirby.txt
+          SF_LOG=1 SF_SAVE=kirby.sav SF_SCRIPT=kirby.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee kirby.log
+          grep -q "^KIRBY out 1 st 3 " kirby.log && grep -q "KIRBY'LL CATCH YOU UP" kirby.log && grep -q "KIRBY LENT YOU A LIFE. 8 LEFT" kirby.log
+          grep -q "^KIRBY out 1 st [45] " kirby.log
           test -s shot.ppm

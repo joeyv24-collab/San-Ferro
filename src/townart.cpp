@@ -457,13 +457,14 @@ static void rainbow(B &q) {
     static const RGB C[6] = {rgb(228, 48, 44), rgb(246, 140, 40), rgb(250, 216, 60), rgb(66, 176, 86), rgb(52, 112, 210), rgb(142, 72, 184)}; Art &A = q.A; float w = q.s.hw - 0.55f, d = 2.5f; int n = 8; for (int i = 0; i < 6; i++) { float b0 = d - (i + 1) * d / 3, b1 = b0 + d / 3; for (int j = 0; j < n; j++) { float a0 = -w + j * 2 * w / n, a1 = a0 + 2 * w / n; A.quad({a0, q.H(a0, b1) + 0.09f, b1}, {a1, q.H(a1, b1) + 0.09f, b1}, {a1, q.H(a1, b0) + 0.09f, b0}, {a0, q.H(a0, b0) + 0.09f, b0}, (j * 7 + i * 5) % 11 == 0 ? shade(C[i], 0.88f) : C[i]); } }
     for (float b : {d + 0.12f, -d - 0.12f}) for (int j = 0; j < n; j++) { float a0 = -w + j * 2 * w / n, a1 = a0 + 2 * w / n; A.quad({a0, q.H(a0, b) + 0.09f, b + 0.12f}, {a1, q.H(a1, b) + 0.09f, b + 0.12f}, {a1, q.H(a1, b) + 0.09f, b - 0.12f}, {a0, q.H(a0, b) + 0.09f, b - 0.12f}, WHITE); }
 }
-static Mesh inkMesh[96];
+#include "landmarks2.inc"
+static Mesh inkMesh[128];
 void drawInk(const std::vector<int> &near) {   // the outlines: drawn inside out so only the rim shows
-    bool any = false; for (int i : near) if (i < 96 && inkMesh[i].n) any = true;
+    bool any = false; for (int i : near) if (i < 128 && inkMesh[i].n) any = true;
     if (!any) return;
-    glEnable(GL_CULL_FACE); glCullFace(GL_FRONT); for (int i : near) if (i < 96 && inkMesh[i].n) inkMesh[i].draw(); glCullFace(GL_BACK); glDisable(GL_CULL_FACE);
+    glEnable(GL_CULL_FACE); glCullFace(GL_FRONT); for (int i : near) if (i < 128 && inkMesh[i].n) inkMesh[i].draw(); glCullFace(GL_BACK); glDisable(GL_CULL_FACE);
 }
-void dropInk(int i) { if (i < 96) inkMesh[i].free(); }
+void dropInk(int i) { if (i < 128) inkMesh[i].free(); }
 void build(int ci, int cj, Out &o, int step, int steps) {
     const std::vector<Site> &S = sites();
     for (size_t i = 0; i < S.size(); i++) {
@@ -473,9 +474,10 @@ void build(int ci, int cj, Out &o, int step, int steps) {
         case POINTY: pointy(q); break; case CITYHALL: cityhall(q); break; case PIERPLAZA: pierplaza(q); break; case STANDOFF: standoff(q); break; case SISTERS: sisters(q); break; case PALACE: palace(q); break; case WIGGLE: wiggle(q); break;
         case COOKIE: cookie(q); break; case SPOON: spoon(q); break; case LAKE: lake(q); break; case BURRITO: burrito(q); break; case LAVALAMP: lavalamp(q); break; case FOGMACHINE: fogmachine(q); break; case SANDCASTLE: sandcastle(q); break; case CANNONS: cannons(q); break; case DRUMS: drums(q); break;
         case FORK: fork(q); break; case NOZZLE: nozzle(q); break; case SPILL: spill(q); break; case SEALIONS: sealions(q); break; case LIVER: liver(q); break; case PIANO: piano(q); break; case LIBRARY: library(q); break; case PARKLET: parklet(q); break; case PARROTS: parrots(q); break; case RAINBOW: rainbow(q); break;
+        case MOOPALACE: moopalace(q); break; case CASTLE: castle(q); break; case ROCKET: rocket(q); break; case CROWN: crown(q); break; case STARTERJAR: starterjar(q); break; case GRILL: grill(q); break; case GUNSHOP: gunshop(q); break;
         case ROBOTAXI: q.solid(-2.4f, -1.0f, 2.4f, 1.0f, 1.5f); if (s.var & 1) q.cone(3.0f, 0.8f); break;
         }
-        if (i < 96) inkMesh[i].upload(ink);
+        if (i < 128) inkMesh[i].upload(ink);
         if (getenv("SF_LOG")) printf("TOWN built %s %d: %d solid, %d outline, %d night tris, %.2f ms\n", s.name ? s.name : "scooters", s.var, (int)(o.op.v.size() - v0) / 3, (int)ink.v.size() / 3, (int)(o.neon.v.size() - n0) / 3, (plat_time() - t0) * 1000);
     }
 }

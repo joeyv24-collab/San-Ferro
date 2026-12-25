@@ -40,10 +40,22 @@ static const Want WANTS[] = {
     {LAVALAMP, 0, 4, 30, 40, W_LOT, 3, 3, 2, 2, "THE BIG LAMP", "Hashbury landmark. If it starts talking, sit down and drink some water.", true},
     {FOGMACHINE, 0, 1, 0, 0, W_LOT, 3, 3, 2, 2, "GREG", "Small-batch fog, hand-rolled daily. Greg gets moist so you don't have to.", true},
     {SANDCASTLE, 0, 2, -500, 0, W_SAND, 3, 3, 2, 2, "STARTER HOME", "1 bed, 0 bath, ocean everything. $1.9M. Gone by high tide, like your deposit.", true},
+    {MOOPALACE, 0, 17, 0, 0, W_LOT, 6, 6, 6, 6, "THE MOO PALACE", "Cattle shows till '86. Now the livestock's bigger and it's got bats.", true},
+    {CROWN, 0, 5, 0, 260, W_PEAK, 4, 4, 3, 3, "THE LEFT CROWN", "One of two. It's been told it's the pretty one. It hasn't stopped mentioning it.", true},
+    {CROWN, 1, 5, 220, 60, W_PEAK, 4, 4, 3, 3, "THE RIGHT CROWN", "Real silver. The left one's plated. Guess who's been saying so since 1911.", true},
+    {CASTLE, 0, 7, -60, 0, W_LOT, 5, 5, 4, 4, "FORT NIGHTSHIFT", "Forty-one containers, one king, no planning permission. The moat isn't water.", true},
+    {ROCKET, 0, 18, 0, 0, W_LOT, 3, 3, 3, 3, "THE MINIMUM VIABLE ROCKET", "Went up forty feet. Raised forty million. Per foot.", true},
+    {STARTERJAR, 0, 2, 60, 60, W_LOT, 3, 3, 2, 2, "DOREEN", "Sourdough starter, born 1849. Fed daily. Has eaten two bakers and a stool.", true},
+    {GRILL, 0, 16, 120, 120, W_LOT, 3, 3, 2, 2, "DAD'S GRILL", "Ten more minutes, he said. That was the summer of '96.", true},
     {CANNONS, 0, 0, 0, 0, W_GREEN, 4, 3, 3, 2, "FORT VISTA BATTERY", "Two big guns, never fired in anger. Like your uncle's.", true},
     {DRUMS, 0, 3, 0, 0, W_GREEN, 3, 3, 2, 2, "THE DRUM CIRCLE", "Going since 1969. Nobody knows how to end it. Nobody knows who Gary is.", true},
     {SPILL, 0, 7, 500, 0, W_WATER, 4, 4, 3, 3, "THE GREAT DUCK SPILL", "One container of bath toys. Several ducks have since been elected.", true},
     {SEALIONS, 0, 12, 0, -200, W_WATER, 3, 3, 3, 3, "THE SEA LIONS", "Loud, wet, asleep by noon. Still pay less rent than you.", true},
+    {GUNSHOP, 0, 6, 60, -80, W_LOT, 2, 2, 2, 2, "PEW & SONS", "Family business. The son's in charge. The father's 'cleaning one'.", false},
+    {GUNSHOP, 1, 17, -120, 140, W_LOT, 2, 2, 2, 2, "PEW & SONS SOUTH", "Under new management since the clearance sale got out of hand.", false},
+    {GUNSHOP, 2, 2, 100, -120, W_LOT, 2, 2, 2, 2, "PEW & SONS BEACH", "Sun, sand, silencers.", false},
+    {GUNSHOP, 3, 15, 60, 90, W_LOT, 2, 2, 2, 2, "PEW & SONS HILL", "Voted best counter staff, four years running. Nobody's argued.", false},
+    {GUNSHOP, 4, 12, -120, 60, W_LOT, 2, 2, 2, 2, "PEW & SONS HARBOUR", "The seagulls keep a respectful distance.", false},
     {RAINBOW, 0, 4, -40, -30, W_CROSSING, 0, 0, 0, 0, "PRIDE CROSSING", "Look both ways. You might like it.", false},
     // livers: every district's got one on a plinth, no two painted alike
     {LIVER, 0, 12, 60, 40, W_KERB, 5, 3, 0, 0, "LIVER: BRIDGE TROLL", "I left my liver in San Ferro. It was that or my car.", false},
@@ -112,10 +124,10 @@ static void spread(float x0, float z0, float x1, float z1, float &lo, float &hi)
 static bool crowded(const Want &q, float x, float z) { if (q.where == W_WATER || q.where == W_PEAK) return false; for (auto &s : S) if (s.hw > 9 && fabsf(s.x - x) < 70 && fabsf(s.z - z) < 70) return true; return false; }
 static bool findArea(const Want &q, float tx, float tz, int w, int d, Site &out) {
     unsigned mask = q.where == W_LOT ? M_LOT : q.where == W_WATER ? M_WATER : q.where == W_SAND ? M_BEACH : q.where == W_PEAK ? M_PARK | M_LOT : M_PARK;
-    int tcx = (int)(tx / CELL), tcz = (int)(tz / CELL), R = q.where == W_PEAK ? 60 : 110; float best = 1e9f, slopeOK = q.kind == WIGGLE || q.where == W_PEAK ? 40.f : q.kind == POINTY ? 14.f : 9.f;
+    int tcx = (int)(tx / CELL), tcz = (int)(tz / CELL), R = q.where == W_PEAK ? 60 : 110; float best = 1e9f, slopeOK = q.kind == WIGGLE || q.where == W_PEAK ? 40.f : q.kind == POINTY ? 14.f : q.kind == MOOPALACE ? 2.6f : q.kind == GUNSHOP ? 1.6f : q.kind == STARTERJAR || q.kind == GRILL || q.kind == ROCKET || q.kind == CASTLE ? 3.5f : 9.f;
     for (int r = 0; r <= R; r++) {
         if (q.where != W_PEAK && r * CELL > best + (q.kind == WIGGLE ? 170 : 0)) break;   // a peak wants the whole neighbourhood looked at
-        for (int j = -r; j <= r; j++) for (int i = -r; i <= r; i += (abs(j) == r || r == 0) ? 1 : 2 * r) for (int dir = 0; dir < 4; dir++) {
+        for (int j = -r; j <= r; j++) for (int i = -r; i <= r; i += (abs(j) == r || r == 0) ? 1 : 2 * r) for (int dir = 0; dir < (q.kind >= MOOPALACE ? 1 : 4); dir++) {   // the new ones only ever face the camera
             int cw = dir < 2 ? w : d, cd = dir < 2 ? d : w, cx = tcx + i - cw / 2, cz = tcz + j - cd / 2;
             if (!(bit(cx, cz) & mask) || !rectOf(cx, cz, cw, cd, mask)) continue;
             float x0 = cx * CELL, z0 = cz * CELL, x1 = x0 + cw * CELL, z1 = z0 + cd * CELL, mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, hd = d * CELL / 2.f;

@@ -23,7 +23,7 @@ def panic(p):   # both arms in the air like they just don't care, except they do
     k['aL'] = (158 + 16*math.sin(w), 24 + 10*math.cos(w), 34 + 22*math.sin(w + 1)); k['aR'] = (158 + 16*math.sin(w + 2.4), 24 + 10*math.cos(w + 2), 34 + 22*math.sin(w + 3.4)); return k
 def clip_list():
     H = clips.clip_list(); C = {}
-    for n in ('Jog', 'Run', 'Pistol', 'Guard', 'PunchL', 'PunchR', 'HitF', 'HitB', 'FallB', 'FallF', 'GetUpB', 'GetUpF', 'Death', 'Crouch', 'StepTurn', 'JogStop', 'CarIn', 'CarOut', 'CarInR', 'CarOutR'): C[n] = H[n]
+    for n in ('Jog', 'Run', 'Pistol', 'Guard', 'PunchL', 'PunchR', 'HitF', 'HitB', 'FallB', 'FallF', 'GetUpB', 'GetUpF', 'Death', 'Crouch', 'StepTurn', 'JogStop', 'CarIn', 'CarOut', 'CarInR', 'CarOutR', 'BatHold', 'BatA', 'Throw'): C[n] = H[n]
     C['WalkM'] = cyc(lambda p: walk(p), 1.34)
     C['WalkF'] = cyc(lambda p: walk(p, stride=1.24, roll=6.5, shift=0.022, twist=8, arm=21, elbow=24, spread=12, width=-0.042, bounce=0.015, turnout=2), 1.24)
     C['WalkS'] = cyc(lambda p: walk(p, stride=1.26, roll=4, shift=0.028, twist=9, arm=25, elbow=34, spread=19, lean=-3, bounce=0.026, dip=6, width=0.018, turnout=12, head=2), 1.26)
@@ -78,6 +78,10 @@ def clip_list():
                     (1.10, dict(root=(0, -0.62, -0.26), pel=(0, -34, 0), ch=(0, 14, 5), hr=(14, 30, 14), lL=(78, 12, 74, 10), lR=(66, 16, 58, 10), aL=(12, 30, 20), aR=(8, 30, 20))), (1.32, up(lay, root=(0, -0.80, -0.32), pel=(0, -66, 0), ch=(0, 8, 0), hr=(26, 22, 6))), (1.55, lay), (1.62, lay))
     # shouldered out of the way: one foot over the other, arms going
     C['Stagger'] = one((0, RELAX), (0.08, up(RELAX, root=(0.06, -0.06, 0), pel=(16, 4, 14), ch=(22, 0, 20), hd=(-20, -4, 4), fL=(0.10, 0.06, 0.06, 0, 8), fR=(0.02, 0, 0, 10, 10), aL=(40, 76, 40), aR=(-20, 50, 50))), (0.24, up(RELAX, root=(0.05, -0.10, 0.03), pel=(10, 10, -6), ch=(6, 10, -10), hd=(-24, 0, -4), fL=(0.16, 0, 0.08, 0, 14), fR=(-0.10, 0.05, 0.04, 20, 6), aL=(10, 60, 44), aR=(46, 60, 40))), (0.42, up(RELAX, root=(0.02, -0.05, 0), pel=(2, 4, 2), ch=(-6, 4, 3), hd=(-30, 0, 0), aL=(20, 26, 40), aR=(6, 26, 36))), (0.62, RELAX))
+    # behind the shield: left arm up and out in front, pistol poking round the side; and what it's like to be hit with one
+    sh = up(READY, root=(0, -0.15, 0), pel=(-24, 8, 0), ch=(-10, 10, 0), hd=(14, 6, 0), fL=(0.06, 0, 0.26, 0, 8), fR=(0.09, 0, -0.26, 10, 30), wL=(-0.16, -0.18, 0.62), eL=(1.0, -0.4, 0.1), wR=(0.16, -0.02, 0.74), eR=(0.8, -0.6, 0))
+    C['Shield'] = loop((0, sh), (0.5, up(sh, root=(0, -0.165, 0), ch=(-10, 11, 0))), (1.0, sh))
+    C['Bash'] = one((0, sh), (0.22, up(sh, root=(0, -0.22, -0.16), pel=(-40, 4, 0), ch=(-22, 6, 0), wL=(-0.06, -0.24, 0.34), wR=(0.24, -0.40, 0.20))), (0.34, up(sh, root=(0, -0.16, 0.24), pel=(16, 16, 0), ch=(14, 12, 0), wL=(-0.22, -0.02, 0.96), fL=(0.06, 0, 0.46, 0, 6), fR=(0.08, 0, -0.18, 40, 12), toeR=30, wR=(0.22, -0.50, 0.10))), (0.46, up(sh, root=(0, -0.17, 0.22), pel=(14, 18, 0), ch=(12, 14, 0), wL=(-0.30, -0.20, 0.80), fL=(0.06, 0, 0.46, 0, 6))), (0.80, sh))
     return C
 
 def skeleton(J):

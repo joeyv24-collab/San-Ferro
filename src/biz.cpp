@@ -2,6 +2,7 @@
 // plus Threadz (clothes) and Clipperz (hair). Outfits recolour the character's own texture: the shirt,
 // trousers and hair keep their own shading and print and take a new dye (wear.cpp). You try things on in a mirror.
 #include "act.h"
+#include "town.h"
 #include "mapicons.h"
 #include "citymap.h"
 #include "hud.h"
@@ -26,12 +27,13 @@ static Business list[] = {
     {"NIGHTOWL CLUB", 2750, 3200, 50000, 2400, 0, 0, 0, false, false, false, 0},
 };
 static const int NB = sizeof list / sizeof list[0];
-struct Shop { const char *name; float sx, sz; int kind; float x, z, h; bool ok; };   // kind 0 clothes, 1 barber
+struct Shop { const char *name; float sx, sz; int kind; float x, z, h; bool ok; };   // kind 0 clothes, 1 barber, 2 guns
 static Shop shops[] = {
     {"THREADZ", 3080, 1420, 0, 0, 0, 0, false},
     {"THREADZ", 2350, 2550, 0, 0, 0, 0, false},
     {"CLIPPERZ", 3180, 1520, 1, 0, 0, 0, false},
     {"CLIPPERZ", 1800, 2800, 1, 0, 0, 0, false},
+    {"PEW & SONS", 0, 0, 2, 0, 0, 0, false}, {"PEW & SONS", 0, 0, 2, 0, 0, 0, false}, {"PEW & SONS", 0, 0, 2, 0, 0, 0, false}, {"PEW & SONS", 0, 0, 2, 0, 0, 0, false}, {"PEW & SONS", 0, 0, 2, 0, 0, 0, false},   // where town.cpp built them (settle)
 };
 static const int NS = sizeof shops / sizeof shops[0];
 
@@ -231,7 +233,7 @@ static void openBiz(int i) {
 void init() {
     for (auto &b : list) city::remap(b.sx, b.sz); for (auto &q : shops) city::remap(q.sx, q.sz);   // the tables are in the old map's coordinates
     for (auto &b : list) b.ok = act::shopSpot(b.sx, b.sz, b.x, b.z, b.h);
-    for (auto &s : shops) s.ok = act::shopSpot(s.sx, s.sz, s.x, s.z, s.h);
+    for (auto &s : shops) s.ok = s.kind != 2 && act::shopSpot(s.sx, s.sz, s.x, s.z, s.h);
     // never two counters on the same door
     for (int i = 0; i < NB; i++) for (int j = 0; j < i; j++) if (list[i].ok && list[j].ok && dist(list[i].x, list[i].z, list[j].x, list[j].z) < 6) list[i].ok = act::shopSpot(list[i].sx + 60, list[i].sz + 40, list[i].x, list[i].z, list[i].h);
     wear::init();
@@ -239,7 +241,9 @@ void init() {
 bool doorNear(float x, float z, float r) { for (auto &b : list) if (b.ok && dist(b.x, b.z, x, z) < r) return true; for (auto &s : shops) if (s.ok && dist(s.x, s.z, x, z) < r) return true; return false; }
 static int atBiz() { for (int i = 0; i < NB; i++) if (list[i].ok && act::near(list[i].x, list[i].z, 2.4f)) return i; return -1; }
 static int atShop() { for (int i = 0; i < NS; i++) if (shops[i].ok && act::near(shops[i].x, shops[i].z, 2.4f)) return i; return -1; }
+static void settle() { static bool done = false; if (done) return; done = true; int k = 0; for (auto &t : town::sites()) if (t.kind == town::GUNSHOP) for (; k < NS;) { auto &s = shops[k++]; if (s.kind == 2) { s.x = t.x; s.z = t.z + 3.2f; s.h = PI; s.ok = true; break; } } }
 bool update(float dt, const Input &in) {
+    settle();
     // takings build up with game time (1 day = 1440 game minutes), the safe holds 3 days' worth
     static float lastMin = -1;
     float gm = day * 1440.f + minutes;
@@ -254,7 +258,7 @@ bool update(float dt, const Input &in) {
     int s = atShop();
     if (s >= 0) {
         curShop = s;
-        if (shops[s].kind == 1) openList(2);
+        if (shops[s].kind == 2) ui::openWeb(2, true); else if (shops[s].kind == 1) openList(2);
         else openThreadz();
         return true;
     }
@@ -269,7 +273,7 @@ const char *prompt() {
         return b;
     }
     int s = atShop();
-    if (s >= 0) { snprintf(b, sizeof b, "TRIANGLE: %s", shops[s].kind ? "CLIPPERZ - HAIRCUTS" : "THREADZ - CLOTHES"); return b; }
+    if (s >= 0) { snprintf(b, sizeof b, "TRIANGLE: %s", shops[s].kind == 2 ? "PEW & SONS - GUNS" : shops[s].kind ? "CLIPPERZ - HAIRCUTS" : "THREADZ - CLOTHES"); return b; }
     return 0;
 }
 void drawWorld(float t) {
@@ -285,10 +289,11 @@ void drawWorld(float t) {
     }
     for (auto &s : shops) {
         if (!s.ok || !act::visible(s.x, s.z)) continue;
-        RGB c = s.kind ? rgb(120, 200, 255) : rgb(255, 140, 220);
+        RGB c = s.kind == 2 ? rgb(255, 96, 72) : s.kind ? rgb(120, 200, 255) : rgb(255, 140, 220);
         act::ring(s.x, s.z, 2.0f * pulse, c);
         float y = world::height(s.x, s.z) + 3 + sinf(t * 2) * 0.25f;
-        if (s.kind) {   // barber pole
+        if (s.kind == 2) {   // it's got a revolver on the roof. You'll cope
+        } else if (s.kind) {   // barber pole
             act::mesh().cylinder({s.x, y - 0.6f, s.z}, 0.22f, 0.22f, 1.2f, 8, rgb(240, 240, 240));
             for (int k = 0; k < 3; k++) act::mesh().obox({s.x, y - 0.4f + k * 0.4f, s.z}, 0.24f, 0.06f, 0.24f, t * 2 + k, k % 2 ? rgb(40, 80, 220) : rgb(220, 40, 40));
         } else {        // a t-shirt
@@ -299,7 +304,7 @@ void drawWorld(float t) {
 }
 void blips(BlipFn f) {
     for (auto &b : list) if (b.ok) act::blipName = b.name, f(b.x, b.z, b.owned ? rgb(80, 255, 120) : rgb(255, 210, 60), mi(MI_STORE));
-    for (auto &s : shops) if (s.ok) act::blipName = s.name, f(s.x, s.z, s.kind ? rgb(120, 200, 255) : rgb(255, 140, 220), mi(s.kind ? MI_SCISSORS : MI_SHIRT));
+    for (auto &s : shops) if (s.ok) act::blipName = s.name, f(s.x, s.z, s.kind == 2 ? rgb(255, 110, 84) : s.kind ? rgb(120, 200, 255) : rgb(255, 140, 220), mi(s.kind == 2 ? MI_GUN : s.kind ? MI_SCISSORS : MI_SHIRT));
 }
 void stats(char out[][48], int &n) {
     int o = 0, inc = 0; for (auto &b : list) if (b.owned) { o++; inc += rate(b); }
@@ -320,6 +325,7 @@ void load(ByteR &r) {
 bool debug(const char *s) {
     int a, b;
     if (!strcmp(s, "goto biz")) { if (list[0].ok) debugTeleport(list[0].x, list[0].z); return true; }
+    if (!strcmp(s, "goto pew")) { for (auto &q : shops) if (q.kind == 2) printf("PEW %d at %.0f %.0f %s\n", q.ok, q.x, q.z, world::districtName(world::districtAt(q.x, q.z))); for (auto &q : shops) if (q.kind == 2 && q.ok) { debugTeleport(q.x, q.z); break; } return true; }
     if (!strcmp(s, "goto threadz")) { if (shops[0].ok) debugTeleport(shops[0].x, shops[0].z); return true; }
     if (sscanf(s, "look %d %d", &a, &b) == 2) { look[econ::who][a % 3] = (uint8_t)b; applyLook(econ::who); return true; }
     if (sscanf(s, "mask %d", &a) == 1) { rob::maskOwned = rob::maskOn = a; return true; }

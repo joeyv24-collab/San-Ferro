@@ -5,6 +5,7 @@
 //   radio:     clear in the car, a thump through somebody else's door on the street
 //   ui bus:    dry and always clear
 #include "audio.h"
+#include "act.h"
 #include "game.h"
 #include "world.h"
 #include "citymap.h"
@@ -39,7 +40,8 @@ static int findSnd(const char *n) { for (int i = 0; i < nBank; i++) if (!strncmp
   X(nitro_on) X(blowoff) X(gear) X(step_hard) X(step_soft) X(step_wood) X(roll) X(jump_land) X(cash) X(coins) X(pickup) X(item_get) X(buy) X(bag_drop) X(bag_lift) X(phone_buzz) X(phone_send) X(camera_shutter) X(spray) X(keys) \
   X(drill_bite) X(safe_click) X(safe_open) X(ui_move) X(ui_accept) X(ui_back) X(ui_deny) X(ui_tab) X(ui_open) X(ui_close) X(wheel_open) X(wheel_tick) X(map_lock) X(waypoint_set) X(popup) X(arrived) \
   X(win_small) X(win_mid) X(jackpot) X(mission_pass) X(wasted) X(busted) X(star_up) X(stars_gone) X(district) \
-  X(gull) X(sealion) X(parrot) X(pigeon_coo) X(pigeon_fly) X(dog_bark) X(cat) X(duck) X(crow) X(foghorn) X(cable_bell) X(ship_horn) X(thunder) X(church_bell) X(distant_siren) X(distant_horn) X(busker_bongo) X(street_piano) X(bus_airbrake) X(garbage_lid) X(crosswalk_beep)
+  X(gull) X(sealion) X(parrot) X(pigeon_coo) X(pigeon_fly) X(dog_bark) X(cat) X(duck) X(crow) X(foghorn) X(cable_bell) X(ship_horn) X(thunder) X(church_bell) X(distant_siren) X(distant_horn) X(busker_bongo) X(street_piano) X(bus_airbrake) X(garbage_lid) X(crosswalk_beep) \
+  X(blade) X(slice) X(clang) X(swordout) X(batcrack) X(bread) X(iron) X(rifle) X(magnum) X(mini) X(rocket) X(spinup) X(pin) X(roar) X(ooh) X(bell) X(purr) X(hiss) X(mrrp) X(yowl) X(jingle)
 #define X(n) F_##n,
 enum { SFX(X) NFX };
 #undef X
@@ -48,7 +50,7 @@ static const char *FXN[] = {SFX(X)};
 #undef X
 static int fxAt[NFX][5], fxN[NFX];
 #define LOOPS(X) X(bed_downtown) X(bed_streets) X(bed_night) X(bed_park) X(bed_shore) X(bed_wind) X(bed_crowd) X(bed_warehouse) X(bed_room) X(bed_club) X(rain) X(rain_roof) X(wind_rush) X(siren_wail) X(siren_yelp) X(heli) \
-  X(tyre_squeal) X(tyre_scrub) X(road_roll) X(metal_scrape) X(fire) X(hose) X(boat_water) X(cable_car) X(neon_buzz) X(spray_loop)
+  X(tyre_squeal) X(tyre_scrub) X(road_roll) X(metal_scrape) X(fire) X(hose) X(boat_water) X(cable_car) X(neon_buzz) X(spray_loop) X(saw_idle) X(saw_cut) X(flamejet)
 #define X(n) L_##n,
 enum { LOOPS(X) NLOOP };
 #undef X
@@ -233,7 +235,7 @@ double mixCost() {   // test harness: seconds of processor per second of sound, 
 }
 
 // ---------------------------------------------------------------- game side
-static float boomT = -1, boomV = 0, cashCool = 0, crunchCool = 0, punchCool = 0, hitCool = 0, hoseT = 0, scrT = 0, scrK = 0, throttle = 0, scrapeT = 0, scrapeK = 0, statT = 0, starCool = 0, uiCool = 0, textCool = 0;
+static float boomT = -1, boomV = 0, cashCool = 0, crunchCool = 0, punchCool = 0, hitCool = 0, hoseT = 0, scrT = 0, scrK = 0, throttle = 0, scrapeT = 0, scrapeK = 0, statT = 0, starCool = 0, uiCool = 0, textCool = 0, sawT = 0, flameT = 0; static bool sawBites = false;
 static int lastMoney = -1; static bool soundThisFrame = false, popupPending = false, rideCold = false; static float sideDoorT = -1;
 static float envSend = 0.2f, shut = 0;   // how much of a street there is for things to echo in; how closed-in you are (in a car, in a room)
 static int volS = 8, volM = 7, station = -1, picked = -2, cardStation = -1, cardTrack = -1; static float cardT = 0; static double clock_ = 0;
@@ -261,9 +263,9 @@ static void close(int fx, float vol, float pitch = 1, float send = 0.3f) { if (o
 
 void init() { if (!plat_fixed_step()) for (int i = (int)(fmod(plat_time() * 1e6, 4000)); i > 0; i--) rnd01(); loadBank(); loadRadio(); backendInit(); wantTrack = -1; plat_log("audio: %d sounds, %d stations", nBank, (int)stations.size()); }
 void shot(int w, float x, float z) {
-    float gl, gr; const float d = place(x, z, 14, 260, gl, gr); const int F = w == weapons::W_SMG ? F_smg : w == weapons::W_SHOTGUN ? F_shotgun : F_pistol;
+    float gl, gr; const float d = place(x, z, 14, 260, gl, gr); const int F = w == weapons::W_SMG ? F_smg : w == weapons::W_SHOTGUN ? F_shotgun : w == weapons::W_RIFLE ? F_rifle : w == weapons::W_MAGNUM ? F_magnum : w == weapons::W_MINIGUN ? F_mini : w == weapons::W_ROCKET ? F_rocket : F_pistol;
     if (d > 62) { at(w == weapons::W_SHOTGUN ? F_shotgun_far : F_pistol_far, x, z, 1.5f, 40, 300, jitter(0.07f), 20); return; }
-    at(F, x, z, F == F_smg ? 0.50f : F == F_shotgun ? 0.78f : 0.62f, 16, 200, jitter(0.035f), F == F_shotgun ? 60 : 38);
+    at(F, x, z, F == F_smg ? 0.50f : F == F_shotgun || F == F_magnum ? 0.78f : F == F_mini ? 0.46f : F == F_rifle ? 0.56f : F == F_rocket ? 0.85f : 0.62f, 16, 200, jitter(0.035f), F == F_shotgun ? 60 : 38);
 }
 void emptyGun() { close(F_gun_empty, 0.5f); }
 void reload(int k) { static const int F[5] = {F_mag_out, F_mag_in, F_rack, F_shell_in, F_pump}; static const float V[5] = {0.42f, 0.55f, 0.52f, 0.50f, 0.62f}; if (k >= 0 && k < 5) close(F[k], V[k]); }
@@ -288,11 +290,18 @@ void door(bool shut, float x, float z) { const float dx = x - P.x, dz = z - P.z;
 void broke(float x, float z, int kind) { at(kind == 1 ? F_glass_smash : kind == 2 ? F_garbage_lid : F_prop_break, x, z, 0.6f, 12, 90, jitter(0.10f)); }
 void playerInput(float t) { throttle = t; }
 void hose() { hoseT = 0.12f; }
+void saw(bool biting) { sawT = 0.12f; sawBites = biting; } void flame() { flameT = 0.12f; } void spinUp() { close(F_spinup, 0.5f); } void swordOut() { close(F_swordout, 0.55f); } void pin() { close(F_pin, 0.5f); }
+void cat(int k, float x, float z) { static const int SN[5] = {F_purr, F_yowl, F_hiss, F_mrrp, F_jingle}; static const float V[5] = {0.9f, 0.45f, 0.4f, 0.5f, 0.22f}; k = std::max(0, std::min(4, k)); at(SN[k], x, z, V[k], 12, 90, 0.96f + (rand() & 63) * 0.0013f); }
+void arena(int k) { flat(k == 0 ? F_roar : k == 1 ? F_ooh : F_bell, k == 2 ? 0.7f : 0.6f); }
+void blade(int k, float x, float z, float pitch) {   // 0 through the air, 1 through somebody, 2 off something hard, 3 wood, 4 bread, 5 a nine-iron, 6 something heavy through the air
+    static double was[7]; if (k < 0 || k > 6 || clock_ - was[k] < 0.03) return; was[k] = clock_; static const int F[7] = {F_blade, F_slice, F_clang, F_batcrack, F_bread, F_iron, F_whoosh}; static const float V[7] = {0.50f, 0.80f, 0.60f, 0.85f, 0.70f, 0.75f, 0.55f};
+    at(F[k], x, z, V[k], 12, k == 0 || k == 6 ? 60 : 90, pitch * jitter(0.07f), k == 1 || k == 3 || k == 5 ? 22 : 0);
+}
 void scratch(float k) { scrT = 0.07f; scrK = k; }
 void win(int n) { flat(n <= 0 ? F_win_small : n == 1 ? F_win_mid : F_jackpot, 0.6f, 1, n > 1 ? 80 : 30); }
 void thunder(float delay, float vol) { boomT = delay; boomV = vol; }
 void critter(int k, float x, float z, float pitch) {   // town.cpp's list
-    static const int SN[7] = {F_sealion, F_parrot, F_busker_bongo, F_busker_bongo, F_duck, F_crash_light, F_street_piano}; static const float V[7] = {0.55f, 0.4f, 0.5f, 0.45f, 0.4f, 0.6f, 0.6f}; if (k >= 0 && k < 7) at(SN[k], x, z, V[k], 12, 110, pitch * (k == 3 ? 1.38f : 1.f));
+    static const int SN[8] = {F_sealion, F_parrot, F_busker_bongo, F_busker_bongo, F_duck, F_crash_light, F_street_piano, F_dog_bark}; static const float V[8] = {0.55f, 0.4f, 0.5f, 0.45f, 0.4f, 0.6f, 0.6f, 0.6f}; if (k >= 0 && k < 8) at(SN[k], x, z, V[k], 12, 110, pitch * (k == 3 ? 1.38f : 1.f));
 }
 void honk(uint32_t id, float x, float z, float vol) { at(F_horn, x, z, 0.5f * vol, 14, 130, 0.96f + 0.08f * ((id * 2654435761u >> 20) & 15) / 15.f, 0, (int)(id * 2654435761u >> 28) % 3); }
 void lock(int k, float x, float z) {
@@ -323,7 +332,7 @@ void nearMiss(uint32_t id, float x, float z) { at(F_whoosh, x, z, 0.5f, 14, 60, 
 
 // ---------------------------------------------------------------- engines: a gearbox for each one you can hear
 struct Box_ { uint32_t id = 0; int g = 0; float shiftT = 0, rpm = 800, was = 0, dist = 0; bool fresh = true; }; static Box_ box[NE];
-static int engSet(int t) { return t == CAR_VELA ? E_SPORT : t == CAR_PICO ? E_HATCH : t == CAR_CRUISER || t == CAR_BISON ? E_V8 : t == CAR_MULE || t == CAR_ENGINE || t == CAR_AMBULANCE ? E_TRUCK : t == CAR_SPEEDER ? E_BOAT : t == CAR_JETSKI ? E_SKI : E_I4; }
+static int engSet(int t) { return t == CAR_VELA || t == CAR_RAGAZZA ? E_SPORT : t == CAR_PICO || t == CAR_CROUTON || t == CAR_DAYDREAM ? E_HATCH : t == CAR_CRUISER || t == CAR_BISON || t == CAR_THUNDER || t == CAR_SUAVE ? E_V8 : t == CAR_MULE || t == CAR_ENGINE || t == CAR_AMBULANCE ? E_TRUCK : t == CAR_SPEEDER ? E_BOAT : t == CAR_JETSKI ? E_SKI : E_I4; }
 static float runEngine(Box_ &b, const Car &c, float load, float dt, bool mine, float &loadOut) {
     const int set = engSet(c.type); const float idle = eng[set][0].rpm, red = eng[set][LAY - 1].rpm * 1.03f, span = red - idle, top = CAR_TYPES[c.type].top * 1.04f, sp = sqrtf(c.vx * c.vx + c.vz * c.vz), k = 12 * dt; if (b.fresh) { b.g = 0; b.shiftT = 0; b.rpm = idle; }
     if (isBoat(c.type)) { b.rpm += (idle + span * clampf(0.10f + 0.75f * load * (0.45f + 0.55f * sp / top) + 0.15f * sp / top, 0, 1) - b.rpm) * std::min(1.f, 4 * dt); loadOut = load; b.fresh = false; return b.rpm; }
@@ -371,7 +380,7 @@ static void sense() {
     for (int r = 0; r < 3; r++) for (int i = 0; i < (r ? 8 : 1); i++) { const float R_ = r * 34.f, a = i * PI / 4 + r * 0.4f, x = P.x + sinf(a) * R_, z = P.z + cosf(a) * R_; const uint8_t c = world::cellAt(x, z); n++; if (c == world::C_WATER || c == world::C_BEACH) { sea++; sx += x; sz += z; nearSea = std::min(nearSea, R_); } if (c == world::C_PARK) park++; const int d = world::districtAt(x, z); if (d >= 0) { const int s = world::DISTRICTS[d].style; tall += s == world::S_TOWER || s == world::S_MID; ware += s == world::S_WARE; } }
     const float inv = 1.f / n; e.shore = sea ? clampf(1.25f - nearSea / 60, 0, 1) * clampf(sea * inv * 3, 0.3f, 1) : 0; if (sea) { shoreX = sx / sea; shoreZ = sz / sea; } e.park = clampf(park * inv * 1.6f, 0, 1); e.down = tall * inv; e.ware = ware * inv; e.street = clampf(1 - e.down - e.ware - e.park * 0.7f, 0, 1); const float dry = 1 - 0.6f * e.shore; e.down *= dry; e.street *= dry; e.ware *= dry;
     const uint8_t here = world::cellAt(P.x, P.z); e.wind = here == world::C_BRIDGE ? 1.f : clampf((P.y - 30) / 40, 0, 0.7f); if (isBoat(P.car >= 0 ? cars[P.car].type : 0)) e.wind = 0.5f;
-    int folk = 0; for (auto &p : peds::list) if (p.state != PED_DEAD && p.state != PED_DOWN && fabsf(p.x - P.x) + fabsf(p.z - P.z) < 30) folk++; e.crowd = clampf((folk - 3) / 12.f, 0, 1); if (home::active() || rob::inActiveRoom(P.x, P.z)) e.room = 1;
+    int folk = 0; for (auto &p : peds::list) if (p.state != PED_DEAD && p.state != PED_DOWN && fabsf(p.x - P.x) + fabsf(p.z - P.z) < 30) folk++; e.crowd = std::max(clampf((folk - 3) / 12.f, 0, 1), pit::noise()); if (home::active() || rob::inActiveRoom(P.x, P.z)) e.room = 1;
     const float cx = P.x - 2750, cz = P.z - 3200; e.club = clampf(1 - sqrtf(cx * cx + cz * cz) / 34, 0, 1); T = e;
 }
 struct Amb { int fx; float every, vol, near_, far_; }; enum { A_GULL, A_DOG, A_CAT, A_CROW, A_COO, A_SIREN, A_HORN, A_BRAKE, A_LID, A_XWALK, A_FOG, A_SHIP, NAMB };
@@ -389,7 +398,7 @@ static void traffic_(float dt) {   // somebody's always got something to say abo
 
 void update() {
     static double lt = -1; const double now = plat_time(); const float dt = plat_fixed_step() || lt < 0 ? 1 / 30.f : clampf((float)(now - lt), 0.f, 0.1f); lt = now; clock_ += dt; if (cardT > 0) cardT -= dt; if (!on) return;
-    for (float *t : {&cashCool, &crunchCool, &punchCool, &hitCool, &hoseT, &scrT, &scrapeT, &statT, &starCool, &uiCool, &textCool}) *t -= dt;
+    for (float *t : {&cashCool, &crunchCool, &punchCool, &hitCool, &hoseT, &scrT, &scrapeT, &statT, &starCool, &uiCool, &textCool, &sawT, &flameT}) *t -= dt;
     const bool wheel = wheels::active(), menu = ui::active() || act::modal() || titleOn, still = menu || wheel; static bool wheelWas = false, menuWas = false; if (wheel && !wheelWas) flat(F_wheel_open, 0.6f); if (ui::active() != menuWas) flat(ui::active() ? F_ui_open : F_ui_close, 0.5f); wheelWas = wheel; menuWas = ui::active();
     if (lastMoney >= 0 && money > lastMoney && cashCool <= 0) { flat(F_cash, 0.45f); cashCool = 0.3f; } else if (lastMoney >= 0 && money < lastMoney && menu && cashCool <= 0) { flat(F_buy, 0.45f); cashCool = 0.3f; } lastMoney = money;
     if (boomT >= 0 && (boomT -= dt) < 0) { const float a = rnd01() * 0.5f - 0.25f; push(variant(F_thunder), boomV * (0.75f + a), boomV * (0.75f - a), jitter(0.10f), lpA(9000 * (1 - 0.7f * shut)), 0.1f, false, 25); }
@@ -428,6 +437,7 @@ void update() {
       const bool flip = i_[0] & 1; const int a = flip ? L_siren_yelp : L_siren_wail, b = flip ? L_siren_wail : L_siren_yelp; const float v = still ? 0 : 0.40f * (1 - 0.3f * shut); LT[a].gl = g[0][0] * v; LT[a].gr = g[0][1] * v; LT[a].pitch = pit[0]; LT[a].lp = lp[0]; LT[b].gl = g[1][0] * v * 0.75f; LT[b].gr = g[1][1] * v * 0.75f; LT[b].pitch = pit[1]; LT[b].lp = lp[1]; }
     { float hx, hz, gl = 0, gr = 0; if (!still && police::heliOn() && police::heliBlip(hx, hz)) place(hx, hz, 40, 350, gl, gr); LT[L_heli].gl = gl * 0.55f; LT[L_heli].gr = gr * 0.55f; LT[L_heli].pitch = 1; LT[L_heli].lp = lpA(9000 * (1 - 0.5f * shut)); }
     { float fg[2] = {0, 0}, tg[2] = {0, 0}, f1 = 0, t1 = 0; if (!still) for (auto &c : cars) { const bool burning = c.burnT > 0 || c.fireHP > 0, tram = c.type == CAR_TRAM && fabsf(carSpeed(c)) > 0.5f; if (!burning && !tram) continue; float gl, gr; place(c.x, c.z, 10, tram ? 60 : 70, gl, gr); if (burning && gl + gr > f1) { f1 = gl + gr; fg[0] = gl; fg[1] = gr; } if (tram && gl + gr > t1) { t1 = gl + gr; tg[0] = gl; tg[1] = gr; } } LT[L_fire].gl = fg[0] * 0.6f; LT[L_fire].gr = fg[1] * 0.6f; LT[L_fire].pitch = LT[L_fire].lp = 1; LT[L_cable_car].gl = tg[0] * 0.5f; LT[L_cable_car].gr = tg[1] * 0.5f; LT[L_cable_car].pitch = LT[L_cable_car].lp = 1; }
+    loopTo(L_saw_idle, sawT > 0 && !still && !sawBites ? 0.34f : 0); loopTo(L_saw_cut, sawT > 0 && !still && sawBites ? 0.52f : 0, 1 + 0.03f * sinf((float)clock_ * 9)); loopTo(L_flamejet, flameT > 0 && !still ? 0.62f : 0);
     loopTo(L_hose, hoseT > 0 && !still ? 0.5f : 0); tScr = scrT > 0 ? 0.16f + 0.3f * scrK : 0; loopTo(L_neon_buzz, 0); loopTo(L_spray_loop, 0);
 
     // ---- the radio: every car comes with somebody's taste in music, until you pick your own
