@@ -81,6 +81,7 @@ namespace world { void dropLids(MeshBuilder &ink); void inkShell(const MeshBuild
 void drawIndexedTex(const Vtx *v, const uint16_t *idx, int n);   // full vertices, shared: a third of the copying drawArrays would do
 void drawIndexed(const void *posColour, int verts, const uint16_t *idx, int n);   // 16-byte vertices (x y z rgba), untextured: a crowd in one go
 GLuint paintedTexture(const char *name, int shrinkX = 1, int shrinkY = 1);   // a surface from assets/tex.bin (tools/mktex.py), 0 if it isn't there
+void wantTexture(const char *name, int sx = 1, int sy = 1); void wantTextures();   // say what you'll be asking for; then: that's everything, go and get it
 GLuint makeTexture(int w, int h, const void *rgba, bool linear, bool repeat);
 
 // 2D overlay

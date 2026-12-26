@@ -1,4 +1,5 @@
 #define SF_RENDER_IMPL
+#include "fetch.h"
 #include "render.h"
 #include <stdio.h>
 #include <string.h>
@@ -288,30 +289,38 @@ GLuint makeTexture(int w, int h, const void *rgba, bool linear, bool repeat) {
     return t;
 }
 
+// The painted sheets live in one file. Whoever knows what they'll need says so (wantTexture) and the reader thread fetches the file once, unpacks and shrinks
+// them while the city's being laid out; what's left for paintedTexture() is handing it to the graphics chip. One nobody mentioned is read on its own, on the spot
+struct Sheet_ { char name[13]; uint16_t w, h; long at; }; static std::vector<Sheet_> sheets;
+struct Pic { char name[13]; int sx, sy, w = 0, h = 0; std::vector<uint8_t> px; int batch; }; static std::vector<Pic *> pics; static int batches = 0, ticket[4] = {-1, -1, -1, -1};
+static void index_(const uint8_t *d, long n) {
+    if (!sheets.empty() || n < 8 || memcmp(d, "SFTX", 4)) return; uint32_t c; memcpy(&c, d + 4, 4); long at = 8;
+    for (uint32_t i = 0; i < c && i < 64 && at + 16 <= n; i++) { Sheet_ s; memcpy(s.name, d + at, 12); s.name[12] = 0; memcpy(&s.w, d + at + 12, 2); memcpy(&s.h, d + at + 14, 2); s.at = at + 16; if (s.w > 512 || s.h > 512) break; at = s.at + (long)s.w * s.h * 3; if (at > n) break; sheets.push_back(s); }
+}
+static void unpack(Pic &p, const uint8_t *rgb, int W, int H) {   // three bytes to four, averaged down where it's seen from high up (it stands in for mipmaps)
+    const int sx = p.sx, sy = p.sy, w = W / sx, h = H / sy, div = sx * sy; p.w = w; p.h = h; p.px.resize((size_t)w * h * 4); const bool glow = !strncmp(p.name, "glow", 4), glint = !strncmp(p.name, "glint", 5); uint8_t *o = p.px.data();
+    if (div == 1) for (size_t i = 0, k = (size_t)w * h; i < k; i++, rgb += 3, o += 4) { if (glint) { o[0] = o[1] = o[2] = 255; o[3] = rgb[0]; } else { o[0] = rgb[0]; o[1] = rgb[1]; o[2] = rgb[2]; o[3] = 255; } }   // glint: white, cut out by its own brightness
+    else for (int y = 0; y < h; y++) for (int x = 0; x < w; x++, o += 4) { unsigned r = 0, g = 0, b = 0; for (int j = 0; j < sy; j++) { const uint8_t *q = rgb + ((size_t)(y * sy + j) * W + x * sx) * 3; for (int i = 0; i < sx; i++, q += 3) { r += q[0]; g += q[1]; b += q[2]; } } o[0] = (uint8_t)(r / div); o[1] = (uint8_t)(g / div); o[2] = (uint8_t)(b / div); o[3] = 255; }
+    if (glow) {   // sixteen windows, and each knows when it goes dark: the alpha is its place in the queue (see world::drawNight)
+        static const uint8_t RANK[16] = {5, 12, 1, 9, 14, 3, 10, 7, 0, 8, 15, 4, 11, 6, 2, 13}; const int s = p.name[4] - '0'; for (int y = 0; y < h; y++) { uint8_t *q = p.px.data() + (size_t)y * w * 4 + 3; for (int c = 0; c < 4; c++) { const uint8_t a = (uint8_t)(8 + 15.5f * RANK[((y * 4 / h) * 4 + c + s * 5) & 15]); for (int x = (c * w + 3) / 4; x < ((c + 1) * w + 3) / 4; x++) q[x * 4] = a; } } }
+}
+static const Sheet_ *sheet(const char *name) { for (auto &s : sheets) if (!strcmp(s.name, name)) return &s; return 0; }
+static void getSheet(void *f, Pic &p, std::vector<uint8_t> &tmp) { if (const Sheet_ *s = sheet(p.name)) { tmp.resize((size_t)s->w * s->h * 3); if (plat_pread(f, s->at, tmp.data(), (long)tmp.size()) == (long)tmp.size()) unpack(p, tmp.data(), s->w, s->h); } }
+static void openIndex(void *f) {   // just the headers
+    if (!sheets.empty()) return; uint8_t h[16]; uint32_t c = 0; if (plat_pread(f, 0, h, 8) != 8 || memcmp(h, "SFTX", 4)) return; memcpy(&c, h + 4, 4); long at = 8;
+    for (uint32_t i = 0; i < c && i < 64; i++) { if (plat_pread(f, at, h, 16) != 16) break; Sheet_ s; memcpy(s.name, h, 12); s.name[12] = 0; memcpy(&s.w, h + 12, 2); memcpy(&s.h, h + 14, 2); s.at = at + 16; if (s.w > 512 || s.h > 512) break; at = s.at + (long)s.w * s.h * 3; sheets.push_back(s); }
+}
+static void batch(void *arg) {   // (reader thread)
+    const int b = (int)(intptr_t)arg; int n = 0; for (Pic *p : pics) n += p->batch == b;
+    if (n > 12) { long len = 0; uint8_t *d = (uint8_t *)plat_read("tex.bin", &len); if (!d) return; index_(d, len); for (Pic *p : pics) if (p->batch == b) if (const Sheet_ *s = sheet(p->name)) unpack(*p, d + s->at, s->w, s->h); free(d); return; }   // most of the file: have the lot in one go
+    void *f = plat_open("tex.bin"); if (!f) return; openIndex(f); std::vector<uint8_t> tmp; for (Pic *p : pics) if (p->batch == b) getSheet(f, *p, tmp); plat_close(f);
+}
+void wantTexture(const char *name, int sx, int sy) { Pic *p = new Pic; strncpy(p->name, name, 12); p->name[12] = 0; p->sx = sx; p->sy = sy; p->batch = batches; pics.push_back(p); }
+void wantTextures() { if (batches > 3) return; pics.reserve(96); ticket[batches] = fetch::job(batch, (void *)(intptr_t)batches); batches++; }   // that's the list: go and get them. (Nothing's added to it while the reader's out: see world.cpp)
 GLuint paintedTexture(const char *name, int sx, int sy) {
-    static std::vector<uint8_t> px; char path[512]; GLuint t = 0;
-#ifdef __vita__
-    snprintf(path, sizeof path, "app0:assets/tex.bin");
-#else
-    const char *root = getenv("SF_ASSETS"); snprintf(path, sizeof path, "%s/tex.bin", root ? root : "assets");
-#endif
-    FILE *f = fopen(path, "rb"); if (!f) return 0;
-    char mg[4], nm[12]; uint32_t n = 0; uint16_t wh[2];
-    if (fread(mg, 1, 4, f) == 4 && !memcmp(mg, "SFTX", 4) && fread(&n, 4, 1, f) == 1) for (uint32_t i = 0; i < n && i < 64 && !t; i++) {
-        if (fread(nm, 1, 12, f) != 12 || fread(wh, 2, 2, f) != 2 || wh[0] > 512 || wh[1] > 512) break; size_t k = (size_t)wh[0] * wh[1];
-        if (strncmp(nm, name, 12)) { if (fseek(f, (long)k * 3, SEEK_CUR)) break; continue; }
-        px.resize(k * 4); if (fread(px.data(), 1, k * 3, f) != k * 3) break;
-        for (size_t q = k; q-- > 0;) { px[q * 4 + 3] = 255; px[q * 4 + 2] = px[q * 3 + 2]; px[q * 4 + 1] = px[q * 3 + 1]; px[q * 4] = px[q * 3]; }   // widen in place, back to front
-        if (!strncmp(name, "glow", 4)) {   // sixteen windows, and each knows when it goes dark: the alpha is its place in the queue (see world::drawNight)
-            static const uint8_t RANK[16] = {5, 12, 1, 9, 14, 3, 10, 7, 0, 8, 15, 4, 11, 6, 2, 13}; const int s = name[4] - '0'; for (int y = 0; y < wh[1]; y++) for (int x = 0; x < wh[0]; x++) px[((size_t)y * wh[0] + x) * 4 + 3] = (uint8_t)(8 + 15.5f * RANK[((y * 4 / wh[1]) * 4 + x * 4 / wh[0] + s * 5) & 15]); }
-        if (!strncmp(name, "glint", 5)) for (size_t q = 0; q < k; q++) { px[q * 4 + 3] = px[q * 4]; px[q * 4] = px[q * 4 + 1] = px[q * 4 + 2] = 255; }   // white, cut out by its own brightness
-        if (sx > 1 || sy > 1) {   // shrunk by averaging, in place: stands in for mipmaps where a wall is seen at a slant or from high up
-            int w = wh[0] / sx, h = wh[1] / sy; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int c[4] = {0, 0, 0, 0}; for (int j = 0; j < sy; j++) for (int i = 0; i < sx; i++) { const uint8_t *q = &px[((size_t)(y * sy + j) * wh[0] + x * sx + i) * 4]; for (int k = 0; k < 4; k++) c[k] += q[k]; } for (int k = 0; k < 4; k++) px[((size_t)y * w + x) * 4 + k] = (uint8_t)(c[k] / (sx * sy)); }
-            wh[0] = (uint16_t)w; wh[1] = (uint16_t)h;
-        }
-        t = makeTexture(wh[0], wh[1], px.data(), true, true);
-    }
-    fclose(f); return t;
+    Pic one, *p = 0; for (auto *&q : pics) if (q && q->sx == sx && q->sy == sy && !strcmp(q->name, name)) { p = q; break; }
+    if (p) fetch::wait(ticket[p->batch]); else { strncpy(one.name, name, 12); one.name[12] = 0; one.sx = sx; one.sy = sy; one.batch = -1; void *f = plat_open("tex.bin"); if (!f) return 0; std::vector<uint8_t> tmp; for (int b = 0; b < batches; b++) fetch::wait(ticket[b]); openIndex(f); getSheet(f, one, tmp); plat_close(f); p = &one; }
+    const GLuint t = p->px.empty() ? 0 : makeTexture(p->w, p->h, p->px.data(), true, true); std::vector<uint8_t>().swap(p->px); return t;
 }
 
 // ---------------- 2D ----------------
@@ -418,23 +427,16 @@ struct Glyph { uint16_t x, y, w, h; float pad, adv, unit; };
 static Glyph glyphTab[2][72]; static int8_t glyphOf[256]; static int nGlyph = 0; static float atlasH = 1024, inkRow = 0;
 static Glyph chatTab[2][94]; static bool haveChat = false;
 static bool loadFont() {
-    char path[512];
-#ifdef __vita__
-    snprintf(path, sizeof path, "app0:assets/font.bin");
-#else
-    const char *root = getenv("SF_ASSETS"); snprintf(path, sizeof path, "%s/font.bin", root ? root : "assets");
-#endif
-    FILE *f = fopen(path, "rb"); if (!f) return false;
-    char mg[4], ch[72]; uint32_t W, H, n; bool ok = fread(mg, 1, 4, f) == 4 && !memcmp(mg, "SFNT", 4) && fread(&W, 4, 1, f) == 1 && fread(&H, 4, 1, f) == 1 && fread(&n, 4, 1, f) == 1 && fread(ch, 1, 72, f) == 72 && W == 1024 && H <= 252 && n <= 72;
-    std::vector<uint8_t> a, px;
-    if (ok) for (int s = 0; s < 2; s++) for (uint32_t i = 0; i < n; i++) { Glyph &g = glyphTab[s][i]; ok = ok && fread(&g, 20, 1, f) == 1; }
-    if (ok) { a.resize(W * H * 2); ok = fread(a.data(), 1, a.size(), f) == a.size(); }
-    if (ok) { uint32_t ch2, n2; size_t base = a.size();   // the upper and lower case face, for texts and talking
-        if (fread(mg, 1, 4, f) == 4 && !memcmp(mg, "CHAT", 4) && fread(&ch2, 4, 1, f) == 1 && fread(&n2, 4, 1, f) == 1 && n2 == 94 && base + ch2 * 1024 <= 1016 * 1024) {
-            bool k = true; for (int s = 0; s < 2; s++) for (int i = 0; i < 94; i++) { k = k && fread(&chatTab[s][i], 20, 1, f) == 1; chatTab[s][i].y += (uint16_t)(base / 1024); }
-            a.resize(base + ch2 * 1024); haveChat = k && fread(&a[base], 1, ch2 * 1024, f) == ch2 * 1024; } }
-    fclose(f); if (!ok) return false;
-    px.assign(1024 * 1024 * 4, 255); for (size_t i = 0; i < 1024 * 1024; i++) px[i * 4 + 3] = i < a.size() ? a[i] : 0;
+    long len = 0; uint8_t *d = (uint8_t *)plat_load("font.bin", &len); if (!d) return false; const uint8_t *q = d, *e = d + len; auto get = [&](void *o, size_t n) { if ((size_t)(e - q) < n) return false; memcpy(o, q, n); q += n; return true; };
+    char mg[4], ch[72]; uint32_t W, H, n; bool ok = get(mg, 4) && !memcmp(mg, "SFNT", 4) && get(&W, 4) && get(&H, 4) && get(&n, 4) && get(ch, 72) && W == 1024 && H <= 252 && n <= 72;
+    std::vector<uint8_t> px; if (ok) px.assign(1024 * 1024 * 4, 255); size_t base = 0; auto ink = [&](size_t at, const uint8_t *a, size_t k) { uint8_t *o = px.data() + at * 4 + 3; for (size_t i = 0; i < k; i++, o += 4) *o = a[i]; };
+    if (ok) for (int s = 0; s < 2; s++) for (uint32_t i = 0; i < n; i++) { Glyph &g = glyphTab[s][i]; ok = ok && get(&g, 20); }
+    if (ok) { base = W * H * 2; ok = (size_t)(e - q) >= base; if (ok) { ink(0, q, base); q += base; } }
+    if (ok) { uint32_t ch2, n2;   // the upper and lower case face, for texts and talking
+        if (get(mg, 4) && !memcmp(mg, "CHAT", 4) && get(&ch2, 4) && get(&n2, 4) && n2 == 94 && base + ch2 * 1024 <= 1016 * 1024) {
+            bool k = true; for (int s = 0; s < 2; s++) for (int i = 0; i < 94; i++) { k = k && get(&chatTab[s][i], 20); chatTab[s][i].y += (uint16_t)(base / 1024); }
+            haveChat = k && (size_t)(e - q) >= ch2 * 1024; if (haveChat) { ink(base, q, ch2 * 1024); base += ch2 * 1024; } } }
+    free(d); if (!ok) return false; { uint8_t *o = px.data() + base * 4 + 3; for (size_t i = base; i < 1024 * 1024; i++, o += 4) *o = 0; }
     for (int y = 1016; y < 1024; y++) for (int x = 1016; x < 1024; x++) px[(y * 1024 + x) * 4 + 3] = 255;
     memset(glyphOf, -1, sizeof glyphOf); for (uint32_t i = 0; i < n; i++) { glyphOf[(uint8_t)ch[i]] = (int8_t)i; if (ch[i] >= 'A' && ch[i] <= 'Z') glyphOf[ch[i] + 32] = (int8_t)i; }
     fontTex = makeTexture(1024, 1024, px.data(), true, false); WHITE_U = 1020 / 1024.f; WHITE_V = 1020 / 1024.f; inkRow = (float)H; nGlyph = n;

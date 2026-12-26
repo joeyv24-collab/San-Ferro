@@ -17,7 +17,9 @@ void plat_swap();
 double plat_time();          // seconds
 bool plat_quit();
 bool plat_fixed_step();      // test harness runs deterministic 30 fps
-void *plat_load(const char *asset, long *size); // asset path relative to assets/
+void *plat_load(const char *asset, long *size); // asset path relative to assets/. Yours to free
+void *plat_read(const char *asset, long *size); // the same, straight off the card: see fetch.h
+void *plat_open(const char *asset); long plat_pread(void *file, long at, void *into, long n); void plat_close(void *file);   // a piece of one
 void plat_screenshot(const char *path);
 // slot 0 is the autosave's own; 1 and up are yours
 bool plat_write_save(int slot, const void *data, int size);

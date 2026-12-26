@@ -1,3 +1,4 @@
 build/
 san-ferro-desktop
 *.ppm
+tools/__pycache__/

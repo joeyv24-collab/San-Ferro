@@ -7,10 +7,10 @@
 namespace town {
 static const RGB INKC = rgb(14, 8, 24);
 struct Art {
-    static inline bool above = false;   // the city is only ever looked down on: while this is set, the little undersides nobody can see aren't built
-    static bool under(V3 n, V3 a, V3 c) { const V3 d = c - a; return above && n.y < 0 && n.y * n.y > 0.72f * dot(n, n) && dot(d, d) < 9; }
+    static inline const void *city0 = 0, *city1 = 0; bool above;   // the city is only ever looked down on: when it's the city being built (into these meshes), the little undersides nobody can see are left out
+    bool under(V3 n, V3 a, V3 c) const { const V3 d = c - a; return above && n.y < 0 && n.y * n.y > 0.72f * dot(n, n) && dot(d, d) < 9; }
     MeshBuilder *op, *ink; M4 S, X; float iw = 0.07f;      // S: the site's frame (x = along the front, y up, z = towards the front)
-    Art(MeshBuilder *o, MeshBuilder *i, const M4 &s) : op(o), ink(i), S(s), X(s) {}
+    Art(MeshBuilder *o, MeshBuilder *i, const M4 &s) : above((const void *)o >= city0 && (const void *)o < city1), op(o), ink(i), S(s), X(s) {}
     static M4 frame(const Site &s, float y) { static const float A[4] = {0, PI, PI / 2, -PI / 2}; return m4trans(s.x, y, s.z) * m4roty(A[s.dir]); }
     void at(const M4 &m) { X = S * m; }
     void home() { X = S; }

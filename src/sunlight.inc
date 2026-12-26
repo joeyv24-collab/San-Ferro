@@ -73,7 +73,7 @@ static void sunAdopt(Gen &g, Chunk &c, int ci, int cj) {   // the chunk's just b
     for (size_t i = 0; i < g.cast.size(); i++) { const Caster &q = g.cast[i]; float x = q.kind == K_LEAF || q.kind == K_MAN ? q.x0 : (q.x0 + q.x1) / 2, z = q.kind == K_LEAF || q.kind == K_MAN ? q.z0 : (q.z0 + q.z1) / 2; int tx = (int)clampf((x - ci * CHUNK) / T, 0, TG - 1), tz = (int)clampf((z - cj * CHUNK) / T, 0, TG - 1); key[i] = tz * TG + tx; cnt[key[i] + 1]++; }
     for (int t = 0; t < NT; t++) cnt[t + 1] += cnt[t]; memcpy(c.castOff, cnt, sizeof cnt); c.cast.resize(g.cast.size()); for (size_t i = 0; i < g.cast.size(); i++) c.cast[cnt[key[i]]++] = g.cast[i]; c.clips = g.clips;
     float lo = 1e9f, hi = -1e9f; for (float z = cj * CHUNK - 48; z <= (cj + 1) * CHUNK + 48; z += 16) for (float x = ci * CHUNK - 48; x <= (ci + 1) * CHUNK + 48; x += 16) { float y = height(x, z); lo = std::min(lo, y); hi = std::max(hi, y); } c.flat = hi - lo < 0.2f;
-    c.sun.free(); memset(c.sunOff, 0, sizeof c.sunOff); c.sunKX = 1e9f;   // it's still well out of sight: its shadows can wait their turn
+    memset(c.sunOff, 0, sizeof c.sunOff); c.sunKX = 1e9f;   // it's still well out of sight: its shadows can wait their turn
 }
 static float sunStale(const Chunk &c, float kx, float kz, float str) { float dx = kx - c.sunKX, dz = kz - c.sunKZ; return 30 * sqrtf(dx * dx + dz * dz) + fabsf(str - c.sunA) * 6; }   // how far the tip of a 30 m tower's shadow has moved
 static void sunTick() {   // called once a frame: the city in view keeps up with the sun, one block at a time

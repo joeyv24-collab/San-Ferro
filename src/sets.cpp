@@ -4,8 +4,10 @@
 #include <algorithm>
 namespace sets {
 static GLuint T[NMT], neonTex; static bool loaded = false;
+static const char *N[NMT] = {0, "brick", "tile", "plaster", "concrete", "wood", "metal", "cloth", "posters"};
+void wants() { for (const char *n : N) if (n) wantTexture(n); wantTexture("neon"); wantTextures(); }   // fetched while you're looking at the title, so the first room you walk into is just there
 static void load() {
-    if (loaded) return; loaded = true; static const char *N[NMT] = {0, "brick", "tile", "plaster", "concrete", "wood", "metal", "cloth", "posters"}; uint8_t w[4] = {255, 255, 255, 255};
+    if (loaded) return; loaded = true; uint8_t w[4] = {255, 255, 255, 255};
     for (int i = 0; i < NMT; i++) { T[i] = N[i] ? paintedTexture(N[i]) : 0; if (!T[i]) T[i] = makeTexture(1, 1, w, false, true); } neonTex = paintedTexture("neon");
 }
 GLuint tex(int mt) { load(); return T[mt]; }

@@ -340,7 +340,7 @@ def t_swat(p, b):
     front(p, b, -0.125, 0.125, 1.21, 1.28, WHITE, 1, 0.026, 0.010, 1, 1.0, True); m = p.mark(); s = p.J['uaL']; p.loft([R(s + V(0.045, -0.095, 0), 0.052, 0.072, w=W('uaL')), R(s + V(0.022, 0.018, 0), 0.066, 0.078, w=W('uaL', 'chest', 0.6)), R(s + V(-0.014, 0.052, 0), 0.050, 0.062, w=W('chest', 'uaL', 0.7))], 6, TOP2, cap=(False, True), hn=5); p.mirror(m)
 def t_army(p, b): t_swat(p, b); p.box((0, 1.16, -0.215), (0.135, 0.165, 0.075), W('chest'), TOP, 0.85); p.box((0, 1.355, -0.205), (0.145, 0.040, 0.045), W('chest'), TOP2, 1.0)
 for nm, bd, fn in (('tee', 'MFBG', t_tee), ('striped', 'MFB', t_striped), ('long', 'MF', t_long), ('tank', 'MFBG', t_tank), ('hoodie', 'MFB', t_hoodie), ('track', 'MFB', t_track), ('jacket', 'MF', t_jacket), ('suit', 'MB', t_suit), ('vest', 'M', t_vest), ('puffer', 'MF', t_puffer), ('loud', 'MB', t_loud),
-                   ('flannel', 'M', t_flannel), ('hiviz', 'MB', t_hiviz), ('leather', 'M', t_leather), ('nude', 'MB', t_nude), ('robe', 'M', t_robe), ('coat', 'MFG', t_coat), ('blouse', 'FG', t_blouse), ('crop', 'F', t_crop), ('dress', 'FG', t_dress), ('gown', 'FG', t_gown), ('fur', 'FG', t_fur),
+                   ('flannel', 'M', t_flannel), ('hiviz', 'MFB', t_hiviz), ('leather', 'M', t_leather), ('nude', 'MB', t_nude), ('robe', 'M', t_robe), ('coat', 'MFG', t_coat), ('blouse', 'FG', t_blouse), ('crop', 'F', t_crop), ('dress', 'FG', t_dress), ('gown', 'FG', t_gown), ('fur', 'FG', t_fur),
                    ('blazer', 'FG', t_blazer), ('cardi', 'MFG', t_cardi), ('apron', 'MFB', t_apron), ('cop', 'MF', t_cop), ('swat', 'M', t_swat), ('army', 'M', t_army)): top(nm, bd, fn)
 
 # ------------------------------------------------------------------------------------------------------------------ heads. One size up, the comic way
@@ -599,6 +599,8 @@ RECIPES = [
  Rz('clerkf', 0, 'F', 'WalkF', 'IdleF', 'apron', 'jeans', 'pony bob lowbun pixie', (), (0.93, 1.0), top=pal('F4F0E4 2FA36B E8473A'), top2=pal('E8473A 2FA36B 2F7FD0'), acc=pal('F7C52E E8473A'), bot=JEAN + DARK),
  Rz('banker', 0, 'M', 'WalkM', 'IdleM', 'suit', 'smart', 'short dad quiff bald', (('glasses', 40),), top=pal('2B3148 3E4A66 4A4048'), match=1, shoe=FORMAL, acc=pal('F7B82E 2FA36B E8473A')),
  Rz('bankerf', 0, 'F', 'WalkF', 'IdleF', 'blazer', 'pencil', 'lowbun bob long', (('glasses', 40),), (0.94, 1.0), top=pal('2B3148 B23A4A 3E6A70'), match=1, top2=pal('F4F0E4'), shoe=FORMAL),
+ Rz('medic', 0, 'M', 'WalkM', 'IdleHip', 'hiviz', 'cargo', 'cap short curly', (), (0.98, 1.05), top=pal('EE4632'), top2=pal('F8F6EE'), bot=pal('2C4250'), shoe=pal('1E2228'), acc=pal('F8F6EE'), acc2=pal('EE4632'), hair=HAIRS[:5]),
+ Rz('medicf', 0, 'F', 'WalkM', 'IdleHip', 'hiviz', 'boots', 'cappony lowbun pony', (), (0.93, 1.0), top=pal('EE4632'), top2=pal('F8F6EE'), bot=pal('2C4250'), shoe=pal('1E2228'), acc=pal('F8F6EE'), acc2=pal('EE4632')),
 ]
 ALIAS = {'leggings_m': 'slim', 'smart_f': 'slim', 'jacket_g': 'blouse'}   # same idea, whatever this body has
 SLOTNAME = {'skin': SK, 'hair': HAIR, 'top': TOP, 'top2': TOP2, 'bot': BOT, 'shoe': SHOE, 'acc': ACC, 'acc2': ACC2, 'white': WHITE, 'black': BLACK, 'pale': PALE, 'lip': LIP}

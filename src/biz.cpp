@@ -236,7 +236,6 @@ void init() {
     for (auto &s : shops) s.ok = s.kind != 2 && act::shopSpot(s.sx, s.sz, s.x, s.z, s.h);
     // never two counters on the same door
     for (int i = 0; i < NB; i++) for (int j = 0; j < i; j++) if (list[i].ok && list[j].ok && dist(list[i].x, list[i].z, list[j].x, list[j].z) < 6) list[i].ok = act::shopSpot(list[i].sx + 60, list[i].sz + 40, list[i].x, list[i].z, list[i].h);
-    wear::init();
 }
 bool doorNear(float x, float z, float r) { for (auto &b : list) if (b.ok && dist(b.x, b.z, x, z) < r) return true; for (auto &s : shops) if (s.ok && dist(s.x, s.z, x, z) < r) return true; return false; }
 static int atBiz() { for (int i = 0; i < NB; i++) if (list[i].ok && act::near(list[i].x, list[i].z, 2.4f)) return i; return -1; }

@@ -53,7 +53,7 @@ void word(V3 at, const char *s, RGB c, float size = 3.4f);   // a comic-book wor
 
 // ------------------------------------------------ pedestrians
 enum PedState { PED_WALK, PED_FLEE, PED_DOWN, PED_DEAD, PED_COP_CHASE, PED_COP_RETURN, PED_WANDER_OFF, PED_CROSS, PED_IDLE, PED_GANG,
-                PED_CALL, PED_FIGHT, PED_HANDSUP, PED_HELD };   // witness phoning it in / a civilian who fights back / hands up at gunpoint
+                PED_CALL, PED_FIGHT, PED_HANDSUP, PED_HELD, PED_SCENE };   // witness phoning it in / a civilian who fights back / hands up at gunpoint
 struct Ped {
     float jamT = 0, sideT = 0, sideA = 0, jamX = 0, jamZ = 0;   // walking into something: how long, and which way round it
     int tac = 0; float tacT = 0, coverX = 0, coverZ = 0, duck = 0;   // gunfights: what they're up to, for how long, where the cover is, how far they're crouched
@@ -82,6 +82,7 @@ struct Ped {
     float downT = 0, punchT = 9, air = 0, headTurn = 0; uint8_t fall = 0, punchN = 0;   // how long they've been down, which way they went (0 back, 1 front, 2 shot), last swing
     float stunT = 0, windT = 0, kx = 0, kz = 0; uint8_t daze = 0; bool flung = false, paid = false;   // fists (peds.cpp): seeing stars, winding one up, being shoved, how many they've taken, sent flying by you
     int was = 0; float heldT = 0, bargeT = 0, outT = 0, outS = 1; bool back = false, sleepy = false; uint32_t outCar = 0;   // moves.cpp: by the neck and for how long, being walked backwards, asleep; knocked aside; climbing out of a car
+    uint16_t sc = 0; int8_t full = -1, upc = -1; uint8_t hands = 0; bool medic = false; float clipT = 0, goX = 0, goZ = 0, goSp = 0, wantH = 1e9f, lift = 0, inT = 0;   // beat.cpp: whose play they're in, what they're doing in it, what's in their hands, where they're off to, lying on something, getting into a car
     cast::Memo memo;
 };
 namespace peds {
@@ -93,7 +94,7 @@ void drawShadows();
 void personShadow(VtxVec &v, float x, float z, float h, float tall, bool lying, uint8_t a);
 void ejectDriver(const Car &c, bool cop);    // carjacking: driver hops out
 void flung(float x, float z, float vx, float vz);
-void spawnCops(Car &c, int n);
+void spawnCops(Car &c, int n); Ped &extra(float x, float z); void outOf(Ped &p, Car &c, float side);   // somebody for beat.cpp to direct; and one leg out of a car
 void flingPed(Ped &p, float vx, float vz, float up, bool dead); void shove(Ped &p, float dx, float dz);      // both hands in the back: flat on their face, and into whoever's in the way
 void toSleep(Ped &p);                         // out cold for a good while
 void scare(float x, float z, float r);       // nearby peds run away

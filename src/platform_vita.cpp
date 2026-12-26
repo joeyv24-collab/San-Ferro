@@ -1,6 +1,7 @@
 #ifdef __vita__
 #include "platform.h"
 #include "gl_api.h"
+#include "logq.h"
 namespace r2d { extern bool pending; void flush(); }   // render.cpp: draw any pending 2D batch
 #include <psp2/ctrl.h>
 #include <psp2/touch.h>
@@ -15,6 +16,7 @@ namespace r2d { extern bool pending; void flush(); }   // render.cpp: draw any p
 #include <stdarg.h>
 #include <stdlib.h>
 #include <math.h>
+#include <algorithm>
 
 int _newlib_heap_size_user = 128 * 1024 * 1024;
 static uint32_t prev;
@@ -70,23 +72,30 @@ void plat_swap() {
 double plat_time() { return sceKernelGetProcessTimeWide() / 1000000.0; }
 bool plat_quit() { return false; }
 bool plat_fixed_step() { return false; }
-void *plat_load(const char *asset, long *size) {
-    char path[256]; snprintf(path, sizeof path, "app0:assets/%s", asset);
-    FILE *f = fopen(path, "rb"); if (!f) return 0;
-    fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
-    void *d = malloc(n); fread(d, 1, n, f); fclose(f);
-    if (size) *size = n;
-    return d;
+// Straight from the system and in big bites. The C library's own reads go through a buffer of a kilobyte, a trip to the kernel for every one of them: fifteen thousand trips for the sounds alone
+void *plat_open(const char *asset) { char path[256]; snprintf(path, sizeof path, "app0:assets/%s", asset); const SceUID f = sceIoOpen(path, SCE_O_RDONLY, 0); return f < 0 ? 0 : (void *)(intptr_t)(f + 1); }
+long plat_pread(void *h, long at, void *into, long n) { const SceUID f = (SceUID)(intptr_t)h - 1; long got = 0; while (got < n) { const long k = n - got > (1 << 20) ? 1 << 20 : n - got; const int r = sceIoPread(f, (uint8_t *)into + got, (SceSize)k, at + got); if (r <= 0) break; got += r; } return got; }
+void plat_close(void *h) { sceIoClose((SceUID)(intptr_t)h - 1); }
+void *plat_read(const char *asset, long *size) {
+    void *f = plat_open(asset); if (!f) return 0; const long n = (long)sceIoLseek((SceUID)(intptr_t)f - 1, 0, 2); if (n <= 0) { plat_close(f); return 0; }
+    void *d = malloc(n); if (d && plat_pread(f, 0, d, n) != n) { free(d); d = 0; } plat_close(f); if (size) *size = n; return d;
 }
 void plat_screenshot(const char *) {}
+static LogQ logq; static SceUID logBell = -1;
+static void logOut() {   // whatever's waiting, in one go
+    static bool first = true; if (first) { sceIoMkdir("ux0:data/SanFerro", 0777); sceIoRemove("ux0:data/SanFerro/log_previous.txt"); sceIoRename("ux0:data/SanFerro/log.txt", "ux0:data/SanFerro/log_previous.txt"); }   // a crash log survives the next launch
+    const SceUID f = sceIoOpen("ux0:data/SanFerro/log.txt", SCE_O_WRONLY | SCE_O_CREAT | (first ? SCE_O_TRUNC : SCE_O_APPEND), 0777); first = false;
+    logq.drain([&](const char *t, int n) { if (f >= 0) sceIoWrite(f, t, n); }); if (f >= 0) sceIoClose(f); logq.written();
+}
+static int logger(SceSize, void *) { for (;;) { sceKernelWaitSema(logBell, 1, 0); if (!logq.empty()) logOut(); } return 0; }
+static void logEnd() { for (int i = 0; i < 150 && !logq.empty(); i++) sceKernelDelayThread(2000); }
+static bool logStart() {
+    logBell = sceKernelCreateSema("sf_log", 0, 0, 4096, 0); if (logBell < 0) return false; const SceUID t = sceKernelCreateThread("sf_log", logger, 0x10000100 + 24, 0x4000, 0, 0x60000, 0);
+    if (t < 0 || sceKernelStartThread(t, 0, 0) < 0) return false; atexit(logEnd); return true;
+}
 void plat_log(const char *fmt, ...) {
-    static bool first = true;
-    sceIoMkdir("ux0:data/SanFerro", 0777);
-    if (first) { remove("ux0:data/SanFerro/log_previous.txt"); rename("ux0:data/SanFerro/log.txt", "ux0:data/SanFerro/log_previous.txt"); }   // a crash log survives the next launch
-    FILE *f = fopen("ux0:data/SanFerro/log.txt", first ? "w" : "a"); if (!f) return;
-    first = false;
-    va_list ap; va_start(ap, fmt); vfprintf(f, fmt, ap); va_end(ap);
-    fputc('\n', f); fclose(f);
+    static const bool up = logStart(); LogQ::Line *q; int tries = 0; while (!(q = logq.claim())) { if (!up || ++tries > 100) return; sceKernelDelayThread(1000); }
+    va_list ap; va_start(ap, fmt); const int n = vsnprintf(q->s, LogQ::W - 1, fmt, ap); va_end(ap); q->n = std::max(0, std::min(n, LogQ::W - 2)); q->s[q->n++] = '\n'; logq.put(q); if (up) sceKernelSignalSema(logBell, 1); else logOut();
 }
 // The save never goes over the old one in place: it's written next to it and swapped in, so a flat battery halfway leaves you the last good one.
 // Autosaves are written by a thread of their own; a memory card can take its time and nobody should feel it.

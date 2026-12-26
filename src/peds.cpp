@@ -1,6 +1,7 @@
 #include <initializer_list>
 // Pedestrians and cops on foot. Procedural low-poly people (CTW-scale), built
 // into one dynamic vertex batch per frame.
+#include "beat.h"
 #include "game.h"
 #include "act.h"
 #include "audio.h"
@@ -30,7 +31,7 @@ static const RGB SUIT[] = {rgb(35, 35, 48), rgb(40, 65, 160), rgb(150, 30, 55), 
 static const RGB BAGC[] = {rgb(200, 140, 70), rgb(240, 240, 235), rgb(220, 60, 90), rgb(60, 140, 220), rgb(250, 210, 60), rgb(40, 40, 45)};
 static const RGB HATC[] = {rgb(245, 215, 120), rgb(250, 250, 245), rgb(250, 120, 170), rgb(230, 50, 50), rgb(60, 200, 200), rgb(60, 100, 220)};
 static const RGB DOGC[] = {rgb(230, 200, 140), rgb(60, 45, 35), rgb(240, 240, 235), rgb(160, 100, 50), rgb(40, 40, 42)};
-enum { ACT_NONE, ACT_CHAT, ACT_PHONE };
+enum { ACT_NONE, ACT_CHAT, ACT_PHONE, ACT_GAWK };
 static float s_clock = 0, s_dt = 1 / 60.f;
 Ped &spawnGang(float x, float z, int gang, int weapon) {
     Ped p; p.x = x; p.z = z; p.y = world::height(x, z); p.h = rnd() * 2 * PI; p.state = PED_GANG;
@@ -119,6 +120,8 @@ void ejectDriver(const Car &c, bool cop) {
     if (cop) { p.hp = 70; p.copCar = 0; p.shootT = 1; p.unit = c.unit; }
     else if (p.tough) { p.state = PED_FIGHT; p.stateT = 9; p.shootT = 0.8f; showPopup("\"HEY! THAT'S MY CAR!\""); }   // CTW: some drivers come after you
 }
+Ped &extra(float x, float z) { addPed(x, z, PED_SCENE); Ped &p = list.back(); p.dog = p.tough = p.armed = false; p.stateT = 0; return p; }
+void outOf(Ped &p, Car &c, float s) { p.outT = 0.46f; p.outS = s; p.outCar = c.id; p.h = p.hs = c.h; swingDoor(c, s, 0.42f); }
 Ped &spawnThief(float x, float z) { addPed(x, z, PED_FLEE); Ped &p = list.back(); p.ev = 1; p.tough = p.armed = p.dog = false; p.stateT = 9; p.fleeX = P.x; p.fleeZ = P.z; return p; }
 void spawnCops(Car &c, int n) {
     for (int i = 0; i < n; i++) {
@@ -163,15 +166,16 @@ void flung(float x, float z, float vx, float vz) {   // the driver who was just 
 // ---------------------------------------------------------------- fists
 // Two jabs rock them, the third puts them away. They wind up before they swing (a "!" over the head): hit them in that moment and it's a
 // counter, roll through it and they stumble. They come at you one or two at a time; the rest circle.
-static float swingGap = 0;
-static bool canHit(const Ped &p) { return p.state != PED_DOWN && p.state != PED_DEAD && p.state != PED_HELD; }
+static float swingGap = 0, clearT = 0;   // clearT: there's a thief in reach, or was a moment ago. Fists mean him, and not the policeman a yard behind
 static bool hostile(const Ped &p) { return p.state == PED_FIGHT || (p.gang >= 0 && p.alert) || (p.cop && p.state == PED_COP_CHASE); }
+static bool sought(const Ped &p) { return (p.ev == 1 || (p.ev == 2 && p.goSp > 4)) && p.speed > 2; }   // running from the law, or with somebody's purse: that's who you meant, whoever else is standing about
+static bool canHit(const Ped &p) { return p.state != PED_DOWN && p.state != PED_DEAD && p.state != PED_HELD && (clearT <= 0 || hostile(p) || sought(p)); }
 int punchTarget(float x, float z, float h, bool steer, float reach) {
     int best = -1; float bs = 1e9f;
     for (size_t i = 0; i < list.size(); i++) {
         const Ped &p = list[i]; float dx = p.x - x, dz = p.z - z, d2 = dx * dx + dz * dz; if (d2 > reach * reach || !canHit(p)) continue;
-        float d = sqrtf(d2), off = fabsf(wrapAngle(atan2f(dx, dz) - h)); if (off > (steer ? 0.95f : hostile(p) ? 2.4f : 0.9f)) continue;
-        float s = d + off * 1.6f - (hostile(p) ? 1.5f : 0) - (p.windT > 0 ? 1.0f : 0); if (s < bs) { bs = s; best = (int)i; }
+        float d = sqrtf(d2), off = fabsf(wrapAngle(atan2f(dx, dz) - h)); const bool run = sought(p); if (off > (steer && !run ? 0.95f : run || hostile(p) ? 2.4f : 0.9f)) continue;
+        float s = d + off * 1.6f - (run ? 4.f : hostile(p) ? 1.5f : 0) - (p.windT > 0 ? 1.0f : 0); if (s < bs) { bs = s; best = (int)i; }
     }
     return best;
 }
@@ -190,13 +194,13 @@ int punch(float x, float z, float h, int kind) {
         float dx = p.x - x, dz = p.z - z, d = sqrtf(dx * dx + dz * dz) + 1e-4f; if (n >= 0 && (d > 2.6f || (dx * fx + dz * fz) / d < 0.45f)) continue;
         left--; dx /= d; dz /= d; const bool counter = p.windT > 0.02f, fresh = p.daze == 0; p.act = ACT_NONE; p.cowerT = 0;
         if (p.gang >= 0) { p.alert = true; gangs::provoke(p.gang); }
-        if (kind >= 2 || counter || ++p.daze >= 3) {
+        if (sought(p)) clearT = 2.2f; if (kind >= 2 || counter || sought(p) || ++p.daze >= 3) {   // somebody running flat out only needs the one
             floorHim(p, dx, dz, kind == 3 ? 8.5f : counter ? 7.5f : 6.5f, counter ? 5.f : 4.2f);
             res = std::max(res, counter ? (int)HIT_COUNTER : (int)HIT_FLOOR);
         } else {
             p.fall = sinf(p.h) * dx + cosf(p.h) * dz > 0 ? 1 : 0; p.hitT = 0.5f; p.stunT = 0.62f; p.windT = 0; p.kx = dx * 4.5f; p.kz = dz * 4.5f; res = std::max(res, (int)HIT_JAB);
         }
-        if (p.cop) police::crime(2, fresh ? 0.6f : 0.1f, x, z, false); else if (p.ev != 1 && fresh) police::crime(1, 0.25f, x, z, true);   // flooring a thief is a public service
+        if (p.cop) police::crime(2, fresh ? 0.6f : 0.1f, x, z, false); else if (!p.ev && fresh) police::crime(1, 0.25f, x, z, true);   // flooring a thief is a public service
     }
     if (res) scare(x, z, 18);
     return res;
@@ -218,8 +222,8 @@ Hurt hack(float x, float z, float h, const Blow &b) {
             const bool cop = p.cop; if (!lying) { knock(p, gx * b.fling, gz * b.fling, b.up, true); p.flung = b.fling > 7; } else { act::onKill(p.x, p.z); if (p.gang >= 0) gangs::onKill(p); p.state = PED_DEAD; p.stateT = 25; }
             if (cop) { police::crime(3, 1.0f, p.x, p.z, false); if (rnd() < 0.5f) weapons::spawnPickup(p.x, p.z, weapons::W_PISTOL, 12, 0); } else if (p.ev != 1) police::crime(1, 0.4f, p.x, p.z, true);
         } else {
-            if (lying) continue; if (p.big > 1.1f) { p.kx = gx * 1.5f; p.kz = gz * 1.5f; p.hitT = 0.3f; if (++p.daze >= 5) { p.daze = 0; p.stunT = 1.1f; } } else if (!b.sharp && (b.dmg > 40 || ++p.daze >= 3)) { r.floored++; floorHim(p, gx, gz, b.fling, b.up); } else { p.fall = sinf(p.h) * dx + cosf(p.h) * dz > 0 ? 1 : 0; p.hitT = 0.5f; p.stunT = b.sharp ? 0.55f : 0.4f; p.kx = gx * 4; p.kz = gz * 4; }
-            if (p.cop) police::crime(2, 0.5f, x, z, false); else if (p.ev != 1 && fresh) police::crime(1, 0.25f, x, z, true);
+            if (lying) continue; if (p.big > 1.1f) { p.kx = gx * 1.5f; p.kz = gz * 1.5f; p.hitT = 0.3f; if (++p.daze >= 5) { p.daze = 0; p.stunT = 1.1f; } } else if (!b.sharp && (b.dmg > 40 || sought(p) || ++p.daze >= 3)) { r.floored++; floorHim(p, gx, gz, b.fling, b.up); } else { p.fall = sinf(p.h) * dx + cosf(p.h) * dz > 0 ? 1 : 0; p.hitT = 0.5f; p.stunT = b.sharp ? 0.55f : 0.4f; p.kx = gx * 4; p.kz = gz * 4; }
+            if (p.cop) police::crime(2, 0.5f, x, z, false); else if (!p.ev && fresh) police::crime(1, 0.25f, x, z, true);
         }
     }
     if (r.n) scare(x, z, b.sharp ? 26 : 18);
@@ -335,7 +339,7 @@ static void move(Ped &p, float mx, float mz, float dt, bool collide, float turn)
         float px, pz;
         if (world::collide(p.x, p.z, 0.5f, 0.6f, p.y, px, pz)) { p.x += px; p.z += pz; }
     }
-    if (collide && (p.cop || p.gang >= 0 || p.state == PED_FIGHT)) {   // people in a fight go round cars, not over them
+    if (collide && (p.cop || p.gang >= 0 || p.state == PED_FIGHT || p.state == PED_SCENE)) {   // people in a fight go round cars, not over them
         for (auto &c : cars) {
             float ex = c.x - p.x, ez = c.z - p.z; if (ex * ex + ez * ez > 40) continue;
             float fx = sinf(c.h), fz = cosf(c.h), lz = -(ex * fx + ez * fz), lx = -(ex * fz - ez * fx), hw = CAR_TYPES[c.type].wid * 0.5f + 0.45f, hl = CAR_TYPES[c.type].len * 0.5f + 0.45f;
@@ -472,7 +476,7 @@ void update(float dt) {
         debugMugT -= dt; float bd = 12 * 12;
         for (size_t i = 0; i < list.size(); i++) { Ped &q = list[i]; if (q.cop || q.gang >= 0 || q.state == PED_DEAD || q.state == PED_DOWN) continue; float d2 = (q.x - P.x) * (q.x - P.x) + (q.z - P.z) * (q.z - P.z); if (d2 < bd) { bd = d2; s_aimed = (int)i; } }
     }
-    int aimed = s_aimed; s_aimed = -1; swingGap = std::max(0.f, swingGap - dt);
+    int aimed = s_aimed; s_aimed = -1; swingGap = std::max(0.f, swingGap - dt); clearT = std::max(0.f, clearT - dt); for (auto &p : list) if (p.ev && sought(p) && (p.x - P.x) * (p.x - P.x) + (p.z - P.z) * (p.z - P.z) < 64) clearT = std::max(clearT, 0.4f);
     for (size_t pi = 0; pi < list.size(); pi++) {
         Ped &p = list[pi];
         p.stateT -= dt;
@@ -507,9 +511,10 @@ void update(float dt) {
         if (p.windT > 0 && !(p.state == PED_FIGHT && !p.armed) && p.state != PED_GANG && p.state != PED_COP_CHASE) p.windT = 0;
         if (p.duck > 0 && p.tac != T_DUCK) p.duck = std::max(0.f, p.duck - 6 * dt);
         if (p.tac && ((p.state != PED_COP_CHASE && p.state != PED_GANG && p.state != PED_FIGHT) || dp <= 3.f || dp >= (p.cop ? 27.f : 32.f) || (p.cop && (police::stars() < 2 || (playerInCar && pcarSp < 1.5f && dp < 9))))) { p.tac = T_NONE; p.tacT = 0; }   // the fight moved on: stand up
+        if (p.cop && (p.state == PED_WALK || p.state == PED_IDLE || p.state == PED_WANDER_OFF) && dp < 55 && police::stars() > 0 && (dp < 12 || police::seen())) { p.state = PED_COP_CHASE; p.act = ACT_NONE; p.shootT = 0.8f; }   // off his break
         switch (p.state) {
         case PED_WALK: {
-            p.speed = (hash32(p.look) >> 24) % 9 == 0 ? 1.3f : 1.9f;   // elderly walk slower
+            p.speed = !p.cop && (hash32(p.look) >> 24) % 9 == 0 ? 1.3f : p.cop ? 1.5f : 1.9f;   // elderly walk slower, and so does anybody paid by the hour
             float ax = p.x + DX[p.dir] * 1.4f, az = p.z + DZ[p.dir] * 1.4f;
             if (!walkable(ax, az)) {
                 // at a signalised corner facing the road: cross when cross-traffic has a red
@@ -537,7 +542,7 @@ void update(float dt) {
         }
         case PED_IDLE: {
             p.speed = 0;
-            if (p.act == ACT_CHAT) {   // keep facing the middle of the group
+            if (p.act == ACT_CHAT || p.act == ACT_GAWK) {   // keep facing the middle of the group
                 float want = atan2f(p.gx - p.x, p.gz - p.z);
                 p.h = wrapAngle(p.h + wrapAngle(want - p.h) * clampf(4 * dt, 0, 1));
             }
@@ -684,6 +689,19 @@ void update(float dt) {
             }
             break;
         }
+        case PED_SCENE: {   // beat.cpp says where and what; this does the walking
+            p.clipT += dt; if (p.inT > 0) { p.inT += dt * 1.35f; p.speed = 0; if (p.inT > 0.84f) p.stateT = -999; break; }
+            const float dx = p.goX - p.x, dz = p.goZ - p.z, l = sqrtf(dx * dx + dz * dz);
+            if (p.goSp > 0 && l < 0.30f) { p.goSp = 0; p.jamT = p.sideT = 0; }
+            if (p.goSp > 0) {
+                p.speed = std::min(p.goSp, 0.9f + l * 3.2f) * stagger; float ux = dx / l, uz = dz / l; p.jamT += dt;
+                if (p.jamT > 0.5f) { const float mx = p.x - p.jamX, mz = p.z - p.jamZ; if (mx * mx + mz * mz < 0.05f * p.goSp * p.goSp && l > 0.8f && p.sideT <= 0) { p.sideT = 0.8f; p.sideA = p.sideA > 0 ? -1.4f : 1.4f; } p.jamT = 0; p.jamX = p.x; p.jamZ = p.z; }   // round the postbox
+                if (p.sideT > 0) { p.sideT -= dt; const float c = cosf(p.sideA), n = sinf(p.sideA), rx = ux * c - uz * n; uz = ux * n + uz * c; ux = rx; }
+                move(p, ux * p.speed, uz * p.speed, dt, true, 9);
+            } else { p.speed = 0; if (p.wantH < 1e8f) p.h = wrapAngle(p.h + wrapAngle(p.wantH - p.h) * clampf(8 * dt, 0, 1)); }
+            if (p.lift > 0) p.y = world::height(p.x, p.z) + p.lift;
+            break;
+        }
         case PED_HELD: if (!moves::holding()) { p.state = PED_FLEE; p.stateT = 5; p.fleeX = px; p.fleeZ = pz; } break;   // moves.cpp has them
         case PED_HANDSUP: {
             p.speed = 0;
@@ -712,7 +730,9 @@ void update(float dt) {
                 bool hit = false;
                 for (auto &k : cc) { float dx = p.x - k[0], dz = p.z - k[1]; if (dx * dx + dz * dz < (r + PED_RADIUS) * (r + PED_RADIUS)) hit = true; }
                 if (!hit) continue;
-                bool dead = sp > 11;
+                if (&c != (P.car >= 0 ? &cars[P.car] : 0) && sp < 5.2f && (p.state == PED_WALK || p.state == PED_CROSS || p.state == PED_IDLE) && !p.cop) {   // a nudge: off the bumper and on their way, with a word for the driver
+                    if (p.bargeT <= 0) { const float sd = (p.x - c.x) * cosf(c.h) - (p.z - c.z) * sinf(c.h) > 0 ? 1.f : -1.f; p.bargeT = 0.62f; p.kx = cosf(c.h) * sd * 4.2f + c.vx * 0.6f; p.kz = -sinf(c.h) * sd * 4.2f + c.vz * 0.6f; c.vx *= 0.3f; c.vz *= 0.3f; static const char *N[] = {"I'M CROSSING HERE! OBVIOUSLY!", "MY LAWYER IS MY COUSIN!", "NICE BRAKES, GRANDPA!", "I'M KEEPING THAT HUBCAP!"}; if (rnd() < 0.5f && dp < 34) beat::shout(p, N[rand() & 3]); } break; }
+                bool dead = sp > 11; if (getenv("SF_LOG")) printf("RUNOVER by type %d ai %d siren %d cop %d speed %.1f ped state %d sc %d cell %d dead %d\n", c.type, c.ai, c.siren, c.cop, sp, p.state, p.sc, world::cellAt(p.x, p.z), dead);
                 knock(p, c.vx * 0.9f + (rnd() - 0.5f) * 3, c.vz * 0.9f + (rnd() - 0.5f) * 3, 3 + sp * 0.25f, dead);
                 c.vx *= 0.93f; c.vz *= 0.93f;
                 bool byPlayer = P.car >= 0 && &cars[P.car] == &c;
@@ -814,7 +834,20 @@ static void kit(const Ped &p, int full, float ink) {
     }
     s_inkOn = false;
 }
-static int kindOf(const Ped &p) { return p.cop ? (p.unit == 2 ? cast::FIB : p.unit == 3 ? cast::ARMY : p.swat ? cast::SWAT : cast::COP) : p.gang >= 0 ? cast::GANG : cast::CIV; }
+// what a scene puts in their hands: 1 a pad and pen, 2 a coffee and a doughnut, 3 the paddles, 4 the bag, 5 a burrito, 6 a marker pen
+static void props(const Ped &p, float ink) {
+    const V3 r = cast::hand(true), l = cast::hand(false); s_inkOn = ink > 0; auto bx = [&](V3 q, float a, float b, float c, RGB k) { mb.obox(q, a, b, c, p.h, k); };
+    switch (p.hands) {
+    case 1: bx(l + v3(0, 0.10f, 0), 0.17f, 0.03f, 0.22f, rgb(250, 246, 226)); bx(r + v3(0, 0.12f, 0), 0.03f, 0.13f, 0.03f, rgb(40, 60, 160)); break;
+    case 2: mb.cylinder(r + v3(0, 0.02f, 0), 0.09f, 0.115f, 0.27f, 7, rgb(248, 244, 232)); mb.cylinder(r + v3(0, 0.29f, 0), 0.125f, 0.11f, 0.05f, 7, rgb(120, 74, 44)); mb.cylinder(l + v3(0, 0.03f, 0), 0.19f, 0.17f, 0.09f, 8, rgb(246, 128, 180)); mb.cylinder(l + v3(0, 0.122f, 0), 0.07f, 0.07f, 0.004f, 6, rgb(110, 60, 70)); break;
+    case 3: for (const V3 &q : {r, l}) { bx(q, 0.15f, 0.06f, 0.12f, rgb(250, 206, 60)); bx(q + v3(0, 0.09f, 0), 0.05f, 0.05f, 0.09f, rgb(40, 40, 48)); } break;
+    case 4: bx(r + v3(0, -0.24f, 0), 0.15f, 0.20f, 0.34f, rgb(238, 70, 50)); bx(r + v3(0, -0.22f, 0), 0.155f, 0.05f, 0.345f, rgb(250, 248, 240)); break;
+    case 5: bx(r + v3(0, 0.10f, 0), 0.09f, 0.19f, 0.09f, rgb(214, 218, 224)); bx(r + v3(0, 0.33f, 0), 0.085f, 0.06f, 0.085f, rgb(236, 196, 128)); break;
+    case 6: bx(r + v3(0, 0.10f, 0), 0.035f, 0.15f, 0.035f, rgb(30, 26, 34)); break;
+    }
+    s_inkOn = false;
+}
+static int kindOf(const Ped &p) { return p.medic ? (int)cast::MEDIC : p.cop ? (p.unit == 2 ? cast::FIB : p.unit == 3 ? cast::ARMY : p.swat ? cast::SWAT : cast::COP) : p.gang >= 0 ? cast::GANG : cast::CIV; }
 static void person(Ped &p, bool detail, float ink) {
     using namespace cast;
     const Who &w = who((uint32_t)p.look, kindOf(p), p.gang); Act a; uint32_t L = hash32(p.look), K = hash32(p.look ^ 0x9e3779b9u);
@@ -823,6 +856,11 @@ static void person(Ped &p, bool detail, float ink) {
     if (!down) a.speed = p.speed;
     if (p.outT > 0 && !down) {   // people are drawn larger than cars: they unfold as they come out (main.cpp does the same for you)
         const float t = 0.60f - p.outT * 1.30f, in = 1 - smooth(clampf((t - 0.02f) / 0.34f, 0, 1)); a.full = p.outS > 0 ? C_CAROUT : C_CAROUTR; a.fullT = std::max(0.f, t); a.scale *= 1 - 0.55f * in; a.x -= cosf(p.h) * p.outS * 0.45f * in; a.z += sinf(p.h) * p.outS * 0.45f * in; a.speed = 0;
+    } else if (p.inT > 0 && !down) {
+        const float t = p.inT, in = smooth(clampf((t - 0.27f) / 0.33f, 0, 1)); a.full = p.outS > 0 ? C_CARIN : C_CARINR; a.fullT = t; a.scale *= 1 - 0.55f * in; a.x -= cosf(p.h) * p.outS * 0.45f * in; a.z += sinf(p.h) * p.outS * 0.45f * in; a.speed = 0;
+    } else if (p.state == PED_SCENE && p.stunT <= 0 && p.bargeT <= 0) {
+        if (p.full >= 0 && p.speed < 0.3f) { a.full = p.full; a.fullT = p.clipT; } if (p.upc >= 0) { a.up = p.upc; a.upT = p.clipT; a.phone = p.upc == C_PHONE || p.upc == C_TEXT; }
+        if (p.hitT > 0) { a.hit = p.fall == 1 ? C_HITB : C_HITF; a.hitT = 0.5f - p.hitT; a.hitW = clampf(p.hitT / 0.15f, 0, 1); } a.panic = p.hands == 9;
     } else if (p.state == PED_HELD) {
         if (p.sleepy) { a.full = C_LIMP; a.fullT = p.heldT; a.speed = 0; } else if (p.heldT < 0.34f) { a.full = C_GRABBED; a.fullT = p.heldT; a.speed = 0; } else if (p.speed < 0.3f) { a.full = C_HELD; a.fullT = p.heldT; a.speed = 0; } else { a.up = C_HELD; a.upT = p.heldT; a.back = p.back; }
     } else if (p.bargeT > 0 && !down) { a.full = C_STAGGER; a.fullT = 0.62f - p.bargeT; a.speed = 0;
@@ -847,6 +885,7 @@ static void person(Ped &p, bool detail, float ink) {
         } else if (fists) {
             if (p.stunT > 0) {} else if (p.punchT < 0.36f) { a.full = p.punchN & 1 ? C_PUNCHR : C_PUNCHL; a.fullT = p.punchT; } else if (p.speed < 0.4f) { a.full = C_GUARD; a.fullT = a.t; }
         } else if (p.state == PED_CALL || (idle && p.act == ACT_PHONE)) { a.phone = true; a.up = C_PHONE; a.upT = a.t; }
+        else if (idle && p.act == ACT_GAWK) { const int k = L % 4; if (k == 0) a.up = C_LAUGH; else if (k == 1) { a.up = C_LISTEN; } else { a.full = C_IDLEPHOTO; a.fullT = a.t; } a.upT = a.t; }   // something's going on
         else if (idle && p.act == ACT_CHAT) {   // somebody holds the floor, the rest nod along
             int turn = (int)(s_clock / 3.4f + (p.gx + p.gz) * 0.37f); bool mine = ((uint32_t)turn + (L & 3)) % 3 == 0; uint32_t r = hash32((uint32_t)turn * 31u + L); a.up = mine ? (r & 1 ? C_TALKA : C_TALKB) : r % 5 == 0 ? C_LAUGH : r % 3 ? C_LISTEN : -1; a.upT = a.t;
         } else if (!p.cop && p.gang < 0 && p.state != PED_FLEE && !w.handR && (K >> 9) % 6 == 0 && p.speed < 2.6f) { a.phone = true; a.up = (K >> 13) & 1 ? C_TEXT : C_PHONE; a.upT = a.t; if (p.dog) a.mask = M_ARMR; }   // one in six is on it
@@ -860,7 +899,7 @@ static void person(Ped &p, bool detail, float ink) {
         if (idle && p.speed < 0.3f && (w.flags & 2)) { a.full = C_JOG; a.fullT = a.t * 0.8f; }   // joggers don't stop at lights
     }
     p.headTurn += (a.look - p.headTurn) * clampf(s_dt * 7, 0, 1); a.look = p.headTurn;
-    add(w, a, &p.memo, detail, ink); if (p.foe && !(p.foe != 2 && down)) kit(p, a.full, ink);
+    add(w, a, &p.memo, detail, ink); if (p.hands) props(p, ink); if (p.foe && !(p.foe != 2 && down)) kit(p, a.full, ink);
 }
 void drawFixture(float x, float z, float h, uint32_t look, float lie, bool handsUp, int kind, int act) {   // somebody who belongs to a place, not to the crowd
     using namespace cast; const Who &w = who(look, kind); Act a; a.x = x; a.z = z; a.y = world::height(x, z); a.h = h; a.scale = PLAYER_SCALE; a.t = s_clock + (hash32(look) & 1023) * 0.013f; a.seed = look;
@@ -891,6 +930,10 @@ static void lineup(float ink) {
     static Ped q[48]; static int was = -1; bool fresh = was != debugLineup; was = debugLineup; int n = debugLineup == 1 ? std::min(48, cast::recipes()) : debugLineup == 3 ? 24 : 24, cols = debugLineup == 1 ? 10 : 8;
     for (int i = 0; i < n; i++) {
         float x = P.x + (i % cols - (cols - 1) / 2.f) * 2.7f, z = P.z - 3.4f - (i / cols) * 4.0f;
+        if (debugLineup >= 100) {   // one of the working clips per person, medics and cops
+            using namespace cast; const int k = C_KNEEL + i + (debugLineup - 100); if (k >= NCLIP) break; const bool over = k == C_WRITE || k == C_SIP || k == C_CUFFED || k == C_PUSH || k == C_BALANCE || k == C_SALUTE; Act a; a.x = x; a.z = z; a.y = world::height(x, z); a.h = debugLineupH; a.dt = s_dt; a.t = s_clock; a.speed = k == C_CUFFED || k == C_PUSH || k == C_BALANCE ? 1.4f : 0;
+            const float T = fmodf(s_clock, len(k) + 0.4f); if (over) { a.up = k; a.upT = T; } else { a.full = k; a.fullT = T; } add(who((uint32_t)i * 7919u + 3u, i & 1 ? COP : MEDIC), a, &q[i].memo, true, ink); continue;
+        }
         if (debugLineup == 3 || debugLineup == 2) {
             Ped &p = q[i]; if (fresh) { p = Ped(); p.look = i * 7919 + 5; } p.x = x; p.z = z; p.y = world::height(x, z); p.h = debugLineupH; p.hs = p.h; p.stateT = 9;
             if (debugLineup == 2) { p.cop = i < 16; p.swat = i >= 4 && i < 8; p.unit = i >= 8 && i < 12 ? 2 : i >= 12 && i < 16 ? 3 : p.swat ? 1 : 0; if (i >= 16) p.gang = (i - 16) % 6; p.state = i % 4 == 1 ? PED_COP_CHASE : PED_IDLE; p.speed = i % 4 == 2 ? 1.6f : i % 4 == 3 ? 5.5f : 0; if (p.speed > 0) p.state = p.cop ? PED_COP_RETURN : PED_GANG; }
@@ -948,7 +991,7 @@ void drawShadows() {
     for (auto &p : list) {
         float dx = p.x - P.x, dz = p.z - P.z; if (dx * dx + dz * dz > 110 * 110) continue;
         if (!cull::sphere(p.x - 0.9f, p.y, p.z - 0.75f, 2.0f)) continue;
-        bool lying = (p.state == PED_DOWN || p.state == PED_DEAD) && p.downT > 0.3f, low = p.duck > 0.4f || (p.state == PED_FLEE && p.cowerT > 0);
+        bool lying = ((p.state == PED_DOWN || p.state == PED_DEAD) && p.downT > 0.3f) || (p.state == PED_SCENE && (p.full == cast::C_LIE || p.full == cast::C_LIETHUMB || p.full == cast::C_JOLT) && p.lift <= 0), low = p.duck > 0.4f || (p.state == PED_FLEE && p.cowerT > 0);
         personShadow(v, p.x, p.z, p.h + (p.fall ? 0 : PI), low ? 2.0f : 3.2f, lying, 112);
         if (p.dog && dx * dx + dz * dz < 70 * 70) {   // and a dog-sized one
             const float fx = sinf(p.dogH), fz = cosf(p.dogH), ox = p.dogX + s_shX * 0.45f, oz = p.dogZ + s_shZ * 0.45f; static const float E[6][2] = {{0.95f, 0.16f}, {0.95f, -0.16f}, {0.1f, -0.30f}, {-0.75f, -0.2f}, {-0.75f, 0.2f}, {0.1f, 0.30f}}; Vtx q[6];

@@ -76,24 +76,23 @@ static bool nightShut(const Store &s) { return (s.L.type == PAWN || s.L.type == 
 static V3 panelAt(const Layout &L) { return L.type == JEWEL ? L.at(4.3f, -L.d + 2.0f) : L.at(L.type == PAWN ? -3.75f : 3.9f, -L.d + 0.95f); }   // where you stand to reach the box: nobody out front can see you do it
 static float deskX(const Layout &L) { return L.type == PAWN ? -4.85f : L.type == JEWEL ? 5.9f : 4.15f; }
 static V3 deskAt(const Layout &L) { return L.at(deskX(L), -L.d + 1.7f); }
-bool blocksLot(float x0, float z0, float x1, float z1) {
+// The rectangles nobody may build on, worked out once and filed by neighbourhood: the city asks tens of thousands of times while it goes up
+struct Keep { float x0, z0, x1, z1; }; static std::vector<Keep> keeps; static size_t keepsFor = ~(size_t)0; static const int KG = 48; static uint8_t keepGrid[KG * KG]; static const float KC = world::SIZE / (float)KG;
+static void keepOut() {
+    keepsFor = stores.size(); keeps.clear(); memset(keepGrid, 0, sizeof keepGrid); auto add = [&](V3 a, V3 b, float pad) { const Keep k = {std::min(a.x, b.x) - pad, std::min(a.z, b.z) - pad, std::max(a.x, b.x) + pad, std::max(a.z, b.z) + pad}; keeps.push_back(k); for (int j = std::max(0, (int)(k.z0 / KC)); j <= std::min(KG - 1, (int)(k.z1 / KC)); j++) for (int i = std::max(0, (int)(k.x0 / KC)); i <= std::min(KG - 1, (int)(k.x1 / KC)); i++) keepGrid[j * KG + i] = 1; };
     for (auto &s : stores) {
-        if (s.L.back) {   // the way round the back stays open
-            const Layout &L = s.L; float hw = L.w / 2, o = L.side * (hw + ALLEY); V3 a = L.at(L.side * hw, 0), b = L.at(o, -L.d - ALLEY), c = L.at(L.bx - L.side * 1.6f, -L.d);
-            if (x1 > std::min(a.x, b.x) && x0 < std::max(a.x, b.x) && z1 > std::min(a.z, b.z) && z0 < std::max(a.z, b.z)) return true;
-            if (x1 > std::min(c.x, b.x) && x0 < std::max(c.x, b.x) && z1 > std::min(c.z, b.z) && z0 < std::max(c.z, b.z)) return true;
-        }
-        float a0, b0, a1, b1; roomRect(s.L, a0, b0, a1, b1, 0);
-        if (x1 > a0 - 1 && x0 < a1 + 1 && z1 > b0 - 1 && z0 < b1 + 1) return true;
-        // the sidewalk in front of the door stays clear too
-        V3 p = s.L.at(-2.5f, 0), q = s.L.at(2.5f, 7);
-        if (x1 > std::min(p.x, q.x) && x0 < std::max(p.x, q.x) && z1 > std::min(p.z, q.z) && z0 < std::max(p.z, q.z)) return true;
+        const Layout &L = s.L; if (L.back) { const float hw = L.w / 2, o = L.side * (hw + ALLEY); V3 a = L.at(L.side * hw, 0), b = L.at(o, -L.d - ALLEY), c = L.at(L.bx - L.side * 1.6f, -L.d); add(a, b, 0); add(c, b, 0); }   // the way round the back stays open
+        add(L.at(-L.w / 2, -L.d), L.at(L.w / 2, 0), 1); add(L.at(-2.5f, 0), L.at(2.5f, 7), 0);   // the shop, and the pavement in front of its door
     }
+}
+bool blocksLot(float x0, float z0, float x1, float z1) {
+    if (keepsFor != stores.size()) keepOut(); const int i0 = std::max(0, (int)(x0 / KC)), i1 = std::min(KG - 1, (int)(x1 / KC)), j0 = std::max(0, (int)(z0 / KC)), j1 = std::min(KG - 1, (int)(z1 / KC)); bool any = false; for (int j = j0; j <= j1 && !any; j++) for (int i = i0; i <= i1; i++) if (keepGrid[j * KG + i]) { any = true; break; }
+    if (any) for (auto &k : keeps) if (x1 > k.x0 && x0 < k.x1 && z1 > k.z0 && z0 < k.z1) return true;
     return false;
 }
 
 void init() {
-    stores.clear(); fences.clear();
+    stores.clear(); fences.clear(); keepsFor = ~(size_t)0;
     uint32_t seed = 0x5F3759DFu;
     int slot[64] = {0};
     float gx = 0, gz = 0;   // d < 0: anywhere round here, whoever's turf it is
@@ -175,7 +174,7 @@ void init() {
             auto test = [&](float lx, float lz) { V3 p = L.at(lx, lz); uint8_t c = world::cellAt(p.x, p.z); if ((c != world::C_LOT && c != world::C_WALK && c != world::C_PLAZA) || fabsf(world::height(p.x, p.z) - L.floorY) > 1.5f || city::reserved(p.x, p.z)) ok = false; };
             for (float lz = 0; lz > -L.d - ALLEY && ok; lz -= 1.5f) { test(sd * (hw + 0.4f), lz); test(sd * (hw + ALLEY - 0.4f), lz); }
             for (float lx = std::min(L.bx - 1, sd * (hw + ALLEY - 0.4f)); lx <= std::max(L.bx + 1, sd * (hw + ALLEY - 0.4f)) && ok; lx += 1.5f) { test(lx, -L.d - 0.4f); test(lx, -L.d - ALLEY + 0.4f); }
-            if (ok) { L.back = true; L.side = sd; }
+            if (ok) { L.back = true; L.side = sd; keepsFor = ~(size_t)0; }
         }
         if (L.back && stores[i].noteInside) { V3 n = L.at(deskX(L) - 0.3f, -L.d + 2.45f); stores[i].noteX = n.x; stores[i].noteZ = n.z; }
     }

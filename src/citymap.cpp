@@ -50,6 +50,8 @@ static const int SQUARES[][2] = {{23, 18}, {25, 25}, {30, 11}, {18, 21}, {19, 21
 static const float TOPS[][3] = {{1900,2590,100},{1735,2560,90},{1742,3138,96},{1338,2600,70},{2104,2230,70},{2816,2984,86},{3040,1010,44},{520,1590,200},{3850,3480,70}};
 static const float MERC_X = 1112, MERC_Z = 3856;   // Park Mercedes: towers round a circle, streets running out of it like spokes
 bool hilltop(float x, float z) {   // not circles: a wobble in the edge so they look like hills on the map
+    static uint8_t near_[49 * 49]; static bool have = false; if (!have) { have = true; for (auto &t : TOPS) { const float r = t[2] * 1.31f; for (int j = std::max(0, (int)((t[1] - r) / 96)); j <= std::min(48, (int)((t[1] + r) / 96)); j++) for (int i = std::max(0, (int)((t[0] - r) / 96)); i <= std::min(48, (int)((t[0] + r) / 96)); i++) near_[j * 49 + i] = 1; } }   // blocks with a hill anywhere near them
+    if (x >= 0 && z >= 0 && x < 4700 && z < 4700 && !near_[(int)(z / 96) * 49 + (int)(x / 96)]) return false;
     for (auto &t : TOPS) { float dx = x - t[0], dz = z - t[1], d2 = dx * dx + dz * dz; if (d2 > t[2] * t[2] * 1.7f) continue; float a = atan2f(dz, dx), r = t[2] * (1 + 0.16f * sinf(a * 2 + t[0]) + 0.1f * sinf(a * 3 + t[1])); if (d2 < r * r) return true; }
     return false;
 }

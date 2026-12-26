@@ -5,7 +5,7 @@
 namespace sets {
 enum { GROW, LAB, CLUB, STREET, NSET };   // STREET: outside the club, at night
 enum { MT_PLAIN, MT_BRICK, MT_TILE, MT_PLASTER, MT_CONC, MT_WOOD, MT_METAL, MT_CLOTH, MT_POSTER, NMT };
-GLuint tex(int mt);
+void wants(); GLuint tex(int mt);
 void draw(int set);                      // the shell and everything that doesn't move (projection and view already set)
 void glow(int set, float t, float k = 1);// lamp light, dust, liquids: blended, after the people
 void plant(float x, float y, float z, float yaw, float size, float grown, float sway);   // grown 0..1

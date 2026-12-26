@@ -1,4 +1,5 @@
 #include <unordered_map>
+#include "wear.h"
 #include "model.h"
 #include "par.h"
 #include "platform.h"
@@ -53,7 +54,7 @@ bool Model::load(const char *asset) {
         for (int j = 0; j < k; j++) { int w = u16(), h = u16(); f.cells.push_back(makeTexture(w, h, p, false, false)); p += w * h * 4; }
         cell[f.role] = restCell[f.role] = f.rest; faces.push_back(f);
     }
-    ::free(d);
+    wear::feed(asset, d, n); ::free(d);
     headBone = bone("spine.006");
     for (auto &f : faces) if (f.role == 0) {   // where the eyes are: hats, glasses and masks hang off this
         size_t o = 0; for (int i = 0; i < f.sub; i++) o += subs[i].n;

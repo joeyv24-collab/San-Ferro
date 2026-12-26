@@ -366,3 +366,27 @@ Everything in the city that scored 8 or lower got another go.
 280. The Pink Pelican and Lucky Bowl are real buildings now. Home is the blue door next to Lucky Bowl, up the stairs.
 281. Every map icon has a colour for what the place is for: story, earn, deal, sell, spend, fun, yours, trouble. There's a key under the map, and SELECT or a tap shows one kind at a time. The card says which kind you're on.
 282. New games open on LAST CALL, at ten to three in the morning.
+
+## People watching
+
+283. **The police have a life of their own.** When nobody's after you, there's usually something going on: two of them round a donut box on the hood, a parking ticket and the man who's got it, a sobriety line (one of them's a yoga teacher), a foot chase with a tackle at the end, a nap in the cruiser, a dance that stops dead when you walk up, a selfie, a stroll.
+284. **So do the paramedics.** A call-out with the siren on, CPR, paddles, and the bill, which cures him. A burrito while the patient waits. A stretcher rolling off down a hill with somebody on it having the time of his life.
+285. **You can join in.** Floor the thief and it's $60 and a thank you. One punch does it, and it finds him, not the cop a yard behind. Stand in front of the stretcher and it's $75. △ takes a donut: one's a joke, two's a habit, three's a star. △ by a paramedic with a hand free patches you up for $40.
+286. **It's real when it's real.** Somebody actually down on the street gets the ambulance, and gets up again.
+287. **Get a star and they drop it.** Whatever they were doing, the police come after you from where they stand.
+288. **People stop and look.** They gather, film it, and say what they think in a balloon. Seventeen new moves for all this, and a uniform for the paramedics.
+289. **A gun out in front of a cop** gets a question, then an order, then a star. Put it away in time and that's the end of it. Go past one much too fast and he'll shout.
+
+## Smarter streets
+
+290. **Sirens clear the road.** Cars pull over to the curb for police and ambulances, and for you with your own siren going.
+291. **Drivers see people coming.** They look where somebody's walking to, not just where they are, and look wider in a turn. Over 36 minutes at 12 places, cars hit people 6 times where it used to be 18, and nobody was killed.
+292. **A nudge is a nudge.** A car rolling into somebody slowly makes them stumble and swear, not fly.
+293. **Any cop on foot joins a chase he can see,** even one who was only out for a walk. Whoever's driving you brakes for you when you're standing in front.
+
+## Faster
+
+294. **It starts quicker.** The memory card's read in big pieces while the city's being laid out, where it used to be one and then the other in tiny ones. Nearly everything that was worked out twice is worked out once, and the 123 landmarks' places are worked out beforehand.
+295. **New blocks are built on another core.** Driving flat out, a new block used to take up to 10 ms out of one frame on the test machine; now it's 0.2.
+296. **The log doesn't stop the game.** Getting in a car, switching weapon or opening the menu wrote a line to the memory card there and then. Now something else does the writing.
+297. Same city, same picture: every block, height and alley checked against the last version.

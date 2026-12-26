@@ -4,6 +4,9 @@
 #include "platform.h"
 #include "gl_api.h"
 namespace r2d { extern bool pending; void flush(); }   // render.cpp: draw any pending 2D batch
+#include <malloc.h>
+#include <unistd.h>
+#include <algorithm>
 #include <X11/Xlib.h>
 #include <X11/keysym.h>
 #include <X11/Xutil.h>
@@ -112,7 +115,9 @@ void plat_screenshot(const char *path) {
     for (int y = SCREEN_H - 1; y >= 0; y--) fwrite(&px[y * SCREEN_W * 3], 1, SCREEN_W * 3, f);
     fclose(f);
 }
-void plat_swap() {
+void plat_swap() { static const bool memLog = getenv("SF_MEM") != 0; if (memLog) { static size_t most = 0; const auto mi = mallinfo2(); const size_t u = mi.uordblks + mi.hblkhd; if (u > most + (1 << 20)) { most = u; printf("MEM frame %d %.1f MB\n", frame, u / 1048576.0); } }
+    static const int pace = getenv("SF_PACE") ? atoi(getenv("SF_PACE")) : 0; if (pace) { static double next = 0; const double now = plat_time(); if (next > now) usleep((useconds_t)((next - now) * 1e6)); next = std::max(now, next) + pace / 1000.0; }   // test: frames as far apart as they would be
+   
     if (r2d::pending) r2d::flush();
     if (!pendingShot.empty()) { plat_screenshot(pendingShot.c_str()); pendingShot.clear(); }
     glXSwapBuffers(dpy, win);
@@ -125,14 +130,14 @@ void plat_log(const char *fmt, ...) {
     va_list ap; va_start(ap, fmt); vfprintf(f, fmt, ap); va_end(ap); fputc('\n', f); fclose(f);
 }
 bool plat_fixed_step() { return !script.empty(); }
-void *plat_load(const char *asset, long *size) {
-    char path[512]; const char *root = getenv("SF_ASSETS");
-    snprintf(path, sizeof path, "%s/%s", root ? root : "assets", asset);
-    FILE *f = fopen(path, "rb"); if (!f) return 0;
-    fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
-    void *d = malloc(n); if (fread(d, 1, n, f) != (size_t)n) {} fclose(f);
-    if (size) *size = n;
-    return d;
+static void card(long n) { static const float mb = getenv("SF_CARD") ? (float)atof(getenv("SF_CARD")) : 0; if (mb > 0) usleep((useconds_t)(n / mb)); }   // test: a memory card this many megabytes a second fast
+static FILE *asset_(const char *asset) { const char *root = getenv("SF_ASSETS"); char path[512]; snprintf(path, sizeof path, "%s/%s", root ? root : "assets", asset); return fopen(path, "rb"); }
+void *plat_open(const char *asset) { return asset_(asset); }
+long plat_pread(void *h, long at, void *into, long n) { FILE *f = (FILE *)h; card(n); return fseek(f, at, SEEK_SET) ? 0 : (long)fread(into, 1, n, f); }
+void plat_close(void *h) { fclose((FILE *)h); }
+void *plat_read(const char *asset, long *size) {
+    FILE *f = asset_(asset); if (!f) return 0; fseek(f, 0, SEEK_END); const long n = ftell(f); fseek(f, 0, SEEK_SET);
+    void *d = malloc(n > 0 ? n : 1); if (fread(d, 1, n, f) != (size_t)n) {} fclose(f); card(n); if (size) *size = n; return d;
 }
 #endif
 #ifndef __vita__

@@ -4,6 +4,7 @@
 // finish() joins in with whatever's left. If the helper can't be had, finish() simply does the lot, as before.
 namespace par {
 typedef void (*Job)(void *what, int i);
+bool hire(void (*fn)()); void callBuilder(); void rest();   // somebody with one long job of their own (world.cpp's builder), called out when there's work; and a breather while you wait for them
 void init();
 void add(Job fn, void *what, int i);   // main thread only, never between kick() and finish()
 void kick();

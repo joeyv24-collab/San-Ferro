@@ -3,7 +3,16 @@
 A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
 *GTA: Chinatown Wars*, set in San Ferro, a fictional San Francisco.
 
-## The story, and a map you can read (this version)
+## Cops and paramedics with a life of their own (this version)
+
+- **With no stars, watch them.** Eight things the police get up to: a donut break on the hood, a parking ticket and the man who's got it, a sobriety line, a foot chase, a nap in the cruiser, dancing till somebody looks, selfies, a stroll. Three for the ambulance: a call-out with the paddles, lunch, and a stretcher that's got away down a hill. People stop, film it and have opinions.
+- **You can join in.** Floor the thief: $60. Stand in front of the stretcher: $75. △ at the donut box takes one, and they're counting. △ by a paramedic with a hand free patches you up for $40.
+- **Somebody really hurt** gets a real ambulance, and gets up again.
+- **Point a gun near a cop** and he asks, then he tells you, then it's a star. Put it away in time and nothing happens.
+- **Sirens clear the road.** Traffic pulls over for police, for ambulances, and for you if you're driving one.
+- **Quicker to start, smoother to drive.** It reads the memory card and builds the city at the same time, and new blocks are built on another core while you drive. The city's the same, to the last window.
+
+## The story, and a map you can read
 
 - **Three missions are in:** LAST CALL, STARTER STORE and SPECIAL BLEND. A new game starts with the first one. On a game you already have, look for the orange letters on the map: **!** the first night, **V** Val, **M** Auntie Mo. Walk up, △.
 - **Each one teaches something** on a card in the corner: fighting, driving and saving; hold-ups; dealing. Go down in the middle and ✕ starts it again, with nothing taken off you.
@@ -57,7 +66,7 @@ A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
 - **Outlined HUD text is one quad per letter** - the ink outline is baked into the font texture instead of drawing every letter nine times. Same look, a ninth of the text geometry.
 - **`SF_GPROF=1`** prints where render time goes each 150 frames (world, shadows, peds, cars, weather, night, fx, haze, HUD), plus a HUD breakdown.
 
-## Crew orders: hold fire, shotgun seat, getaway driver, GRAB LOOT (this version)
+## Crew orders: hold fire, shotgun seat, getaway driver, GRAB LOOT
 
 - **Hold fire on cops** - hold D-pad right, circle (shows whenever you're wanted). Partners keep shooting gangs and anyone who jumps them, but leave the cops alone so the stars don't climb. A blue chip on the crew strip shows it's on.
 - **Switch seats** - in a car with a partner, hold D-pad right, cross: they take the wheel at any speed and you slide over to ride shotgun. Square swaps back.

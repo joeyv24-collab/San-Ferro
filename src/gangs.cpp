@@ -52,7 +52,9 @@ static void roomRect(const rob::Layout &L, float &x0, float &z0, float &x1, floa
     x0 = std::min(a.x, b.x); x1 = std::max(a.x, b.x); z0 = std::min(a.z, b.z); z1 = std::max(a.z, b.z);
 }
 bool blocksLot(float x0, float z0, float x1, float z1) {
-    for (auto &h : hides) { float a0, b0, a1, b1; roomRect(h.L, a0, b0, a1, b1, 1); if (x1 > a0 && x0 < a1 && z1 > b0 && z0 < b1) return true; }
+    struct K { float x0, z0, x1, z1; }; static std::vector<K> ks; static size_t n = ~(size_t)0; static float at = 0; const float w = hides.empty() ? 0 : hides.back().L.x + hides.back().L.z;   // measured once, not every time somebody asks
+    if (n != hides.size() || at != w) { n = hides.size(); at = w; ks.clear(); for (auto &h : hides) { K k; roomRect(h.L, k.x0, k.z0, k.x1, k.z1, 1); ks.push_back(k); } }
+    for (auto &k : ks) if (x1 > k.x0 && x0 < k.x1 && z1 > k.z0 && z0 < k.z1) return true;
     return false;
 }
 static float gameMin() { return day * 1440.f + minutes; }

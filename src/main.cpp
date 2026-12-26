@@ -1,6 +1,9 @@
 #include <time.h>
 extern int gpsRuns;
 // San Ferro: main loop, player, camera, HUD.
+#include "sets.h"
+#include "fetch.h"
+#include "wear.h"
 #include "platform.h"
 #include "boot.h"
 #include "wear.h"
@@ -239,6 +242,9 @@ static void debugCmd(const char *s) {
     else if (sscanf(s, "time %f", &a) == 1) minutes = a * 60;
     else if (!strcmp(s, "lightning  ")) weather::strike();
     else if (sscanf(s, "cabto %f %f", &a, &b) == 2) taxi::debugRide(a, b);
+    else if (!strcmp(s, "bakeplan  ")) { if (const char *f = getenv("SF_BAKE")) town::bakePlan(f); }
+    else if (sscanf(s, "slide %f %f", &a, &b) == 2) { P.x = a; P.z = b; P.y = world::height(a, b); P.car = -1; }   // there, but without waiting for the streets to be built
+    else if (!strcmp(s, "worldhash  ")) world::worldHash(true);
     else if (!strcmp(s, "taxistat  ")) taxi::debug();
     else if (sscanf(s, "brawl %f", &a) == 1) { int n = (int)a, k = 0; for (auto &q : peds::list) if (k < n && !q.cop && q.gang < 0 && !q.dog && q.state != PED_DEAD) { float an = P.h + (k - (n - 1) / 2.f) * 0.8f; q = Ped(q); q.x = P.x + sinf(an) * 5; q.z = P.z + cosf(an) * 5; q.tough = true; q.armed = false; q.state = PED_FIGHT; q.stateT = 30; q.shootT = 0.3f * k; q.lie = 0; k++; } }
     else if (!strcmp(s, "brawlstat  ")) { int f = 0, d = 0, w = 0, st = 0; for (auto &q : peds::list) { f += q.state == PED_FIGHT; d += q.state == PED_DOWN; w += q.windT > 0; st += q.stunT > 0; } printf("BRAWL fight %d down %d wind %d stun %d hp %.0f focus %.2f\n", f, d, w, st, P.health, weapons::focus); }
@@ -1802,14 +1808,27 @@ int main() {
     par::init();
     glEnableClientState(GL_VERTEX_ARRAY); glEnableClientState(GL_TEXTURE_COORD_ARRAY); glEnableClientState(GL_COLOR_ARRAY);
     glViewport(0, 0, SCREEN_W, SCREEN_H);
+    fetch::begin(); fetch::ahead("font.bin"); fetch::ahead("boot.bin"); world::wants(); for (const char *f : {"wear.bin", "cast.bin", "neato.mdl", "nyx.mdl", "nexa.mdl"}) fetch::ahead(f); world::wantSigns(); fetch::ahead("snd.bin");   // in the order they'll be missed
     initFont(); boot::begin();
     double tb0 = plat_time();
     plat_log("boot: world");
     world::init();
-    double tb1 = plat_time(); boot::step(0.34f); plat_log("boot: neato.mdl");
+    double tb1 = plat_time(); boot::step(0.34f);
+    econ::init();
+    prop::init();
+    rob::init();
+    crew::init();
+    double tb5 = plat_time(); boot::step(0.40f);
+    act::init(); world::minimap();   // and the map, now it's settled where the alleys are
+    double tb6 = plat_time(); boot::step(0.46f); bool loaded = false;
+    int slot = prop::newest(); const bool titled = !getenv("SF_SCRIPT") || getenv("SF_TITLE"); if (const char *fs = getenv("SF_SLOT")) slot = atoi(fs);   // test: that one
+    auto wake = [&](int h, bool pop) { auto &q = prop::houses[h]; P.x = q.x; P.z = q.z + 1.2f; P.y = world::height(P.x, P.z); camX = P.x; camZ = P.z; camY = P.y; world::stream(P.x, P.z, true); if (pop) showPopup(loaded ? "WELCOME BACK" : "WELCOME TO SAN FERRO"); };
+    int near_ = 0; { prop::Peek q; if (slot >= 0 && prop::peek(slot, q)) near_ = q.house; }
+    static float hx_, hz_; { auto &q = prop::houses[near_ >= 0 && near_ < (int)prop::houses.size() ? near_ : 0]; hx_ = q.x; hz_ = q.z; } if (!plat_fixed_step() || getenv("SF_FREE")) fetch::meanwhile = [] { world::ahead(hx_, hz_); };   // waiting for the card? There's a street to be built
+    plat_log("boot: neato.mdl"); wear::init();
     cast::load(); if (getenv("SF_LOG")) printf("CAST %d kinds\n", cast::ready() ? cast::recipes() : 0); models[0].load("neato.mdl");
-    boot::step(0.44f); plat_log("boot: nyx.mdl"); models[1].load("nyx.mdl");
-    boot::step(0.54f); plat_log("boot: nexa.mdl"); models[2].load("nexa.mdl"); boot::step(0.64f); plat_log("boot: models done");
+    boot::step(0.58f); plat_log("boot: nyx.mdl"); models[1].load("nyx.mdl");
+    boot::step(0.68f); plat_log("boot: nexa.mdl"); models[2].load("nexa.mdl"); boot::step(0.80f); plat_log("boot: models done");
     double tb2 = plat_time();
     A_IDLE = neato.find("Idle"); A_WALK = neato.find("Walk"); A_PUNCH = neato.find("Punch"); A_DOWN = neato.find("Down");
     A_AIM = neato.find("Aim"); A_SURPRISED = neato.find("Surprised");
@@ -1832,29 +1851,21 @@ int main() {
     selectModel(0); headV = minfo[0].headV; headLo = minfo[0].headLo; headHi = minfo[0].headHi;
     plat_log("boot: fx"); fx::init();
     double tb3 = plat_time();
-    boot::step(0.70f); plat_log("boot: audio"); audio::init(); boot::step(0.80f); plat_log("boot: audio done");
+    boot::step(0.84f); plat_log("boot: audio"); audio::init(); boot::step(0.90f); plat_log("boot: audio done");
     double tb4 = plat_time();
-    econ::init();
-    prop::init();
-    rob::init();
-    crew::init();
-    double tb5 = plat_time(); boot::step(0.86f);
-    act::init(); world::minimap();   // and the map, now it's settled where the alleys are
-    double tb6 = plat_time(); boot::step(0.92f); bool loaded = false;
-    int slot = prop::newest(); const bool titled = !getenv("SF_SCRIPT") || getenv("SF_TITLE"); if (const char *fs = getenv("SF_SLOT")) slot = atoi(fs);   // test: that one
-    auto wake = [&](int h, bool pop) { auto &q = prop::houses[h]; P.x = q.x; P.z = q.z + 1.2f; P.y = world::height(P.x, P.z); camX = P.x; camZ = P.z; camY = P.y; world::stream(P.x, P.z, true); if (pop) showPopup(loaded ? "WELCOME BACK" : "WELCOME TO SAN FERRO"); };
-    int near_ = 0; { prop::Peek q; if (slot >= 0 && prop::peek(slot, q)) near_ = q.house; }
+    fetch::meanwhile = 0;
     if (getenv("SF_SCRIPT")) comic::autoStart(false);   // test runs start in the street
     if (const char *fq = getenv("SF_FORCEQ")) g_quality = atoi(fq);   // test: pin the quality level
+    sets::wants(); for (const char *f : {"kirby.bin", "pix.bin", "save.bin"}) fetch::ahead(f);   // and the odds and ends the first few minutes will want
     if (titled) { wake(near_, false); boot::step(1.f); slot = boot::title(slot); }   // the block round your last bed's built while the bar fills, so CONTINUE is straight in
     if (slot >= 0) loaded = prop::load(slot);
     { const int h = loaded ? prop::lastHouse() : 0; wake(h >= 0 && h < (int)prop::houses.size() ? h : 0, true); }
     spawnCars();
     double last = plat_time();
-    plat_log("San Ferro boot: world %.0fms models %.0fms fx %.0fms audio %.0fms econ..crew %.0fms act %.0fms stream %.0fms total %.0fms", (tb1 - tb0) * 1000, (tb2 - tb1) * 1000, (tb3 - tb2) * 1000, (tb4 - tb3) * 1000, (tb5 - tb4) * 1000, (tb6 - tb5) * 1000, (last - tb6) * 1000, (last - tb0) * 1000);
+    plat_log("San Ferro boot: world %.0fms models %.0fms fx %.0fms audio %.0fms econ..crew %.0fms act %.0fms stream %.0fms total %.0fms", (tb1 - tb0) * 1000, (tb2 - tb6) * 1000, (tb3 - tb2) * 1000, (tb4 - tb3) * 1000, (tb5 - tb1) * 1000, (tb6 - tb5) * 1000, (last - tb4) * 1000, (last - tb0) * 1000);
     for (int mi = 0; mi < NMODELS; mi++) { plat_log("model %d: %d verts %d anims", mi, models[mi].vertexCount(), (int)models[mi].anims.size()); if (models[mi].anims.empty()) plat_log("WARNING: model %d failed to load - that crew member wears Neato's mesh", mi); }
     double lgT = last; int lgN = 0; double lgSum = 0, lgMax = 0; long lgDraws = 0, lgTris = 0;
-    if (prof::on()) printf("BOOT world %.0fms model %.0fms fx %.0fms audio %.0fms econ..crew %.0fms act %.0fms stream %.0fms total %.0fms\n", (tb1 - tb0) * 1000, (tb2 - tb1) * 1000, (tb3 - tb2) * 1000, (tb4 - tb3) * 1000, (tb5 - tb4) * 1000, (tb6 - tb5) * 1000, (last - tb6) * 1000, (last - tb0) * 1000);
+    if (prof::on()) printf("BOOT world %.0fms model %.0fms fx %.0fms audio %.0fms econ..crew %.0fms act %.0fms stream %.0fms total %.0fms\n", (tb1 - tb0) * 1000, (tb2 - tb6) * 1000, (tb3 - tb2) * 1000, (tb4 - tb3) * 1000, (tb5 - tb1) * 1000, (tb6 - tb5) * 1000, (last - tb4) * 1000, (last - tb0) * 1000);
     double lgStream = 0, lgSpawn = 0;
     while (!plat_quit()) {
         Input in; memset(&in, 0, sizeof in);
@@ -2089,6 +2100,7 @@ int main() {
         }
         plat_swap();
     }
+    world::halt(); fetch::halt();   // desktop only: let the other threads put their tools down before the shop's taken apart
     return 0;
 }
 

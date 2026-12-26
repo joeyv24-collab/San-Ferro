@@ -40,7 +40,7 @@ void init() {
     SceUID th = sceKernelCreateThread("sf_help", body, 0x10000100, 0x10000, 0, 0x40000, 0);   // the third user core: the first is ours, the second has the sound
     if (th < 0) return; helper = sceKernelStartThread(th, 0, 0) >= 0;
 #else
-    if (getenv("SF_ONECORE")) return; sem_init(&sema, 0, 0); pthread_t t; helper = pthread_create(&t, 0, body, 0) == 0; if (helper) pthread_detach(t);
+    if (getenv("SF_ONECORE")) return; sem_init(&sema, 0, 0); pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setstacksize(&a, 0x10000); pthread_t t; helper = pthread_create(&t, &a, body, 0) == 0; if (helper) pthread_detach(t);
 #endif
 }
 void add(Job fn, void *what, int i) { if (open_) finish(); list.push_back({fn, what, i}); }
@@ -50,5 +50,22 @@ void finish() {
     work(); for (int spin = 0; done.load(std::memory_order_acquire) < total; spin++) if (spin > 400) breathe();   // the helper's on its last one
     open_ = false; list.clear();
 }
+static void (*trade)() = 0;
+#ifdef __vita__
+static SceUID bell = -1;
+static int site(SceSize, void *) { for (;;) { sceKernelWaitSema(bell, 1, 0); trade(); } return 0; }
+bool hire(void (*fn)()) {   // behind the limb-bender on the third core and the sound on the second: whatever's left over is still far more than we could spare on the first
+    trade = fn; bell = sceKernelCreateSema("sf_bell", 0, 0, 4096, 0); if (bell < 0) return false; SceUID th = sceKernelCreateThread("sf_build", site, 0x10000100 + 12, 0x20000, 0, 0x60000, 0); if (th < 0) th = sceKernelCreateThread("sf_build", site, 0x10000100 + 12, 0x20000, 0, 0x40000, 0);
+    return th >= 0 && sceKernelStartThread(th, 0, 0) >= 0;
+}
+void callBuilder() { sceKernelSignalSema(bell, 1); }
+void rest() { sceKernelDelayThread(200); }
+#else
+static sem_t bell;
+static void *site(void *) { for (;;) { while (sem_wait(&bell)) {} trade(); } return 0; }
+bool hire(void (*fn)()) { if (getenv("SF_ONECORE")) return false; trade = fn; sem_init(&bell, 0, 0); pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setstacksize(&a, 0x20000); pthread_t t; if (pthread_create(&t, &a, site, 0)) return false; pthread_detach(t); return true; }
+void callBuilder() { sem_post(&bell); }
+void rest() { sched_yield(); }
+#endif
 bool pending() { return open_ || !list.empty(); }
 }

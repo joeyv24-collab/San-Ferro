@@ -19,7 +19,8 @@ struct ClipD { int frames; bool loop; float fps, stride; std::vector<int16_t> ke
 struct Recipe { char name[12]; int weight, body, flags; bool match; float t0, t1; int walk, idle; std::vector<int> bots, tops, heads; std::vector<std::pair<int, int>> ex; std::vector<RGB> pal[NSLOT]; };
 static const char *CN[NCLIP] = {"WalkM", "WalkF", "WalkS", "WalkH", "WalkO", "WalkD", "Jog", "Run", "Panic", "IdleM", "IdleF", "IdleO", "IdleHip", "IdlePhoto", "Phone", "Text", "TalkA", "TalkB", "Listen", "Laugh", "Brolly", "Carry", "Hold", "Tuck",
     "Cower", "HandsUp", "Duck", "Dance", "Wave", "Sit", "Pistol", "Guard", "PunchL", "PunchR", "HitF", "HitB", "FallB", "FallF", "GetUpB", "GetUpF", "Death", "Crouch",
-    "StepTurn", "JogStop", "CarIn", "CarOut", "CarInR", "CarOutR", "Held", "Grabbed", "Limp", "Stagger", "BatHold", "BatA", "Throw", "Shield", "Bash"};
+    "StepTurn", "JogStop", "CarIn", "CarOut", "CarInR", "CarOutR", "Held", "Grabbed", "Limp", "Stagger", "BatHold", "BatA", "Throw", "Shield", "Bash",
+    "Kneel", "Cpr", "Zap", "Lie", "Jolt", "LieThumb", "Daze", "Write", "Sip", "Cuffed", "Huff", "Push", "Lean", "Kick", "Flex", "Balance", "Salute"};
 static int parent[NB]; static float upper[NB]; static V3 J[4][NB]; static std::vector<Piece> pieces; static std::vector<Recipe> rec; static ClipD clip[NCLIP]; static int totalW = 0; static bool ok = false;
 static const float LEG = 0.817f;
 static int findPiece(const char *n) { for (size_t i = 0; i < pieces.size(); i++) if (!strcmp(pieces[i].name, n)) return (int)i; return -1; }
@@ -88,7 +89,7 @@ const Who &who(uint32_t look, int kind, int gang) {
     uint32_t h = hash32(look ^ 0xA11CEu); int ri = 0;
     switch (kind) {
     case COP: ri = recipeNamed(h % 4 == 0 ? "copf" : "cop"); break; case SWAT: ri = recipeNamed("noose"); break; case FIB: ri = recipeNamed("fib"); break; case ARMY: ri = recipeNamed("army"); break;
-    case GANG: ri = recipeNamed(h % 4 == 0 ? "gangbig" : "gang"); break; case CLERK: ri = recipeNamed(h & 1 ? "clerk" : "clerkf"); break; case BANKER: ri = recipeNamed(h & 1 ? "banker" : "bankerf"); break;
+    case GANG: ri = recipeNamed(h % 4 == 0 ? "gangbig" : "gang"); break; case CLERK: ri = recipeNamed(h & 1 ? "clerk" : "clerkf"); break; case BANKER: ri = recipeNamed(h & 1 ? "banker" : "bankerf"); break; case MEDIC: ri = recipeNamed(h & 1 ? "medic" : "medicf"); break;
     default: { int q = (int)(h % (uint32_t)std::max(1, totalW)); for (size_t i = 0; i < rec.size(); i++) { q -= rec[i].weight; if (q < 0) { ri = (int)i; break; } } } }
     dress(w, ri, look, gang); w.key = k; return w;
 }

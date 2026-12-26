@@ -4,6 +4,7 @@
 //   world bus: one-shots (placed, muffled by distance) + loops + engines + a small reverb; sinks underwater when time stops
 //   radio:     clear in the car, a thump through somebody else's door on the street
 //   ui bus:    dry and always clear
+#include "fetch.h"
 #include "audio.h"
 #include "act.h"
 #include "game.h"
@@ -31,7 +32,7 @@ static float lpA(float fc) { return fc >= 15000 ? 1.f : 1 - expf(-TAU * fc / RAT
 
 // ---------------------------------------------------------------- the bank
 struct Snd { char name[24]; uint32_t off, len, rate; uint8_t fmt, ch, loop, pad; int16_t st[4]; uint32_t pad2; };   // fmt 0: 16-bit, 1: ADPCM. st: the decoder's state where the loop joins up
-static uint8_t *file = 0; static const Snd *bank = 0; static int nBank = 0;
+static uint8_t *file = 0; static const Snd *bank = 0; static int nBank = 0; static std::atomic<bool> bankUp(false);   // up: all here, and the mixer may touch it
 static const int16_t *pcm(const Snd &s) { return (const int16_t *)(file + s.off); }
 static int findSnd(const char *n) { for (int i = 0; i < nBank; i++) if (!strncmp(bank[i].name, n, 24)) return i; return -1; }
 
@@ -174,10 +175,10 @@ static void mixReverb(int n) {
     }
 }
 static void mix(int16_t *out, int n) {   // n stereo frames, n <= BLOCK
-    while (rTail.load(std::memory_order_relaxed) != rHead.load(std::memory_order_acquire)) { const int t = rTail.load(std::memory_order_relaxed); startVoice(ring[t]); rTail.store((t + 1) & 127, std::memory_order_release); }
+    const bool up = bankUp.load(std::memory_order_acquire); while (up && rTail.load(std::memory_order_relaxed) != rHead.load(std::memory_order_acquire)) { const int t = rTail.load(std::memory_order_relaxed); startVoice(ring[t]); rTail.store((t + 1) & 127, std::memory_order_release); }
     memset(mw, 0, sizeof(float) * 2 * n); memset(mu, 0, sizeof(float) * 2 * n); memset(snd_, 0, sizeof(float) * n);
     for (auto &v : voices) if (v.d) mixVoice(v, n);
-    if (nBank) { for (int k = 0; k < NLOOP; k++) mixLoop(k, n); if (engOk) for (int k = 0; k < NE; k++) mixEngine(k, n); }
+    if (up) { for (int k = 0; k < NLOOP; k++) mixLoop(k, n); if (engOk) for (int k = 0; k < NE; k++) mixEngine(k, n); }
     ease(revG, tRevG, 0.05f); ease(revFb, tRevFb, 0.05f); ease(slap, tSlap, 0.05f); mixReverb(n);
     ease(scrG, tScr, 0.45f); if (scrG > 0.002f) { static float e = 0, a = 0, b = 0; const float a1 = lpA(7200), a2 = lpA(2300); for (int i = 0; i < n; i++) { if (noise() > 0.985f) e = 0.55f + 0.45f * fabsf(noise()); e *= 0.9978f; a += a1 * (noise() - a); b += a2 * (a - b); const float s = (a - b) * scrG * (0.35f + e); mu[i * 2] += s; mu[i * 2 + 1] += s; } }   // a coin on foil: gritty high noise that catches and lets go
     // ---- the radio
@@ -261,7 +262,8 @@ static void at(int fx, float x, float z, float vol, float ref, float maxD, float
 static void flat(int fx, float vol, float pitch = 1, int duckPc = 0) { if (on) { vol *= volS * volS / 64.f; push(variant(fx), vol, vol, pitch, 1, 0, true, duckPc); soundThisFrame = true; } }
 static void close(int fx, float vol, float pitch = 1, float send = 0.3f) { if (on) push(variant(fx), vol, vol, pitch, 1, envSend * send * vol, false, 0); }   // yours: feet, hands, your own car
 
-void init() { if (!plat_fixed_step()) for (int i = (int)(fmod(plat_time() * 1e6, 4000)); i > 0; i--) rnd01(); loadBank(); loadRadio(); backendInit(); wantTrack = -1; plat_log("audio: %d sounds, %d stations", nBank, (int)stations.size()); }
+static void arrive() { static bool been = false; if (been) return; been = true; loadBank(); bankUp.store(nBank > 0, std::memory_order_release); plat_log("audio: %d sounds", nBank); }   // fifteen megabytes: the music and the title don't wait for them
+void init() { if (!plat_fixed_step()) for (int i = (int)(fmod(plat_time() * 1e6, 4000)); i > 0; i--) rnd01(); loadRadio(); backendInit(); wantTrack = -1; if (plat_fixed_step() || !fetch::coming("snd.bin")) arrive(); plat_log("audio: %d stations", (int)stations.size()); }
 void shot(int w, float x, float z) {
     float gl, gr; const float d = place(x, z, 14, 260, gl, gr); const int F = w == weapons::W_SMG ? F_smg : w == weapons::W_SHOTGUN ? F_shotgun : w == weapons::W_RIFLE ? F_rifle : w == weapons::W_MAGNUM ? F_magnum : w == weapons::W_MINIGUN ? F_mini : w == weapons::W_ROCKET ? F_rocket : F_pistol;
     if (d > 62) { at(w == weapons::W_SHOTGUN ? F_shotgun_far : F_pistol_far, x, z, 1.5f, 40, 300, jitter(0.07f), 20); return; }
@@ -397,6 +399,7 @@ static void traffic_(float dt) {   // somebody's always got something to say abo
 }
 
 void update() {
+    if (!bankUp.load(std::memory_order_relaxed) && !fetch::coming("snd.bin")) arrive();
     static double lt = -1; const double now = plat_time(); const float dt = plat_fixed_step() || lt < 0 ? 1 / 30.f : clampf((float)(now - lt), 0.f, 0.1f); lt = now; clock_ += dt; if (cardT > 0) cardT -= dt; if (!on) return;
     for (float *t : {&cashCool, &crunchCool, &punchCool, &hitCool, &hoseT, &scrT, &scrapeT, &statT, &starCool, &uiCool, &textCool, &sawT, &flameT}) *t -= dt;
     const bool wheel = wheels::active(), menu = ui::active() || act::modal() || titleOn, still = menu || wheel; static bool wheelWas = false, menuWas = false; if (wheel && !wheelWas) flat(F_wheel_open, 0.6f); if (ui::active() != menuWas) flat(ui::active() ? F_ui_open : F_ui_close, 0.5f); wheelWas = wheel; menuWas = ui::active();

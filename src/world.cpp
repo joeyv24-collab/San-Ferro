@@ -1,3 +1,6 @@
+#include "par.h"
+#include <atomic>
+#include "fetch.h"
 #include "town.h"
 #include "world.h"
 #include "citymap.h"
@@ -51,6 +54,7 @@ static uint8_t *cut;      // a water cell with land on two sides gets its inner 
 static uint8_t *over;     // a drive's asphalt covers (part of) this cell
 using city::reserved;
 const int NFAC = 5;   // flats, brick, works, glass, stucco
+static uint64_t mapSum = 0; static uint64_t fnv(const void *d, size_t n, uint64_t h = 1469598103934665603ull);
 static const int MM = 1024; static std::vector<uint8_t> mapPx;   // the map, till it goes on the card
 static GLuint miniTex, facadeTex[NFAC][2], litTex[NFAC], waterTex, glintTex, glowTex, poolTex;
 // ground materials: each a tiling detail texture multiplied by the vertex colour
@@ -114,6 +118,11 @@ float height(float x, float z) {
 bool isWater(float x, float z) { return cellAt(x, z) == C_WATER; }
 struct Chunk;
 
+// every painted sheet genTextures() is going to ask for, so the reader can be fetching them meanwhile
+void wants() {
+    wantTexture("water"); wantTexture("glint"); for (int s = 0; s < NFAC; s++) { char n[24]; snprintf(n, sizeof n, "front%d", s); wantTexture(n, 1, 2); wantTexture(n, 2, 4); snprintf(n, sizeof n, "glow%d", s); wantTexture(n); }
+    for (const char *n : {"asphalt", "paving", "grass", "gravel", "planks", "sand", "roof"}) wantTexture(n); wantTextures();
+}
 static void genTextures() {
     static uint8_t px[64 * 64 * 4];
 
@@ -193,35 +202,25 @@ void init() {
         if (!road) C(cx, cz) = C_WATER;
     }
     // 2. distance to water, and to a lake (cells, manhattan)
-    std::vector<uint16_t> dw(NC * NC, 0xFFFF), dl(NC * NC, 0xFFFF); std::vector<int> q; q.reserve(NC * NC);
-    auto flood = [&](std::vector<uint16_t> &d) {
-        for (size_t h = 0; h < q.size(); h++) {
-            int i = q[h], cx = i % NC, cz = i / NC;
-            const int nx[4] = {cx - 1, cx + 1, cx, cx}, nz[4] = {cz, cz, cz - 1, cz + 1};
-            for (int k = 0; k < 4; k++) {
-                if (nx[k] < 0 || nz[k] < 0 || nx[k] >= NC || nz[k] >= NC) continue;
-                int j = nz[k] * NC + nx[k];
-                if (d[j] == 0xFFFF) { d[j] = d[i] + 1; q.push_back(j); }
-            }
-        }
+    std::vector<uint16_t> dw(NC * NC, 0xFFFF), dl(NC * NC, 0xFFFF);
+    auto flood = [&](std::vector<uint16_t> &d) {   // two sweeps, down and back up: with nothing in the way it comes to the same as walking it
+        for (int cz = 0; cz < NC; cz++) { uint16_t *q = &d[cz * NC]; for (int cx = 0; cx < NC; cx++) { int v = q[cx]; if (cx) v = std::min(v, q[cx - 1] + 1); if (cz) v = std::min(v, q[cx - NC] + 1); q[cx] = (uint16_t)std::min(v, 0xFFFF); } }
+        for (int cz = NC - 1; cz >= 0; cz--) { uint16_t *q = &d[cz * NC]; for (int cx = NC - 1; cx >= 0; cx--) { int v = q[cx]; if (cx < NC - 1) v = std::min(v, q[cx + 1] + 1); if (cz < NC - 1) v = std::min(v, q[cx + NC] + 1); q[cx] = (uint16_t)std::min(v, 0xFFFF); } }
     };
-    for (int i = 0; i < NC * NC; i++) if (cells[i] == C_WATER && city::lake((i % NC) * CELL + 4.f, (i / NC) * CELL + 4.f)) { dl[i] = 0; q.push_back(i); }
-    flood(dl); q.clear();
-    for (int i = 0; i < NC * NC; i++) if (cells[i] == C_WATER) { dw[i] = 0; q.push_back(i); }
-    flood(dw);
+    for (int i = 0; i < NC * NC; i++) if (cells[i] == C_WATER) { dw[i] = 0; if (city::lake((i % NC) * CELL + 4.f, (i / NC) * CELL + 4.f)) dl[i] = 0; }
+    flood(dl); flood(dw);
     // 3. districts (voronoi; the islands and the big park are given)
+    auto nearest = [&](float x, float z) { int best = 0; float bd = 1e18f; for (int d = 0; d < NTURF; d++) { if (d == 3 || d == 0) continue; const float dx = x - DISTRICTS[d].sx, dz = z - DISTRICTS[d].sz, dd = dx * dx + dz * dz; if (dd < bd) { bd = dd; best = d; } } return best; };
+    const int TB = NC / 16 + 1; std::vector<int8_t> turf(TB * TB); for (int j = 0; j < TB; j++) for (int i = 0; i < TB; i++) {   // the areas have straight edges: if all four corners of a square agree, so does everything in it
+        const float x0 = i * 16 * CELL + 4.f, z0 = j * 16 * CELL + 4.f, x1 = x0 + 15 * CELL, z1 = z0 + 15 * CELL; const int a = nearest(x0, z0); turf[j * TB + i] = (int8_t)(nearest(x1, z0) == a && nearest(x0, z1) == a && nearest(x1, z1) == a ? a : -1); }
     for (int cz = 0; cz < NC; cz++) for (int cx = 0; cx < NC; cx++) {
         float x = cx * CELL + 4, z = cz * CELL + 4;
-        int best = 0; float bd = 1e18f;
+        int best = 0;
         if (z < 330) best = x < 1800 ? 21 : 20;
         else if (x > 3900 && z < 1700) best = 19;
         else if (x > city::PARK_X0 && x < city::PARK_X1 && z >= city::PARK_Z0 && z < city::PARK_Z1) best = 3;
         else if (x < 1890 && z < 16 * 96 && x > 1000 - (z - 1300) * 0.6f) best = 0;   // the old army base
-        else for (int d = 0; d < NTURF; d++) {
-            if (d == 3 || d == 0) continue;
-            float dx = x - DISTRICTS[d].sx, dz = z - DISTRICTS[d].sz, dd = dx * dx + dz * dz;
-            if (dd < bd) { bd = dd; best = d; }
-        }
+        else { const int q = turf[(cz >> 4) * TB + (cx >> 4)]; best = q >= 0 ? q : nearest(x, z); }
         dists[cz * NC + cx] = (uint8_t)best;
     }
     // 3b. streets, then the drives' footprint: how far is each cell from the edge of the asphalt?
@@ -249,22 +248,21 @@ void init() {
         if (vr && hr) return city::v(bx, bz) || city::v(bx, bz - 1) || city::h(bx, bz) || city::h(bx - 1, bz);
         return vr ? city::v(bx, bz) : hr ? city::h(bx, bz) : false;
     };
+    std::vector<uint8_t> st_(NC * NC), byStreet(NC * NC); for (int cz = 0; cz < NC; cz++) for (int cx = 0; cx < NC; cx++) if (street(cx, cz)) { st_[cz * NC + cx] = 1; for (int b = std::max(0, cz - 1); b <= std::min(NC - 1, cz + 1); b++) for (int a = std::max(0, cx - 1); a <= std::min(NC - 1, cx + 1); a++) byStreet[b * NC + a] = 1; }   // the streets, and everything one cell from them
     auto empty = [&](int bx, int bz) { return !city::v(bx, bz) && !city::v(bx + 1, bz) && !city::h(bx, bz) && !city::h(bx, bz + 1); };   // no street on any side: nobody builds there
     for (int cz = 0; cz < NC; cz++) for (int cx = 0; cx < NC; cx++) {
         int k = cz * NC + cx; float x = cx * CELL + 4, z = cz * CELL + 4, e = ed[k];
         over[k] = e < 5.f ? (ek[k] == city::D_PARK ? 2 : 1) | (e < -1 ? 4 : 0) : 0;   // 4: well under it
         if (cells[k] == C_WATER) continue;
         int bx = (int)x / BLOCK, bz = (int)z / BLOCK, di = dists[k]; Style st = DISTRICTS[di].style; bool wild = st == S_FOREST || z > 47 * 96;
-        if (street(cx, cz)) { cells[k] = C_ROAD; continue; }
+        if (st_[k]) { cells[k] = C_ROAD; continue; }
         if (e < 4.6f) { cells[k] = C_DRIVE; continue; }
-        uint8_t t = C_LOT; bool walk = false;
-        for (int b = -1; b <= 1 && !walk; b++) for (int a = -1; a <= 1; a++) if (street(cx + a, cz + b)) { walk = true; break; }   // 8 m of pavement along every street
+        uint8_t t = C_LOT; bool walk = byStreet[k];   // 8 m of pavement along every street
         if (e < 10.6f && ek[k] != city::D_PARK && !wild) walk = true;
-        bool green = city::parkland(x, z);
         if (dw[k] <= 6 && dl[k] > 10 && city::beach(x, z)) t = C_BEACH;
         else if (walk && !(wild && di != 3)) t = C_WALK;
         else if (reserved(x, z)) t = C_PLAZA;
-        else if (green || wild) t = C_PARK;
+        else if (wild || city::parkland(x, z)) t = C_PARK;
         else if (creekBank(x, z)) t = (z < CRK_Z0 && z >= CRK_Z0 - 8) || (z >= CRK_Z1 && z < CRK_Z1 + 8) ? C_PLAZA : C_PARK;
         else if (x > 2560 && z < 1860 && dw[k] <= 7) t = dw[k] >= 4 && hash2(cx / 3, cz / 3, 88) % 5 < 2 ? C_PLAZA : C_WALK;   // the waterfront promenade, wharf to ballpark
         else if (dw[k] <= 2 && st != S_WARE && dl[k] > 3 && !(e > 40 && empty(bx, bz))) t = C_WALK;
@@ -288,7 +286,9 @@ void init() {
         float dx = (v * CELL - HILLS[k].x) / HILLS[k].r, dz = (v * CELL - HILLS[k].z) / HILLS[k].r;
         hillX[k * (NC + 1) + v] = expf(-dx * dx); hillZ[k * (NC + 1) + v] = HILLS[k].h * expf(-dz * dz);
     }
-    for (int vz = 0; vz <= NC; vz++) for (int vx = 0; vx <= NC; vx++) {
+    std::vector<float> rise(NC + 1);
+    for (int vz = 0; vz <= NC; vz++) { std::fill(rise.begin(), rise.end(), 0.f); for (int k = 0; k < NH; k++) { const float hz = hillZ[k * (NC + 1) + vz], *hx = &hillX[k * (NC + 1)]; if (hz < 1e-20f) continue; float *o = rise.data(); for (int vx = 0; vx <= NC; vx++) o[vx] += hz * hx[vx]; }   // a row at a time: the machine can do four of these at once
+      for (int vx = 0; vx <= NC; vx++) {
         float z = vz * CELL;
         int land = 0, beach = 0; float dmin = 1e9f, lmin = 1e9f;
         for (int k = 0; k < 4; k++) {
@@ -300,8 +300,7 @@ void init() {
         }
         float h = 0;
         if (land) {
-            float hills = 0;
-            for (int k = 0; k < NH; k++) hills += hillZ[k * (NC + 1) + vz] * hillX[k * (NC + 1) + vx];
+            float hills = rise[vx];
             hills += z / SIZE * 12.f;
             hills += ((hash2(vx / 6, vz / 6, 3) & 255) / 255.f) * 1.5f;
             h = 3.f + hills * smooth((dmin - 1) / 18.f);
@@ -309,7 +308,7 @@ void init() {
             if (beach) h = 0.6f + std::min(dmin, 6.f) * 0.35f;
         }
         H[vz * (NC + 1) + vx] = h;
-    }
+    } }
     for (auto &q : {V2{3413, 1684}, V2{3363, 1238}}) {   // level ground under the two big waterfront buildings
         float lv = H[(int)(q.z / CELL) * (NC + 1) + (int)(q.x / CELL)];
         for (int vz = (int)(q.z / CELL) - 12; vz <= (int)(q.z / CELL) + 12; vz++) for (int vx = (int)(q.x / CELL) - 8; vx <= (int)(q.x / CELL) + 8; vx++) if (reserved(vx * CELL, vz * CELL) || reserved(vx * CELL + 4, vz * CELL + 4) || reserved(vx * CELL - 4, vz * CELL - 4)) H[vz * (NC + 1) + vx] = lv;
@@ -337,12 +336,16 @@ void init() {
     auto &mm = mapPx; mm.resize(MM * MM * 4);
     static const RGB MC[10] = {rgb(122, 196, 226), rgb(255, 255, 255), rgb(226, 219, 206), rgb(198, 188, 174), rgb(158, 206, 134), rgb(246, 226, 168), rgb(206, 178, 142), rgb(240, 128, 116), rgb(214, 205, 192), rgb(214, 205, 192)};
     std::vector<uint8_t> cc(NC * NC); for (int i = 0; i < NC * NC; i++) { cc[i] = cells[i]; if (cc[i] == C_DRIVE) cc[i] = DISTRICTS[dists[i]].style == S_FOREST ? C_PARK : C_WALK; }
-    for (int y = 0; y < MM; y++) for (int x = 0; x < MM; x++) {
-        float fx = (x + 0.5f) * NC / MM - 0.5f, fz = (y + 0.5f) * NC / MM - 0.5f; int ix = (int)floorf(fx), iz = (int)floorf(fz); fx -= ix; fz -= iz;   // blend the four nearest cells: no stair-steps on the coast
-        uint8_t *px = &mm[(y * MM + x) * 4];
-        if (ix >= 0 && iz >= 0 && ix < NC - 1 && iz < NC - 1) { const uint8_t *q = &cc[iz * NC + ix]; if (q[0] == q[1] && q[0] == q[NC] && q[0] == q[NC + 1]) { const RGB &c = MC[q[0]]; px[0] = c.r; px[1] = c.g; px[2] = c.b; px[3] = 255; continue; } }   // nothing to blend
-        float r = 0, g = 0, b = 0; for (int k = 0; k < 4; k++) { int cx = std::min(NC - 1, std::max(0, ix + (k & 1))), cz = std::min(NC - 1, std::max(0, iz + (k >> 1))); float w = ((k & 1) ? fx : 1 - fx) * ((k >> 1) ? fz : 1 - fz); const RGB &c = MC[cc[cz * NC + cx]]; r += c.r * w; g += c.g * w; b += c.b * w; }
-        uint8_t *p = &mm[(y * MM + x) * 4]; p[0] = (uint8_t)r; p[1] = (uint8_t)g; p[2] = (uint8_t)b; p[3] = 255;
+    std::vector<int> mx0(MM); std::vector<float> mxf(MM); for (int x = 0; x < MM; x++) { const float fx = (x + 0.5f) * NC / MM - 0.5f; mx0[x] = (int)floorf(fx); mxf[x] = fx - mx0[x]; }   // blend the four nearest cells: no stair-steps on the coast
+    std::vector<uint32_t> flat(NC); int flatOf = -99; uint32_t MC4[10]; for (int i = 0; i < 10; i++) { const uint8_t q[4] = {MC[i].r, MC[i].g, MC[i].b, 255}; memcpy(&MC4[i], q, 4); }
+    for (int y = 0; y < MM; y++) {
+        const int iz = mx0[y]; const float fz = mxf[y]; const bool in = iz >= 0 && iz < NC - 1; uint8_t *row = &mm[(size_t)y * MM * 4];
+        if (in && flatOf != iz) { flatOf = iz; const uint8_t *q = &cc[iz * NC]; for (int c = 0; c < NC - 1; c++) flat[c] = q[c] == q[c + 1] && q[c] == q[c + NC] && q[c] == q[c + NC + 1] ? MC4[q[c]] : 0; flat[NC - 1] = 0; }   // most of it has nothing to blend
+        for (int x = 0; x < MM; x++) {
+            const int ix = mx0[x]; if (in && ix >= 0 && flat[ix]) { memcpy(row + x * 4, &flat[ix], 4); continue; } const float fx = mxf[x];
+            float r = 0, g = 0, b = 0; for (int k = 0; k < 4; k++) { int cx = std::min(NC - 1, std::max(0, ix + (k & 1))), cz = std::min(NC - 1, std::max(0, iz + (k >> 1))); float w = ((k & 1) ? fx : 1 - fx) * ((k >> 1) ? fz : 1 - fz); const RGB &c = MC[cc[cz * NC + cx]]; r += c.r * w; g += c.g * w; b += c.b * w; }
+            uint8_t *p = row + x * 4; p[0] = (uint8_t)r; p[1] = (uint8_t)g; p[2] = (uint8_t)b; p[3] = 255;
+        }
     }
     const float KM = (float)MM / SIZE;
     for (auto &d : city::drives) for (size_t i = 0; i + 1 < d.p.size(); i++) {
@@ -357,19 +360,23 @@ void init() {
 }
 static void mapAlleys(std::vector<uint8_t> &mm);
 GLuint minimap() {   // made the first time it's wanted: by then everybody knows where the alleys go
-    if (!miniTex) { mapAlleys(mapPx); miniTex = makeTexture(MM, MM, mapPx.data(), true, false); std::vector<uint8_t>().swap(mapPx); } return miniTex;
+    if (!miniTex) { mapAlleys(mapPx); if (getenv("SF_MAPDUMP")) mapSum = fnv(mapPx.data(), mapPx.size()); miniTex = makeTexture(MM, MM, mapPx.data(), true, false); std::vector<uint8_t>().swap(mapPx); } return miniTex;
 }
+const uint8_t *rawCells(int &n) { n = NC * NC; return cells; } uint64_t hillKey() { return fnv(HILLS, sizeof HILLS); }
 std::vector<Spawn> &pendingSpawns() { return spawns; }
 std::vector<Spawn> &pendingPickups() { return pickupSpawns; }
 static bool roadCell(float x, float z) { return cellAt(x, z) == C_ROAD; }
 bool nearestCell(float x, float z, int type, float maxR, float &ox, float &oz) {
     int cx = (int)(x / CELL), cz = (int)(z / CELL), R = (int)(maxR / CELL);
     float best = 1e18f; bool found = false;
-    for (int dz = -R; dz <= R; dz++) for (int dx = -R; dx <= R; dx++) {
-        int ix = cx + dx, iz = cz + dz;
-        if (ix < 0 || iz < 0 || ix >= NC || iz >= NC || C(ix, iz) != type) continue;
-        float px = ix * CELL + 4.f, pz = iz * CELL + 4.f, d = (px - x) * (px - x) + (pz - z) * (pz - z);
-        if (d < best) { best = d; ox = px; oz = pz; found = true; }
+    int bx = 0, bz = 0;   // outwards in rings, stopping once nothing further out can be nearer. Ties go to the first in reading order
+    for (int r = 0; r <= R; r++) {
+        if (found) { const float in = (r - 1) * CELL + 4.f; if (r > 1 && in * in > best) break; }
+        for (int dz = -r; dz <= r; dz++) { const int iz = cz + dz; if (iz < 0 || iz >= NC) continue; const int st = dz == -r || dz == r || !r ? 1 : 2 * r; const uint8_t *row = &cells[iz * NC]; for (int dx = -r; dx <= r; dx += st) {
+            const int ix = cx + dx; if (ix < 0 || ix >= NC || row[ix] != type) continue;
+            const float px = ix * CELL + 4.f, pz = iz * CELL + 4.f, d = (px - x) * (px - x) + (pz - z) * (pz - z);
+            if (d < best || (d == best && (iz < bz || (iz == bz && ix < bx)))) { best = d; bx = ix; bz = iz; ox = px; oz = pz; found = true; }
+        } }
     }
     return found;
 }
@@ -1860,7 +1867,7 @@ static void shoreCorner(Gen &g, int cx, int cz) {   // the filled triangle of a 
 // town.cpp's landmarks, poured into this chunk with the city's own materials
 static void townInto(Gen &g, int ci, int cj, int step) {
     town::Out o{g.op, g.neon, g.boxes, {}, {}, {}, {}, {}, {}, {}, {}, {}};
-    o.park = [&](float x, float z, float h, int type) { spawns.push_back({x, z, h, type, hash2((int)(x * 5), (int)(z * 5), 77)}); }; inTown = true;
+    o.park = [&](float x, float z, float h, int type) { g.spawns.push_back({x, z, h, type, hash2((int)(x * 5), (int)(z * 5), 77)}); }; inTown = true;
     o.glow = [&](V3 p, RGB c, float r) { g.glows.push_back({p, c, r}); };
     o.shadow = [&](float x0, float z0, float x1, float z1, float h) { boxShadow(g, x0, z0, x1, z1, h, 0); };
     o.wall = [&](V3 a, V3 b, V3 c, V3 d, RGB col, float w, float h, float lit) { facadeWall(g, 0, a, b, c, d, col, w, h, lit); };
@@ -2117,7 +2124,7 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
                 float x = bx * BLOCK + 60.f, z = bz * BLOCK + 20.f;
                 if (cellAt(x, z) == C_WALK) {
                     int types[] = {1, 1, 2, 3, 9, 9};
-                    pickupSpawns.push_back({x, z, 0, types[(ph >> 8) % 6], ph | 1});
+                    g.pickups.push_back({x, z, 0, types[(ph >> 8) % 6], ph | 1});
                 }
             }
         }
@@ -2135,7 +2142,7 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
             static const int PT[8] = {0, 1, 2, 3, 7, 8, 0, 7};
             int type = pr.f() < 0.45f && di >= 0 ? DISTRICTS[di].carBias : PT[pr.next() % 8]; { const uint32_t q = hash2((int)(x * 3), (int)(z * 3), 41); if (const int l = localCar(di, (q & 1023) / 1024.f)) type = l; }
             if (pr.f() < 0.05f) type = 4;
-            spawns.push_back({x, z, heading, type, pr.next()});
+            g.spawns.push_back({x, z, heading, type, pr.next()});
         }
         if (cellAt(bx * BLOCK + 56, bz * BLOCK + 56) == C_PLAZA && !reserved(bx * BLOCK + 56, bz * BLOCK + 56) && !creekBank(bx * BLOCK + 56, bz * BLOCK + 56)
             && !rob::blocksLot(bx * BLOCK + 46, bz * BLOCK + 46, bx * BLOCK + 66, bz * BLOCK + 66) && !gangs::blocksLot(bx * BLOCK + 46, bz * BLOCK + 46, bx * BLOCK + 66, bz * BLOCK + 66))
@@ -2223,27 +2230,30 @@ static bool tileKeys(MeshBuilder &m, int ci, int cj, int *off, float (*tb)[6], i
     for (int t = 0; t <= NT; t++) { off[t] = cnt[t * 2] * 3; if (fine && t < NT) fine[t] = cnt[t * 2 + 1] * 3; }
     return true;
 }
-static std::vector<LeanVtx, RawAlloc<LeanVtx>> leanBuf;
-static bool tileMove(MeshBuilder &m, bool lean, size_t &pos) {   // second half: go there (dropping what the untextured ones don't need on the way)
+typedef std::vector<LeanVtx, RawAlloc<LeanVtx>> LeanVec; static LeanVec leanBufs[3];   // solid, neon, ink
+static bool tileMove(MeshBuilder &m, bool lean, LeanVec &leanBuf, size_t &pos) {   // second half: go there (dropping what the untextured ones don't need on the way)
     const int ntri = (int)m.v.size() / 3, to = std::min(ntri, (int)pos + SORT_SLICE); if (!pos) { if (lean) leanBuf.resize(m.v.size()); else sortBuf.resize(m.v.size()); }
     if (lean) { for (int i = (int)pos; i < to; i++) { LeanVtx *d = &leanBuf[sortCnt[sortKey[i]]++ * 3]; const Vtx *v = &m.v[i * 3]; for (int k = 0; k < 3; k++) { d[k].x = v[k].x; d[k].y = v[k].y; d[k].z = v[k].z; memcpy(&d[k].r, &v[k].r, 4); } } pos = to; if (to < ntri) return false; pos = 0; return true; }
     for (int i = (int)pos; i < to; i++) { int d = sortCnt[sortKey[i]]++ * 3; sortBuf[d] = m.v[i * 3]; sortBuf[d + 1] = m.v[i * 3 + 1]; sortBuf[d + 2] = m.v[i * 3 + 2]; }
     pos = to; if (to < ntri) return false; pos = 0; m.v.swap(sortBuf); return true;
 }
+static bool hashOn = false; static uint64_t meshSum = 0;   // test builds: is it still the same city, to the last corner?
+static uint64_t fnv(const void *d, size_t n, uint64_t h) { const uint8_t *p = (const uint8_t *)d; for (size_t i = 0; i < n; i++) { h ^= p[i]; h *= 1099511628211ull; } return h; }
 // ---- streaming job: one chunk at a time, advanced a few parts per frame under a time budget
 static Gen genG;
 static int jobI = -1, jobJ = -1, jobStep = 0, jobSub = 0; static size_t jobPos = 0;   // finishing a mesh is itself cut into slices, so no single step is long enough to feel
-static const int STEP_UPLOAD = NPARTS, STEP_DONE = NPARTS + NMESH;
+static const int STEP_SORT = NPARTS, STEP_FILE = NPARTS + NMESH, STEP_UPLOAD = STEP_FILE + 1, STEP_DONE = STEP_UPLOAD + NMESH;   // everything before STEP_UPLOAD is sums, and anybody can do it; the rest talks to the graphics chip
 static void freeChunk(Chunk &c);
 void dropLids(MeshBuilder &m) { auto &v = m.v; size_t w = 0; for (size_t i = 0; i + 2 < v.size(); i += 3) { V3 a = {v[i + 1].x - v[i].x, v[i + 1].y - v[i].y, v[i + 1].z - v[i].z}, b = {v[i + 2].x - v[i].x, v[i + 2].y - v[i].y, v[i + 2].z - v[i].z}, n = cross(a, b); if (n.y > 0 && n.y * n.y > 0.72f * dot(n, n)) continue; if (w != i) { v[w] = v[i]; v[w + 1] = v[i + 1]; v[w + 2] = v[i + 2]; } w += 3; } v.resize(w); }
+static void takeBack();
 static void dropJob() {   // abandon a half-built chunk (frees any meshes it already uploaded)
-    if (jobI < 0) return;
+    if (jobI < 0) return; takeBack();
     freeChunk(chunks[jobJ * NCH + jobI]);
     jobI = jobJ = -1;
 }
 static void jobBegin(int i, int j) {
     dropJob();
-    Gen &g = genG;
+    Gen &g = genG; ::town::Art::city0 = &genG; ::town::Art::city1 = &genG + 1;
     for (int k = 0; k < NMESH; k++) g.slot(k)->clear();
     g.boxes.clear(); g.glows.clear(); g.spills.clear(); g.cast.clear(); g.clips.clear(); g.clip = -1; g.spawns.clear(); g.pickups.clear(); g.noRoof.clear(); g.signOn.clear();
     g.r = Rng(hash2(i, j, 4242));
@@ -2270,6 +2280,7 @@ static int visList[NCH * NCH], nVis;
 static float sunMax = 0; static const bool stepLog = getenv("SF_SPIKE") != 0;   // test harness: which slice of the streaming takes longest
 #include "sunlight.inc"
 // advance the job by one step; returns true when the chunk is loaded
+static const bool blockLog = getenv("SF_BLOCKS") != 0;
 static bool jobStepRun();
 static float stepMax[STEP_DONE + 1], stepSum[STEP_DONE + 1];
 static bool jobStepOnce() {
@@ -2279,38 +2290,46 @@ static bool jobStepOnce() {
 void spikeReset() { memset(stepMax, 0, sizeof stepMax); memset(stepSum, 0, sizeof stepSum); sunMax = 0; }
 void spikeReport() { int o[STEP_DONE]; for (int i = 0; i < STEP_DONE; i++) o[i] = i; std::sort(o, o + STEP_DONE, [](int a, int b) { return stepMax[a] > stepMax[b]; }); for (int i = 0; i < 12; i++) printf("SPIKE step %s%d max %.2fms total %.1fms\n", o[i] < NPARTS ? "part " : "upload ", o[i] < NPARTS ? o[i] : o[i] - NPARTS, stepMax[o[i]], stepSum[o[i]]); printf("SPIKE sun rebuild max %.2fms\n", sunMax); }
 static bool jobStepRun() {
-    Gen &g = genG; Chunk &ch = chunks[jobJ * NCH + jobI];
-    if (jobStep < NPARTS) {
-        spawns.swap(g.spawns); pickupSpawns.swap(g.pickups);   // generation code pushes to the globals; keep them aside
-        ::town::Art::above = true; genChunkPart(g, jobI, jobJ, jobStep); ::town::Art::above = false;
-        spawns.swap(g.spawns); pickupSpawns.swap(g.pickups);
-    } else if (jobStep < STEP_DONE) {
-        int k = jobStep - STEP_UPLOAD;
-        MeshBuilder *mb = g.slot(k);
-        if (jobSub == 0 && k == SGN + 2) {   // outlines are hulls turned inside out: the lids face the camera, so they never draw. Leave them out
-            dropLids(*mb);
-        }
+    Gen &g = genG; Chunk &ch = chunks[jobJ * NCH + jobI]; auto isLean = [](int k) { return k == 0 || k == 8 || k == SGN + 2; }; auto leanOf = [](int k) -> LeanVec & { return leanBufs[k == 0 ? 0 : k == 8 ? 1 : 2]; };   // the untextured ones carry no texture coordinates
+    if (jobStep < NPARTS) genChunkPart(g, jobI, jobJ, jobStep);
+    else if (jobStep < STEP_FILE) {
+        const int k = jobStep - STEP_SORT; MeshBuilder *mb = g.slot(k); const bool lean = isLean(k);
+        if (jobSub == 0 && k == SGN + 2) dropLids(*mb);   // outlines are hulls turned inside out: the lids face the camera, so they never draw. Leave them out
         if (jobSub == 0) { const bool front = (k > 0 && k < 4) || k == SGN + 3 || k == SGN + 4; if (k == 0 || front || (k > 8 && k < SGN)) { weather_(*mb, k > 8 && k < SGN, jobPos, jobPos + 9000, front ? 0.55f : 1.f); jobPos += 9000; if (jobPos < mb->v.size()) return false; } jobSub = 1; jobPos = 0; if (mb->v.size() > 6000) return false; }
-        const bool lean = k == 0 || k == 8 || k == SGN + 2;   // the untextured ones carry no texture coordinates
         if (jobSub == 1) { if (!tileKeys(*mb, jobI, jobJ, ch.toff[k], ch.tbox, k == 0 ? ch.fine : k == SGN + 2 ? ch.fineInk : 0, jobPos)) return false; jobSub = 2; if (mb->v.size() > 6000) return false; }
-        if (jobSub == 2) { if (!tileMove(*mb, lean, jobPos)) return false; jobSub = 3; if (mb->v.size() > 6000) return false; }
-        if (lean) { ch.slot(k)->uploadLean(leanBuf.data(), (int)mb->v.size()); if (leanBuf.capacity() > 400000) std::vector<LeanVtx, RawAlloc<LeanVtx>>().swap(leanBuf); } else ch.slot(k)->upload(*mb); jobSub = 0;
+        if (jobSub == 2) { if (!tileMove(*mb, lean, leanOf(k), jobPos)) return false; jobSub = 0; }
+    } else if (jobStep == STEP_FILE) {   // where everything stands, for bumping into and for casting shadows
+        float *cb = ch.cbox; cb[0] = cb[1] = cb[2] = 1e30f; cb[3] = cb[4] = cb[5] = -1e30f;
+        for (int t = 0; t < NT; t++) for (int a = 0; a < 3; a++) { cb[a] = std::min(cb[a], ch.tbox[t][a]); cb[a + 3] = std::max(cb[a + 3], ch.tbox[t][a + 3]); }
+        for (auto &gl : g.glows) {   // glows sit on the ground, possibly outside every triangle box
+            cb[0] = std::min(cb[0], gl.p.x - gl.r); cb[2] = std::min(cb[2], gl.p.z - gl.r); cb[3] = std::max(cb[3], gl.p.x + gl.r); cb[5] = std::max(cb[5], gl.p.z + gl.r);
+            cb[1] = std::min(cb[1], gl.p.y); cb[4] = std::max(cb[4], gl.p.y + 1);
+        }
+        ch.boxes.swap(g.boxes); ch.glows.swap(g.glows); ch.spills.swap(g.spills); buildBins(ch); sunAdopt(g, ch, jobI, jobJ);
+    } else {
+        const int k = jobStep - STEP_UPLOAD; MeshBuilder *mb = g.slot(k); LeanVec &lb = leanOf(k); const bool lean = isLean(k);
+        if (hashOn) meshSum = lean ? fnv(lb.data(), mb->v.size() * sizeof(LeanVtx), meshSum) : fnv(mb->v.data(), mb->v.size() * sizeof(Vtx), meshSum);
+        if (lean) { ch.slot(k)->uploadLean(lb.data(), (int)mb->v.size()); if (lb.capacity() > 400000) LeanVec().swap(lb); } else ch.slot(k)->upload(*mb);
     }
     if (++jobStep < STEP_DONE) return false;
-    float *cb = ch.cbox; cb[0] = cb[1] = cb[2] = 1e30f; cb[3] = cb[4] = cb[5] = -1e30f;
-    for (int t = 0; t < NT; t++) for (int a = 0; a < 3; a++) { cb[a] = std::min(cb[a], ch.tbox[t][a]); cb[a + 3] = std::max(cb[a + 3], ch.tbox[t][a + 3]); }
-    for (auto &gl : g.glows) {   // glows sit on the ground, possibly outside every triangle box
-        cb[0] = std::min(cb[0], gl.p.x - gl.r); cb[2] = std::min(cb[2], gl.p.z - gl.r); cb[3] = std::max(cb[3], gl.p.x + gl.r); cb[5] = std::max(cb[5], gl.p.z + gl.r);
-        cb[1] = std::min(cb[1], gl.p.y); cb[4] = std::max(cb[4], gl.p.y + 1);
-    }
-    ch.boxes.swap(g.boxes); ch.glows.swap(g.glows); ch.spills.swap(g.spills);
-    buildBins(ch); sunAdopt(g, ch, jobI, jobJ);
+    ::town::hangInk();
     spawns.insert(spawns.end(), g.spawns.begin(), g.spawns.end());
     pickupSpawns.insert(pickupSpawns.end(), g.pickups.begin(), g.pickups.end());
+    if (blockLog) printf("BLOCK %d,%d up, frame %u\n", jobI, jobJ, frameNo);
     ch.loaded = true; jobI = jobJ = -1;
     return true;
 }
+// ---- the builder: a thread of its own on another core does the sums for the next block along, so that driving fast costs the frame nothing but the handing over.
+// One of us owns the job at a time and says so with the baton; if there's no builder to be had we do it all ourselves, a sliver a frame, as before
+static std::atomic<bool> baton(false), hurry_(false); static int builder = -1;   // baton: it's with the builder
+static void build_() { while (jobStep < STEP_UPLOAD && !hurry_.load(std::memory_order_relaxed)) jobStepRun(); baton.store(false, std::memory_order_release); }
+static bool withBuilder() { return baton.load(std::memory_order_acquire); }
+static void takeBack() { if (!withBuilder()) return; hurry_.store(true, std::memory_order_relaxed); while (withBuilder()) par::rest(); hurry_.store(false, std::memory_order_relaxed); }   // it finishes the bit it's on, a few milliseconds at most
+void halt() { takeBack(); builder = 0; }
+static void giveOut() { if (builder < 0) { builder = !stepLog && par::hire(build_) ? 1 : 0; } if (!builder || jobI < 0 || jobStep >= STEP_UPLOAD || withBuilder()) return; signsReady(); baton.store(true, std::memory_order_release); par::callBuilder();
+    static const bool step_ = plat_fixed_step() && !getenv("SF_FREE"); if (step_) while (withBuilder()) par::rest(); }   // test runs: the same thing on the same frame every time
 static void genChunk(int ci, int cj) {   // whole chunk now (teleports, start-up)
+    takeBack();
     if (jobI == ci && jobJ == cj) { while (!jobStepOnce()) {} return; }
     dropJob();   // an unrelated job in flight restarts later
     jobBegin(ci, cj);
@@ -2392,16 +2411,25 @@ void stream(float x, float z, bool all) {
         int cd = std::max(abs(i - ci), abs(j - cj)); urgentD = std::min(urgentD, cd);
     }
     if (bi >= 0) {
-        if (bi != jobI || bj != jobJ) jobBegin(bi, bj);   // (drops the old job)
+        if (withBuilder()) { if ((bi != jobI || bj != jobJ) && urgentD == 0) { takeBack(); jobBegin(bi, bj); giveOut(); } goto kept; }   // it's being built. Nothing's worth stopping for, unless we're standing where there's no ground
+        if ((bi != jobI || bj != jobJ) && (jobI < 0 || jobStep < STEP_UPLOAD)) jobBegin(bi, bj);   // (drops the old job. One that only wants hanging up is as good as done)
+        giveOut(); if (withBuilder()) goto kept;
         // budget: a sliver of the frame normally; more when a chunk next to the camera is missing; all of it if ours is
         double budget = urgentD == 0 ? 0.026 : urgentD == 1 ? 0.009 : 0.004;   // never a visible stall: see the switch transition in main.cpp
         double t0 = plat_time();
         do { if (jobStepOnce()) break; } while (plat_time() - t0 < budget);
     } else if (jobI >= 0 && !near(jobI, jobJ, KEEP)) dropJob();   // out of range
+kept:
     for (int j = 0; j < NCH; j++) for (int i = 0; i < NCH; i++) {
         Chunk &c = chunks[j * NCH + i];
         if (c.loaded && !near(i, j, KEEP)) freeChunk(c);
     }
+}
+// While somebody's waiting for something else (the card, at start-up): the blocks round (x, z), nearest first, one after another
+void ahead(float x, float z) {
+    if (withBuilder()) return; if (jobI >= 0) { if (jobStep < STEP_UPLOAD) giveOut(); if (withBuilder()) return; while (!jobStepOnce()) {} }
+    float best = 240; int bi = -1, bj = -1; for (int j = std::max(0, (int)(z / CHUNK) - 2); j <= std::min(NCH - 1, (int)(z / CHUNK) + 2); j++) for (int i = std::max(0, (int)(x / CHUNK) - 2); i <= std::min(NCH - 1, (int)(x / CHUNK) + 2); i++) { Chunk &c = chunks[j * NCH + i]; c.used = frameNo; if (c.loaded) continue; const float d = reach(i, j, x, z); if (d < best) { best = d; bi = i; bj = j; } }
+    if (bi >= 0) { jobBegin(bi, bj); giveOut(); }
 }
 static bool pushBox(float x0, float z0, float x1, float z1, float x, float z, float r, float &px, float &pz) {
     float qx = clampf(x, x0, x1), qz = clampf(z, z0, z1);
@@ -2493,6 +2521,13 @@ void roadAudit() {
             if (worst > 0.6f) { n++; printf("OVERLAP box %.1f %.1f - %.1f %.1f h %.1f sticks in %.1f at %.1f %.1f (%s) hits %d\n", b.x0, b.z0, b.x1, b.z1, b.top - height(wx, wz), worst, wx, wz, wk >= 0 ? city::drives[wk].name : "street", hits); } }
         freeChunk(c); }
     printf("INROAD total %d\n", n);
+}
+void worldHash(bool all) {
+    minimap(); printf("HASH cells %016llx dists %016llx H %016llx over %016llx cut %016llx\n", (unsigned long long)fnv(cells, NC * NC), (unsigned long long)fnv(dists, NC * NC), (unsigned long long)fnv(H, (NC + 1) * (NC + 1) * 4), (unsigned long long)fnv(over, NC * NC), (unsigned long long)fnv(cut, NC * NC));
+    uint64_t a = 1, t = 1; for (int j = 0; j < NC / 12; j++) for (int i = 0; i < NC / 12; i++) { const Alley &q = alleyOf(i, j); const float f[5] = {(float)q.on, q.on ? (float)q.ns : 0, q.on ? q.c : 0, q.on ? q.a0 : 0, q.on ? q.a1 : 0}; a = fnv(f, sizeof f, a); } for (auto &s : town::sites()) { const float f[10] = {s.x, s.z, s.hw, s.hd, (float)s.dir, s.x0, s.z0, s.x1, s.z1, s.y}; t = fnv(f, sizeof f, t); const int k[3] = {s.kind, s.var, (int)s.seed}; t = fnv(k, sizeof k, t); }
+    printf("HASH alleys %016llx town %016llx map %016llx\n", (unsigned long long)a, (unsigned long long)t, (unsigned long long)mapSum); if (!all) return; hashOn = true; uint64_t rest = 1; size_t ns = spawns.size(); long nb = 0;
+    for (int j = 0; j < NCH; j++) for (int i = 0; i < NCH; i++) { Chunk &c = chunks[j * NCH + i]; if (c.loaded) freeChunk(c); const uint64_t was = meshSum; genChunk(i, j); for (auto &b : c.boxes) { const float f[5] = {b.x0, b.z0, b.x1, b.z1, b.top}; rest = fnv(f, sizeof f, rest); nb++; } for (auto &g : c.glows) { const float f[4] = {g.p.x, g.p.y, g.p.z, g.r}; rest = fnv(f, sizeof f, rest); } for (auto &q : c.cast) { const float f[6] = {q.x0, q.z0, q.x1, q.z1, q.h, q.y}; rest = fnv(f, sizeof f, rest); } rest = fnv(c.toff, sizeof c.toff, rest); rest = fnv(c.tbox, sizeof c.tbox, rest); if (getenv("SF_CHUNKS")) printf("CHUNK %d,%d %016llx\n", i, j, (unsigned long long)(meshSum ^ was)); freeChunk(c); }
+    for (size_t i = ns; i < spawns.size(); i++) { const float f[4] = {spawns[i].x, spawns[i].z, spawns[i].heading, (float)spawns[i].type}; rest = fnv(f, sizeof f, rest); } printf("HASH meshes %016llx rest %016llx boxes %ld spawns %d\n", (unsigned long long)meshSum, (unsigned long long)rest, nb, (int)(spawns.size() - ns)); hashOn = false;
 }
 static void drawSlot(Chunk &c, int k) {
     Mesh *m = c.slot(k);

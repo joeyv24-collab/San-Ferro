@@ -467,6 +467,8 @@ void drawInk(const std::vector<int> &near) {   // the outlines: drawn inside out
     if (!any) return;
     glEnable(GL_CULL_FACE); glCullFace(GL_FRONT); for (int i : near) if (i < MAXS && inkMesh[i].n) inkMesh[i].draw(); glCullFace(GL_BACK); glDisable(GL_CULL_FACE);
 }
+struct Wet { int i; MeshBuilder m; }; static std::vector<Wet> wet;   // outlines finished by the builder, waiting for somebody who's allowed to talk to the graphics chip
+void hangInk() { for (auto &w : wet) inkMesh[w.i].uploadLean(w.m); wet.clear(); }
 void dropInk(int i) { if (i < MAXS) inkMesh[i].free(); }
 void build(int ci, int cj, Out &o, int step, int steps) {
     const std::vector<Site> &S = sites();
@@ -482,7 +484,7 @@ void build(int ci, int cj, Out &o, int step, int steps) {
         case FLEAS: fleas(q); break; case CEMETERY: cemetery(q); break; case STORAGE: storage(q); break; case MINIGOLF: minigolf(q); break; case BIGBUNS: bigbuns(q); break; case NUMBERTWO: numbertwo(q); break; case BIGEMPTY: bigempty(q); break; case GUTTERBALLS: gutterballs(q); break; case PINKPELICAN: pelican(q); break; case LUCKYBOWL: luckybowl(q); break;
         case ROBOTAXI: q.solid(-2.4f, -1.0f, 2.4f, 1.0f, 1.5f); if (s.var & 1) q.cone(3.0f, 0.8f); break;
         }
-        if (i < MAXS) { ::world::dropLids(ink); inkMesh[i].uploadLean(ink); }
+        if (i < MAXS) { ::world::dropLids(ink); wet.push_back({(int)i, ink}); }
         if (getenv("SF_LOG")) printf("TOWN built %s %d: %d solid, %d outline, %d night tris, %.2f ms\n", s.name ? s.name : "scooters", s.var, (int)(o.op.v.size() - v0) / 3, (int)ink.v.size() / 3, (int)(o.neon.v.size() - n0) / 3, (plat_time() - t0) * 1000);
     }
 }

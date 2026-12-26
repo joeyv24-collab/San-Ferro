@@ -183,7 +183,7 @@ void drawSirens(float t) {
     static VtxVec v; v.clear();
     bool phase = fmodf(t, 0.5f) < 0.25f;
     for (auto &c : cars) {
-        if (c.wrecked || !((c.cop && c.ai == AI_PURSUIT) || c.siren)) continue;
+        if (c.wrecked || !((c.cop && c.ai == AI_PURSUIT) || c.siren || c.flash)) continue;
         float dx = c.x - P.x, dz = c.z - P.z; if (dx * dx + dz * dz > 220 * 220) continue;
         const CarType &ct = CAR_TYPES[c.type];
         float rx = cosf(c.h), rz = -sinf(c.h), y = c.y + ct.hgt + 0.4f;

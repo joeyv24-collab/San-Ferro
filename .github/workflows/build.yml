@@ -202,7 +202,7 @@ jobs:
           # the people: everyone loads, and everyone can be drawn doing everything
           printf '0 time 13\n1 weather 3\n3 goto spray\n5 lineup 1\n12 lineup 2\n20 lineup 3\n40 lineup 0\n60 quit\n' > cast.txt
           SF_LOG=1 SF_SAVE=cast.sav SF_SCRIPT=cast.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee cast.log
-          grep -q "CAST 39 kinds" cast.log
+          grep -q "CAST 41 kinds" cast.log
           # the sky: a day and a night in every weather, with the shadows keeping up
           printf '0 time 6.6\n1 weather 2\n3 tp 2264 1530\n30 time 13\n31 weather 0\n60 time 18.4\n90 weather 1\n100 time 20\n120 weather 3\n121 time 22\n140 lightning  \n150 tp 3080 700\n180 weather 0\n200 shot sky.ppm\n205 sunstat\n210 quit\n' > sky.txt
           SF_LOG=1 SF_SAVE=sky.sav SF_SCRIPT=sky.txt timeout 90 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee sky.log
@@ -413,4 +413,44 @@ jobs:
           SF_LOG=1 SF_SAVE=kinds.sav SF_SCRIPT=kinds.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee kinds.log
           test $(grep "^PIN" kinds.log | grep -v "NYX\|NEXA\|NEATO" | grep -c "NO KIND") -eq 0 && for k in STORY EARN DEAL SPEND FUN YOURS; do grep -q "^PIN.*| $k$" kinds.log; done
           grep -q "THE PINK PELICAN at" kinds.log && grep -q "LUCKY BOWL at" kinds.log && test $(grep "^PIN" kinds.log | grep "LUCKY BOWL\|Lantern Walk-up" | awk '{x[NR]=$2; z[NR]=$3} END {d=(x[1]-x[2])^2+(z[1]-z[2])^2; print (d < 400)}') -eq 1
+          # cops and paramedics with a life of their own: every play can be put on, and none of them falls to bits
+          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 tp 2264 1724\n20 beat break\n40 beatgo\n140 beatstat\n330 beatstat\n350 beat ticket\n370 beatgo\n470 beatstat\n660 beatstat\n680 beat line\n700 beatgo\n800 beatstat\n990 beatstat\n1010 beat chase\n1030 beatgo\n1130 beatstat\n1320 beatstat\n1340 beat nap\n1360 beatgo\n1460 beatstat\n1650 beatstat\n1670 beat dance\n1690 beatgo\n1790 beatstat\n1980 beatstat\n2000 beat selfie\n2020 beatgo\n2120 beatstat\n2310 beatstat\n2330 beat stroll\n2350 beatgo\n2450 beatstat\n2640 beatstat\n2660 beat callout\n2680 beatgo\n2780 beatstat\n2970 beatstat\n2990 beat lunch\n3010 beatgo\n3110 beatstat\n3300 beatstat\n3320 beat runaway\n3340 beatgo\n3440 beatstat\n3630 beatstat\n3700 quit\n' > beats.txt
+          SF_LOG=1 SF_SAVE=beats.sav SF_SCRIPT=beats.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee beats.log
+          test $(grep -c "^BEAT raise .* ok" beats.log) -eq 11 && ! grep -q "came apart" beats.log && ! grep -q "COPS ARE ON YOU" beats.log
+          for k in break ticket line chase nap dance selfie stroll callout lunch runaway; do grep -q "^BEAT [01] $k step" beats.log || { echo "no $k"; false; }; done
+          # floor the thief and the law says thank you. Get in the way of the stretcher and so do they
+          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 tp 2264 1724\n20 beat chase\n60 beatgo\n200 beatfloor\n420 copinfo\n440 beat runaway\n460 beatblock\n800 quit\n' > citizen.txt
+          SF_LOG=1 SF_SAVE=citizen.sav SF_SCRIPT=citizen.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee citizen.log
+          grep -q "POPUP: GOOD CITIZEN" citizen.log && grep -q "^COPS .*stars 0" citizen.log && grep -q "POPUP: CAUGHT A RUNAWAY PATIENT" citizen.log
+          # one doughnut is a joke, two is a habit, three is a star. And a paramedic with a hand free will see to you
+          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 tp 2264 1724\n20 beat lunch\n60 beatgo\n100 hurt 30\n200 beatmedic\n230 hold triangle\n232 release triangle\n260 beatmedic\n300 beat break\n330 beatgo\n430 beatdonut\n450 hold triangle\n452 release triangle\n500 copinfo\n520 hold triangle\n522 release triangle\n590 hold triangle\n592 release triangle\n650 copinfo\n651 beatstat\n660 quit\n' > donut.txt
+          SF_LOG=1 SF_SAVE=donut.sav SF_SCRIPT=donut.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee donut.log
+          test "$(grep "^OFFER" donut.log | awk '{print $2}' | tr "\n" " ")" = "2 0 1 " && grep -q "POPUP: PATCHED UP" donut.log
+          test "$(grep "^COPS" donut.log | sed "s/.*stars \([0-9]\).*/\1/" | tr "\n" " ")" = "0 1 " && ! grep -q "^BEAT 0 break" <(tail -4 donut.log)
+          # a gun out in front of the law: a question, an order, then a star. Put it away and there is no star
+          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 tp 2264 1724\n4 give 1\n20 beat break\n60 beatgo\n200 aim 1 0\n215 aim 0 0\n300 copinfo\n420 aim 1 0\n550 aim 0 0\n555 copinfo\n560 quit\n' > gunout.txt
+          SF_LOG=1 SF_SAVE=gunout.sav SF_SCRIPT=gunout.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee gunout.log
+          test "$(grep "^COPS" gunout.log | sed "s/.*stars \([0-9]\).*/\1/" | tr "\n" " ")" = "0 1 "
+          # the fist finds the thief, not the policeman a yard behind him, and one is enough
+          printf '0 time 17\n1 weather 0\n1 tut\n2 nokirby\n3 tpw 2264 1724\n4 give 0\n20 beat chase\n62 tp 2228.2 1683\n128 hold r\n131 release r\n140 hold r\n143 release r\n152 hold r\n155 release r\n164 hold r\n167 release r\n176 hold r\n179 release r\n188 hold r\n191 release r\n300 copinfo\n310 quit\n' > punched.txt
+          SF_LOG=1 SF_SAVE=punched.sav SF_SCRIPT=punched.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee punched.log
+          grep -q "POPUP: GOOD CITIZEN" punched.log && grep -q "^COPS .*stars 0" punched.log
+          # somebody really down: the ambulance comes, and they get up. And with you wanted, the play stops and they come for you
+          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 tp 2264 1724\n4 beaton\n200 beatkill\n260 beatstat\n320 beatstat\n380 beatstat\n440 beatstat\n500 beatstat\n560 beatstat\n620 beatstat\n680 beatstat\n740 beatstat\n800 beatstat\n860 beatstat\n920 beatstat\n980 beatstat\n1000 quit\n' > forreal.txt
+          SF_LOG=1 SF_SAVE=forreal.sav SF_SCRIPT=forreal.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee forreal.log
+          grep -q "^BEAT 1 callout .* real 1" forreal.log && test $(grep "^BEAT all" forreal.log | tail -1 | sed "s/.*dead \([0-9]*\).*/\1/") -eq 0
+          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 tp 2264 1724\n20 beat break\n60 beatgo\n200 beatstat\n210 wanted 2\n300 beatstat\n301 copinfo\n310 quit\n' > stopplay.txt
+          SF_LOG=1 SF_SAVE=stopplay.sav SF_SCRIPT=stopplay.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee stopplay.log
+          test $(grep -c "^BEAT 0 break" stopplay.log) -eq 1 && grep -q "^COPS .*stars 2.*ai2" stopplay.log
+          # a siren clears the road
+          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 tp 2264 1724\n150 flowstat\n160 wanted 3\n180 flowstat\n200 flowstat\n220 flowstat\n240 flowstat\n260 flowstat\n280 flowstat\n300 flowstat\n320 flowstat\n340 flowstat\n360 flowstat\n380 flowstat\n400 flowstat\n420 flowstat\n440 flowstat\n460 flowstat\n480 flowstat\n500 flowstat\n520 flowstat\n540 flowstat\n560 flowstat\n580 flowstat\n600 flowstat\n620 flowstat\n640 flowstat\n660 flowstat\n680 flowstat\n701 quit\n' > siren.txt
+          SF_LOG=1 SF_SAVE=siren.sav SF_SCRIPT=siren.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee siren.log
+          test $(grep "^FLOW" siren.log | awk '{print $NF}' | sort -n | tail -1) -ge 1
+          # the city that's drawn up beforehand is the one you'd get by working it out; and it's the same city whether one core builds it or three
+          printf '3 worldhash\n4 quit\n' > wh.txt
+          wh() { env "$@" SF_SAVE=wh.sav SF_SCRIPT=wh.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | grep '^HASH\|^CHUNK' | md5sum; }
+          A=$(wh SF_X=1); echo "$A"
+          test "$A" = "$(wh SF_PLANFRESH=1)" && test "$A" = "$(wh SF_ONECORE=1)"
+          printf '1 tut\n5 tpw 2264 1724\n50 tpw 1784 3388\n95 tpw 3092 2404\n140 tpw 700 2200\n185 worldhash\n187 quit\n' > whf.txt
+          test "$A" = "$(SF_FREE=1 SF_PACE=6 SF_SAVE=whf.sav SF_SCRIPT=whf.txt timeout 200 xvfb-run -a -s '-screen 0 960x544x24' ./san-ferro-desktop | grep '^HASH\|^CHUNK' | md5sum)"
           test -s shot.ppm

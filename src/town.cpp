@@ -215,10 +215,20 @@ static bool findCrossing(const Want &q, float tx, float tz, Site &out) {
     return best < 1e8f;
 }
 static uint8_t grid[NCH * NCH];     // chunks with something of ours nearby, so the usual answer costs one look
+// Finding everybody a home means trying tens of thousands of plots, and the answer's the same every time. So it's written down (tools/plan.sh), with a
+// note of which city it was worked out for: change the map, the hills or the list and it's worked out afresh until somebody writes it down again
+struct Placed { int16_t want; int16_t dir; float x, z, hw, hd, x0, z0, x1, z1, y; };
+#include "townplan.inc"
+static uint64_t planKey() { uint64_t h = 1469598103934665603ull; auto mix = [&](uint64_t v) { h = (h ^ v) * 1099511628211ull; }; int n; const uint8_t *c = world::rawCells(n); for (int i = 0; i + 8 <= n; i += 8) { uint64_t v; memcpy(&v, c + i, 8); mix(v); } mix(world::hillKey()); for (auto &q : WANTS) { mix((uint64_t)q.kind << 32 | (uint32_t)q.var); mix((uint64_t)(uint32_t)q.district << 32 | (uint32_t)q.where); mix((uint64_t)(int64_t)(q.dx * 16) << 20 ^ (uint64_t)(int64_t)(q.dz * 16)); mix((uint64_t)q.w << 24 | q.d << 16 | q.minw << 8 | q.mind); } mix(prop::houses.size()); mix(econ::dealers.size()); mix(rob::layoutCount()); mix(gangs::hideoutCount()); return h; }
 static void plan() {
-    planned = true; S.clear(); S.reserve(sizeof(WANTS) / sizeof(WANTS[0])); gatherKeeps(); memset(grid, 0, sizeof grid);
-    double t0 = plat_time();
-    for (auto &q : WANTS) {
+    planned = true; S.clear(); S.reserve(sizeof(WANTS) / sizeof(WANTS[0])); memset(grid, 0, sizeof grid);
+    double t0 = plat_time(); const uint64_t key = planKey(); static const bool fresh_ = getenv("SF_PLANFRESH") != 0; const bool known = key == PLAN_KEY && !fresh_; if (!known) gatherKeeps(); const Placed *pl = PLACED, *plEnd = PLACED + sizeof PLACED / sizeof PLACED[0]; plat_log("town: %s", known ? "as written down" : "worked out from scratch");
+    if (known) for (; pl < plEnd; pl++) {
+        const Want &q = WANTS[pl->want]; Site s{}; s.x = pl->x; s.z = pl->z; s.hw = pl->hw; s.hd = pl->hd; s.dir = pl->dir; s.x0 = pl->x0; s.z0 = pl->z0; s.x1 = pl->x1; s.z1 = pl->z1; s.y = pl->y; s.kind = q.kind; s.var = q.var; s.name = q.name; s.joke = q.joke; s.big = q.big; s.seed = hash2(q.kind, q.var, 1973);
+        if (getenv("SF_LOG")) printf("TOWN %d %s at %.0f %.0f  %.0fx%.0f dir %d (%s)\n", (int)S.size(), s.name ? s.name : "scooters", s.x, s.z, s.hw * 2, s.hd * 2, s.dir, districtName(q.district)); S.push_back(s);
+        for (int j = std::max(0, (int)((s.z0 - 8) / CHUNK)); j <= std::min(NCH - 1, (int)((s.z1 + 8) / CHUNK)); j++) for (int i = std::max(0, (int)((s.x0 - 8) / CHUNK)); i <= std::min(NCH - 1, (int)((s.x1 + 8) / CHUNK)); i++) grid[j * NCH + i] = 1;
+    }
+    else for (auto &q : WANTS) {
         if (q.district >= NDIST) continue;
         float tx = DISTRICTS[q.district].sx + q.dx, tz = DISTRICTS[q.district].sz + q.dz; Site s{}; bool ok = false;
         if (q.where == W_KERB || q.where == W_WALL) ok = findWalk(q, tx, tz, s);
@@ -231,8 +241,9 @@ static void plan() {
         for (int j = std::max(0, (int)((s.z0 - 8) / CHUNK)); j <= std::min(NCH - 1, (int)((s.z1 + 8) / CHUNK)); j++) for (int i = std::max(0, (int)((s.x0 - 8) / CHUNK)); i <= std::min(NCH - 1, (int)((s.x1 + 8) / CHUNK)); i++) grid[j * NCH + i] = 1;
     }
     for (auto &s : S) if (s.kind == LUCKYBOWL && !prop::houses.empty()) { auto &h = prop::houses[0]; h.x = s.x - s.hw + 2.6f; h.z = s.z + s.hd - 6.6f; float gx, gz; if (nearestCell(h.x, h.z + 14, C_ROAD, 60, gx, gz)) { h.gx = gx; h.gz = gz; } }   // home's the stairs next to the noodles
-    if (getenv("SF_LOG")) printf("TOWN %d places in %.0f ms\n", (int)S.size(), (plat_time() - t0) * 1000);
+    if (getenv("SF_LOG")) printf("TOWN %d places in %.0f ms (%s)\n", (int)S.size(), (plat_time() - t0) * 1000, known ? "written down" : "from scratch");
 }
+void bakePlan(const char *file) { sites(); FILE *f = fopen(file, "w"); if (!f) return; fprintf(f, "// written by tools/plan.sh: don't edit\nstatic const uint64_t PLAN_KEY = 0x%016llxull;\nstatic const Placed PLACED[] = {\n", (unsigned long long)planKey()); for (auto &s : S) { int w = 0; for (int i = 0; i < (int)(sizeof WANTS / sizeof WANTS[0]); i++) if (WANTS[i].kind == s.kind && WANTS[i].var == s.var && WANTS[i].name == s.name && WANTS[i].joke == s.joke) w = i; fprintf(f, "    {%d, %d, %a, %a, %a, %a, %a, %a, %a, %a, %a},\n", w, s.dir, s.x, s.z, s.hw, s.hd, s.x0, s.z0, s.x1, s.z1, s.y); } fprintf(f, "};\n"); fclose(f); }
 const std::vector<Site> &sites() { if (!planned) plan(); return S; }
 bool blocks(float x0, float z0, float x1, float z1) {
     if (!planned) plan();

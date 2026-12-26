@@ -39,6 +39,7 @@ struct Car {
     int job = 0;            // side-job tag: JT_TARGET (vigilante), JT_FIRE (firefighter)
     float fireHP = 0;       // job fire: burns without exploding until hosed down
     bool siren = false;     // player's emergency vehicle with lights on
+    bool flash = false; float yieldT = 0;   // lights without the noise; and pulled over to let one past
     float panicT = 0;
     float goX = 0, goZ = 0; int goMode = 0;   // 3 cruise to a destination, 4 drive off (split up & take)
     int8_t blink = 0; float blinkT = 0;   // indicators: 1 / -1 a side, 2 both (waiting at the kerb)

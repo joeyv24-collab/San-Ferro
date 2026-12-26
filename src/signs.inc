@@ -4,22 +4,25 @@
 // A sign is one textured quad. Its vertex alpha is how brightly it's lit: ignored by day, used by the additive pass at night.
 #include "signdata.h"
 static int signFar = 0; static GLuint signTex[2][2];   // [page][0 full, 1 half size for the high camera]: no mipmaps, so signs don't sparkle from a car
-static void loadSigns() {
-    long n = 0; uint8_t *f = (uint8_t *)plat_load("signs.bin", &n); if (!f) return;
-    std::vector<uint8_t> px(1024 * 1024 * 4), hf(512 * 512 * 4); uint32_t cnt = 0; bool ok = n > 8 && !memcmp(f, "SFSG", 4); if (ok) memcpy(&cnt, f + 4, 4);
+static std::vector<uint8_t> signPx[2][2]; static int signJob = -1;   // unpacked by the reader thread, handed to the graphics chip by whoever first hangs one up
+static void unpackSigns(void *) {
+    long n = 0; uint8_t *f = (uint8_t *)plat_read("signs.bin", &n); if (!f) return; uint32_t cnt = 0; bool ok = n > 8 && !memcmp(f, "SFSG", 4); if (ok) memcpy(&cnt, f + 4, 4);
     for (int page = 0; page < 2 && ok; page++) {
-        std::fill(px.begin(), px.end(), 255); long at = 8;
+        auto &px = signPx[page][0], &hf = signPx[page][1]; px.assign(1024 * 1024 * 4, 255); hf.resize(512 * 512 * 4); long at = 8;
         for (uint32_t i = 0; i < cnt && ok; i++) {
             uint16_t h[5]; if (at + 778 > n) { ok = false; break; } memcpy(h, f + at, 10); const uint8_t *pal = f + at + 10, *ix = pal + 768; long k = (long)h[3] * h[4];
             if (h[0] > 1 || h[1] + h[3] > 1024 || h[2] + h[4] > 1024 || at + 778 + k > n) { ok = false; break; }
-            if (h[0] == page) for (int y = 0; y < h[4]; y++) { uint8_t *o = &px[((h[2] + y) * 1024 + h[1]) * 4]; for (int x = 0; x < h[3]; x++, o += 4) { const uint8_t *c = pal + *ix++ * 3; o[0] = c[0]; o[1] = c[1]; o[2] = c[2]; } }
+            if (h[0] == page) { uint32_t c4[256]; for (int c = 0; c < 256; c++) { const uint8_t q[4] = {pal[c * 3], pal[c * 3 + 1], pal[c * 3 + 2], 255}; memcpy(&c4[c], q, 4); } for (int y = 0; y < h[4]; y++) { uint8_t *o = &px[((h[2] + y) * 1024 + h[1]) * 4]; for (int x = 0; x < h[3]; x++, o += 4) memcpy(o, &c4[*ix++], 4); } }
             at += 778 + k;
         }
-        if (!ok) break;
-        for (int y = 0; y < 512; y++) for (int x = 0; x < 512; x++) for (int c = 0; c < 4; c++) { const uint8_t *p = &px[(y * 2 * 1024 + x * 2) * 4 + c]; hf[(y * 512 + x) * 4 + c] = (uint8_t)((p[0] + p[4] + p[4096] + p[4100] + 2) >> 2); }
-        signTex[page][0] = makeTexture(1024, 1024, px.data(), true, false); signTex[page][1] = makeTexture(512, 512, hf.data(), true, false);
+        if (!ok) { px.clear(); hf.clear(); break; }
+        for (int y = 0; y < 512; y++) { const uint8_t *p = &px[y * 2 * 4096]; uint8_t *o = &hf[y * 2048]; for (int x = 0; x < 512; x++, p += 8, o += 4) for (int c = 0; c < 4; c++) o[c] = (uint8_t)((p[c] + p[c + 4] + p[c + 4096] + p[c + 4100] + 2) >> 2); }
     }
     free(f);
+}
+void wantSigns() { if (signJob < 0) signJob = fetch::job(unpackSigns, 0); }
+static void loadSigns() {
+    wantSigns(); fetch::wait(signJob); for (int page = 0; page < 2; page++) for (int k = 0; k < 2; k++) { auto &p = signPx[page][k]; if (p.empty()) continue; signTex[page][k] = makeTexture(1024 >> k, 1024 >> k, p.data(), true, false); std::vector<uint8_t>().swap(p); }
 }
 static bool signsReady() { static int s = 0; if (!s) { s = 1; loadSigns(); } return signTex[1][1] != 0; }
 // pale boards need less light behind them
@@ -348,7 +351,7 @@ static void forecourt(Gen &g, const Forecourt &y) {
         for (int i = 0; i < 3; i++) { V3 b = fpt(f, y.W / 2 - 0.8f + i * 0.7f, -y.D + 0.7f, 0); float by = height(b.x, b.z); g.op.cylinder({b.x, by, b.z}, 0.3f, 0.3f, 0.7f, 6, rgb(232, 228, 220)); g.op.cylinder({b.x, by + 0.7f, b.z}, 0.14f, 0.14f, 0.16f, 5, rgb(214, 60, 50)); }
     }
     uint32_t h = hash2((int)y.x0, (int)y.z0, 4411);   // sometimes a customer, wallet weeping
-    if (h % 3 != 0) { V3 p = fpt(f, y.W / 2 - 2.0f, -y.D * 0.2f + 2.1f, 0); static const int T[4] = {0, 2, 1, 7}; spawns.push_back({p.x, p.z, atan2f(f.u.x, f.u.z), T[(h >> 5) & 3], (h * 2654435761u) | 1}); }
+    if (h % 3 != 0) { V3 p = fpt(f, y.W / 2 - 2.0f, -y.D * 0.2f + 2.1f, 0); static const int T[4] = {0, 2, 1, 7}; g.spawns.push_back({p.x, p.z, atan2f(f.u.x, f.u.z), T[(h >> 5) & 3], (h * 2654435761u) | 1}); }
 }
 static void forecourts(Gen &g, float x0, float z0, float span) {
     if (yardsFor != rob::layoutCount()) findYards();
