@@ -158,7 +158,7 @@ static void spawnGuards(int i) {
     for (int k = 0; k < n; k++) {
         V3 p = h.L.at(POS[k][0], POS[k][1]);
         int w = k == 4 ? weapons::W_SHOTGUN : k == 2 ? weapons::W_BAT : (k == 1 && opsCleared >= 2) ? weapons::W_SMG : weapons::W_PISTOL;
-        Ped &q = peds::spawnGang(p.x, p.z, h.gang, w); q.post = 100 + i; q.y = h.L.floorY; q.hp = 70;
+        Ped &q = peds::spawnGang(p.x, p.z, h.gang, w); q.post = 100 + i; q.y = h.L.floorY; q.hp = q.lastHp = std::max(q.hp, 70.f);   /* both: the ones with bats used to turn up already hurt, and it was always your fault */
     }
     for (int k = 0; k < 2; k++) {   // two on the door
         V3 p = h.L.at(k ? 2.2f : -2.2f, 2.0f);

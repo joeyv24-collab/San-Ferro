@@ -412,3 +412,4 @@ Everything in the city that scored 8 or lower got another go.
 314. **Fixed: a crash.** With time stopped (any menu), a car on the crest of a hill divided by nothing, and next time it left the ground it left the planet. Found by a test that mashes every button at random: a hundred and twenty sessions of that now, no crashes.
 315. **Fixed: memory.** Every block you'd ever seen kept its room after it was gone. Ten megabytes less after an hour of driving about.
 316. **Fewer messages:** OUT OF BREATH twice and then the bar's enough; nothing you didn't chase tells you it got away. A gangster you barge gives you one warning.
+317. **Fixed: gangs blaming you for nothing.** A cop's stray bullet that hits a gangster isn't your fault any more, and the guards with bats in the hideouts no longer turn up "already hurt", which used to set the whole gang on you from streets away.

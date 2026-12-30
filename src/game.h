@@ -71,7 +71,7 @@ struct Ped {
     // gang members (gangs.cpp): hang around a post; fight when their gang is hostile or they're hit
     int gang = -1; int post = -1; float postX = 0, postZ = 0; bool alert = false; uint8_t weapon = 1;
     // civilian life (peds.cpp): witnesses, tough guys, muggings
-    bool tough = false, armed = false, mugged = false; float miffT = 0;   // miffT: a gangster you've barged once already
+    bool tough = false, armed = false, mugged = false; float miffT = 0; bool notYou = false;   // miffT: a gangster you've barged once already
     float hearT = 0, hearX = 0, hearZ = 0;   // somebody went psst
     float callT = 0, callStars = 0, callAdd = 0, callX = 0, callZ = 0, aimHold = 0;
     uint8_t unit = 0;   // cops: 0 LCPD, 1 NOOSE, 2 FIB, 3 army (CTW's ladder)

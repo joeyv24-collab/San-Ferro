@@ -632,7 +632,8 @@ void update(float dt) {
         }
         case PED_GANG: {
             if (p.foe == 3) p.y = p.roofY; if (p.miffT > 0) p.miffT -= dt;
-            if (p.hitT > 0.45f) { p.alert = true; gangs::provoke(p.gang); }   // shot or punched
+            if (p.hitT > 0.45f && !p.notYou) { p.alert = true; gangs::provoke(p.gang); }   // shot or punched, by you or yours. A cop who missed you isn't your fault
+            if (p.hitT <= 0) p.notYou = false;
             bool hostile = p.alert || gangs::hostile(p.gang, p.x, p.z);
             if (hostile && dp < 32 && P.health > 0) {
                 p.alert = true; if (p.foe == 1) { batter(p, dxp, dzp, dp, dt, playerInCar); break; } if (p.foe == 2) { shieldman(p, dxp, dzp, dp, dt, playerInCar); break; } if (p.foe == 3) { thrower(p, dxp, dzp, dp, dt, playerInCar); break; }

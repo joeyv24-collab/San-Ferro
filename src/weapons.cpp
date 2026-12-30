@@ -123,7 +123,7 @@ int autoTarget(float x, float z, float h, float range) {
 }
 static void hitPed(Ped &p, float dmg, float dx, float dz, int by) {
     const bool sharp = by == BY_PLAYER && focus > 0.95f && dmg > 30 && P.car < 0; if (sharp) dmg *= 2.2f;   // took your time: right between the eyes
-    p.hp -= dmg; p.windT = 0;
+    p.hp -= dmg; p.windT = 0; p.notYou = by == BY_COP;   // whose bullet it was matters to his friends
     fx::blood({p.x, p.y + 2.f, p.z});
     if (p.hp <= 0) {
         bool wasCop = p.cop;
@@ -138,7 +138,7 @@ static void hitPed(Ped &p, float dmg, float dx, float dz, int by) {
             if (wasCop) { police::crime(3, 1.0f, p.x, p.z, false); spawnPickup(p.x, p.z, W_PISTOL, 12, 0); }
             else police::crime(1, 0.4f, p.x, p.z, true);
         }
-    } else if (p.foe) { if (p.gang >= 0) { p.alert = true; gangs::provoke(p.gang); } else if (by == BY_PLAYER) police::crime(2, 0.5f, p.x, p.z, false);   /* these ones don't run */
+    } else if (p.foe) { if (p.gang >= 0) { if (by != BY_COP) { p.alert = true; gangs::provoke(p.gang); } } else if (by == BY_PLAYER) police::crime(2, 0.5f, p.x, p.z, false);   /* these ones don't run */
     } else if (!p.cop) { p.state = PED_FLEE; p.stateT = 6; p.fleeX = p.x - dx; p.fleeZ = p.z - dz; p.x += dx * 0.3f; p.z += dz * 0.3f; }
     else if (by == BY_PLAYER) police::crime(2, 0.5f, p.x, p.z, false);
 }
