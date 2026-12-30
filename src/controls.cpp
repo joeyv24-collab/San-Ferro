@@ -29,7 +29,7 @@ void apply(Input &in, float dt) {
     if (running) in.held |= B_CROSS; else in.held &= ~B_CROSS;
 }
 void glyphs(bool game) { for (int i = 0; i < 9; i++) hud::glyphMap[i] = i; if (game) for (int i = 0; i < 6; i++) hud::glyphMap[GLYPH[i]] = GLYPH[map_[ctx()][i]]; }
-static void reset() { for (auto &m : map_) for (int i = 0; i < 6; i++) m[i] = i; toggleSprint = false; wayArrows = true; }
+static void reset() { for (auto &m : map_) for (int i = 0; i < 6; i++) m[i] = i; toggleSprint = false; wayArrows = false; }
 
 // the CONTROLS page of the PDA. true = it used the press
 bool menu(const Input &in) {
@@ -71,11 +71,11 @@ void drawPage() {
     for (int i = 0; i < 9; i++) { const float x = 58 + (i % 3) * 288, y = 406 + (i / 3) * 22, kw = textWidth(FIX[i].k, 1.25f) + 14; rect2D(x, y - 2, kw, 16, FIX[i].girls ? hud::ORANGE : rgb(235, 216, 184), 255); text2D(x + 7, y + 1.5f, FIX[i].k, 1.25f, rgb(29, 23, 21), 255, 0, false); const float s = std::min(1.55f, (282 - kw) / textWidth(FIX[i].t, 1)); text2D(x + kw + 8, y + 1, FIX[i].t, s, INK, 255, 0, false); }
     hud::drawPrompt(936, 514, waiting ? "START: NEVER MIND" : row == 7 ? "X: LOUDER" : row == 8 && col ? "X: PUT THEM ALL BACK" : row >= 6 ? "X: SWITCH" : "X: MOVE IT TO ANOTHER BUTTON", 1.8f, 255, 2, DIM, false);
 }
-void save(ByteW &w) { w.put(map_); w.put((uint8_t)toggleSprint); w.put((uint8_t)audio::volume(0)); w.put((uint8_t)audio::volume(1)); w.put((uint8_t)wayArrows); }
+void save(ByteW &w) { w.put(map_); w.put((uint8_t)toggleSprint); w.put((uint8_t)audio::volume(0)); w.put((uint8_t)audio::volume(1)); w.put((uint8_t)(wayArrows ? 2 : 0)); }
 void load(ByteR &r) {
     uint8_t m[2][6]; for (auto &a : m) for (auto &b : a) b = r.get<uint8_t>(); uint8_t t = r.get<uint8_t>(); if (!r.ok) return;
     for (auto &a : m) { unsigned seen = 0; for (int b : a) seen |= b < 6 ? 1u << b : 0; if (seen != 63) return; }   // a damaged save never costs you a button
-    memcpy(map_, m, sizeof m); toggleSprint = t != 0; const uint8_t a = r.get<uint8_t>(), b = r.get<uint8_t>(); if (r.ok) { audio::setVolume(0, std::min<int>(a, 10)); audio::setVolume(1, std::min<int>(b, 10)); } const uint8_t c = r.get<uint8_t>(); wayArrows = !r.ok || c != 0;
+    memcpy(map_, m, sizeof m); toggleSprint = t != 0; const uint8_t a = r.get<uint8_t>(), b = r.get<uint8_t>(); if (r.ok) { audio::setVolume(0, std::min<int>(a, 10)); audio::setVolume(1, std::min<int>(b, 10)); } const uint8_t c = r.get<uint8_t>(); wayArrows = r.ok && c == 2;   // 1 is from when they were on for everybody, asked or not
 }
 bool debug(const char *s) { if (strcmp(s, "ctl")) return false; printf("CTL foot %d%d%d%d%d%d car %d%d%d%d%d%d toggle %d waiting %d row %d col %d sp %.1f\n", map_[0][0], map_[0][1], map_[0][2], map_[0][3], map_[0][4], map_[0][5], map_[1][0], map_[1][1], map_[1][2], map_[1][3], map_[1][4], map_[1][5], toggleSprint, waiting, row, col, P.speed); fflush(stdout); return true; }
 }

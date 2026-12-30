@@ -1437,7 +1437,7 @@ static void wayTick() {
 static V3 wayAt(float s, V2 &dir) {   // so far along it, and which way it's going there
     size_t i = 1; const auto &p = way.p; for (; i < p.size(); i++) { const float dx = p[i].x - p[i - 1].x, dz = p[i].z - p[i - 1].z, l = sqrtf(dx * dx + dz * dz); if (l < 0.05f && i + 1 < p.size()) continue; dir = {dx / std::max(l, 0.05f), dz / std::max(l, 0.05f)}; if (s <= l || i + 1 == p.size()) return {p[i - 1].x + dir.x * std::min(s, l), 0, p[i - 1].z + dir.z * std::min(s, l)}; s -= l; } return p.back();
 }
-bool wayArrows = true; static VtxVec wayGlow;
+bool wayArrows = false; static VtxVec wayGlow;
 static void drawWayGlow() { if (wayGlow.empty()) return; glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE); glDepthMask(GL_FALSE); drawArrays(wayGlow.data(), (int)wayGlow.size()); glDepthMask(GL_TRUE); glDisable(GL_BLEND); }   // after dark they light up: the grade would have them brown
 static void drawWay(float night) {   // chevrons on the ground, flowing the way you ought to go. On foot they lead off from your feet; at the wheel, only round the next corner
     wayGlow.clear(); if (!wayArrows || !way.on || way.p.size() < 2 || gameState != ST_PLAY) return; static VtxVec v; v.clear(); const float gap = way.foot ? 3.0f : 6.0f, wide = way.foot ? 0.74f : 1.6f, len = way.foot ? 0.66f : 1.5f;
