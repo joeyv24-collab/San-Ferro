@@ -390,3 +390,14 @@ Everything in the city that scored 8 or lower got another go.
 295. **New blocks are built on another core.** Driving flat out, a new block used to take up to 10 ms out of one frame on the test machine; now it's 0.2.
 296. **The log doesn't stop the game.** Getting in a car, switching weapon or opening the menu wrote a line to the memory card there and then. Now something else does the writing.
 297. Same city, same picture: every block, height and alley checked against the last version.
+
+## From the play test
+
+298. **Richie's car.** It was going a third faster than an ordinary car by the end of one block, with the same brakes and no more grip in a corner, so it needed twice the road to stop. Quick cars now have brakes and tyres to match: out of a corner, down a block flat out and back to corner speed took it 28 m of braking and now takes 17 (an ordinary car takes 14), and it corners tighter than an ordinary car, not wider. All the quick ones got this, the Ragazza and the Cruiser included.
+299. **No slides you didn't ask for.** Quick cars used to swing out in the rain whenever you turned with your foot down, and any car could go into a slide because somebody ran into it. Both gone. The handbrake and a dab of the brake still do it.
+300. **His car's tougher,** and he left the keys in it, so the first mission doesn't stop for a hotwire.
+301. **Kirby's what the dog was going to be, and a bit more.** She runs at one of them, knocks him down with a scratch, and needs three or four seconds before the next. He gets up. She can still have a shield off somebody or a man off a roof. She doesn't kill anybody, or chain from one to the next, or fetch helicopters down. Three men used to last two seconds with you standing still; now that's your fight.
+302. **She lends you one life,** not nine, and wants a nap at home before the next.
+303. **Hotwiring by hand.** Wind the cover off, plug three wires into their own colors, turn it over. No clock and nothing to time. Colors have shapes on them as well. The Ragazza has something live down the middle with a gap to go through. Three mistakes and the alarm goes. Once it's wired, it's wired.
+304. **The save menu is the fridge at home,** where it used to look like the console's own. Eight photos and the autosave, a pad that says what's in each, toy letters, and a magnet that looks like somebody. Saving takes a photo and waits for it to develop. There's a △ at the fridge as well.
+305. **Fixed:** the weapon wheel could open in the middle of a hotwire. PET KIRBY came up in the middle of a fight.

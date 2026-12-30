@@ -280,7 +280,7 @@ static std::vector<Block> blocks;
 static float blockT = 0;
 static float rnd() { return (rand() & 1023) / 1023.f; }
 
-bool heliOn() { return heli.on; } static void heliDown(); bool heliAt(float &x, float &y, float &z) { if (!heli.on) return false; x = heli.x; y = heli.y; z = heli.z; return true; } void clawHeli() { if (heli.on) { fx::sparks({heli.x, heli.y, heli.z}); heliDown(); } }
+bool heliOn() { return heli.on; } static void heliDown(); bool heliAt(float &x, float &y, float &z) { if (!heli.on) return false; x = heli.x; y = heli.y; z = heli.z; return true; }
 static void heliSpawn() {
     float a = rnd() * 2 * PI;
     heli = Heli(); heli.on = true; heli.x = P.x + cosf(a) * 220; heli.z = P.z + sinf(a) * 220; heli.y = P.y + 18;

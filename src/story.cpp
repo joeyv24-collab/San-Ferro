@@ -98,7 +98,7 @@ static const Step S_LAST[] = {
     {"GET PAST RICHIE'S BOUNCERS", "MOVE WITH THIS. HOLD X TO RUN", BLS, [] { return dist(P.x, P.z, sx0, sz0) > 2.5f || bouncers() < 2; }, shut, -1, 0, false},
     {"GET PAST RICHIE'S BOUNCERS", "GET CLOSE AND TAP IT. THE THIRD HIT IN A ROW'S THE BIG ONE", hud::BG_R, [] { return bouncers() < 2; }, shut, -2, 0, false},
     {"ONE DOWN, ONE TO GO", "HE'S SWINGING? TAP IT TO ROLL CLEAR, THEN GO BACK IN", hud::BG_CIRC, [] { return bouncers() < 1; }, shut, -2, 0, false},
-    {"TAKE RICHIE'S CAR", "THE YELLOW ONE. STAND NEXT TO IT AND PRESS THIS", hud::BG_TRI, [] { return P.car >= 0 && !P.passenger; }, tCar, -3, pal, false},
+    {"TAKE RICHIE'S CAR", "THE YELLOW ONE. HE LEFT THE KEYS IN IT. STAND NEXT TO IT AND PRESS THIS", hud::BG_TRI, [] { return P.car >= 0 && !P.passenger; }, tCar, -3, pal, false},
     {"GO!", "HOLD IT TO GO. L IS THE BRAKE", hud::BG_R, [] { return P.car >= 0 && fabsf(carSpeed(cars[P.car])) > 11 && stepT > 2.5f; }, tDrive, -1, [] { if (P.car >= 0) ride = cars[P.car].id; spawnHeavies(); }, false},
     {"SHAKE THEM OFF", "TURN IN AND HOLD IT TO SWING THE BACK ROUND. THEY CAN'T CORNER LIKE YOU", hud::BG_CROSS, [] { return awayT > 1.6f && stepT > 5; }, tDrive, -1, 0, false},
     {"DRIVE HOME", "FOLLOW THE LINE. HOME'S THE WHITE HOUSE ON YOUR MAP, OVER LUCKY BOWL", BDOT, [] { return dist(P.x, P.z, home_.x, home_.z) < 17 && police::stars() == 0; }, tDrive, -1, [] { letGo(); chat(C_SHOOK); }, false},
@@ -134,7 +134,7 @@ static void begin(int m) {
     const Spot &s = at_[m]; if (dist(P.x, P.z, s.x, s.z) > 9 || P.car >= 0) { if (P.car >= 0) leaveCar(); P.x = s.x; P.z = s.z; P.y = world::height(P.x, P.z); P.h = s.h; P.speed = 0; cut(); } sx0 = P.x; sz0 = P.z;
     if (m == LASTCALL) {
         weapons::inv.cur = weapons::W_FISTS; if (minutes > 360) day++; minutes = 170; for (int i = (int)cars.size() - 1; i >= 0; i--) if (i != P.car && dist(cars[i].x, cars[i].z, ride_.x, ride_.z) < 7) { cars[i].x += 400; cars[i].wrecked = true; }   // somebody's in his space
-        Car c; c.type = CAR_VELA; c.color = 9; c.x = ride_.x; c.z = ride_.z; c.y = world::height(c.x, c.z); c.h = 0; c.ai = AI_NONE; c.job = 10; c.health = 100; ride = cars[addCar(c)].id;
+        Car c; c.type = CAR_VELA; c.color = 9; c.x = ride_.x; c.z = ride_.z; c.y = world::height(c.x, c.z); c.h = 0; c.ai = AI_NONE; c.job = 10; c.health = 100; c.armor = 1.5f; c.wired = true; ride = cars[addCar(c)].id;   // he had it done in case of fans
         for (int i = 0; i < 2; i++) { const float x = doorway.x + (i ? 3.4f : -3.4f), z = doorway.z + 1.2f; Ped &p = peds::spawnGang(x, z, 0, weapons::W_FISTS); p.ev = 2; p.big = 1.16f; p.hp = p.lastHp = i ? 60 : 30; p.h = atan2f(P.x - x, P.z - z); p.post = -5; }
         for (int i = 0; i < econ::CREW; i++) if (crew::partner(i)) crew::sendOut(i); chat(C_OUT, 4.6f);
     } else if (m == STARTER) {

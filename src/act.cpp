@@ -151,7 +151,7 @@ void drawHUD() {
     if (!modal()) beat::hud(1 / 30.f);
     if (!jobs::active() && !extras::busy() && !rob::active()) { if (farm::raiding()) farm::hud(); else events::hud(); }
     if (!jobs::active() && !extras::busy() && !rob::active() && !events::active() && !farm::raiding()) story::hud();
-    flow::hud(); if (P.car < 0) arms::hud(); pit::hud(); kirby::hud(); extras::hud(); tattoo::hud(); gangs::hud(); heists::hud(); bags::hud();
+    flow::hud(); if (P.car < 0) arms::hud(); pit::hud(); extras::hud(); tattoo::hud(); gangs::hud(); heists::hud(); bags::hud();
 }
 const char *prompt() {
     if (const char *p = story::prompt()) return p;
@@ -188,6 +188,9 @@ void stats(char out[][48], int &n) {
 }
 bool debug(const char *s) {
     if (!strncmp(s, "stam ", 5)) { stamina = (float)atof(s + 5); return true; }
+#ifndef __vita__
+    if (wires::debug(s)) return true;
+#endif
     return beat::debug(s) || crew::debug(s) || arms::debug(s) || web::debug(s) || kirby::debug(s) || pit::debug(s) || comic::debug(s) || controls::debug(s) || flow::debug(s) || events::debug(s) || story::debug(s) || home::debug(s) || wallet::debug(s) || heists::debug(s) || gangs::debug(s) || bags::debug(s) || tattoo::debug(s) || extras::debug(s) || biz::debug(s) || farm::debug(s) || errands::debug(s) || mart::debug(s) || ledger::debug(s) || cable::debug(s) || boats::debug(s);
 }
 // ---------------------------------------------------------------- save blob: tagged sections, so any piece can grow later

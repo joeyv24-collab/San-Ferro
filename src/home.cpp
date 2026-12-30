@@ -25,9 +25,9 @@ static Mesh room, roomInk; static bool built = false;
 static float enterT = 0;
 // room space: x -5..5, z -4..4, camera looking in from the front (+z), front wall cut away
 struct Spot { float x, z; const char *label; };
-enum { S_COUCH, S_STASH, S_WARDROBE, S_BOARD, S_SHELF, S_DOOR, NSPOT };
+enum { S_COUCH, S_STASH, S_WARDROBE, S_BOARD, S_SHELF, S_DOOR, S_FRIDGE, NSPOT };
 static const Spot SPOTS[NSPOT] = {{-2.8f, -2.6f, "COUCH: SAVE / SLEEP"}, {3.6f, -2.8f, "STASH BOX"}, {-4.0f, 0.2f, "WARDROBE"},
-                                  {0.4f, -3.1f, "WHITEBOARD"}, {4.0f, -0.6f, "TROPHY SHELF"}, {3.9f, 3.1f, "DOOR: HEAD OUT"}};
+                                  {0.4f, -3.1f, "WHITEBOARD"}, {4.0f, -0.6f, "TROPHY SHELF"}, {3.9f, 3.1f, "DOOR: HEAD OUT"}, {3.8f, 1.45f, "FRIDGE: SAVE YOUR GAME"}};
 struct Box { float x0, z0, x1, z1; };
 static const Box SOLID[] = {{-4.6f, -3.9f, -1.0f, -3.0f},   // couch
                             {2.9f, -3.9f, 4.4f, -3.1f},     // stash box
@@ -99,8 +99,8 @@ static void dress(MeshBuilder &m, MeshBuilder &mi, int th, int hs, float wh, flo
     if (th != T_WAREHOUSE) { float z = 2.12f; A.box(-4.9f, 0, z - 0.36f, -4.25f, 1.0f, z + 0.36f, rgb(60, 60, 130), true); A.box(-4.9f, 1.0f, z - 0.36f, -4.5f, 2.15f, z + 0.36f, rgb(60, 60, 130), true); A.box(-4.52f, 1.86f, z - 0.36f, -4.3f, 2.15f, z + 0.36f, yel, true); A.quad({-4.46f, 1.12f, z + 0.28f}, {-4.46f, 1.12f, z - 0.28f}, {-4.49f, 1.76f, z - 0.28f}, {-4.49f, 1.76f, z + 0.28f}, rgb(24, 30, 60)); static const int IV[5] = {14, 31, 21, 31, 10}; for (int r = 0; r < 5; r++) for (int c = 0; c < 5; c++) if (IV[r] >> c & 1) A.box(-4.47f, 1.62f - r * 0.07f, z - 0.17f + c * 0.07f, -4.44f, 1.68f - r * 0.07f, z - 0.11f + c * 0.07f, rgb(120, 250, 150)); A.box(-4.47f, 1.18f, z - 0.05f, -4.44f, 1.24f, z + 0.07f, pink); A.cyl({-4.36f, 1.0f, z + 0.14f}, 0.02f, 0.02f, 0.14f, 4, dk); A.blob({-4.36f, 1.17f, z + 0.14f}, {0.05f, 0.05f, 0.05f}, 6, 4, red, true); for (int i = 0; i < 2; i++) A.cyl({-4.36f, 1.0f, z - 0.08f - i * 0.12f}, 0.045f, 0.045f, 0.03f, 6, i ? yel : teal); for (int i = 0; i < 3; i++) A.box(-4.27f, 0.25f, z - 0.3f + i * 0.22f, -4.23f, 0.75f, z - 0.16f + i * 0.22f, i == 0 ? pink : i == 1 ? yel : teal); }
     // the corner jungle
     { float x = -4.35f, z = 3.35f; A.cyl({x, 0, z}, 0.28f, 0.37f, 0.52f, 9, posh ? cream : rgb(226, 116, 70), true); for (int i = 0; i < 11; i++) { float t = i * 2.399f, l = 0.55f + (i % 3) * 0.17f, h = 1.0f + (i % 4) * 0.24f; V3 b = {x, 0.5f, z}, c = {x + cosf(t) * l * 0.6f, h + 0.1f, z + sinf(t) * l * 0.6f}, e = {x + cosf(t) * l * 1.15f, h - 0.12f, z + sinf(t) * l * 1.15f}, s = {-sinf(t) * 0.2f, 0, cosf(t) * 0.2f}; RGB g = i & 1 ? grn : rgb(70, 142, 82); A.pipe(b, c, 0.02f, rgb(80, 130, 70), 3); A.quad(c - s * 0.4f, c + s, e, c - s, g, true); A.quad(c + s * 0.4f, c - s, e, c + s, shade(g, 1.12f), true); V3 dn = {0, -0.02f, 0}, o = {cosf(t) * 0.05f, 0, sinf(t) * 0.05f}; mi.tri(c + s * 1.2f + dn, c - s * 1.2f + dn, e + o + dn, town::INKC); mi.tri(c - s * 1.2f + dn, c + s * 1.2f + dn, e + o + dn, town::INKC); } }
-    // fridge: magnets, a final demand, the microwave
-    { float z = 1.38f; A.box(4.3f, 0, z - 0.37f, 4.95f, 1.15f, z + 0.37f, posh ? steel : rgb(240, 120, 80), true); A.box(4.28f, 0.82f, z - 0.37f, 4.31f, 0.86f, z + 0.37f, dk); A.box(4.24f, 0.5f, z + 0.22f, 4.3f, 0.78f, z + 0.28f, cream, true); A.box(4.27f, 0.3f, z - 0.2f, 4.3f, 0.66f, z + 0.08f, cream); A.box(4.26f, 0.56f, z - 0.16f, 4.28f, 0.61f, z + 0.02f, red); A.box(4.38f, 1.15f, z - 0.3f, 4.93f, 1.5f, z + 0.3f, dk, true); A.box(4.36f, 1.2f, z - 0.24f, 4.39f, 1.45f, z + 0.12f, rgb(255, 214, 120)); for (int i = 0; i < 2; i++) A.box(4.45f, 1.5f + i * 0.13f, z - 0.18f, 4.85f, 1.62f + i * 0.13f, z + 0.18f, i ? teal : yel, true); }
+    // fridge: magnets, a final demand, the microwave, and whoever's been photographed lately (saves.cpp)
+    { float z = 1.38f; for (int i = 0; i < 3; i++) { const float pz = z - 0.26f + i * 0.17f; A.box(4.265f, 0.90f, pz - 0.065f, 4.295f, 1.07f, pz + 0.065f, cream); A.box(4.255f, 0.95f, pz - 0.045f, 4.27f, 1.05f, pz + 0.045f, i == 1 ? yel : i ? teal : red); } A.box(4.3f, 0, z - 0.37f, 4.95f, 1.15f, z + 0.37f, posh ? steel : rgb(240, 120, 80), true); A.box(4.28f, 0.82f, z - 0.37f, 4.31f, 0.86f, z + 0.37f, dk); A.box(4.24f, 0.5f, z + 0.22f, 4.3f, 0.78f, z + 0.28f, cream, true); A.box(4.27f, 0.3f, z - 0.2f, 4.3f, 0.66f, z + 0.08f, cream); A.box(4.26f, 0.56f, z - 0.16f, 4.28f, 0.61f, z + 0.02f, red); A.box(4.38f, 1.15f, z - 0.3f, 4.93f, 1.5f, z + 0.3f, dk, true); A.box(4.36f, 1.2f, z - 0.24f, 4.39f, 1.45f, z + 0.12f, rgb(255, 214, 120)); for (int i = 0; i < 2; i++) A.box(4.45f, 1.5f + i * 0.13f, z - 0.18f, 4.85f, 1.62f + i * 0.13f, z + 0.18f, i ? teal : yel, true); }
     // the door: a frame, three locks, a mat with a point of view
     A.box(4.92f, 0, 2.38f, 5.0f, 2.42f, 2.5f, cream, true); A.box(4.92f, 0, 3.7f, 5.0f, 2.42f, 3.82f, cream, true); A.box(4.92f, 2.3f, 2.38f, 5.0f, 2.44f, 3.82f, cream, true); for (int i = 0; i < 3; i++) A.box(4.9f, 1.3f + i * 0.22f, 3.36f, 4.96f, 1.4f + i * 0.22f, 3.56f, i & 1 ? steel : yel); A.text("OH NO", {4.45f, 0.04f, 3.1f}, {0, 0, -1}, {-1, 0, 0}, 0.24f, cream, 1.2f);
     // pictures on the left wall, bunting of whoever's laundry
@@ -333,6 +333,7 @@ void update(const Input &in, float dt) {
         act::openMenu(prop::houses[house].name, it, couchPick);
         break;
     }
+    case S_FRIDGE: ui::openSaves(house); break;
     case S_STASH: ui::openStash(); break;
     case S_WARDROBE: biz::openWardrobe(); break;
     case S_BOARD: {

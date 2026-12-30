@@ -32,6 +32,7 @@ struct Car {
     float stuckT = 0, reverseT = 0, waitT = 0, sirenT = 0, lockT = 0;
     bool counted = false; // takedown already credited
     float skidPos[4] = {0, 0, 0, 0}; bool skidOn = false;
+    bool wired = false;    // it starts when you ask it: somebody's done it already, or left the keys in
     bool locked = false; uint8_t glass = 0; float alarmT = 0;   // parked and locked; side windows gone (1 right, 2 left); the alarm's going
     int personal = -1;      // index into prop::pvs when registered
     float gunT = 0;         // recently shot by the player (wrecks then don't count as takedowns)
@@ -48,6 +49,7 @@ struct Car {
     uint32_t id = 0;
     float yawV = 0, slip = 0, slipV = 0, drift = 0, driftT = 0, eng = 0, brk = 0, stab = 9, tap = 0, gas0 = 0, donut = 0, lock = 0, tidy = 0, nose = 0, noseV = 0, lean = 0, leanV = 0; int8_t side = 0; bool sideways = false;   // yours only: see drive() in vehicle.cpp. sideways: she's had the drift setup
     float doorA[2] = {0, 0}, doorV[2] = {0, 0}, doorHold[2] = {0, 0};   // front doors, left then right: how far open, swinging how fast, held open for how long
+    float shoved = 0;      // somebody's just run into you: that's not you asking for a slide
     float ghostT = 0;      // nobody at the wheel and still in gear
     float gripK = 1;       // tyre bite: drops in a slide or a handbrake turn, recovers over ~half a second
     bool flat = false;     // tyres shredded by a spike strip: slow and skittish until a Pay 'n' Spray
@@ -63,7 +65,7 @@ struct CarInput { float throttle, brake, steer; bool handbrake; };
 void initCars();
 void updateCar(Car &c, const CarInput &in, float dt);
 void driveTest(int type);   // test harness: prints how each car stops, turns and slides
-void driftMap(int type);
+void driftMap(int type); void blockTest(int type);
 void drawCar(const Car &c);
 void swingDoor(Car &c, float side, float hold);   // side 1 is the driver's; it shuts itself when nobody's holding it
 void armPose(bool aiming, float aimH, int gun, bool busy, bool fired, float dt); V3 armRoot(const Car &c, float aimH);   // shooting out of the window of the car you're in

@@ -11,7 +11,7 @@
 static constexpr CarType BASE[NCARTYPES] = {
     {"Feroce",  4.6f, 1.9f, 1.45f, 38, 11, 9.0f, 2.2f, 1.0f},
     {"Cabbie",  4.8f, 1.9f, 1.50f, 36, 10, 9.0f, 2.1f, 1.0f},
-    {"Vela GT", 4.4f, 2.0f, 1.15f, 54, 17, 10.f, 2.5f, 0.9f},
+    {"Vela GT", 4.4f, 2.0f, 1.15f, 49, 15, 10.f, 2.5f, 0.9f},
     {"Mule",    5.2f, 2.1f, 2.30f, 30,  7, 7.0f, 1.8f, 1.6f},
     {"Cruiser", 4.9f, 1.95f,1.50f, 47, 14, 10.f, 2.4f, 1.1f},
     {"Engine",  9.0f, 2.5f, 3.10f, 28,  6, 6.0f, 1.4f, 3.0f},
@@ -416,8 +416,10 @@ bool canSideways(int t) { return t >= 0 && t < (int)(sizeof SLIDE / sizeof SLIDE
 static bool noWalls = false;
 // The faster she's going the less she'll hang out: all the way round at 60 km/h, a long shallow slide at 160 that opens up as the speed comes off
 static float calm(float v) { const float q = std::max(0.f, v - 17.f) / 24.f; return 1 / (1 + 0.95f * q * sqrtf(q)); }
+// The quick ones come with the brakes and the tyres to match. You've still only got the one city block to stop in, whatever you paid for it
+static float legs(const CarType &t) { return clampf((t.top - 37) / 23.f, 0, 1.1f); }
 static void drive(Car &c, const CarInput &in, const CarType &t, float slope, float dt, float &vf, float &vr) {
-    const float m = t.mass, top = t.top * (c.health < 50 ? 0.7f + 0.3f * c.health / 50 : 1.f) * (c.flat ? 0.6f : 1.f), wet = 1 - 0.20f * weather::wetness(), tyre = (c.flat ? 0.6f : 1.f) * wet;
+    const float m = t.mass, top = t.top * (c.health < 50 ? 0.7f + 0.3f * c.health / 50 : 1.f) * (c.flat ? 0.6f : 1.f), wet = 1 - 0.20f * weather::wetness() * (1 - 0.35f * legs(t)), quick = legs(t), tyre = (c.flat ? 0.6f : 1.f) * wet;
     const float vf0 = vf, sp = sqrtf(vf * vf + vr * vr), nitro = flow::boost(c), gas = nitro > 0 ? 1.f : in.throttle, topN = top * (nitro > 0 ? 1.34f : 1.f);
     c.eng = approach(c.eng, gas, (gas > c.eng ? 4.6f / (0.55f + 0.45f * m) : 9.f) * dt); c.brk = approach(c.brk, in.brake, (in.brake > c.brk ? 7.f : 14.f) * dt);
     // ---- into a slide: a tug on the handbrake with the wheel turned, or too much of everything at once
@@ -425,8 +427,8 @@ static void drive(Car &c, const CarInput &in, const CarType &t, float slope, flo
     c.stab = in.brake > 0.5f ? (c.stab > 1 ? 0 : c.stab + dt) : c.stab <= 1 && c.stab >= 0 ? -c.stab - 0.01f : c.stab < 0 ? 9 : c.stab;   // a dab of the brake: down, and up again. Negative for the one frame it comes off
     c.tap = std::max(0.f, c.tap - dt); if (gas > 0.5f && c.gas0 <= 0.5f) c.tap = std::max(c.tap, 0.55f); c.gas0 = gas;   // the gas has just gone on: the back wheels are spinning again
     if (c.drift <= 0 && vf > need) {
-        const bool dab = c.stab < 0 && c.stab > -0.24f && gas > 0.5f && fabsf(in.steer) > 0.55f && vf > need + 1.5f && loose_ > 0.4f, pull = (in.handbrake && fabsf(in.steer) > 0.22f) || dab, power = t.accel >= 13.5f && gas > 0.9f && fabsf(in.steer) > 0.85f && vf < 21 && wet < 0.9f, loose = fabsf(ang) > 0.30f && gas > 0.5f;
-        if (pull || power || loose) { c.side = loose && !pull ? (ang < 0 ? 1 : -1) : in.steer > 0 ? 1 : -1; c.drift = 1; c.driftT = 0; c.slip = -ang * c.side; c.slipV = pull ? (dab ? 2.5f : 3.4f) * (0.35f + 0.65f * loose_) / sqrtf(m) * calm(sp) : 0.4f; }
+        const bool dab = c.stab < 0 && c.stab > -0.24f && gas > 0.5f && fabsf(in.steer) > 0.55f && vf > need + 1.5f && loose_ > 0.4f, pull = (in.handbrake && fabsf(in.steer) > 0.22f) || dab, loose = fabsf(ang) > 0.30f && gas > 0.5f && c.shoved <= 0;
+        if (pull || loose) { c.side = loose && !pull ? (ang < 0 ? 1 : -1) : in.steer > 0 ? 1 : -1; c.drift = 1; c.driftT = 0; c.slip = -ang * c.side; c.slipV = pull ? (dab ? 2.5f : 3.4f) * (0.35f + 0.65f * loose_) / sqrtf(m) * calm(sp) : 0.4f; }
     }
     c.lock = c.drift > 0 && !in.handbrake && in.steer * c.side > 0 ? 0.f : in.steer; c.tidy = std::max(0.f, c.tidy - dt);
     if (c.drift > 0) {
@@ -457,7 +459,7 @@ static void drive(Car &c, const CarInput &in, const CarType &t, float slope, flo
         // ---- rolling: engine, brakes, and a nose that takes a moment
         if (nitro > 0 && vf > -1) vf += 15.f * (1 - clampf(vf / topN, 0, 1)) * dt;
         if (gas > 0) { const float r = clampf(vf / topN, 0, 1); vf += t.accel * 1.20f * c.eng * (1 - r * r) * dt * (vf < 0 ? 2.3f : 1.f); }
-        if (in.brake > 0) { if (vf > 0.5f) vf = std::max(0.f, vf - 19.f * (0.35f + 0.65f * c.brk) * (0.75f + 0.25f * wet) / (0.86f + 0.14f * m) * dt); else vf -= t.accel * 0.7f * in.brake * clampf(1 + vf / (t.top * 0.35f), 0, 1) * dt; }
+        if (in.brake > 0) { if (vf > 0.5f) vf = std::max(0.f, vf - 19.f * (1 + quick * clampf(vf / 22.f, 0, 1)) * (0.35f + 0.65f * c.brk) * (0.75f + 0.25f * wet) / (0.86f + 0.14f * m) * dt); else vf -= t.accel * 0.7f * in.brake * clampf(1 + vf / (t.top * 0.35f), 0, 1) * dt; }
         const bool ring = in.handbrake && gas > 0.9f && fabsf(in.steer) > 0.6f && vf > -0.5f && vf < 7.4f && loose_ > 0.4f && !c.flat;   // donuts: hold the lot from a standstill
         c.donut = approach(c.donut, ring ? 1.f : 0.f, (ring ? 1.8f : 3.2f) * dt);
         if (in.handbrake && !ring) vf = approach(vf, 0, (gas > 0 ? 4.5f : 9.f) * dt); if (ring) vf = approach(std::min(vf, vf0), 3.0f, 9.f * dt);
@@ -466,13 +468,13 @@ static void drive(Car &c, const CarInput &in, const CarType &t, float slope, flo
         const float av = fabsf(vf); float yaw = in.steer * t.steer * clampf(av / 5.5f, 0, 1) * (1 - 0.47f * clampf(av / t.top, 0, 1)) * (vf >= 0 ? 1 : -1);
         if (vf > 0) yaw *= 1 + 0.16f * c.brk - 0.07f * c.eng * clampf(av / t.top, 0, 1);   // weight on the nose helps it turn; weight on the tail doesn't
         if (fabsf(vr) > 2.f && in.steer * vr < 0 && vf > 0) yaw *= 1.3f;                  // opposite lock catches it
-        const float cap = 21.f * (t.grip / 9.f) * tyre / std::max(av, 6.f); yaw = clampf(yaw, -cap, cap);
+        const float cap = 21.f * (t.grip / 9.f) * (1 + 0.55f * quick) * tyre / std::max(av, 6.f); yaw = clampf(yaw, -cap, cap);
         if (in.steer > -0.04f && in.steer < 0.04f && vf > 6 && fabsf(vr) < 1.5f && !noWalls && world::cellAt(c.x, c.z) == world::C_ROAD) {   // hands off on a straight street: she tidies herself up parallel to it, as Chinatown Wars does
             const float q = floorf(c.h / (PI / 2) + 0.5f) * (PI / 2), off = wrapAngle(q - c.h); if (fabsf(off) < (c.tidy > 0 ? 0.70f : 0.22f) && fabsf(off) > 0.002f && city::driveDist(c.x, c.z, 0, 0, 24, false) >= 14) yaw = c.tidy > 0 ? -clampf(off * 5.f, -1.6f, 1.6f) : -clampf(off * 2.4f, -0.35f, 0.35f);
         }
         if (c.donut > 0 && ring) yaw = lerpf(yaw, in.steer * (3.3f + (kit ? 0.5f : 0.f)) / sqrtf(m), c.donut);
         c.yawV += (yaw - c.yawV) * (1 - expf(-dt * 13.f / (0.55f + 0.45f * m))); { const float was = c.h; c.h = wrapAngle(c.h - (c.yawV + c.spin) * dt); if (c.donut > 0 && !noWalls) { const float nose = t.len * 0.30f * c.donut; c.x += (sinf(was) - sinf(c.h)) * nose; c.z += (cosf(was) - cosf(c.h)) * nose; } }   // round her own front wheels
-        float bite = in.handbrake && av > 4 ? 0.45f : 1 - 0.30f * clampf((fabsf(vr) - 4) / 6, 0, 1); if (c.brk > 0.6f && fabsf(in.steer) > 0.6f && av > 15) bite = std::min(bite, 0.60f);   // braking hard in a corner loosens the tail
+        c.shoved = std::max(0.f, c.shoved - dt); float bite = in.handbrake && av > 4 ? 0.45f : 1 - 0.30f * clampf((fabsf(vr) - 4) / 6, 0, 1); if (c.brk > 0.6f && fabsf(in.steer) > 0.6f && av > 15) bite = std::min(bite, 0.60f + 0.25f * std::min(1.f, quick)); if (c.shoved > 0) bite = std::max(bite, 0.95f);   // braking hard in a corner loosens the tail. Somebody running into you doesn't
         c.gripK = bite < c.gripK ? bite : approach(c.gripK, bite, 2.3f * dt); if (c.flat && av > 4) c.spin += sinf(c.x * 0.7f + c.z * 0.5f) * 1.2f * dt;
         const float was = vr; vr *= expf(-t.grip * 0.80f * c.gripK * tyre * dt); if (gas > 0 && vf > 3 && fabsf(was) > 1.5f) vf += std::min((fabsf(was) - fabsf(vr)) * 0.55f, std::max(0.f, sqrtf(vf * vf + was * was) - vf));
         c.skid = std::max(clampf(fabsf(vr) / 5.f, 0, 1), std::max(gas > 0.9f && t.accel >= 13.5f && av > 0.5f && av < 6 ? 0.62f : 0.f, c.brk > 0.95f && vf > 13 ? 0.55f : 0.f)); if (c.donut > 0.25f) c.skid = std::max(c.skid, 0.9f * c.donut);   // wheelspin off the line, and hard stops
@@ -596,6 +598,11 @@ void driveTest(int type) {
     c = fresh(23); on = 0; for (int i = 0; i < 13; i++) go({0, 0, 1, true}); on = 0; for (int i = 0; i < 45; i++) go({0, 0, -0.8f, false}); printf(" no gas %d |", on); c = fresh(23); for (int i = 0; i < 13; i++) go({0, 0, 1, true}); on = 0; for (int i = 0; i < 45; i++) go({1, 0, -0.8f, false}); printf(" flat out %d |", on); c = fresh(23); turned = 0; for (int i = 0; i < 75; i++) go({1, 0, 1, true}); printf(" too much: turned %.0f |", -turned * 57.3f); c = fresh(0); turned = 0; for (int i = 0; i < 90; i++) go({1, 0, 1, true}); printf(" donut 3s: turned %.0f speed %.1f\n", -turned * 57.3f, carSpeed(c)); noWalls = false;
 }
 #ifndef __vita__
+void blockTest(int type) {   // test harness: out of a corner, down one block flat out, and back to corner speed. How much of the block's left? And how tight will she go at 25?
+    const Car keep = cars[P.car]; noWalls = true; const float dt = 1 / 60.f; Car c; c.type = type; c.driven = c.hasDriver = true; c.x = keep.x; c.z = keep.z; c.y = keep.y; c.vz = 15; c.eng = 1; auto go = [&](CarInput in) { updateCar(c, in, dt); c.x = keep.x; c.z = keep.z; c.y = keep.y; c.air = false; return hypotf(c.vx, c.vz) * dt; };
+    float d = 0; while (d < 60) d += go({1, 0, 0, false}); const float top = carSpeed(c); float b = 0; while (carSpeed(c) > 15 && b < 200) b += go({0, 1, 0, false}); c.h = 0; c.vx = 0; c.vz = 25; c.yawV = 0; c.brk = 0; float turned = 0, run = 0; for (int i = 0; i < 90 && turned < PI / 2; i++) { const float a = atan2f(c.vx, c.vz); run += go({0.35f, 0, 1, false}); turned += fabsf(wrapAngle(atan2f(c.vx, c.vz) - a)); }
+    printf("BLOCK %-11s after 60 m: %.0f  back to 15 in %.0f m  corner at 25: %.0f m round, out at %.0f\n", CAR_TYPES[type].name, top, b, run / std::max(turned, 0.01f), carSpeed(c)); noWalls = false;
+}
 void driftMap(int type) {   // test harness: where a slide goes and which way she's pointing, for plotting
     const Car keep = cars[P.car]; noWalls = true; const float dt = 1 / 60.f;
     for (int sc = 0; sc < 4; sc++) for (int v0 : {15, 22, 30, 38, 46}) { if (v0 > CAR_TYPES[type].top) continue; Car c; c.type = type; c.driven = c.hasDriver = true; c.x = keep.x; c.z = keep.z; c.y = keep.y; c.vz = (float)v0; float X = 0, Z = 0;

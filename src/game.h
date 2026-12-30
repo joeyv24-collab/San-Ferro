@@ -138,6 +138,9 @@ bool sliding(float dt);              // on her way over a car
 void bail(Car &c); void cancel(); void drawHUD(); bool debug(const char *s);
 }
 void emoteOff();
+namespace wires {   // hotwiring: wires.cpp
+void start(uint32_t car, bool fancy); bool on(); uint32_t car(); void quit(); int wrong(); int update(float dt, const Input &in); void draw(); float busyFor(); bool debug(const char *s);
+}
 namespace sneak {
 void update(float dt, const Input &in);     // on foot, once a frame
 float noise();                              // how far off you can be heard right now, metres
@@ -172,7 +175,7 @@ void updateAir(float dt);                    // chopper (4+ stars) and roadblock
 void drawAir(float t, float night);
 void shotAt(float x, float z, float h, float range, float dmg);
 bool heliOn();
-bool heliBlip(float &x, float &z); bool heliAt(float &x, float &y, float &z); void clawHeli();
+bool heliBlip(float &x, float &z); bool heliAt(float &x, float &y, float &z);
 // GTA 6 police memory: what they've got on you (icons under the stars) + a heat zone that lingers after you lose them
 enum { ID_LOOK, ID_CAR, ID_PARTNER, ID_FACE, NIDS };
 bool idMatch(int k);                         // that icon is lit: you still match what they have

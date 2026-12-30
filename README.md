@@ -3,7 +3,14 @@
 A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
 *GTA: Chinatown Wars*, set in San Ferro, a fictional San Francisco.
 
-## Cops and paramedics with a life of their own (this version)
+## From your play test (this version)
+
+- **Fast cars drive like fast cars.** Richie's Vela GT, the Ragazza, the Cruiser and the rest of the quick ones stop shorter, turn tighter and don't slide unless you ask them to. His is tougher too, and he left the keys in it.
+- **Kirby's a good dog with better aim.** One of them at a time, off his feet, and then she needs a moment. He gets up again. She lends you one life, and wants a nap before she'll do it twice.
+- **Hotwiring is done by hand.** Spin the cover off, plug three wires into their own colors with the stick (or a finger), spin it over. There's no clock. Three wrong ones set the alarm off. A car you've wired stays wired.
+- **The save menu is your fridge.** Every save's a photo of whoever you were, with the light of whatever time it was. Saving takes a new one. SQUARE anywhere at home, or △ at the fridge.
+
+## Cops and paramedics with a life of their own
 
 - **With no stars, watch them.** Eight things the police get up to: a donut break on the hood, a parking ticket and the man who's got it, a sobriety line, a foot chase, a nap in the cruiser, dancing till somebody looks, selfies, a stroll. Three for the ambulance: a call-out with the paddles, lunch, and a stretcher that's got away down a hill. People stop, film it and have opinions.
 - **You can join in.** Floor the thief: $60. Stand in front of the stretcher: $75. △ at the donut box takes one, and they're counting. △ by a paramedic with a hand free patches you up for $40.
@@ -34,7 +41,7 @@ A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
 - **WEB** (phone, last tab): LEMONLOT for cars, PEW & SONS for guns by drone, SKIPLIST for things nobody needs.
 - **The Moo Palace:** the pink cow on the map, down south. TRIANGLE in the ring to start. Walk out of the gate between rounds to keep the pot.
 - **The sisters:** D-pad → twice for the obvious order. Hold L and press D-pad → to send them somewhere, or at somebody. They fight with what you're fighting with, and pick each other up.
-- **Kirby:** follows you, fights for you, rides in the car, and can't be hurt. TRIANGLE when it's quiet to pet her. Her cat tree is in the safehouse.
+- **Kirby:** follows you, knocks one of them over now and then, rides in the car, and can't be hurt. TRIANGLE when it's quiet to pet her. Her cat tree is in the safehouse.
 
 ## Sneaking about
 
@@ -247,7 +254,7 @@ Partners who were right behind you follow you in. While you're inside, the city 
 - **The stash (CTW):** one stash box is shared by every safehouse you own, and it takes anything from your bags: goods, Electronics, Jewelry and marked bills. **STORE EVERYTHING** empties your bags into it in one go and launders any dirty cash.
 
 **Stick minigames** (the touch minigames, redone the way Chinatown Wars did them on PSP)
-- **Hotwiring:** spin the stick, hit **L + R together** when the spark meter is in the green, then spin again.
+- **Hotwiring:** spin the stick to get the cover off, carry each wire to its own color with the stick (or drag it with a finger), then spin again. No clock; three wrong ones and it wakes up.
 - **Tattooing:** steer the needle with either stick. It inks while you push and is pulled onto the stencil line when you're close.
 - **Dumpster diving:** flick the stick the way each of four arrows points before time runs out.
 - **Drilling hideout safes:** spin the right stick.
@@ -405,7 +412,7 @@ Get in the right vehicle and press **SELECT** to start (SELECT again quits). Hop
 - **The cash is dirty and sits in your bag.** Get busted or wasted before you reach a safehouse and it's gone. Walk into any owned safehouse to launder it into your money.
 
 ### Also new
-- **Hotwiring** (CTW): parked Vela GTs are locked. Spin the right stick (or rub the front touch screen) to start one. Take longer than ~3.5 s and the alarm goes off.
+- **Hotwiring** (CTW): parked Vela GTs and Ragazzas want hotwiring, once each.
 - **△ behind a car now only opens the trunk when there's something to move.** Otherwise it steals the car like you'd expect.
 - New vehicle: **Ambulance** (shows up in traffic and at the hospital, registers at a Spray & Pray).
 
@@ -622,6 +629,8 @@ The game picks the mesh per crew slot in `selectModel()` in `main.cpp`.
 | `src/kit.h`, `src/menus.inc` | what every menu is made of, and the menus |
 | `src/web.cpp` | the phone's shops: cars, guns by drone, things nobody needs |
 | `src/pit.cpp` | fight night at the Moo Palace |
+| `src/wires.cpp` | hotwiring |
+| `src/saves.cpp` | the save menu: the fridge, the photos (art: `tools/mksave.py`) |
 | `src/kirby.cpp`, `src/kirbyrig.inc` | the cat: what she does, and her model, bones and movements |
 | `src/alleys.inc`, `src/alleydress.inc` | where the alleys and high streets go, and what's in them |
 | `src/landmarks3.inc` | the block-sized places in the south |

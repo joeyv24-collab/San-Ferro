@@ -386,7 +386,7 @@ void drawNight(float night, float) {   // after the time-of-day grade: things th
 }
 // ---------------------------------------------------------------- the plaque: what it is and what's wrong with it
 void hud(float dt) {
-    cardA = approach(cardA, cardT > 0 && playing() && !bannerUp() && !story::active() ? 1.f : 0.f, dt * 5);   // after the district's had its say
+    cardA = approach(cardA, cardT > 0 && playing() && !bannerUp() && !story::active() && !wires::on() && !sneak::busy() ? 1.f : 0.f, dt * 5);   // after the district's had its say
     if (cardA < 0.01f || !cardN || !cardJ) return;
     char ln[4][72]; int n = chatWrap(cardJ, 1.9f, 330, ln, 4); float tw = textWidth(cardN, 2.3f), w = tw + 48; for (int i = 0; i < n; i++) w = std::max(w, chatWidth(ln[i], 1.9f) + 34);
     float h = 40 + n * 20.f, x = SCREEN_W - 18 - w + (1 - hud::easeBack(cardA)) * 60, y = 318; uint8_t a = (uint8_t)(255 * cardA); begin2D();

@@ -88,7 +88,7 @@ void init(); bool update(float dt, const Input &in); void drawWorld(float t); vo
 void save(ByteW &w); void load(ByteR &r); bool debug(const char *s); void stats(char out[][48], int &n); bool drilling();
 }
 namespace kirby {   // the cat
-bool out(); int lives(); void setLives(int n); void rested(); void treat(); bool nineLives(); void invite(uint32_t car, float side, bool taking); bool coming(); bool inside(); void update(float dt); bool pet(const Input &in); const char *prompt(); void drawWorld(float t); void hud(); enum { SITTING = 1, LOAFING, ROLLING }; void drawAt(const M4 &M, int pose, float t, float size); bool debug(const char *s);
+bool out(); int lives(); void setLives(int n); void rested(); void treat(); bool nineLives(); void invite(uint32_t car, float side, bool taking); bool coming(); bool inside(); void update(float dt); bool pet(const Input &in); const char *prompt(); void drawWorld(float t); enum { SITTING = 1, LOAFING, ROLLING }; void drawAt(const M4 &M, int pose, float t, float size); bool debug(const char *s);
 }
 namespace pit {   // fight night at the Moo Palace
 bool on(); int best(); void setBest(int b); void reset(); float noise(); bool camera(float &x, float &z, float &h); bool update(float dt, const Input &in); void onKill(float x, float z); const char *prompt(); void blips(BlipFn f); void hud(); void drawWorld(float t); bool debug(const char *s);
