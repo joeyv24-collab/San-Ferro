@@ -152,8 +152,8 @@ jobs:
           printf '0 time 13\n3 inhideout 0\n5 lootall 0\n10 quit\n' > hide.txt
           SF_LOG=1 SF_SCRIPT=hide.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee hide.log
           grep -q "OPERATION CLEARED" hide.log
-          printf '0 time 13\n3 goods 0 30\n4 goods 1 20\n12 hold down\n40 release down\n50 hold triangle\n51 release triangle\n60 goods 0 5\n61 hurt 200\n250 baginfo\n251 quit\n' > bag6.txt
-          SF_LOG=1 SF_SCRIPT=bag6.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee bag6.log
+          printf '0 time 13\n2 lives 0\n3 goods 0 30\n4 goods 1 20\n12 hold down\n40 release down\n50 hold triangle\n51 release triangle\n60 goods 0 5\n61 hurt 200\n250 baginfo\n251 quit\n' > bag6.txt
+          SF_LOG=1 SF_SAVE=bag6.sav SF_SCRIPT=bag6.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee bag6.log
           grep -q "BAG DROPPED" bag6.log && grep -q "PICKED UP BAG" bag6.log && grep -q "LEFT WHERE YOU FELL" bag6.log
           # stash takes everything (CTW): store-all at a safehouse
           printf '0 time 13\n3 goods 0 10\n4 goods 5 3\n6 gohome\n10 roomspot stash\n20 hold triangle\n21 release triangle\n24 hold up\n25 release up\n28 hold cross\n29 release cross\n33 baginfo\n34 quit\n' > stash.txt
