@@ -328,7 +328,7 @@ bool update(float dt, const Input &in) {
             if (police::stars() > 0 && d < 90) r.sus += dt * 0.35f;   // sirens behind you: they get twitchy
             if (hit) r.sus = 1;
             if (r.sus >= 1) { spook(r, *c, r.kind == K_GANG ? "THEY MADE YOU! THE VAN'S BOLTING" : "THEY MADE YOU! THE TRUCK'S CALLING IT OFF"); }
-            else if (r.tailing && d > 175 && !r.lostMsg) { r.lostMsg = true; r.tailing = false; showPopup(r.kind == K_GANG ? "YOU LOST THE VAN" : "YOU LOST THE TRUCK"); }
+            else if (r.tailing && d > 175 && !r.lostMsg) { r.lostMsg = true; r.tailing = false; if (r.tailT > 9) showPopup(r.kind == K_GANG ? "YOU LOST THE VAN" : "YOU LOST THE TRUCK"); }
             else if (c->goMode == 1) {   // arrived
                 r.state = S_PARKED; r.parkT = 0;
                 r.success = r.tailing && d < 140 && r.tailT > 12;   // you actually followed it in

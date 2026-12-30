@@ -1,10 +1,13 @@
-// The save menu is the front of the fridge at home. A save's a photograph: whichever of them you were, whatever time of day it was, stuck up with a
+// Saving and loading go through the console's own save menu, the one every cartridge game uses (sysdlg.h): the second half of this file does the asking.
+// If it won't open, or it was opened once and never closed (it took the game down with it), there's the old one, which only needs us:
+// the front of the fridge at home. A save's a photograph: whichever of them you were, whatever time of day it was, stuck up with a
 // magnet. The one you're on comes off the door at you, and what's in it is written on the pad. Saving takes a new photo and waits for it to develop.
 // Eight places of your own, the autosave's down the bottom with a sticky note on it and never touches yours. Art: tools/mksave.py
 #include "game.h"
 #include "hud.h"
 #include "audio.h"
 #include "world.h"
+#include "sysdlg.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -21,6 +24,10 @@ static void loadArt() {
     for (int k = 0; k < NTEX; k++) { uint16_t wh[2]; if (p + 1028 > e) break; memcpy(wh, p, 4); const uint8_t *pal = p + 4, *ix = pal + 1024; const int m = wh[0] * wh[1]; if (ix + m > e) break; px.resize(m * 4); for (int i = 0; i < m; i++) memcpy(&px[i * 4], pal + ix[i] * 4, 4); tex[k] = makeTexture(wh[0], wh[1], px.data(), true, false); p = ix + m; }
     free(d);
 }
+static bool sysUpdate(const Input &in, float dt); static void sysDraw(); enum { SY_OFF, SY_LABELS, SY_LIST, SY_ASK, SY_BUSY, SY_HUSH, SY_DONE, SY_BYE, SY_LETGO }; static int sy = SY_OFF, syAt = 0; static float syT = 0; static bool syBroke = false;
+bool system() { return isOpen && sy != SY_OFF; }
+static bool sysWanted() { return !syBroke && sysdlg::strikes() < 1 && sysdlg::ready(); }
+bool vitas() { return sysWanted(); } void useVitas(bool yes) { syBroke = false; sysdlg::strike(yes ? 0 : 9); }
 void shut() { for (GLuint &t : tex) if (t) { glDeleteTextures(1, &t); t = 0; } isOpen = false; }
 static void read() { rows.clear(); for (int i = 0; i < prop::SLOTS; i++) { prop::peek(i, info[i]); if (saving ? i > 0 : info[i].used) rows.push_back(i); } if (!saving) rows.push_back(-1); }
 // ---- where things are on the door: four across. Yours are the top two rows, the autosave's bottom left, a fresh start's bottom right
@@ -28,7 +35,8 @@ static int cellOf(int slot) { return slot < 0 ? 11 : slot == 0 ? 8 : slot - 1; }
 static void spot(int cell, float &x, float &y) { static const int8_t J[12][2] = {{0, 2}, {2, -3}, {-2, 1}, {1, 3}, {2, 0}, {-3, 2}, {1, -2}, {0, 1}, {0, 0}, {0, 0}, {0, 0}, {4, 0}}; x = 132 + (cell % 4) * 147 + J[cell][0]; y = 148 + (cell / 4) * 150 + J[cell][1]; }
 static float tiltOf(int cell) { static const float T[12] = {-2.4f, 1.6f, -1.2f, 2.6f, 1.9f, -2.1f, 2.3f, -1.5f, -1.8f, 0, 0, 2.0f}; return T[cell] * PI / 180; }
 void open(bool s, int house) {
-    saving = s; home_ = house; isOpen = true; result = -2; ask = ASK_NO; inT = busyT = doneT = flashT = 0; devT = binT = 9; devCell = binned = -1; failed = false; last = plat_time(); touchWas = true; for (float &l : lift) l = 0; loadArt(); read();
+    saving = s; home_ = house; isOpen = true; result = -2; ask = ASK_NO; inT = busyT = doneT = flashT = 0; devT = binT = 9; devCell = binned = -1; failed = false; last = plat_time(); touchWas = true; for (float &l : lift) l = 0; read();
+    sy = sysWanted() ? SY_LABELS : SY_OFF; syT = 0; syAt = 0; if (sy == SY_OFF) loadArt();
     cur = 0; uint32_t best = 0; for (int i = 0; i < (int)rows.size(); i++) if (rows[i] >= 0) { if (saving ? rows[i] == prop::mySlot : info[rows[i]].seq > best) { cur = i; best = info[rows[i]].seq; } }
 }
 int picked() { return result; }
@@ -38,6 +46,9 @@ static void go(int dx, int dy) {   // whichever's nearest that way
     if (b >= 0) { cur = b; audio::ui(0); }
 }
 bool update(const Input &in) {
+    if (sy != SY_OFF) return sysUpdate(in, plat_fixed_step() ? 1 / 30.f : clampf((float)(plat_time() - last), 0.001f, 0.05f));
+    if (sysdlg::up()) { int q; bool u; sysdlg::mock(in); sysdlg::poll(q, u); inT = 0; return false; }   // still going away
+    if ((in.pressed & B_SELECT) && busyT <= 0 && doneT <= 0 && ask == ASK_NO && sysdlg::ready()) { audio::ui(1); syBroke = false; sysdlg::strike(0); open(saving, home_); return false; }   // give the console's another go
     const double now = plat_time(); const float dt = plat_fixed_step() ? 1 / 30.f : clampf((float)(now - last), 0.001f, 0.05f); last = now; inT += dt; devT += dt; binT += dt; flashT = std::max(0.f, flashT - dt); const uint32_t p = in.pressed; const int here = cellOf(rows[cur]);
     for (int i = 0; i < 12; i++) lift[i] += ((i == here ? 1.f : 0.f) - lift[i]) * (1 - expf(-dt * 15));
     if (busyT > 0) {   // say cheese. The writing's done in one go behind the flash; the rest is the picture coming up
@@ -91,7 +102,7 @@ static void photo(int cell, int slot, float up) {   // up: 0 flat on the door, 1
     const V3 g = T.at(0, -CH / 2 + 1); if (slot >= 0) magnet(g.x, g.y, cell * 3 + 1, up); else { const Turn G = {g.x, g.y, cosf(an - 0.12f), sinf(an - 0.12f), k}; card(G, -22, -7, 22, 7, rgb(236, 226, 190), (uint8_t)(a * 0.85f)); }   // tape will do
 }
 void draw() {
-    if (!isOpen) return; begin2D(); const float e = hud::easeOut(inT / 0.30f); rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(42, 31, 43), 255); { const Turn F = {SCREEN_W / 2.f, SCREEN_H / 2.f, 1, 0, 1.05f - 0.05f * e}; if (tex[DOOR]) shot(F, tex[DOOR], -SCREEN_W / 2, -SCREEN_H / 2, SCREEN_W / 2, SCREEN_H / 2, 1, 255); else rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(214, 100, 62)); }
+    if (!isOpen) return; if (sy != SY_OFF) { sysDraw(); return; } begin2D(); const float e = hud::easeOut(inT / 0.30f); rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(42, 31, 43), 255); { const Turn F = {SCREEN_W / 2.f, SCREEN_H / 2.f, 1, 0, 1.05f - 0.05f * e}; if (tex[DOOR]) shot(F, tex[DOOR], -SCREEN_W / 2, -SCREEN_H / 2, SCREEN_W / 2, SCREEN_H / 2, 1, 255); else rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(214, 100, 62)); }
     hud::plate2D(46, 14, saving ? "SAVE YOUR GAME" : "LOAD A GAME", 255, 3.0f);
     const int here = cellOf(rows[cur]); auto one = [&](int cell) { int slot = -9; for (int r : rows) if (cellOf(r) == cell) slot = r; if (saving && cell == 8 && info[0].used) slot = 0; if (slot != -9) photo(cell, slot, lift[cell]); };   // with a save to make, the autosave's still up there to look at
     for (int c = 0; c < 12; c++) if (c != here) one(c);
@@ -108,7 +119,7 @@ void draw() {
     } else if (s < 0) { ln("OFF THE BUS", 2.5f, PEN); ln("WITH NOTHING. AGAIN.", 2.1f, PEN); y += 28; ln("YOUR PHOTOS STAY UP.", 1.9f, rgb(120, 116, 128)); ln("THE AUTOSAVE STARTS OVER.", 1.9f, rgb(120, 116, 128)); }
     else { ln("NOTHING HERE YET.", 2.4f, PEN); ln("STAND STILL AND", 2.1f, PEN); ln("LOOK NATURAL.", 2.1f, PEN); }
     if (saving && !used) { y = 380; ln("AUTOSAVE: WHEN YOU GET HOME", 1.7f, rgb(120, 116, 128)); }
-    if (busyT <= 0 && doneT <= 0 && ask == ASK_NO) { hud::panel2D(668, 478, 300, 38, 8, rgb(40, 33, 29), 240); hud::drawPrompt(684, 489, saving ? "X: TAKE A PHOTO   O: BACK" : s < 0 ? "X: START   O: BACK" : "X: LOAD   O: BACK", 2.f, 255, 0); }
+    if (busyT <= 0 && doneT <= 0 && ask == ASK_NO) { hud::panel2D(668, 478, 300, 38, 8, rgb(40, 33, 29), 240); hud::drawPrompt(684, 489, saving ? "X: TAKE A PHOTO   O: BACK" : s < 0 ? "X: START   O: BACK" : "X: LOAD   O: BACK", 2.f, 255, 0); if (sysdlg::ready()) { hud::panel2D(700, 446, 270, 28, 8, rgb(40, 33, 29), 225); hud::drawPrompt(714, 453, "SELECT: THE VITA'S OWN MENU", 1.6f, 255, 0); } }
     if (ask != ASK_NO || doneT > 0 || (busyT > 0 && busyT > 0.7f)) {   // a strip across the middle, not a black screen: you can still see which one you mean
         const float u = ask != ASK_NO ? 1.f : busyT > 0 ? clampf((busyT - 0.7f) / 0.15f, 0, 1) : 1.f; const uint8_t a = (uint8_t)(255 * u); const float w = ask != ASK_NO ? 600 : 470, h = ask != ASK_NO ? 150 : 92, x = 480 - w / 2, y0 = ask != ASK_NO ? 236 : 404; if (ask != ASK_NO) rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(20, 8, 14), 120);
         hud::panel2D(x, y0, w, h, 10, rgb(43, 35, 31), (uint8_t)(a * 0.97f)); auto mid = [&](float yy, const char *l, float sz, RGB c) { sz = std::min(sz, sz * (w - 50) / std::max(1.f, textWidth(l, sz))); text2D(480 - textWidth(l, sz) / 2, yy, l, sz, c, a, 0.12f, false); }; const RGB W = rgb(255, 255, 255), D = rgb(224, 206, 178);
@@ -118,5 +129,41 @@ void draw() {
     }
     if (flashT > 0) rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(255, 255, 255), (uint8_t)(235 * clampf(flashT / 0.34f, 0, 1)));
     end2D();
+}
+// ---------------------------------------------------------------- the console's own menu
+static int sySlot = -1; static float escT = 0; static bool syWrote = false;
+static const char *proper(const char *s) { static char o[2][64]; static int k = 0; char *b = o[k ^= 1]; int n = 0; bool first = true; for (; s[n] && n < 63; n++) { b[n] = !first && s[n] >= 'A' && s[n] <= 'Z' ? s[n] + 32 : s[n]; first = s[n] == ' ' || s[n] == '-' || s[n] == '('; } b[n] = 0; return b; }   // it's not our menu: it doesn't shout
+static void labelFor(int slot, sysdlg::Card &c) {
+    const prop::Peek &q = info[slot]; char t[24], b[24]; clock12((int)q.minutes / 60 % 24, (int)q.minutes % 60, t, sizeof t); memset(&c, 0, sizeof c); if (slot) snprintf(c.title, sizeof c.title, "%d. Day %d, %s", slot, q.day + 1, t); else snprintf(c.title, sizeof c.title, "Autosave. Day %d, %s", q.day + 1, t);
+    char pc[16] = ""; if (q.pct >= 0) snprintf(pc, sizeof pc, "   %d%% done", q.pct); snprintf(c.sub, sizeof c.sub, "%.18s   %s%s   %s", proper(prop::houses[q.house].name), money_(q.money), pc, proper(crew::name(q.who)));
+    snprintf(b, sizeof b, "%s", money_(q.bank)); snprintf(c.detail, sizeof c.detail, "%s\nPlaying %s\n%s in your pocket, %s in the bank%s", proper(prop::houses[q.house].name), proper(crew::name(q.who)), money_(q.money), b, slot ? "" : "\nWritten by itself whenever you get home");
+    memcpy(c.when, q.when, sizeof c.when); if (c.when[0] < 2000) plat_clock(c.when); c.photo = (q.who == 1 ? 3 : 0) + lightOf(q);
+    uint32_t h = 2166136261u; auto mix_ = [&](const void *p, size_t n) { for (size_t i = 0; i < n; i++) h = (h ^ ((const uint8_t *)p)[i]) * 16777619u; }; mix_(c.title, strlen(c.title)); mix_(c.sub, strlen(c.sub)); mix_(c.detail, strlen(c.detail)); mix_(&q.seq, 4); mix_(&c.photo, 4); c.key = h | 1;
+}
+static bool sysLabel(int slot) { sysdlg::Card c; if (info[slot].used) labelFor(slot, c); return sysdlg::label(slot, info[slot].used ? &c : 0); }
+static bool sysList(int focus) { int s[prop::SLOTS], n = 0; for (int r : rows) if (r >= 0) s[n++] = r; sy = SY_LIST; syT = 0; return sysdlg::list(saving, s, n, focus); }
+static void toFridge(const char *why) { plat_log("save menu: back to the fridge, %s", why); if (getenv("SF_LOG")) printf("SAVES to the fridge: %s\n", why); sysdlg::abandon(); loadArt(); sy = SY_OFF; syBroke = true; inT = 0; touchWas = true; }
+static bool sysUpdate(const Input &in, float dt) {
+    last = plat_time(); syT += dt; sysdlg::mock(in); int q = -1; bool used = false;
+    escT = (in.held & B_L) && (in.held & B_R) ? escT + dt : 0; if (escT > 1.5f && sy < SY_BUSY) { escT = 0; toFridge("you asked"); sysdlg::strike(9); return false; }   // nothing on the screen? hold L and R
+    if (sy == SY_LABELS) {
+        if (syAt < prop::SLOTS) { if (!sysLabel(syAt++)) toFridge("it wouldn't take a label"); return false; } syAt = 0;
+        if (!saving) { bool any = false; for (int r : rows) if (r >= 0) any = true; if (!any) { result = -2; shut(); sy = SY_OFF; return true; } }
+        if (sysdlg::strikes() >= 0) sysdlg::strike(sysdlg::strikes() + 1); const int at = rows[cur]; if (!sysList(at >= 0 && info[at].used ? at : -1)) toFridge("it wouldn't open"); return false;
+    }
+    const sysdlg::Ev e = sy == SY_LETGO ? sysdlg::WAIT : sysdlg::poll(q, used); if (e == sysdlg::LOST) { toFridge("it went away"); return false; } bool ok = true;
+    switch (sy) {
+    case SY_LIST: if (e == sysdlg::PICK) { sySlot = q; bool mine = false; for (size_t i = 0; i < rows.size(); i++) if (rows[i] == q) { cur = (int)i; mine = true; } if (!mine) { toFridge("it picked something that isn't there"); return false; } used = info[q].used; sy = SY_ASK; syT = 0; ok = sysdlg::ask(saving && used ? sysdlg::OVERWRITE : sysdlg::CONFIRM, saving, q); } else if (e == sysdlg::BACK) { sySlot = -1; sysdlg::finish(); sy = SY_BYE; syT = 0; } break;
+    case SY_ASK: if (e == sysdlg::YES) { if (saving) { sy = SY_BUSY; syT = 0; syWrote = false; ok = sysdlg::ask(sysdlg::BUSY, true, sySlot); } else { result = sySlot; sysdlg::finish(); sy = SY_BYE; syT = 0; } } else if (e == sysdlg::NO || e == sysdlg::BACK) ok = sysList(sySlot); break;
+    case SY_BUSY: if (!syWrote && syT > 0.35f) { syWrote = true; failed = !prop::save(home_, sySlot); prop::peek(sySlot, info[sySlot]); if (!failed) sysLabel(sySlot); if (getenv("SF_LOG")) printf("SAVED slot %d %s\n", sySlot, failed ? "FAILED" : "ok"); } if (syWrote && syT > 1.0f) { sysdlg::hush(); sy = SY_HUSH; syT = 0; } break;   // once it's had time to say so
+    case SY_HUSH: if (e == sysdlg::OVER) { sy = SY_DONE; syT = 0; ok = sysdlg::ask(failed ? sysdlg::TROUBLE : sysdlg::DONE, true, sySlot); } else if (syT > 4) { toFridge("the message wouldn't go"); doneT = 0.001f; return false; } break;
+    case SY_DONE: if (e != sysdlg::WAIT) { sysdlg::finish(); sy = SY_BYE; syT = 0; } break;
+    case SY_BYE: if (e == sysdlg::CLOSED) { sysdlg::strike(-1); sy = SY_LETGO; syT = 0; } else if (syT > 4) { sysdlg::abandon(); if (syT > 6) sy = SY_LETGO; } break;
+    case SY_LETGO: if ((syT > 0.1f && !in.held && !in.touches) || syT > 1.5f) { sy = SY_OFF; shut(); return true; } break;   // the button that closed it isn't meant for us
+    }
+    if (!ok) { const bool wrote = sy == SY_DONE; toFridge("it wouldn't go on"); if (wrote) doneT = 0.001f; } return false;
+}
+static void sysDraw() {
+    if (sy == SY_LABELS && syT > 0.4f) { begin2D(); hud::panel2D(330, 246, 300, 52, 8, rgb(43, 35, 31), 240); const char *t = "GETTING YOUR SAVES..."; text2D(480 - textWidth(t, 2.2f) / 2, 264, t, 2.2f, rgb(255, 255, 255), 255, 0.12f, false); end2D(); } sysdlg::draw();
 }
 }

@@ -92,7 +92,7 @@ static void menuDraw() {
 }
 
 // ---------------------------------------------------------------- stamina
-static float stamina = 1; static bool winded = false; static float boostT = 0;
+static float stamina = 1; static bool winded = false; static float boostT = 0; static bool hundred = false; static float hunT = -1, breathT = 0;   // hundred: you've done the lot
 void sprintBoost(float sec) { boostT = sec; stamina = 1; winded = false; }
 void breath(float k) { stamina = std::min(1.f, stamina + k); if (stamina > 0.3f) winded = false; }
 float sprintMul() { return boostT > 0 ? 1.22f : 1; }
@@ -100,15 +100,27 @@ float stam() { return stamina; }
 bool canSprint() { return !winded; }
 static void updateStamina(float dt) {
     bool sprinting = P.car < 0 && P.speed > 8.4f;
+    if (hundred) stamina = 1; breathT -= dt;
     if (boostT > 0) { stamina = 1; if ((boostT -= dt) <= 0) showPopup("THE TREMOR'S WORN OFF"); }
     if (cable::riding()) stamina += 0.7f * dt;
     else if (sprinting) stamina -= (jobs::gold(J_NOODLE) ? 0.055f : 0.11f) * dt;
     else stamina += (P.speed < 0.5f ? 0.22f : 0.13f) * dt;
     stamina = clampf(stamina, 0, 1);
-    if (stamina <= 0 && !winded) { winded = true; showPopup("OUT OF BREATH"); }
+    if (stamina <= 0 && !winded) { winded = true; static int told = 0; if (told < 2 || breathT <= 0) { told++; breathT = 900; showPopup("OUT OF BREATH"); } }   // you know. The bar says so
     if (winded && stamina > 0.3f) winded = false;
 }
 
+// ---------------------------------------------------------------- a hundred percent
+static void hundredTick(float dt) {
+    if (hunT >= 0 && (hunT += dt) > 9) hunT = -1; static float look = 4; if (hundred || !playing() || P.car >= 0 || police::stars() > 0 || P.downT > 0 || (look -= dt) > 0) return; look = 3; if (ui::complete() < 1) return;
+    hundred = true; hunT = 0; kirby::crown(true); wallet::bank += 250000; for (int i = 0; i < 10; i++) wallet::dropCash(P.x + cosf(i * 0.63f) * 3.2f, P.z + sinf(i * 0.63f) * 3.2f, 100); playerEmote(EM_CHEER); audio::pass(); audio::win(2); plat_log("a hundred percent");
+}
+static void hundredHUD() {
+    if (hunT < 0) return; const float in = hud::easeBack(clampf(hunT / 0.5f, 0, 1)), out = clampf((9 - hunT) / 0.6f, 0, 1); const uint8_t a = (uint8_t)(255 * std::min(clampf(hunT * 4, 0, 1), out)); static VtxVec B; B.clear();
+    for (int i = 0; i < 12; i++) { const float q = i * PI / 6 + hunT * 0.25f, w = 0.13f; B.push_back({480, 190, 0, 0, 0, 255, 196, 60, (uint8_t)(a * 0.55f)}); B.push_back({480 + cosf(q - w) * 620 * in, 190 + sinf(q - w) * 620 * in, 0, 0, 0, 255, 160, 40, 0}); B.push_back({480 + cosf(q + w) * 620 * in, 190 + sinf(q + w) * 620 * in, 0, 0, 0, 255, 160, 40, 0}); } drawArrays(B.data(), (int)B.size());
+    const char *t = "SAN FERRO'S YOURS"; const float s = 7.4f * (0.6f + 0.4f * in); hud::slant2D(480 - 400 * in, 148, 800 * in, 92, 22, hud::INK, (uint8_t)(a * 0.94f)); hud::slant2D(480 - 400 * in, 234, 800 * in, 7, 2, hud::ORANGE, a); hud::comicText(480 - textWidth(t, s) / 2, 166, t, s, rgb(255, 214, 70), a, 0.18f);
+    if (hunT > 0.7f) { static const char *L[] = {"100%.  THERE ISN'T A STREET LEFT THAT DOESN'T KNOW YOU", "$250,000 IN THE BANK.  YOU NEVER RUN OUT OF BREATH.  KIRBY GETS A CROWN"}; for (int i = 0; i < 2; i++) { const float k = clampf((hunT - 0.7f - i * 0.5f) * 4, 0, 1); hud::slant2D(480 - 300, 252 + i * 30, 600, 25, 6, hud::INK, (uint8_t)(a * k * 0.85f)); text2D(480 - textWidth(L[i], 1.9f) / 2, 258 + i * 30, L[i], 1.9f, i ? rgb(255, 226, 150) : rgb(255, 255, 255), (uint8_t)(a * k), 0.1f, false); } }
+}
 // ---------------------------------------------------------------- dispatch
 void init() { gangs::init(); tattoo::init(); extras::init(); biz::init(); cable::init(); boats::init(); wallet::init(); heists::init(); farm::init(); }
 bool modal() { return comic::active() || story::talking() || menuOn || tattoo::active() || heists::active() || farm::active() || errands::active() || mart::active(); }
@@ -119,7 +131,7 @@ bool frozen() { return extras::digging() || gangs::drilling(); }
 void ride(const Input &in, float dt) { cable::ride(in, dt); }
 bool update(float dt, const Input &in) {
     if (playing() && police::stars() == 0 && P.car < 0 && econ::who == 0 && comic::opening()) { story::opening(); return false; }   // a new game opens on this
-    updateStamina(dt);
+    updateStamina(dt); hundredTick(dt);
     cable::update(dt);
     flow::update(dt, in);
     bool used = false; { bool busy = jobs::active() || rob::active() || extras::busy() || cable::riding() || heists::active(); used = story::update(dt, in, busy || events::active()); events::update(dt, busy || story::active()); }
@@ -151,7 +163,7 @@ void drawHUD() {
     if (!modal()) beat::hud(1 / 30.f);
     if (!jobs::active() && !extras::busy() && !rob::active()) { if (farm::raiding()) farm::hud(); else events::hud(); }
     if (!jobs::active() && !extras::busy() && !rob::active() && !events::active() && !farm::raiding()) story::hud();
-    flow::hud(); if (P.car < 0) arms::hud(); pit::hud(); extras::hud(); tattoo::hud(); gangs::hud(); heists::hud(); bags::hud();
+    flow::hud(); if (P.car < 0) arms::hud(); pit::hud(); extras::hud(); hundredHUD(); tattoo::hud(); gangs::hud(); heists::hud(); bags::hud();
 }
 const char *prompt() {
     if (const char *p = story::prompt()) return p;
@@ -187,6 +199,7 @@ void stats(char out[][48], int &n) {
     gangs::stats(out, n); heists::stats(out, n); biz::stats(out, n); farm::stats(out, n); extras::stats(out, n);
 }
 bool debug(const char *s) {
+    if (!strncmp(s, "hundred", 7)) { for (auto &h : prop::houses) h.owned = true; for (auto &d : econ::dealers) d.found = true; for (int j = 0; j < NJOBS; j++) jobs::best[j] = std::max(jobs::best[j], jobs::goldMark(j)); extras::finish(); gangs::finish(); biz::finish(); farm::finish(); econ::breakCameras(); printf("COMPLETE %.3f\n", ui::complete()); return true; }   // test harness: one of everything
     if (!strncmp(s, "stam ", 5)) { stamina = (float)atof(s + 5); return true; }
 #ifndef __vita__
     if (wires::debug(s)) return true;
@@ -202,6 +215,7 @@ void save(std::vector<uint8_t> &out) {
         std::vector<uint8_t> tmp; ByteW t{tmp}; fn(t);
         w.put(tag); w.put((int)tmp.size()); out.insert(out.end(), tmp.begin(), tmp.end());
     };
+    section('H', [](ByteW &s) { s.put((uint8_t)hundred); });
     section('S', [](ByteW &s) { s.put(econ::stashMarked); });
     section('T', tattoo::save); section('X', extras::save); section('B', biz::save); section('G', gangs::save);
     section('W', wallet::save); section('A', biz::saveAcc); section('C', controls::save); section('F', flow::save); section('E', events::save); section('M', story::save); section('D', farm::save); section('R', errands::save); section('L', ledger::save); section('K', comic::save); section('N', mart::save);
@@ -211,15 +225,17 @@ void load(const uint8_t *p, const uint8_t *e) {
     ByteR r{p, e};
     if (r.get<uint32_t>() != 0x31544341 || !r.ok) return;
     for (int j = OLD_NJOBS; j < NJOBS; j++) { int v = r.get<int>(); if (r.ok) jobs::best[j] = v; }
+    hundred = false; hunT = -1;
     while (r.ok) {
         uint32_t tag = r.get<uint32_t>(); if (!r.ok || tag == 0) break;
         int n = r.get<int>(); if (!r.ok || n < 0 || r.p + n > r.e) break;
         ByteR s{r.p, r.p + n};
         if (tag == 'C') controls::load(s); else if (tag == 'F') flow::load(s); else if (tag == 'E') events::load(s); else if (tag == 'M') story::load(s); else if (tag == 'D') farm::load(s); else if (tag == 'R') errands::load(s); else if (tag == 'L') ledger::load(s); else if (tag == 'K') comic::load(s); else if (tag == 'N') mart::load(s); else
-        if (tag == 'S') { int v = s.get<int>(); if (s.ok) econ::stashMarked = v; }
+        if (tag == 'H') { const uint8_t v = s.get<uint8_t>(); hundred = s.ok && v; }
+        else if (tag == 'S') { int v = s.get<int>(); if (s.ok) econ::stashMarked = v; }
         else if (tag == 'T') tattoo::load(s); else if (tag == 'X') extras::load(s); else if (tag == 'B') biz::load(s); else if (tag == 'G') gangs::load(s); else if (tag == 'W') wallet::load(s); else if (tag == 'A') biz::loadAcc(s);
         r.p += n;
     }
-    for (int i = 0; i < econ::CREW; i++) biz::applyLook(i);
+    for (int i = 0; i < econ::CREW; i++) biz::applyLook(i); kirby::crown(hundred);
 }
 }

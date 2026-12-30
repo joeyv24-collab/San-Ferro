@@ -40,12 +40,14 @@ bool tri(); const char *prompt(); void drawWorld(float t); void blips(BlipFn f);
 void save(ByteW &w); void load(ByteR &r); bool debug(const char *s); int done();
 }
 namespace extras {
+void finish();
 void init(); bool update(float dt, const Input &in); void drawWorld(float t); void hud(); const char *prompt();
 void blips(BlipFn f); void save(ByteW &w); void load(ByteR &r); bool debug(const char *s); void onKill(float x, float z);
 bool digging(); float rampH(float x, float z); bool clearZone(float x, float z); int markers(float *xz, RGB *c, int max); bool busy();
 void stats(char out[][48], int &n);
 }
 namespace biz {
+void finish();
 void init(); bool update(float dt, const Input &in); void drawWorld(float t); const char *prompt(); void blips(BlipFn f);
 void save(ByteW &w); void load(ByteR &r); bool debug(const char *s); void applyLook(int who); void stats(char out[][48], int &n);
 void openWardrobe(); bool doorNear(float x, float z, float r);
@@ -57,6 +59,7 @@ void openQuickLook();                         // hold D-pad up: swap hats/glasse
 void saveAcc(ByteW &w); void loadAcc(ByteR &r);
 }
 namespace farm {   // the weed farms and the labs
+void finish();
 void init(); bool update(float dt, const Input &in, bool busy); void drawWorld(float t); void hud(); const char *prompt(); void blips(BlipFn f); int markers(float *xz, RGB *col, int max);
 bool active(); void updateModal(const Input &in, float dt); void draw(); bool raiding(); bool mine(int front); int crewCrop(int front); void release(int front); void claim(int front, int who); int count(); bool line(int i, char *l, int ln, char *r, int rn, RGB &c); bool spot(int i, float &x, float &z);
 void save(ByteW &w); void load(ByteR &r); bool debug(const char *s); void stats(char out[][48], int &n);
@@ -83,12 +86,13 @@ void drawWorld(float t); void hud(); bool titled(); const char *title(); bool do
 }
 namespace events { bool active(); void update(float dt, bool busy); int markers(float *xz, RGB *col, int max); void drawWorld(float t); void hud(); void save(ByteW &w); void load(ByteR &r); int count(); void autoStart(bool on); bool debug(const char *s); }
 namespace gangs {
+void finish();
 int turfGang(float x, float z);               // who runs this block (or somebody, if it's yours)
 void init(); bool update(float dt, const Input &in); void drawWorld(float t); void hud(); const char *prompt(); void blips(BlipFn f);
 void save(ByteW &w); void load(ByteR &r); bool debug(const char *s); void stats(char out[][48], int &n); bool drilling();
 }
 namespace kirby {   // the cat
-bool out(); int lives(); void setLives(int n); void rested(); void treat(); bool nineLives(); void invite(uint32_t car, float side, bool taking); bool coming(); bool inside(); void update(float dt); bool pet(const Input &in); const char *prompt(); void drawWorld(float t); enum { SITTING = 1, LOAFING, ROLLING }; void drawAt(const M4 &M, int pose, float t, float size); bool debug(const char *s);
+void crown(bool on); bool out(); int lives(); void setLives(int n); void rested(); void treat(); bool nineLives(); void invite(uint32_t car, float side, bool taking); bool coming(); bool inside(); void update(float dt); bool pet(const Input &in); const char *prompt(); void drawWorld(float t); enum { SITTING = 1, LOAFING, ROLLING }; void drawAt(const M4 &M, int pose, float t, float size); bool debug(const char *s);
 }
 namespace pit {   // fight night at the Moo Palace
 bool on(); int best(); void setBest(int b); void reset(); float noise(); bool camera(float &x, float &z, float &h); bool update(float dt, const Input &in); void onKill(float x, float z); const char *prompt(); void blips(BlipFn f); void hud(); void drawWorld(float t); bool debug(const char *s);

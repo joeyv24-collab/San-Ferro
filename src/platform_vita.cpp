@@ -2,6 +2,7 @@
 #include "platform.h"
 #include "gl_api.h"
 #include "logq.h"
+#include "sysdlg.h"
 namespace r2d { extern bool pending; void flush(); }   // render.cpp: draw any pending 2D batch
 #include <psp2/ctrl.h>
 #include <psp2/touch.h>
@@ -68,7 +69,7 @@ void plat_poll(Input &in) {
     in.debug[0] = 0;
 }
 void plat_swap() {
-    if (r2d::pending) r2d::flush(); vglSwapBuffers(GL_FALSE); }
+    if (r2d::pending) r2d::flush(); vglSwapBuffers(sysdlg::up() ? GL_TRUE : GL_FALSE); }   // the system draws its own menus on top as the frame goes out
 double plat_time() { return sceKernelGetProcessTimeWide() / 1000000.0; }
 bool plat_quit() { return false; }
 bool plat_fixed_step() { return false; }

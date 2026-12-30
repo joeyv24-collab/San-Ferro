@@ -11,7 +11,7 @@
 #include "texts.h"
 #include <string.h>
 
-namespace gps { void line(float px, float pz, float gx, float gz, std::vector<V3> &out, float h = -99); }
+#include "gps.h"
 namespace traffic {
 static const float DX[4] = {0, 1, 0, -1}, DZ[4] = {-1, 0, 1, 0}; // N E S W  (north = -z)
 static float rnd() { return (rand() & 1023) / 1023.f; }

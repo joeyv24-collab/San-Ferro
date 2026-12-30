@@ -539,6 +539,7 @@ void hud() {
         rect2D(x, y + 88, w * clampf(1 - diveT / 5, 0, 1), 4, rgb(255, 120, 80));
     }
 }
+void finish() { for (auto &r : ramps) r.done = true; pkgGot = (1ull << NPKG) - 1; for (auto &r : rampages) r.done = true; for (auto &r : races) r.won = true; }   // test harness
 void stats(char out[][48], int &n) {
     int rd = 0; for (auto &r : ramps) rd += r.done;
     snprintf(out[n++], 48, "UNIQUE STUNTS: %d/%d", rd, (int)ramps.size());

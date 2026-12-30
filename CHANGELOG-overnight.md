@@ -401,3 +401,14 @@ Everything in the city that scored 8 or lower got another go.
 303. **Hotwiring by hand.** Wind the cover off, plug three wires into their own colors, turn it over. No clock and nothing to time. Colors have shapes on them as well. The Ragazza has something live down the middle with a gap to go through. Three mistakes and the alarm goes. Once it's wired, it's wired.
 304. **The save menu is the fridge at home,** where it used to look like the console's own. Eight photos and the autosave, a pad that says what's in each, toy letters, and a magnet that looks like somebody. Saving takes a photo and waits for it to develop. There's a △ at the fridge as well.
 305. **Fixed:** the weapon wheel could open in the middle of a hotwire. PET KIRBY came up in the middle of a fight.
+306. **The save menu is the Vita's own,** the system's save and load screens, with the real saves kept where they were. Each one has a title, a line about it and a picture written to the system's list. If the system won't open it, or it once took the game down with it, the fridge comes up. L and R for two seconds gets you the fridge from a blank screen. Phone, CONTROLS has the choice.
+307. **□ on the title screen starts a new game,** and asks first if there's something to lose.
+308. **The mini map on foot** comes in close (92 m, it was 190) and has buildings, alleys and off-grid roads at a metre to the pixel, drawn a strip a frame. It backs off when you're nearly at your pin, so the pin's on it.
+309. **A walking route:** pavements, crossings at the corner, alleys, parks, round benches and lamp posts. Twenty-one test walks across the city, every one of them done by somebody who only followed the arrows, none of them stuck.
+310. **Arrows on the ground,** on foot from your feet, in a car round the next corner. They light up after dark. Phone, CONTROLS turns them off.
+311. **A tab over the map:** the next turn as it'll look on the screen, how far, the name of the road, and how far there is to go.
+312. **Your pin's the biggest thing on the map** and everything else past the edge is small.
+313. **100%** counts every bar on the STATS page and the save menu agrees with it. Getting there means something.
+314. **Fixed: a crash.** With time stopped (any menu), a car on the crest of a hill divided by nothing, and next time it left the ground it left the planet. Found by a test that mashes every button at random: a hundred and twenty sessions of that now, no crashes.
+315. **Fixed: memory.** Every block you'd ever seen kept its room after it was gone. Ten megabytes less after an hour of driving about.
+316. **Fewer messages:** OUT OF BREATH twice and then the bar's enough; nothing you didn't chase tells you it got away. A gangster you barge gives you one warning.

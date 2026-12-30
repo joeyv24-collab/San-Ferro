@@ -77,7 +77,7 @@ static bool creekWater(float x, float z) { return x > CRK_X0 && x < 3700 && z >=
 static bool creekBank(float x, float z) { return x > CRK_X0 && x < 3700 && z >= CRK_Z0 - 24 && z < CRK_Z1 + 24; }
 uint8_t cellAt(float x, float z) {
     if (x < 0 || z < 0) return C_WATER; const int cx = (int)(x * (1.f / CELL)), cz = (int)(z * (1.f / CELL));
-    return cx >= NC || cz >= NC ? (uint8_t)C_WATER : C(cx, cz);
+    return (unsigned)cx >= (unsigned)NC || (unsigned)cz >= (unsigned)NC ? (uint8_t)C_WATER : C(cx, cz);   // wherever anybody thinks they are
 }
 int districtAt(float x, float z) {
     int cx = (int)(x / CELL), cz = (int)(z / CELL);
@@ -420,6 +420,7 @@ struct Chunk {
     uint64_t vis = 0;                    // visible tiles this frame
     Mesh *slot(int k) { return k == 0 ? &opaque : k < 4 ? &facade[k - 1] : k < 7 ? &lit[k - 4] : k == 7 ? &shadow : k == 8 ? &neon : k < SGN ? &ground[k - 9] : k < SGN + 2 ? &sign[k - SGN] : k == SGN + 2 ? &ink : k < SGN + 5 ? &facade[k - SGN] : &lit[k - SGN - 2]; }
 };
+static unsigned nearLoads = 0;   // blocks built so far: the map up close wants to know (streetmap.inc)
 static Chunk chunks[NCH * NCH];
 static uint32_t frameNo;
 static const RGB INK = rgb(14, 8, 24);           // CTW comic outline colour
@@ -2316,7 +2317,7 @@ static bool jobStepRun() {
     spawns.insert(spawns.end(), g.spawns.begin(), g.spawns.end());
     pickupSpawns.insert(pickupSpawns.end(), g.pickups.begin(), g.pickups.end());
     if (blockLog) printf("BLOCK %d,%d up, frame %u\n", jobI, jobJ, frameNo);
-    ch.loaded = true; jobI = jobJ = -1;
+    ch.loaded = true; jobI = jobJ = -1; nearLoads++;
     return true;
 }
 // ---- the builder: a thread of its own on another core does the sums for the next block along, so that driving fast costs the frame nothing but the handing over.
@@ -2335,13 +2336,14 @@ static void genChunk(int ci, int cj) {   // whole chunk now (teleports, start-up
     jobBegin(ci, cj);
     while (!jobStepOnce()) {}
 }
+template <class T> static void letGo(std::vector<T> &v) { std::vector<T>().swap(v); }   // clear() hangs on to the room, and there are five hundred of these: see the whole city and that was twenty megabytes of nothing
 static void freeChunk(Chunk &c) {
     if (sunJob == (int)(&c - chunks)) sunJob = -1;
-    c.opaque.free(); c.shadow.free(); c.neon.free(); c.sun.free(); c.cast.clear(); c.cast.shrink_to_fit(); c.clips.clear(); c.spills.clear(); c.sunKX = 1e9f;
+    c.opaque.free(); c.shadow.free(); c.neon.free(); c.sun.free(); letGo(c.cast); letGo(c.clips); letGo(c.spills); c.sunKX = 1e9f;
     for (int m = 0; m < NGT; m++) c.ground[m].free();
     for (int s = 0; s < NFAC; s++) { c.facade[s].free(); c.lit[s].free(); }
     c.sign[0].free(); c.sign[1].free(); c.ink.free();
-    c.boxes.clear(); c.glows.clear(); c.binStart.clear(); c.binIdx.clear(); c.gw = c.gh = 0; c.loaded = false;
+    letGo(c.boxes); letGo(c.glows); letGo(c.binStart); letGo(c.binIdx); c.gw = c.gh = 0; c.loaded = false;
 }
 bool blocksShot(float x, float z, float y) {
     int ci = (int)(x / CHUNK), cj = (int)(z / CHUNK);
@@ -2372,6 +2374,7 @@ float tight(float x, float z, float y) {
         forBoxes(c, x - R, z - R, x + R, z + R, [&](const Box &b) { if (b.top < y + 4 || b.x1 - b.x0 < 2.5f || b.z1 - b.z0 < 2.5f) return false; if (b.z0 < z + 0.8f && b.z1 > z - 0.8f) { if (b.x1 <= x + 0.3f) d[0] = std::min(d[0], x - b.x1); else if (b.x0 >= x - 0.3f) d[1] = std::min(d[1], b.x0 - x); } if (b.x0 < x + 0.8f && b.x1 > x - 0.8f) { if (b.z1 <= z + 0.3f) d[2] = std::min(d[2], z - b.z1); else if (b.z0 >= z - 0.3f) d[3] = std::min(d[3], b.z0 - z); } return false; }); }
     float t = 0; for (int k = 0; k < 4; k += 2) if (d[k] < R - 0.01f && d[k + 1] < R - 0.01f) t = std::max(t, clampf((11.f - d[k] - d[k + 1]) / 4.f, 0, 1)); return t;
 }
+#include "streetmap.inc"
 float tallestNear(float x, float z, float r) {
     float m = 0; const float e = r + 14; const int i0 = (int)floorf((x - e) / CHUNK), i1 = (int)floorf((x + e) / CHUNK), j0 = (int)floorf((z - e) / CHUNK), j1 = (int)floorf((z + e) / CHUNK);
     for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++) {

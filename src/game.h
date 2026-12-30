@@ -71,7 +71,7 @@ struct Ped {
     // gang members (gangs.cpp): hang around a post; fight when their gang is hostile or they're hit
     int gang = -1; int post = -1; float postX = 0, postZ = 0; bool alert = false; uint8_t weapon = 1;
     // civilian life (peds.cpp): witnesses, tough guys, muggings
-    bool tough = false, armed = false, mugged = false;
+    bool tough = false, armed = false, mugged = false; float miffT = 0;   // miffT: a gangster you've barged once already
     float hearT = 0, hearX = 0, hearZ = 0;   // somebody went psst
     float callT = 0, callStars = 0, callAdd = 0, callX = 0, callZ = 0, aimHold = 0;
     uint8_t unit = 0;   // cops: 0 LCPD, 1 NOOSE, 2 FIB, 3 army (CTW's ladder)
@@ -275,7 +275,7 @@ int sellPrice(int dealer, int good);   // dealer sells to you; 0 = not stocked
 int buyPrice(int dealer, int good);    // dealer buys from you
 int carried();   // units across your bags
 float cameraDiscount();
-int camerasDestroyed();
+int camerasDestroyed(); void breakCameras();
 int camerasNear(float x, float z, float r);
 float rayCamera(float x, float z, float dx, float dz, float maxT, int &idx);
 void destroyCamera(int i);
@@ -352,6 +352,7 @@ void openDealership();
 void openTrunk(uint32_t carId);
 void openCrewBags(int member);
 void openSaves(int house);   // the save menu
+float complete();                        // how much of San Ferro you've had, 0 to 1
 void openStash();                        // straight to the stash box (safehouse rooms)
 void update(const Input &in);
 void draw();
@@ -360,6 +361,8 @@ bool wasTrading();   // once, after you've been dealing
 }
 // ------------------------------------------------ the save menu (saves.cpp), the way a handheld used to do it
 namespace saves {
+bool vitas(); void useVitas(bool yes);   // which of the two it'll be
+bool system();   // the console's own menu is doing the asking: keep drawing whatever's behind it
 void open(bool saving, int house);
 bool update(const Input &in);            // true: it's shut
 void draw(); void shut();

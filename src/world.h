@@ -42,6 +42,8 @@ void lightPool(float x, float y, float z, float r, RGB c, float k);   // light f
 void lightFan(const V3 *p, const RGB *c, int n);                    // the same as loose triangles, one colour per corner
 void drawNight(float night);              // emissive windows + lamp glows (call after night tint)
 GLuint minimap();                          // 512x512 texture of the whole city
+GLuint streetMap(float x, float z, float reach, bool work, float &x0, float &z0);   // the 512 m round you at a metre to the pixel, buildings and all (streetmap.inc). 0: not ready, or too far off the middle
+extern unsigned nearDone; float footing(float x, float z);   // what it costs to walk there: 1 a pavement, 0 no way through
 // new parked cars when chunks load (consumed by game)
 std::vector<Spawn> &pendingSpawns();
 std::vector<Spawn> &pendingPickups();       // type = weapon index or 9 (health)

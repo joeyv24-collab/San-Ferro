@@ -25,6 +25,15 @@ def photo(who, kind):
     if kind == 2: n = Image.merge('RGBA', [c.point(lambda v, q=q: int(v * q)) for c, q in zip(lay.split()[:3], (.74, .76, 1.0))] + [al]); lay = n
     im.alpha_composite(lay); im = im.convert('RGB').resize((PW, PH), Image.LANCZOS); a = np.asarray(im, float); yy, xx = np.mgrid[0:PH, 0:PW]; v = 1 - 0.34 * np.clip(np.hypot((xx / PW - .5) * 1.25, (yy / PH - .5) * 1.25) - .35, 0, 1) * 1.6; a = a * v[..., None] * [1.02, 1.0, .95] + [5, 4, 2]   # it's that sort of camera
     return Image.fromarray(np.clip(a, 0, 255).astype('u1'))
+# ---- the same six for the console's own save menu (assets/slot/0..5.png): 160 x 90 and no more than 256 colours is what it takes. Closer in, so you can tell who it is at that size
+def wide(who, kind):
+    im = sky(kind).crop((0, 96, PW * 3, 96 + PW * 3 * 9 // 16)).resize((480, 270), Image.LANCZOS).convert('RGBA'); g = Image.open(f'{R}/tools/art/boot/{who}.png'); s = 1.72 if who == "neato" else 1.8; g = g.resize((int(g.width * s), int(g.height * s)), Image.LANCZOS); lay = Image.new('RGBA', im.size, (0, 0, 0, 0)); lay.paste(g, (int(480 * (0.60 if who == 'neato' else 0.56) - g.width / 2), 10), g); al = lay.getchannel('A')
+    im.paste(Image.new('RGBA', im.size, (15, 10, 25, 255)), (0, 0), grow(al, 6).filter(ImageFilter.GaussianBlur(1)))
+    if kind == 2: lay = Image.merge('RGBA', [c.point(lambda v, q=q: int(v * q)) for c, q in zip(lay.split()[:3], (.74, .76, 1.0))] + [al])
+    im.alpha_composite(lay); return im.convert('RGB').resize((160, 90), Image.LANCZOS)
+os.makedirs(R + '/assets/slot', exist_ok=True)
+for i, (who, k) in enumerate((w, k) for w in ('neato', 'nyx') for k in range(3)): wide(who, k).quantize(256, method=Image.MEDIANCUT, dither=Image.FLOYDSTEINBERG).save(f'{R}/assets/slot/{i}.png', optimize=True)
+if 'slots' in sys.argv: sys.exit()
 # ---- the fridge
 random.seed(7); INK = '#0e0a1a'
 def txt(x, y, s, size, fill, font='Poppins', extra='', anchor='start', stroke=0, rot=0): return f'<text x="{x}" y="{y}" font-family="{font}" font-size="{size}" fill="{fill}" text-anchor="{anchor}" transform="rotate({rot} {x} {y})" {f"""stroke="{INK}" stroke-width="{stroke}" stroke-linejoin="round" paint-order="stroke" """ if stroke else ""}{extra}>{s}</text>'

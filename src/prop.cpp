@@ -197,11 +197,7 @@ static std::vector<uint8_t> pack(int h) {
 // Stuck on the end of every save: what it says on the box, so the save menu needn't open it. Older games just don't look this far.
 struct Label { uint32_t magic, seq; int32_t bank; uint32_t learnt; uint16_t year; uint8_t mon, d, h, m, who, cat, pct, district, pad[2]; };
 static uint32_t seq = 0; int mySlot = 1;
-int progress() {   // how much of San Ferro you've had, out of 100
-    int a = 0, b = 0; for (auto &h : houses) { a += h.owned; b++; } a *= 2; b *= 2; for (int j = 0; j < NJOBS; j++) { a += jobs::gold(j) ? 4 : 0; b += 4; } for (auto &d : econ::dealers) { a += d.found; b++; }
-    a += econ::camerasDestroyed() / 4; b += econ::NCAMS / 4; a += std::min(20, rob::robbed); b += 20; for (int d = 0; d < world::NTURF; d++) { a += gangs::owner(d) == gangs::CREW_TURF ? 2 : 0; b += 2; } for (uint32_t k = guide::done; k; k >>= 1) a += k & 1; b += guide::count();
-    return std::min(100, a * 100 / std::max(1, b));
-}
+int progress() { return (int)(ui::complete() * 100); }   // how much of San Ferro you've had, out of 100: the same sum as the STATS page
 static std::vector<uint8_t> boxed(int h) {
     std::vector<uint8_t> d = pack(h); Label l; memset(&l, 0, sizeof l); l.magic = 0x314c4253; l.seq = ++seq; l.bank = wallet::bank; l.learnt = guide::done | guide::offered << 16; int t[5]; plat_clock(t); l.year = (uint16_t)t[0]; l.mon = (uint8_t)t[1]; l.d = (uint8_t)t[2]; l.h = (uint8_t)t[3]; l.m = (uint8_t)t[4];
     l.who = (uint8_t)econ::who; l.cat = (uint8_t)ledger::latest; l.pct = (uint8_t)progress(); l.district = (uint8_t)std::max(0, world::districtAt(P.x, P.z)); const uint8_t *q = (const uint8_t *)&l; d.insert(d.end(), q, q + sizeof l); return d;

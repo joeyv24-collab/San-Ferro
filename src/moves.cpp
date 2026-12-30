@@ -82,7 +82,7 @@ static void barge() {
         if (p.state == PED_DOWN || p.state == PED_DEAD || p.state == PED_HELD || p.bargeT > 0 || p.stunT > 0) continue; const float dx = p.x - P.x, dz = p.z - P.z, d2 = dx * dx + dz * dz; if (d2 > 2.7f || (dx * fx + dz * fz) < 0.35f * sqrtf(d2)) continue;
         const float side = dx * fz - dz * fx > 0 ? 1.f : -1.f; bodyClip(P, "Barge"); audio::strike(1, 0, p.x, p.z); shakeCamera(0.06f); P.speed *= 0.86f; p.windT = 0; p.act = 0;
         if (!p.cop && p.gang < 0 && !p.tough && rnd01() < 0.3f) { peds::shove(p, fx * 0.6f + fz * side * 0.7f, fz * 0.6f - fx * side * 0.7f); }
-        else { p.bargeT = 0.62f; p.h = p.hs = wrapAngle(P.h + PI); p.kx = (fz * side + fx * 0.6f) * 5; p.kz = (-fx * side + fz * 0.6f) * 5; if (p.cop) police::crime(1, 0.3f, p.x, p.z, false); else if (p.gang >= 0) p.alert = true; }
+        else { p.bargeT = 0.62f; p.h = p.hs = wrapAngle(P.h + PI); p.kx = (fz * side + fx * 0.6f) * 5; p.kz = (-fx * side + fz * 0.6f) * 5; if (p.cop) police::crime(1, 0.3f, p.x, p.z, false); else if (p.gang >= 0) { if (p.miffT > 0) p.alert = true; else { p.miffT = 12; lineCool = 6; static const char *G[] = {"\"DO THAT AGAIN. GO ON.\"", "\"YOU LOST, SWEETHEART?\"", "\"THESE ARE NEW SHOES!\""}; showPopup(pick(G, 3)); } } }   // one's an accident
         if (lineCool <= 0 && !p.cop) { static const char *L[] = {"\"WALKING HERE!\"", "\"MY OAT MILK!\"", "\"RUDE!\"", "\"I'M ON A CALL!\"", "\"GOOD ENERGY, BAD EXECUTION!\""}; lineCool = 6; showPopup(pick(L, 5)); }
         return;
     }

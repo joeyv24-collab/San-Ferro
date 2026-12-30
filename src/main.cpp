@@ -77,7 +77,7 @@ void bodyClip(Player &p, const char *c, bool whole) { for (int i = 0; i < clip::
 static void poseOf(AnimIn &an, const Player &p) { an.turnN = p.turnN; an.oneN = p.oneN; an.oneClip = p.oneClip; an.bitN = p.bitN; an.bitClip = p.bitClip; an.hold = p.hold; an.look = p.look; an.nod = p.nod; an.lookW = p.lookW; }
 static uint32_t nextCarId = 1; static const char *prompt(); static const char *lSays = ""; /* what L would do right now, in words */ static float doorBack(const Car &c);
 enum { ST_PLAY, ST_BUSTED, ST_WASTED };
-namespace gps { void line(float px, float pz, float gx, float gz, std::vector<V3> &out, float h); }
+#include "gps.h"
 static bool autoDrive = false;
 #ifndef __vita__
 // test harness: somebody with thumbs. Foot down, a look down the road, a tenth of a second late, on the brakes for corners (1) or not (2)
@@ -116,6 +116,7 @@ int money = 500;
 static int lastDistrict = -1; static float districtT = 0; static char popup[48];
 static float popupT = 0; static char popup2[72];
 int g_quality = 0;   // auto quality governor (see main loop)
+static int footWay = 0; static void followArrows(Input &in, float dt);   // test harness: somebody on foot who does exactly what the arrows on the ground say
 static float hintT = 12; static bool showDebug = false, hideHUD = false; static float fps = 30;
 static const char *DAYS[] = {"MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"};
 
@@ -185,6 +186,7 @@ void removeCar(int i) {
     if (P.car > i) P.car--;
 }
 void hurtPlayer(float dmg, float fx, float fz, float knock) {
+    static const bool hlog = getenv("SF_LOG") != 0; if (hlog && P.health > 0) printf("HURT %.0f of %.0f from %.1f %.1f at %.1f %.1f stars %d\n", dmg, P.health, fx, fz, P.x, P.z, police::stars());
     if (gameState != ST_PLAY) return;
     if (P.car < 0 && P.rollT > 0.14f) return;   // rolling: it goes right past you
     P.health -= dmg;
@@ -271,6 +273,8 @@ static void debugCmd(const char *s) {
 #ifndef __vita__
     else if (sscanf(s, "driftmap %f", &a) == 1) { if (P.car >= 0) driftMap((int)a); }
     else if (!strncmp(s, "blocktest", 9)) { if (P.car >= 0) for (int i = 0; i < NCARTYPES; i++) if (!isBoat(i) && i != CAR_TRAM) blockTest(i); }
+    else if (sscanf(s, "footway %f", &a) == 1) footWay = (int)a;
+    else if (!strncmp(s, "footing", 7)) { for (int j = -12; j <= 12; j++) { for (int i = -16; i <= 16; i++) { const float k = world::footing(P.x + i, P.z + j); putchar(!i && !j ? '@' : k <= 0 ? '#' : k >= 6 ? 'o' : k > 3 ? '=' : k > 1.6f ? '-' : k > 1.02f ? ',' : '.'); } putchar('\n'); } }
     else if (sscanf(s, "thumbsto %f %f", &a, &b) == 2) { thX = a; thZ = b; memset(&th, 0, sizeof th); }
     else if (sscanf(s, "thumbs %f", &a) == 1) thumbs = (int)a;
     else if (!strncmp(s, "becar", 5)) { if (P.car >= 0) { int k = 0; sscanf(s, "becar %d", &k); cars[P.car].type = k % NCARTYPES; } }
@@ -1421,10 +1425,45 @@ static void fillPoly(VtxVec &B, float cx, float cy, const std::vector<float> &pt
     for (int i = 0; i < n; i++) { int j = (i + 1) % n;
         B.push_back({cx, cy, 0, 0, 0, c.r, c.g, c.b, a}); B.push_back({pts[i * 2], pts[i * 2 + 1], 0, 0, 0, c.r, c.g, c.b, a}); B.push_back({pts[j * 2], pts[j * 2 + 1], 0, 0, 0, c.r, c.g, c.b, a}); }
 }
-namespace gps { static void line(float px, float pz, float gx, float gz, std::vector<V3> &out) { line(px, pz, gx, gz, out, -99); } }
+// ---- the way to the pin, worked out once a frame for everybody who draws it: the map, the tab over the map, and the arrows on the ground
+static struct Way { std::vector<V3> p; bool on = false, foot = false, turning = false; float turnD = 0, left = 0; V2 turn = {0, 0}; char road[64] = ""; } way;
+static void wayTick() {
+    way.on = ui::waypoint && !home::active(); if (!way.on) { way.p.clear(); return; } way.foot = P.car < 0 && !P.passenger;
+    if (way.foot) gps::walk(P.x, P.z, ui::wpX, ui::wpZ, way.p); else gps::line(P.x, P.z, ui::wpX, ui::wpZ, way.p);
+    way.left = 0; for (size_t i = 1; i < way.p.size(); i++) way.left += sqrtf((way.p[i].x - way.p[i - 1].x) * (way.p[i].x - way.p[i - 1].x) + (way.p[i].z - way.p[i - 1].z) * (way.p[i].z - way.p[i - 1].z));
+    V2 at; way.turning = gps::corner(way.p, way.turnD, way.turn, at); way.road[0] = 0; if (!way.turning) return;
+    static const float O[5] = {0, 9, -9, 14, -14}; for (float o : O) { const bool ew = fabsf(way.turn.x) > fabsf(way.turn.z); const char *n = city::roadName(at.x + (ew ? 0 : o), at.z + (ew ? o : 0)); if (*n) { snprintf(way.road, sizeof way.road, "%s", n); break; } }   // from the pavement, it's the road you're walking along
+}
+static V3 wayAt(float s, V2 &dir) {   // so far along it, and which way it's going there
+    size_t i = 1; const auto &p = way.p; for (; i < p.size(); i++) { const float dx = p[i].x - p[i - 1].x, dz = p[i].z - p[i - 1].z, l = sqrtf(dx * dx + dz * dz); if (l < 0.05f && i + 1 < p.size()) continue; dir = {dx / std::max(l, 0.05f), dz / std::max(l, 0.05f)}; if (s <= l || i + 1 == p.size()) return {p[i - 1].x + dir.x * std::min(s, l), 0, p[i - 1].z + dir.z * std::min(s, l)}; s -= l; } return p.back();
+}
+bool wayArrows = true; static VtxVec wayGlow;
+static void drawWayGlow() { if (wayGlow.empty()) return; glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE); glDepthMask(GL_FALSE); drawArrays(wayGlow.data(), (int)wayGlow.size()); glDepthMask(GL_TRUE); glDisable(GL_BLEND); }   // after dark they light up: the grade would have them brown
+static void drawWay(float night) {   // chevrons on the ground, flowing the way you ought to go. On foot they lead off from your feet; at the wheel, only round the next corner
+    wayGlow.clear(); if (!wayArrows || !way.on || way.p.size() < 2 || gameState != ST_PLAY) return; static VtxVec v; v.clear(); const float gap = way.foot ? 3.0f : 6.0f, wide = way.foot ? 0.74f : 1.6f, len = way.foot ? 0.66f : 1.5f;
+    float s0 = way.foot ? 2.4f : way.turning ? std::max(8.f, way.turnD - 20) : 1e9f, s1 = way.foot ? 23.f : way.turnD + 26; if (!way.foot && way.turnD > 75) return; s1 = std::min(s1, way.left - 2);
+    for (float s = s0 + fmodf(clock_ * (way.foot ? 2.6f : 9.f), gap); s < s1; s += gap) {
+        V2 d; const V3 c = wayAt(s, d); if (!cull::sphere(c.x, world::height(c.x, c.z), c.z, 3)) continue; const float k = std::min(clampf((s - s0) / gap, 0, 1), clampf((s1 - s) / (way.foot ? 8.f : gap), 0, 1)); if (k <= 0.02f) continue;
+        for (int pass = 0; pass < 2; pass++) {   // two strokes meeting in a point: ink, then paint
+            const float e = pass ? 0 : way.foot ? 0.09f : 0.2f, w = wide + e, l = len, t = (way.foot ? 0.42f : 0.85f); const RGB q = pass ? rgb(255, 122, 34) : hud::INK; const uint8_t a = (uint8_t)((pass ? 245 : 200) * k);
+            auto at = [&](float f, float r) { Vtx o = {}; o.x = c.x + d.x * f + d.z * r; o.z = c.z + d.z * f - d.x * r; o.y = world::height(o.x, o.z) + (pass ? 0.26f : 0.24f); o.r = q.r; o.g = q.g; o.b = q.b; o.a = a; return o; };
+            for (float m : {-1.f, 1.f}) { const Vtx A = at(l / 2 + e * 1.5f, 0), B = at(-l / 2 - e * 0.4f, m * w), C = at(-l / 2 - t - e * 0.9f, m * w), D = at(l / 2 - t - e * 0.7f, 0); const Vtx T[6] = {A, B, C, A, C, D}; v.insert(v.end(), T, T + 6); if (pass && night > 0.12f) for (Vtx g : T) { g.a = (uint8_t)(190 * k * clampf(night * 1.2f, 0, 1)); wayGlow.push_back(g); } }
+        }
+    }
+    if (!v.empty()) drawArrays(v.data(), (int)v.size());
+}
+static void followArrows(Input &in, float dt) {
+    static float t = 0, stuck = 0, sx = 0, sz = 0; static int worst = 0; static float len = 0, go = 0; if (P.car >= 0) return;
+    if (!way.on || way.p.size() < 2) { if (t > 0) { printf("FOOTWAY there %.1f s, %.0f m by the arrows, stood still %.1f s\n", t, len, go); t = 0; } return; }
+    if (t == 0) { len = way.left; stuck = go = 0; worst = 0; sx = P.x; sz = P.z; } t += dt; V2 d; const V3 c = wayAt(3.2f, d); const float dx = c.x - P.x, dz = c.z - P.z, l = std::max(0.1f, sqrtf(dx * dx + dz * dz));
+    in.lx = (-dx * cosf(camYaw) + dz * sinf(camYaw)) / l; in.ly = -(dx * sinf(camYaw) + dz * cosf(camYaw)) / l; if (footWay > 1) in.held |= B_CROSS;
+    stuck += dt; if (stuck > 1) { if (hypotf(P.x - sx, P.z - sz) < 1.2f) { go += stuck; if (worst++ < 6) printf("FOOTWAY held up at %.1f %.1f, %.0f m to go\n", P.x, P.z, way.left); } sx = P.x; sz = P.z; stuck = 0; }
+}
 static void drawRadar() {
     const float hw = MM_W / 2, hh = MM_H / 2, cx = MM_X + hw, cy = SCREEN_H - 18 - hh, R = hh;
-    static float range = 200; { const float want = P.car >= 0 ? 280 + fabsf(carSpeed(cars[P.car])) * 4 : 190; range += (want - range) * clampf(hudDt * 4, 0, 1); }   // closer in on foot: there's more to tell apart
+    const bool afoot = P.car < 0 && !P.passenger; static float range = 200; { float want = afoot ? police::stars() > 0 ? 122.f : ui::waypoint ? 92.f : 110.f : 280 + fabsf(carSpeed(cars[std::max(0, P.car)])) * 4;   // on foot it's close enough in to match up with what you can see
+      if (afoot && ui::waypoint) { const float d = sqrtf((ui::wpX - P.x) * (ui::wpX - P.x) + (ui::wpZ - P.z) * (ui::wpZ - P.z)); if (d > 74 && d < 100) want = std::max(want, std::min(122.f, d * 1.24f)); }   // nearly there: back a bit, so the pin's on it
+      if (P.passenger && P.car < 0) want = 280; range += (want - range) * clampf(hudDt * 4, 0, 1); }
     bool seen = police::stars() > 0 && police::copSees(P.x, P.z, 70);
     RGB rim = seen ? (fmodf(clock_, 0.5f) < 0.25f ? rgb(230, 40, 40) : rgb(40, 80, 240)) : rgb(32, 26, 23);
     static VtxVec B; B.clear();
@@ -1434,14 +1473,11 @@ static void drawRadar() {
     rrPoly(cx, cy, hw + 4.5f, hh + 4.5f, MM_RAD + 4.5f, poly); fillPoly(B, cx, cy, poly, rim, 255);
     rrPoly(cx, cy, hw + 1.5f, hh + 1.5f, MM_RAD + 1.5f, poly); fillPoly(B, cx, cy, poly, hud::INK, 255);
     drawArrays(B.data(), (int)B.size()); B.clear();
-    glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, world::minimap());
+    glEnable(GL_TEXTURE_2D);
     float fx = sinf(camYaw), fz = cosf(camYaw), rx = -cosf(camYaw), rz = sinf(camYaw);
-    auto uvAt = [&](float sx, float sy, Vtx &v) {
-        float wx = P.x + (rx * sx - fx * sy) * range / R, wz = P.z + (rz * sx - fz * sy) * range / R;
-        v.u = wx / world::SIZE; v.v = wz / world::SIZE;
-    };
-    rrPoly(cx, cy, hw, hh, MM_RAD, poly);
-    {
+    rrPoly(cx, cy, hw, hh, MM_RAD, poly); static float nearK = 0; float mx0 = 0, mz0 = 0; const GLuint nearT = world::streetMap(P.x, P.z, range * sqrtf(1 + (hw / hh) * (hw / hh)), afoot || fabsf(P.speed) < 3, mx0, mz0); nearK = nearT ? clampf(nearK + hudDt * 4, 0, 1) : 0;
+    glBindTexture(GL_TEXTURE_2D, world::minimap()); for (int pass = nearK >= 1 ? 1 : 0; pass < (nearK > 0 ? 2 : 1); pass++) {   // the big one, and the one with the buildings on it over the top once that's ready
+        if (pass) { glBindTexture(GL_TEXTURE_2D, nearT); } const uint8_t na = pass ? (uint8_t)(255 * nearK) : 255; auto uvAt = [&](float sx, float sy, Vtx &v) { const float wx = P.x + (rx * sx - fx * sy) * range / R, wz = P.z + (rz * sx - fz * sy) * range / R; v.u = pass ? (wx - mx0) / 512 : wx / world::SIZE; v.v = pass ? (wz - mz0) / 512 : wz / world::SIZE; v.a = na; };
         static VtxVec v; v.clear(); int n = (int)poly.size() / 2;
         for (int i = 0; i < n; i++) { int j = (i + 1) % n;
             Vtx c0 = {cx, cy, 0, 0, 0, 255, 255, 255, 255}; uvAt(0, 0, c0);
@@ -1466,16 +1502,17 @@ static void drawRadar() {
     { float zx, zz, zr, zl; if (police::heatZone(zx, zz, zr, zl)) zoneDisc(zx, zz, zr, rgb(230, 40, 40), (uint8_t)(70 + 30 * sinf(clock_ * 3))); }
     { float zx, zz, zr; if (police::searchArea(zx, zz, zr)) zoneDisc(zx, zz, zr, rgb(255, 60, 40), (uint8_t)(80 + 40 * sinf(clock_ * 5))); }
     if (ui::waypoint) {   // the pink GPS line, along the streets
-        static std::vector<V3> path; gps::line(P.x, P.z, ui::wpX, ui::wpZ, path);
+        const std::vector<V3> &path = way.p; float gone = 0; const float flow = fmodf(clock_ * 26, 26);
         for (int pass = 0; pass < 2; pass++) for (size_t i = 0; i + 1 < path.size(); i++) {
             float x0, y0, x1, y1; toMap(path[i].x, path[i].z, x0, y0); toMap(path[i + 1].x, path[i + 1].z, x1, y1);
             float dx = x1 - x0, dy = y1 - y0, t0 = 0, t1 = 1, lx = hw - 4, ly = hh - 4; bool ok = true;   // clip to the map
             auto clip = [&](float p, float q) { if (fabsf(p) < 1e-5f) { if (q < 0) ok = false; return; } float r = q / p; if (p < 0) t0 = std::max(t0, r); else t1 = std::min(t1, r); };
             clip(-dx, x0 + lx); clip(dx, lx - x0); clip(-dy, y0 + ly); clip(dy, ly - y0); if (!ok || t0 >= t1) continue;
             float ax = x0 + dx * t0, ay = y0 + dy * t0, bx = x0 + dx * t1, by = y0 + dy * t1, l = sqrtf((bx - ax) * (bx - ax) + (by - ay) * (by - ay)); if (l < 0.5f) continue;
-            float w = pass ? 2.6f : 4.6f, nx = -(by - ay) / l * w, ny = (bx - ax) / l * w; RGB c = pass ? hud::ORANGE : rgb(255, 255, 255);
+            float w = pass ? 3.4f : 5.4f, nx = -(by - ay) / l * w, ny = (bx - ax) / l * w; RGB c = pass ? hud::ORANGE : hud::INK;
             hud::bQuad(B, cx + ax + nx, cy + ay + ny, cx + bx + nx, cy + by + ny, cx + bx - nx, cy + by - ny, cx + ax - nx, cy + ay - ny, c, 255);
-            hud::bCircle(B, cx + bx, cy + by, w, c, 255, 10);
+            hud::bCircle(B, cx + bx, cy + by, w, c, 255, 10); if (!pass) continue;
+            const float ux = (bx - ax) / l, uy = (by - ay) / l; for (float s = fmodf(flow - gone + 26 * 99, 26); s < l; s += 26) { const float qx = cx + ax + ux * s, qy = cy + ay + uy * s; for (float m : {-1.f, 1.f}) hud::bQuad(B, qx + ux * 2.6f, qy + uy * 2.6f, qx - ux * 1.4f - uy * m * 3.2f, qy - uy * 1.4f + ux * m * 3.2f, qx - ux * 3.4f - uy * m * 3.2f, qy - uy * 3.4f + ux * m * 3.2f, qx + ux * 0.6f, qy + uy * 0.6f, rgb(255, 255, 255), 255); } gone = fmodf(gone + l, 26);   // which way along it, moving
         }
     }
     if (!B.empty()) { drawArrays(B.data(), (int)B.size()); B.clear(); }
@@ -1483,9 +1520,6 @@ static void drawRadar() {
     float dx = sinf(P.h), dz = cosf(P.h);
     float sx = dx * rx + dz * rz, sy = -(dx * fx + dz * fz);
     float px = -sy, py = sx;
-    Vtx t[3] = {{cx + sx * 7.6f, cy + sy * 7.6f, 0, 0, 0, 255, 255, 255, 255},
-                {cx - sx * 5 + px * 5, cy - sy * 5 + py * 5, 0, 0, 0, 255, 255, 255, 255},
-                {cx - sx * 5 - px * 5, cy - sy * 5 - py * 5, 0, 0, 0, 255, 255, 255, 255}};
     // blips
     struct Bl { float x, y, ux, uy, d; RGB c; const char *ch; int pri; bool edge; }; static std::vector<Bl> bl; bl.clear();   // gathered first, then drawn with what matters most on top
     auto put = [&](float wx, float wz, RGB c, const char *ch, bool clampEdge, int pri) {
@@ -1512,14 +1546,17 @@ static void drawRadar() {
     std::stable_sort(bl.begin(), bl.end(), [](const Bl &a, const Bl &b) { return a.pri != b.pri ? a.pri < b.pri : a.d > b.d; });
     if (!B.empty()) drawArrays(B.data(), (int)B.size()); B.clear(); static VtxVec IV; const char *lt[4]; float lx_[4], ly_[4]; int nl = 0;   // discs and pictures share a texture: the whole lot is one draw, in order
     for (size_t i = 0; i < bl.size(); i++) {   // each on top of the last
-        const Bl &q = bl[i];
-        if (q.edge) { const float ux = q.ux, uy = q.uy; hud::bQuad(B, q.x + ux * 16, q.y + uy * 16, q.x + ux * 4 - uy * 9, q.y + uy * 4 + ux * 9, q.x, q.y, q.x + ux * 4 + uy * 9, q.y + uy * 4 - ux * 9, hud::INK, 255); hud::bQuad(B, q.x + ux * 12.5f, q.y + uy * 12.5f, q.x + ux * 4 - uy * 6, q.y + uy * 4 + ux * 6, q.x, q.y, q.x + ux * 4 + uy * 6, q.y + uy * 4 - ux * 6, q.c, 255); }
-        const float sz = lerpf(1, 0.76f, clampf((range - 230) / 190, 0, 1)), r = q.pri >= 4 ? 9.5f : q.pri == 0 ? 7.5f * sz : 9.5f * sz; /* pulled out at speed, they shrink with the streets */ if (!q.edge) hud::bCircle(B, q.x + 1.5f, q.y + 2, r, rgb(0, 0, 0), 110, 14); hud::bCircle(B, q.x, q.y, r, hud::INK, 255, 16); hud::bCircle(B, q.x, q.y, r - 1.7f, q.c, 255, 16);
+        const Bl &q = bl[i]; const bool pin = q.pri == 6, quiet = ui::waypoint && q.edge && q.pri != 4 && !pin; const float gs = pin ? 1.24f : quiet ? 0.68f : 1;   // with somewhere to be, the pin's the big one and whatever else is off the edge keeps its voice down
+        if (pin) { const float pu = fmodf(clock_, 1.1f) / 1.1f, pr = 11.8f + 9 * pu; for (int k = 0; k < 18; k++) { const float a = k * PI / 9, b = (k + 1) * PI / 9; hud::bQuad(B, q.x + cosf(a) * pr, q.y + sinf(a) * pr, q.x + cosf(b) * pr, q.y + sinf(b) * pr, q.x + cosf(b) * (pr - 2.4f), q.y + sinf(b) * (pr - 2.4f), q.x + cosf(a) * (pr - 2.4f), q.y + sinf(a) * (pr - 2.4f), hud::ORANGE, (uint8_t)(230 * (1 - pu))); } }
+        if (q.edge && !quiet) { const float ux = q.ux, uy = q.uy; hud::bQuad(B, q.x + ux * 16, q.y + uy * 16, q.x + ux * 4 - uy * 9, q.y + uy * 4 + ux * 9, q.x, q.y, q.x + ux * 4 + uy * 9, q.y + uy * 4 - ux * 9, hud::INK, 255); hud::bQuad(B, q.x + ux * 12.5f, q.y + uy * 12.5f, q.x + ux * 4 - uy * 6, q.y + uy * 4 + ux * 6, q.x, q.y, q.x + ux * 4 + uy * 6, q.y + uy * 4 - ux * 6, q.c, 255); }
+        const float sz = lerpf(1, 0.76f, clampf((range - 230) / 190, 0, 1)), r = (q.pri >= 4 ? 9.5f : q.pri == 0 ? 7.5f * sz : 9.5f * sz) * gs; /* pulled out at speed, they shrink with the streets */ if (!q.edge) hud::bCircle(B, q.x + 1.5f, q.y + 2, r, rgb(0, 0, 0), 110, 14); hud::bCircle(B, q.x, q.y, r, pin ? rgb(255, 255, 255) : hud::INK, 255, 16); if (pin) hud::bCircle(B, q.x, q.y, r - 1.4f, hud::INK, 255, 16); hud::bCircle(B, q.x, q.y, r - (pin ? 2.8f : 1.7f), quiet ? mix(q.c, hud::INK, 0.25f) : q.c, 255, 16);
         const int ic = miOf(q.ch); if (ic >= 0) miSolid(B, 0), IV.insert(IV.end(), B.begin(), B.end()), B.clear(), miAdd(IV, ic, q.x, q.y, floorf(r * 1.48f + 0.5f), miInk(q.c), 255); else { miSolid(B, 0); IV.insert(IV.end(), B.begin(), B.end()); B.clear(); if (q.ch && nl < 4) { lt[nl] = q.ch; lx_[nl] = q.x; ly_[nl++] = q.y; } }
     }
     miDraw(IV); for (int i = 0; i < nl; i++) text2D(lx_[i] - textWidth(lt[i], 1.35f) / 2 + 0.5f, ly_[i] - 4.8f, lt[i], 1.35f, hud::INK, 255, 0, false);
-    hud::bCircle(B, cx, cy, 10.5f, rgb(255, 255, 255), 255, 16); hud::bCircle(B, cx, cy, 9.2f, rgb(14, 12, 20), 255, 16);
-    B.insert(B.end(), t, t + 3);
+    {   // you: a big arrowhead, and a fan of light out in front of it the way you're facing
+        const float a0 = atan2f(sy, sx); for (int i = 0; i < 6; i++) { const float a = a0 + (i / 6.f - 0.5f) * 1.25f, b = a0 + ((i + 1) / 6.f - 0.5f) * 1.25f; const RGB q = rgb(40, 120, 235); B.push_back({cx, cy, 0, 0, 0, q.r, q.g, q.b, 185}); B.push_back({cx + cosf(a) * 40, cy + sinf(a) * 40, 0, 0, 0, q.r, q.g, q.b, 0}); B.push_back({cx + cosf(b) * 40, cy + sinf(b) * 40, 0, 0, 0, q.r, q.g, q.b, 0}); }
+        for (int pass = 0; pass < 2; pass++) { const float f = pass ? 11.5f : 16, b = pass ? 7.5f : 11, w = pass ? 8 : 12, n = pass ? 3.5f : 5.5f; const RGB q = pass ? rgb(255, 255, 255) : hud::INK; hud::bQuad(B, cx + sx * f, cy + sy * f, cx - sx * b + px * w, cy - sy * b + py * w, cx - sx * n, cy - sy * n, cx - sx * b - px * w, cy - sy * b - py * w, q, 255); }
+    }
     // north: a white tab riding the frame (red N is Neato)
     float nx = -rz, ny = fz;   // world north (-z) on the map
     float nk = std::min(fabsf(nx) > 1e-3f ? (hw + 5) / fabsf(nx) : 1e9f, fabsf(ny) > 1e-3f ? (hh + 5) / fabsf(ny) : 1e9f);
@@ -1528,13 +1565,13 @@ static void drawRadar() {
     hud::bCircle(B, mx, my, 9, rgb(250, 246, 234), 255, 16);
     drawArrays(B.data(), (int)B.size()); B.clear();
     text2D(mx - 4, my - 5, "N", 1.6f, hud::INK, 255, 0, false);
-    if (ui::waypoint) {   // live distance to the pin, on a pink tab above the map
-        float d = sqrtf((ui::wpX - P.x) * (ui::wpX - P.x) + (ui::wpZ - P.z) * (ui::wpZ - P.z));
-        char b[24]; if (d < 1000) snprintf(b, sizeof b, "%d M", (int)(d / 10) * 10); else snprintf(b, sizeof b, "%.1f KM", d / 1000);
-        float w = textWidth(b, 1.9f) + 26, x = MM_X + 6, y = cy - hh - 34;
-        hud::panel2D(x, y, w, 22, 5, rgb(35, 29, 25), 235);
-        rect2D(x + 6, y + 6, 8, 10, hud::ORANGE);
-        text2D(x + 18, y + 4, b, 1.9f, rgb(255, 255, 255), 255, 0, false);
+    if (way.on) {   // over the map: which way at the next corner, how far off that is and what the road's called; and how far there is to go
+        auto far_ = [](float d, char *b, int n) { if (d < 100) snprintf(b, n, "%d M", (int)(d / 5 + 0.5f) * 5); else if (d < 1000) snprintf(b, n, "%d M", (int)(d / 10) * 10); else snprintf(b, n, "%.1f KM", d / 1000); };
+        const float x = MM_X - 7, y = cy - hh - 51, w = MM_W + 14, h = 32; hud::panel2D(x, y, w, h, 6, rgb(35, 29, 25), 240); rect2D(x + 3, y + 3, 30, h - 6, hud::ORANGE);
+        V2 d = {0, 1}; if (way.turning) d = way.turn; else wayAt(3, d); const float ax = d.x * rx + d.z * rz, ay = -(d.x * fx + d.z * fz), ox = x + 18, oy = y + h / 2;   // the way it'll look on the screen, not left and right
+        for (int pass = 0; pass < 2; pass++) { const float e = pass ? 0 : 1.8f, t = 2.6f + e; const RGB q = pass ? rgb(255, 255, 255) : hud::INK; auto P2 = [&](float f, float r, float &X, float &Y) { X = ox + ax * f - ay * r; Y = oy + ay * f + ax * r; }; float a, b, c, d2, e2, f2, g, h2; P2(-9 - e, -t, a, b); P2(-9 - e, t, c, d2); P2(3, t, e2, f2); P2(3, -t, g, h2); hud::bQuad(B, a, b, c, d2, e2, f2, g, h2, q, 255); P2(11 + e * 1.6f, 0, a, b); P2(0 - e, 8 + e * 1.3f, c, d2); P2(0 - e, 0, e2, f2); P2(0 - e, -8 - e * 1.3f, g, h2); hud::bQuad(B, a, b, c, d2, e2, f2, g, h2, q, 255); }
+        drawArrays(B.data(), (int)B.size()); B.clear(); char b[24], total[24]; far_(way.left, total, sizeof total); const float tw = textWidth(total, 1.6f); text2D(x + w - 9 - tw, y + 5, total, 1.6f, rgb(255, 214, 170), 255, 0, false);
+        if (way.turning) far_(way.turnD, b, sizeof b); else snprintf(b, sizeof b, "STRAIGHT ON"); text2D(x + 40, y + 4, b, 1.9f, rgb(255, 255, 255), 255, 0, false); const char *n = way.turning && way.road[0] ? way.road : way.turning ? "THEN THAT WAY" : "NO MORE TURNS"; text2D(x + 40, y + 20, n, std::min(1.35f, 1.35f * (w - 48) / textWidth(n, 1.35f)), rgb(222, 203, 176), 255, 0, false);
     }
 }
 void star2D(float cx, float cy, float r, RGB c, uint8_t a) {
@@ -1762,7 +1799,7 @@ static void drawHUD(float dt) {
         if (!story::titled()) hud::drawDistrict(popup, districtT, SCREEN_W, std::min(SCREEN_H - prUp, texts::showing() ? texts::top() + 4 : 1e9f));
         districtT -= dt;
     }
-    hud::drawPopups(dt, ui::waypoint ? 336 : 362, 18, true); ledger::card(dt);
+    hud::drawPopups(dt, ui::waypoint ? 318 : 362, 18, true); ledger::card(dt);
     if (popupT > 0) popupT -= dt;
     HP(5);
     jobs::drawHUD();
@@ -1813,7 +1850,7 @@ int main() {
     rob::init();
     crew::init();
     double tb5 = plat_time(); boot::step(0.40f);
-    act::init(); world::minimap();   // and the map, now it's settled where the alleys are
+    act::init(); world::minimap(); gps::warm();   // and the map, now it's settled where the alleys are
     double tb6 = plat_time(); boot::step(0.46f); bool loaded = false;
     int slot = prop::newest(); const bool titled = !getenv("SF_SCRIPT") || getenv("SF_TITLE"); if (const char *fs = getenv("SF_SLOT")) slot = atoi(fs);   // test: that one
     auto wake = [&](int h, bool pop) { auto &q = prop::houses[h]; P.x = q.x; P.z = q.z + 1.2f; P.y = world::height(P.x, P.z); camX = P.x; camZ = P.z; camY = P.y; world::stream(P.x, P.z, true); if (pop) showPopup(loaded ? "WELCOME BACK" : "WELCOME TO SAN FERRO"); };
@@ -1895,7 +1932,7 @@ int main() {
             if ((int)home::active() != wHome) { wHome = home::active(); plat_log("[%.1f] safehouse %d", now - tb0, wHome); }
         }
         if (in.debug[0]) debugCmd(in.debug);
-        if (aimX != 0 || aimY != 0) { in.rx = aimX; in.ry = aimY; }
+        if (aimX != 0 || aimY != 0) { in.rx = aimX; in.ry = aimY; } if (footWay) followArrows(in, 1 / 30.f);
         guide::watch();
         if (home::active()) {   // inside a safehouse: its own little scene; the city waits
             if (ui::active()) ui::update(in); else if (act::modal()) act::updateModal(in, dt); else { home::update(in, dt); story::homeTick(dt); }
@@ -1988,7 +2025,7 @@ int main() {
             cull::off(); hudClear = true; ledger::update(); ui::draw(); act::drawModal(); if (getenv("SF_PERF")) { glFinish(); perfR += plat_time() - tRender0; perfD += perfDraws; perfT += perfTris; if (++perfN == 150) { printf("PERF full-screen %.2fms draws %ld tris %ld\n", perfR / perfN * 1000, perfD / perfN, perfT / perfN); perfU = perfR = perfMax = 0; perfD = perfT = 0; perfN = 0; } }
             plat_swap(); continue;
         }
-        static const bool gprof = getenv("SF_GPROF") != nullptr; static double gph[12]; static int gpn = 0; double gpt = tRender0;
+        wayTick(); static const bool gprof = getenv("SF_GPROF") != nullptr; static double gph[12]; static int gpn = 0; double gpt = tRender0;
         auto GP = [&](int i) { if (!gprof) return; glFinish(); double t = plat_time(); gph[i] += t - gpt; gpt = t; };
         V3 eye; M4 view = viewMatrix(eye);
         setup3D(view);
@@ -2008,13 +2045,15 @@ int main() {
         }
         peds::drawShadows();
         endBatch(); world::shadowMark(-1); beginBatch();
-        gas::draw(); fx::drawSkids(); fx::drawScorches();
+        gas::draw(); fx::drawSkids(); fx::drawScorches(); drawWay(night);
         endBatch();
         glDepthMask(GL_TRUE); glDisable(GL_BLEND);
         GP(1);
         for (auto &c : cars) { float dx = c.x - camX, dz = c.z - camZ; if (dx * dx + dz * dz < 260 * 260 && cull::sphere(c.x, c.y + 1, c.z, 6.5f)) drawCar(c); }
         drawWheels();
-        s_xrayEye = eye; drawPlayer(true);   // see-through silhouette first: tested against the city only, never against her own body
+        s_xrayEye = eye; { static const bool hid = getenv("SF_HID") != 0; if (hid && P.car < 0 && footWay) {   // test harness: how often is there a building between you and yourself?
+            static int n = 0, h = 0, run = 0, worst = 0; static float wx = 0, wz = 0; bool b = false; for (float t = 0.5f; t < 0.995f && !b; t += t > 0.9f ? 0.006f : 0.02f) b = world::blocksShot(lerpf(eye.x, P.x, t), lerpf(eye.z, P.z, t), lerpf(eye.y, P.y + 1.3f, t)); n++; h += b; run = b ? run + 1 : 0; if (run > worst) { worst = run; wx = P.x; wz = P.z; } if (n % 300 == 0) printf("HID %d of %d frames, longest %.1f s to %.1f %.1f pitch %.2f\n", h, n, worst / 30.f, wx, wz, look::pitch()); } }
+        drawPlayer(true);   // see-through silhouette first: tested against the city only, never against her own body
         peds::draw();        // people come after it: standing behind somebody isn't being behind a building
         econ::drawWorld(clock_);
         prop::drawWorld(clock_);
@@ -2054,7 +2093,7 @@ int main() {
         RGB amb = ambient();
         amb = weather::grade(amb); weather::afterGrade();
         if (weather::drawGrade(view, minutes / 60.f)) setup3D(view);   // sun, shade, gradient + vignette multiply
-        castLights(night); world::drawNight(night);
+        castLights(night); world::drawNight(night); drawWayGlow();
         drawCarLights(night);
         GP(5);
         {
@@ -2085,6 +2124,12 @@ int main() {
         if (gprof && gpn == 149) { const char *hn[10] = {"edges","weapon+bags","radar","vitals","wanted","clock+money+popups","jobs/act/rob","rest","crewhud","ui"}; printf("HPROF"); for (int i = 0; i < 10; i++) { printf(" %s %.2f", hn[i], hph[i] / 150 * 1000); hph[i] = 0; } printf("\n"); }
         if (gprof && ++gpn == 150) { const char *nm[9] = {"world","shadows","peds+props","cars+player","weather","grade+night","fx","haze","hud"}; printf("GPROF"); for (int i = 0; i < 9; i++) { printf(" %s %.2f", nm[i], gph[i] / gpn * 1000); gph[i] = 0; } printf("\n"); gpn = 0; }
 #ifndef __vita__
+        {   // test harness: things that ought never to be so, if they go on for two seconds
+            static const bool chk = getenv("SF_CHECK") != 0; static int n[8]; static const char *W[8] = {"in a wall", "in the water", "off the ground", "health", "money", "car in a wall", "car off the map", "nobody home"}; if (chk && gameState == ST_PLAY && !menu) {
+                const bool foot = P.car < 0 && !P.passenger && !act::riding(); const Car *c = P.car >= 0 ? &cars[P.car] : 0; const float g = world::height(P.x, P.z);
+                const bool bad[8] = {foot && world::blocksShot(P.x, P.z, P.y + 1.f), foot && world::isWater(P.x, P.z), foot && fabsf(P.y - g) > 3.5f, P.health > jobs::maxHealth() + 0.5f || !(P.health > -1e6f), money < 0 || wallet::bank < 0, c && world::blocksShot(c->x, c->z, c->y + 1.f), c && (c->x < 5 || c->z < 5 || c->x > world::SIZE - 5 || c->z > world::SIZE - 5 || fabsf(c->y - world::height(c->x, c->z)) > 40), false};
+                for (int i = 0; i < 8; i++) { n[i] = bad[i] ? n[i] + 1 : 0; if (n[i] == 60) printf("CHECK %s at %.1f %.1f %.1f (ground %.1f) car %d health %.0f money %d bank %d\n", W[i], P.x, P.y, P.z, g, c ? c->type : -1, P.health, money, wallet::bank); }
+            } }
         { static const bool fl = getenv("SF_FRAMELOG") != 0; if (fl) { static double was = 0; static int n = 0; timespec q; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &q); const double now_ = q.tv_sec + q.tv_nsec * 1e-9; if (++n % 30 == 0) { if (was > 0) printf("FRAME %d %.3f pos %.0f %.0f cars %d stars %d gps %d\n", n, (now_ - was) / 30 * 1000, P.x, P.z, (int)cars.size(), police::stars(), gpsRuns); was = now_; } } }
 #endif
         {   // test harness: how even the frames are

@@ -3,8 +3,10 @@
 #include "game.h"
 #include "world.h"
 #include "citymap.h"
+#include "gps.h"
 #include <vector>
 #include <math.h>
+#include <string.h>
 #include <algorithm>
 int gpsRuns = 0;   // test harness: how often the whole city's been searched
 namespace gps {
@@ -82,4 +84,63 @@ void line(float px, float pz, float gx, float gz, std::vector<V3> &out, float h)
     }
     out.push_back({gx, 0, gz});
 }
+// ---------------------------------------------------------------- on foot
+// Pavements, crossings, alleys and straight over the grass, not down the middle of the road. The next hundred-odd metres are worked out on a 4 m grid, a bit each frame; past that it's
+// the roads' way. It's kept until you wander off it, move the pin or get near the end of the piece that's been worked out.
+namespace {
+enum { WN = 72 }; const float WC = 4;
+struct Walk { bool busy = false, all = false; float ox, oz, tx, tz, sx, sz; int best, start, seen; } W;
+uint8_t st[WN * WN]; float gg[WN * WN], cost_[WN * WN]; short from_[WN * WN]; std::vector<std::pair<float, int>> heap_;
+std::vector<V2> way_; bool wayAll = false; float wayX = 1e9f, wayZ = 0; int retry = 0;
+float X(int i) { return W.ox + (i % WN + 0.5f) * WC; } float Z(int i) { return W.oz + (i / WN + 0.5f) * WC; } float H(int i) { const float dx = fabsf(X(i) - W.tx), dz = fabsf(Z(i) - W.tz); return std::max(dx, dz) + 0.414f * std::min(dx, dz); }
+void begin(float px, float pz, float tx, float tz, bool all) {
+    const float d = sqrtf((tx - px) * (tx - px) + (tz - pz) * (tz - pz)), lim = WN * WC * 0.42f; if (d > lim) { tx = px + (tx - px) / d * lim; tz = pz + (tz - pz) / d * lim; all = false; }
+    W.ox = floorf(((px + tx) / 2 - WN * WC / 2) / WC) * WC; W.oz = floorf(((pz + tz) / 2 - WN * WC / 2) / WC) * WC; W.tx = tx; W.tz = tz; W.sx = px; W.sz = pz; W.all = all; W.busy = true; W.seen = 0; memset(st, 0, sizeof st); heap_.clear();
+    const int s = std::min(WN - 1, std::max(0, (int)((pz - W.oz) / WC))) * WN + std::min(WN - 1, std::max(0, (int)((px - W.ox) / WC))); gg[s] = 0; from_[s] = -1; st[s] = 1; cost_[s] = 1; W.best = W.start = s; heap_.push_back({-H(s), s});
+}
+float along(V2 a, V2 b) {   // what a straight line costs. Less than nothing: it can't be walked
+    const float d = sqrtf((b.x - a.x) * (b.x - a.x) + (b.z - a.z) * (b.z - a.z)); const int n = (int)(d / 1.1f) + 1; float t = 0; for (int i = 0; i < n; i++) { const float u = (i + 0.5f) / n, k = world::footing(a.x + (b.x - a.x) * u, a.z + (b.z - a.z) * u); if (k <= 0) return -1; t += k; } return t / n * d;
+}
+bool work(int budget) {   // true: it's finished
+    while (budget-- > 0 && !heap_.empty() && W.seen++ < 3200) {
+        std::pop_heap(heap_.begin(), heap_.end()); const int c = heap_.back().second; heap_.pop_back(); if (st[c] == 2) continue; st[c] = 2; if (H(c) < H(W.best)) W.best = c; if (H(c) < WC) { heap_.clear(); break; }
+        const int cx = c % WN, cz = c / WN; static const int DX[8] = {1, -1, 0, 0, 1, 1, -1, -1}, DZ[8] = {0, 0, 1, -1, 1, -1, 1, -1};
+        for (int k = 0; k < 8; k++) {
+            const int nx = cx + DX[k], nz = cz + DZ[k]; if (nx < 0 || nz < 0 || nx >= WN || nz >= WN) continue; const int n = nz * WN + nx; if (st[n] >= 2) continue;
+            if (st[n] == 0) { cost_[n] = world::footing(X(n), Z(n)); if (cost_[n] <= 0) { st[n] = 3; continue; } } if (k > 3 && (st[cz * WN + nx] == 3 || st[nz * WN + cx] == 3)) continue;
+            if (st[n] == 1 && gg[c] + WC * 1.0f >= gg[n]) continue; const float mid = world::footing((X(c) + X(n)) / 2, (Z(c) + Z(n)) / 2); if (mid <= 0) continue; const float g = gg[c] + (k > 3 ? 1.414f : 1.f) * WC * (cost_[c] + cost_[n] + mid * 2) / 4; if (st[n] == 1 && g >= gg[n]) continue; gg[n] = g; from_[n] = (short)c; st[n] = 1; heap_.push_back({-(g + H(n)), n}); std::push_heap(heap_.begin(), heap_.end());
+        }
+    }
+    if (!heap_.empty() && W.seen < 3200) return false;
+    std::vector<V2> raw; for (int c = W.best; c >= 0; c = from_[c]) raw.push_back({X(c), Z(c)}); std::reverse(raw.begin(), raw.end()); raw[0] = {W.sx, W.sz}; W.all = W.all && H(W.best) < 34; if (W.all) raw.push_back({W.tx, W.tz});
+    way_.clear(); way_.push_back(raw[0]); size_t i = 0;   // the grid only knows eight directions: pull the string tight wherever that's no worse underfoot
+    while (i + 1 < raw.size()) { size_t j = i + 1; float leg = 0; { const float a = along(raw[i], raw[j]); leg = a < 0 ? 8 : a; } while (j + 1 < raw.size()) { const float a = along(raw[j], raw[j + 1]), l = along(raw[i], raw[j + 1]); if (a < 0 || l < 0 || l > leg + a + 0.8f) break; leg += a; j++; } way_.push_back(raw[j]); i = j; }
+    wayAll = W.all; W.busy = false; return true;
+}
+}
+void walk(float px, float pz, float gx, float gz, std::vector<V3> &out) {
+    static std::vector<V3> road; const bool moved = fabsf(gx - wayX) + fabsf(gz - wayZ) > 3; if (moved) { wayX = gx; wayZ = gz; way_.clear(); W.busy = false; retry = 0; }
+    float off = 1e9f, left = 0; size_t at = 0; V2 on = {px, pz}; for (size_t i = 0; i + 1 < way_.size(); i++) { const V2 a = way_[i], b = way_[i + 1]; const float dx = b.x - a.x, dz = b.z - a.z, u = clampf(((px - a.x) * dx + (pz - a.z) * dz) / (dx * dx + dz * dz + 1e-3f), 0, 1), ex = a.x + dx * u - px, ez = a.z + dz * u - pz, d = sqrtf(ex * ex + ez * ez); if (d < off - 0.5f) { off = d; at = i; on = {a.x + dx * u, a.z + dz * u}; } }
+    if (!way_.empty()) { V2 l = on; for (size_t i = at + 1; i < way_.size(); i++) { left += sqrtf((way_[i].x - l.x) * (way_[i].x - l.x) + (way_[i].z - l.z) * (way_[i].z - l.z)); l = way_[i]; } }
+    if (retry > 0) retry--;
+    if (!W.busy && retry <= 0 && (way_.empty() || off > 5.5f || (!wayAll && left < 50))) {
+        line(px, pz, gx, gz, road); float s = 0; V2 t = {gx, gz}; bool all = true; for (size_t i = 0; i + 1 < road.size(); i++) { const float dx = road[i + 1].x - road[i].x, dz = road[i + 1].z - road[i].z, l = sqrtf(dx * dx + dz * dz); if (s + l > 115 && sqrtf((gx - px) * (gx - px) + (gz - pz) * (gz - pz)) > 100) { const float u = (115 - s) / l; t = {road[i].x + dx * u, road[i].z + dz * u}; all = false; break; } s += l; }
+        begin(px, pz, t.x, t.z, all); retry = 45;
+    }
+    if (W.busy && work(60)) { at = 0; off = 0; }
+    out.clear(); out.push_back({px, 0, pz}); if (way_.empty()) { line(px, pz, gx, gz, out); return; }
+    if (off > 0.8f && off < 20 && at + 1 < way_.size()) {   // a step or two to the side of it: get back on it, don't cut across to the next corner
+        float s = 1.5f + off * 0.8f; V2 q = on; for (size_t i = at + 1; i < way_.size(); i++) { const float dx = way_[i].x - q.x, dz = way_[i].z - q.z, l = sqrtf(dx * dx + dz * dz); if (l >= s) { out.push_back({q.x + dx / l * s, 0, q.z + dz / l * s}); break; } s -= l; q = way_[i]; at = i; }
+    }
+    for (size_t i = at + 1; i < way_.size(); i++) { const V3 &l = out.back(); if ((way_[i].x - l.x) * (way_[i].x - l.x) + (way_[i].z - l.z) * (way_[i].z - l.z) > 1) out.push_back({way_[i].x, 0, way_[i].z}); }
+    if (!wayAll) { const V2 e = way_.back(); line(e.x, e.z, gx, gz, road); for (size_t i = 1; i < road.size(); i++) out.push_back(road[i]); }
+}
+// the next proper corner: how far off it is and which way you'll be going after it. False: there isn't one before you get there
+bool corner(const std::vector<V3> &p, float &dist, V2 &turn, V2 &where) {
+    if (p.size() < 3) return false; std::vector<float> s(p.size(), 0.f); for (size_t i = 1; i < p.size(); i++) s[i] = s[i - 1] + sqrtf((p[i].x - p[i - 1].x) * (p[i].x - p[i - 1].x) + (p[i].z - p[i - 1].z) * (p[i].z - p[i - 1].z));
+    auto P = [&](float q) -> V2 { q = clampf(q, 0, s.back()); size_t i = 1; while (i + 1 < p.size() && s[i] < q) i++; const float u = (q - s[i - 1]) / std::max(1e-3f, s[i] - s[i - 1]); return {p[i - 1].x + (p[i].x - p[i - 1].x) * u, p[i - 1].z + (p[i].z - p[i - 1].z) * u}; };
+    for (size_t i = 1; i + 1 < p.size() && s[i] < 600; i++) { if (s[i] < 2.5f) continue; const V2 a = P(s[i] - 16), b = {p[i].x, p[i].z}, c = P(s[i] + 16); const float ux = b.x - a.x, uz = b.z - a.z, vx = c.x - b.x, vz = c.z - b.z, m = sqrtf((ux * ux + uz * uz) * (vx * vx + vz * vz)); if (m < 1 || (ux * vx + uz * vz) > 0.72f * m) continue; const float l = sqrtf(vx * vx + vz * vz); dist = s[i]; turn = {vx / l, vz / l}; where = c; return true; }
+    return false;
+}
+void warm() { if (pt.empty()) build(); }   // while the bar's filling, not the first time you drop a pin
 }

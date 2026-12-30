@@ -11,7 +11,7 @@ using act::dist; using act::rnd;
 enum { E_NONE, E_PURSE, E_RACE, E_ROBBERS, E_HOTCAR, E_RIDE, NE };
 enum { JT_EVENT = 9 };
 static int ev = E_NONE, phase = 0, done = 0, last = 0, stake = 0, type = 0; static char want[20]; static float t = 0, timer = 0, x = 0, z = 0, bx = 0, bz = 0, near_ = 0, cool = 60, shoot = 0; static uint32_t car = 0, look = 0; static std::vector<uint32_t> heavies;
-static char line[80] = ""; static bool gps = false, autoOn = true;
+static char line[80] = ""; static bool gps = false, autoOn = true; static float far0 = 0, close_ = 0;   // how far off it began, and the nearest you ever got
 bool active() { return ev != E_NONE; }
 
 static bool pavement(float r0, float r1, float &ox, float &oz) {
@@ -33,7 +33,8 @@ static void finish(const char *why) {
     if (why) showPopup(why); last = ev; ev = E_NONE; car = 0; cool = 45 + rnd() * 35;
 }
 static void win(int cash, const char *what) { char b[72]; wallet::earn(cash); snprintf(b, sizeof b, "%s +$%d", what, cash); done++; finish(b); if (P.car < 0) playerEmote(EM_CHEER); }
-static void begin(int e, const char *shout) { ev = e; phase = 0; t = 0; near_ = 0; showPopup(shout); audio::ui(1); plat_log("event %d: %s", e, shout); }
+static void seen(float d) { if (far0 <= 0) far0 = close_ = d; close_ = std::min(close_, d); } static const char *ifCared(const char *why) { return far0 > 0 && close_ < far0 * 0.62f ? why : 0; }   // you only hear about it going wrong if you were after it
+static void begin(int e, const char *shout) { far0 = close_ = 0; ev = e; phase = 0; t = 0; near_ = 0; showPopup(shout); audio::ui(1); plat_log("event %d: %s", e, shout); }
 
 static Ped *thief() { for (auto &p : peds::list) if (p.ev == 1) return &p; return 0; }
 static bool start(int e) {
@@ -81,10 +82,10 @@ void update(float dt, bool busy) {
     case E_PURSE: {
         Ped *p = thief();
         if (phase == 0) {
-            if (!p) { finish("THE THIEF GOT AWAY"); break; }
+            if (!p) { finish(ifCared("THE THIEF GOT AWAY")); break; } seen(dist(p->x, p->z, P.x, P.z));
             x = p->x; z = p->z; snprintf(line, sizeof line, "CATCH THE THIEF");
             if (p->state == PED_DOWN || p->state == PED_DEAD || p->state == PED_HANDSUP) { phase = 1; timer = 45; p->ev = 0; showPopup("HE DROPPED THE PURSE"); break; }
-            if (dist(x, z, P.x, P.z) > 105 || timer <= 0) finish("THE THIEF GOT AWAY");
+            if (dist(x, z, P.x, P.z) > 105 || timer <= 0) finish(ifCared("THE THIEF GOT AWAY"));
         } else if (phase == 1) {
             snprintf(line, sizeof line, "GRAB THE PURSE"); if (P.car < 0 && dist(x, z, P.x, P.z) < 2.4f) { phase = 2; timer = 60; audio::pickup(); bodyClip(P, "Pickup"); stake = 80 + rand() % 200; showPopup("TAKE IT BACK TO HER... OR DON'T"); } else if (timer <= 0) finish("SOMEONE ELSE PICKED IT UP");
         } else {
@@ -96,7 +97,7 @@ void update(float dt, bool busy) {
         if (!c) { finish("THE RACER LOST INTEREST"); break; }
         float d = dist(c->x, c->z, P.x, P.z);
         if (phase == 0) {
-            snprintf(line, sizeof line, "PULL ALONGSIDE TO RACE FOR $%d", stake); if (timer <= 0 || d > 260) { finish("THE RACER DROVE OFF"); break; }
+            snprintf(line, sizeof line, "PULL ALONGSIDE TO RACE FOR $%d", stake); if (timer <= 0 || d > 260) { finish(near_ > 0 ? "THE RACER DROVE OFF" : 0); break; }
             near_ = me && !P.passenger && d < 13 ? near_ + dt : std::max(0.f, near_ - dt);
             if (near_ > 1.1f) { if (wallet::total() < stake) { finish("\"COME BACK WITH SOME MONEY\""); break; } if (!road(P.x, P.z, 420, 700, x, z)) { finish(0); break; } phase = 1; timer = 3; c->ai = AI_RACE; c->hasDriver = false; c->goX = x; c->goZ = z; route(x, z); showPopup("FIRST TO THE FLAG TAKES THE POT"); }
         } else if (phase == 1) {
@@ -111,14 +112,14 @@ void update(float dt, bool busy) {
         }
         break; }
     case E_ROBBERS: {
-        if (!c) { finish("THE ROBBERS GOT AWAY"); break; }
-        x = c->x; z = c->z; float d = dist(x, z, P.x, P.z); snprintf(line, sizeof line, "STOP THE GETAWAY CAR   $%d INSIDE", stake);
+        if (!c) { finish(ifCared("THE ROBBERS GOT AWAY")); break; }
+        x = c->x; z = c->z; float d = dist(x, z, P.x, P.z); snprintf(line, sizeof line, "STOP THE GETAWAY CAR   $%d INSIDE", stake); seen(d);
         if (c->wrecked || c->health < 30) {
             c->job = 0; c->hasDriver = false; c->ai = AI_NONE; for (int i = 0; i < 4; i++) wallet::dropCash(c->x + cosf(i * 1.57f) * 3.4f, c->z + sinf(i * 1.57f) * 3.4f, stake / 4);
             done++; car = 0; finish("GOT 'EM - THE CASH IS ALL OVER THE ROAD"); break;
         }
         if (d < 60) { if ((shoot -= dt) <= 0) { ram(*c); } }
-        if (d > 440 || timer <= 0) finish("THE ROBBERS GOT AWAY");
+        if (d > 440 || timer <= 0) finish(ifCared("THE ROBBERS GOT AWAY"));
         break; }
     case E_HOTCAR: {
         bool in = me && !P.passenger && me->type == type; int pay = 0;

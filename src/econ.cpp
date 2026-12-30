@@ -53,6 +53,7 @@ static float mailClock;
 
 int gangOf(int d, const char **name) { int g = DGANG[d < 0 ? 0 : d % (int)(sizeof DGANG / sizeof DGANG[0])]; if (name) *name = GANGS[g].name; return g; }
 int carried() { int n = 0; for (auto &b : mine()) n += units(b); return n; }
+void breakCameras() { for (bool &b : camDead) b = true; }   // test harness
 int camerasDestroyed() { int n = 0; for (bool b : camDead) n += b; return n; }
 float cameraDiscount() { return camerasDestroyed() * 0.004f; }   // up to 40% off, like CTW
 int camerasNear(float x, float z, float r) {

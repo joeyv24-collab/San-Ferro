@@ -143,4 +143,5 @@ bool debug(const char *s) {
     if (sscanf(s, "zoom %f", &a) == 1) { K.zoom = a; return true; } if (sscanf(s, "lives %f", &a) == 1) { lives_ = (int)a; lifeCd = 0; return true; } if (!strcmp(s, "nokirby")) { frozen = true; K.out = false; return true; }
     if (!strcmp(s, "kcount")) { int d = 0, f = 0; for (auto &p : peds::list) { d += p.state == PED_DEAD; f += p.state == PED_DOWN; } printf("KCOUNT dead %d down %d\n", d, f); return true; } if (!strcmp(s, "kstat")) { printf("KIRBY out %d st %d at %.1f y %.1f cd %.1f zoom %.1f lives %d still %.1f pet %d after %.1f model %d\n", K.out, K.st, hypotf(K.x - P.x, K.z - P.z), K.y - P.y, K.cd, K.zoom, lives_, K.still, (int)K.petOk, K.prey ? K.chase + 0.1f : 0.f, model() ? (int)(mBase.size() + mEye.size()) / 3 : 0); fflush(stdout); return true; } return false;
 }
+void crown(bool on) { crowned = on; }
 }

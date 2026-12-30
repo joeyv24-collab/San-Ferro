@@ -466,4 +466,31 @@ jobs:
           printf '0 time 13\n1 weather 0\n3 tp 2700 1300\n5 car 2\n7 enter\n20 blocktest\n24 quit\n' > block.txt
           SF_LOG=1 SF_SAVE=block.sav SF_SCRIPT=block.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee block.log
           awk '/^BLOCK/{sub("BLOCK *","");n=$1;for(i=1;i<=NF;i++){if($i=="in")s[n]=$(i+1);if($i=="25:")c[n]=$(i+1)}} END{exit !(s["Vela"]<=20 && c["Vela"]<=c["Feroce"] && s["Ragazza"]<=26 && s["Cruiser"]<=20)}' block.log
+          # the console's own save menu (a stand-in for it): save, save somewhere else, change your mind, load. And when it won't play, the fridge is still there
+          printf '0 time 13\n1 weather 0\n1 tut\n3 tp 2700 1300\n4 money 1111\n10 gohome\n30 hold square\n32 release square\n82 hold cross\n84 release cross\n112 hold cross\n114 release cross\n202 hold cross\n204 release cross\n240 money 2222\n250 hold square\n252 release square\n300 hold down\n302 release down\n310 hold cross\n312 release cross\n330 hold circle\n332 release circle\n345 hold cross\n347 release cross\n360 hold cross\n362 release cross\n430 hold cross\n432 release cross\n470 quit\n' > sysm.txt
+          SF_LOG=1 SF_SYSMENU=1 SF_SAVE=sysm.sav SF_SCRIPT=sysm.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee sysm.log
+          test "$(grep '^SYS ask\|^SYS closed\|^SAVED' sysm.log | tr '\n' ',')" = "SYS ask confirm 1,SYS ask busy 1,SAVED slot 1 ok,SYS ask done 1,SYS closed,SYS ask confirm 2,SYS ask confirm 2,SYS ask busy 2,SAVED slot 2 ok,SYS ask done 2,SYS closed,"
+          python3 -c "import struct; f=lambda n: struct.unpack('<i', open(n,'rb').read()[4:8])[0]; assert (f('sysm.sav'), f('sysm.sav.2')) == (1111, 2222)" && test "$(cat sysm.sav.menu)" = -1
+          printf '30 hold triangle\n32 release triangle\n80 hold cross\n82 release cross\n110 hold cross\n112 release cross\n200 pos  \n230 gohome\n260 quit\n' > sysl.txt
+          SF_LOG=1 SF_SYSMENU=1 SF_TITLE=1 SF_SAVE=sysm.sav SF_SCRIPT=sysl.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee sysl.log
+          grep -q '^SYS ask confirm 2' sysl.log && grep -q '^SYS closed' sysl.log
+          python3 -c "import struct; f=lambda n: struct.unpack('<i', open(n,'rb').read()[4:8])[0]; assert f('sysm.sav.auto') == 2222"
+          printf '0 time 13\n1 weather 0\n1 tut\n3 tp 2700 1300\n4 money 1111\n10 gohome\n30 hold square\n32 release square\n90 hold cross\n92 release cross\n200 quit\n' > sysn.txt
+          SF_LOG=1 SF_SYSMENU=2 SF_SAVE=sysn.sav SF_SCRIPT=sysn.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee sysn.log
+          grep -q 'to the fridge' sysn.log && test -s sysn.sav
+          printf '0 time 13\n1 weather 0\n1 tut\n3 tp 2700 1300\n4 money 1111\n10 gohome\n30 hold square\n32 release square\n90 hold cross\n92 release cross\n150 hold l\n150 hold r\n205 release l\n205 release r\n250 hold cross\n252 release cross\n360 quit\n' > syso.txt
+          SF_LOG=1 SF_SYSMENU=3 SF_SAVE=syso.sav SF_SCRIPT=syso.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee syso.log
+          grep -q 'to the fridge: you asked' syso.log && test -s syso.sav
+          # somebody on foot who does exactly what the arrows on the ground say: gets there, over the crossings, without walking into anything
+          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n10 tpw 2300 2500\n30 nocops\n40 wp 2400 2600\n41 footway 2\n1300 quit\n' > foot.txt
+          SF_LOG=1 SF_SAVE=foot.sav SF_SCRIPT=foot.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee foot.log
+          grep -q '^FOOTWAY there' foot.log && ! grep -q '^FOOTWAY held up' foot.log
+          # every bar full is a hundred percent, once, and it is still a hundred percent tomorrow
+          printf '0 time 13\n1 weather 0\n1 tut\n5 tpw 2700 1300\n10 hundred  \n200 gohome\n230 quit\n' > hund.txt
+          SF_LOG=1 SF_SAVE=hund.sav SF_SCRIPT=hund.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee hund.log
+          grep -q '^COMPLETE 1.000' hund.log
+          python3 -c "d=open('hund.sav.auto','rb').read(); i=d.index(b'H\0\0\0\1\0\0\0'); assert d[i+8] == 1"
+          # somebody sits on the controller. Nothing they can do is a crash
+          python3 tools/mash.py 25 2600 > mash.txt
+          SF_LOG=1 SF_SAVE=mash.sav SF_SCRIPT=mash.txt timeout 400 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop > mash.log
           test -s shot.ppm

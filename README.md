@@ -3,12 +3,23 @@
 A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
 *GTA: Chinatown Wars*, set in San Ferro, a fictional San Francisco.
 
-## From your play test (this version)
+## The home stretch (this version)
+
+- **The save menu is the Vita's own.** The same one the games off a cartridge use: pick a slot, it asks, it saves. It's the same everywhere: SQUARE at home, △ at the fridge, △ on the title screen to load. The title screen has **□ NEW GAME** as well. Your saves are where they always were.
+  - If it ever won't open, the fridge menu comes up instead. If you get a blank screen, hold **L and R** for two seconds. Phone, CONTROLS, SAVE MENU picks which of the two you get. `ux0:data/SanFerro/log.txt` says what happened.
+- **The mini map's made for walking now.** On foot it comes in close and has the buildings on it, so it looks like what you're looking at. Your pin's the big one with a ring round it. Everything else off the edge is small.
+- **Arrows on the ground.** On foot they lead off from your feet, along the pavement and over the crossings, through alleys and parks if that's shorter. In a car they're painted round the next corner. Phone, CONTROLS, ARROWS ON THE GROUND turns them off.
+- **Over the map:** which way at the next corner, how far that is, what the road's called, and how far there is to go.
+- **100% is a real thing.** Every bar on the STATS page counts, the save menu says the same number, and there's something at the end of it.
+- **A crash and a leak, gone.** Opening a menu just as a car went over the top of a hill could take the game down. Seeing the whole city used up memory it never gave back.
+- **Quieter.** It doesn't tell you you're out of breath every ten seconds, or that you lost something you never went after. Barge a gangster once and he tells you about it. Twice is a fight.
+
+## From your play test before that
 
 - **Fast cars drive like fast cars.** Richie's Vela GT, the Ragazza, the Cruiser and the rest of the quick ones stop shorter, turn tighter and don't slide unless you ask them to. His is tougher too, and he left the keys in it.
 - **Kirby's a good dog with better aim.** One of them at a time, off his feet, and then she needs a moment. He gets up again. She lends you one life, and wants a nap before she'll do it twice.
 - **Hotwiring is done by hand.** Spin the cover off, plug three wires into their own colors with the stick (or a finger), spin it over. There's no clock. Three wrong ones set the alarm off. A car you've wired stays wired.
-- **The save menu is your fridge.** Every save's a photo of whoever you were, with the light of whatever time it was. Saving takes a new one. SQUARE anywhere at home, or △ at the fridge.
+- **The fridge save menu:** every save's a photo of whoever you were, with the light of whatever time it was. It's the spare now.
 
 ## Cops and paramedics with a life of their own
 
@@ -630,7 +641,9 @@ The game picks the mesh per crew slot in `selectModel()` in `main.cpp`.
 | `src/web.cpp` | the phone's shops: cars, guns by drone, things nobody needs |
 | `src/pit.cpp` | fight night at the Moo Palace |
 | `src/wires.cpp` | hotwiring |
-| `src/saves.cpp` | the save menu: the fridge, the photos (art: `tools/mksave.py`) |
+| `src/saves.cpp` | the save menus: the console's own, and the fridge when that won't play (art: `tools/mksave.py`) |
+| `src/sysdlg.cpp` | asking the Vita for its own save menu |
+| `src/gps.cpp`, `src/streetmap.inc` | the way there by road and on foot; the map up close |
 | `src/kirby.cpp`, `src/kirbyrig.inc` | the cat: what she does, and her model, bones and movements |
 | `src/alleys.inc`, `src/alleydress.inc` | where the alleys and high streets go, and what's in them |
 | `src/landmarks3.inc` | the block-sized places in the south |

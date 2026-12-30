@@ -485,6 +485,7 @@ static void drive(Car &c, const CarInput &in, const CarType &t, float slope, flo
     c.noseV += ((-acc * 0.0042f * soft - c.nose) * K - c.noseV * B) * dt; c.nose = clampf(c.nose + c.noseV * dt, -0.13f, 0.15f); c.leanV += ((-lat * 0.0085f * soft - c.lean) * K - c.leanV * B) * dt; c.lean = clampf(c.lean + c.leanV * dt, -0.20f, 0.20f);
 }
 void updateCar(Car &c, const CarInput &in0, float dt) {
+    if (dt <= 0) return;   // time's stopped: how fast the road's coming up would be nothing over nothing, and a car that believed that left the planet
     if (isBoat(c.type)) { updateBoat(c, in0, dt); return; }
     if (c.type == CAR_TRAM) return;   // kinematic: cable.cpp places it
     const CarType &t = CAR_TYPES[c.type];
@@ -613,20 +614,17 @@ void driftMap(int type) {   // test harness: where a slide goes and which way sh
 #endif
 // CTW-style ink outline: a black copy of the body, a touch wider and longer, drawn first (depth writes off).
 // Outline and body share one VBO per type/colour: the outline's scale is baked in, so a car is one bind + two ranges.
-struct CarMesh { Mesh m; int nOut = 0, nWheel = 0; VtxVec src; };   // src: kept so a damaged copy can be bent out of it
+struct CarMesh { Mesh m; int nOut = 0, nWheel = 0; };
 static std::map<int, CarMesh> combo;
-static const CarMesh &comboFor(const Car &c) {
-    int key = c.type * 16 + (c.wrecked ? 15 : (c.cop && c.type == CAR_MULE) ? (c.unit == 3 ? 13 : 14) : c.color == 10 ? 10 : c.color % 10);
-    auto it = combo.find(key);
-    if (it != combo.end()) return it->second;
-    const CarType &t = BASE[c.type];
-    MeshBuilder out; s_plain = true; build(out, c.type, rgb(0, 0, 0)); s_plain = false;
-    float sx = 1 + 0.22f / t.wid, sz = 1 + 0.22f / t.len;
+static int comboKey(const Car &c) { return c.type * 16 + (c.wrecked ? 15 : (c.cop && c.type == CAR_MULE) ? (c.unit == 3 ? 13 : 14) : c.color == 10 ? 10 : c.color % 10); }
+static void shape(const Car &c, VtxVec &o, int &nOut, int &nWheel) {   // the ink, then the car
+    const CarType &t = BASE[c.type]; MeshBuilder out; s_plain = true; build(out, c.type, rgb(0, 0, 0)); s_plain = false; const float sx = 1 + 0.22f / t.wid, sz = 1 + 0.22f / t.len;
     for (auto &v : out.v) { v.r = 12; v.g = 8; v.b = 20; v.a = 255; v.x *= sx; v.y -= 0.03f; v.z *= sz; }
-    MeshBuilder body; build(body, c.type, carColor(c));
-    CarMesh &cm = combo[key]; cm.nOut = (int)out.v.size(); cm.nWheel = s_nWheel;
-    out.v.insert(out.v.end(), body.v.begin(), body.v.end());
-    cm.m.upload(out); cm.src.swap(out.v);
+    MeshBuilder body; build(body, c.type, carColor(c)); nOut = (int)out.v.size(); nWheel = s_nWheel; out.v.insert(out.v.end(), body.v.begin(), body.v.end()); o.swap(out.v);
+}
+static const CarMesh &comboFor(const Car &c) {
+    const int key = comboKey(c); auto it = combo.find(key); if (it != combo.end()) return it->second;
+    CarMesh &cm = combo[key]; VtxVec o; shape(c, o, cm.nOut, cm.nWheel); cm.m.upload(o.data(), (int)o.size());
     return cm;
 }
 // ---------------------------------------------------------------- crash damage: the metal bends where it was hit
@@ -671,6 +669,11 @@ static void cut(VtxVec &o, const Vtx &a, const Vtx &b, const Vtx &c, const Car &
     Vtx h = p; h.x = (p.x + q.x) / 2; h.y = (p.y + q.y) / 2; h.z = (p.z + q.z) / 2; h.r = (uint8_t)((p.r + q.r) / 2); h.g = (uint8_t)((p.g + q.g) / 2); h.b = (uint8_t)((p.b + q.b) / 2);
     cut(o, p, h, r, car, ink, lvl - 1); cut(o, h, q, r, car, ink, lvl - 1);
 }
+// what a damaged copy is bent out of. The last dozen kinds anybody hit are kept; every kind there is would be eight megabytes
+static const VtxVec &metalFor(const Car &c) {
+    static struct Metal { int key = -1; unsigned used = 0; VtxVec v; } all[12]; static unsigned n = 0; const int key = comboKey(c); Metal *o = &all[0]; for (auto &q : all) { if (q.key == key) { q.used = ++n; return q.v; } if (q.used < o->used) o = &q; }
+    int a, b; shape(c, o->v, a, b); o->key = key; o->used = ++n; return o->v;
+}
 struct Bent { CarMesh cm; uint32_t id = 0; int ver = -1, key = -1; int used = 0; };
 static Bent bent[14]; static int bentFrame = 0, bentBudget = 0;
 static const CarMesh &damagedMesh(const Car &c, const CarMesh &whole) {   // a private bent copy for cars near you; one rebuild a frame at most
@@ -680,7 +683,7 @@ static const CarMesh &damagedMesh(const Car &c, const CarMesh &whole) {   // a p
     if (dx * dx + dz * dz > 75 * 75 || bentBudget <= 0) { if (b && b->key == key) { b->used = bentFrame; return b->cm; } return whole; }
     if (!b) { if (old->used == bentFrame) return whole; b = old; }
     bentBudget--; b->id = c.id; b->ver = c.dentVer; b->key = key; b->used = bentFrame;
-    static VtxVec o; o.clear(); const VtxVec &s = whole.src; int nw = whole.nWheel, no = whole.nOut;
+    static VtxVec o; o.clear(); const VtxVec &s = metalFor(c); int nw = whole.nWheel, no = whole.nOut;
     o.insert(o.end(), s.begin(), s.begin() + nw); for (int i = nw; i + 2 < no; i += 3) cut(o, s[i], s[i + 1], s[i + 2], c, true, 5);
     b->cm.nOut = (int)o.size(); b->cm.nWheel = nw;
     o.insert(o.end(), s.begin() + no, s.begin() + no + nw); for (int i = no + nw; i + 2 < (int)s.size(); i += 3) cut(o, s[i], s[i + 1], s[i + 2], c, false, 5);

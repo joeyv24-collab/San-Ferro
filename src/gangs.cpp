@@ -485,6 +485,7 @@ void shipment(int i) {
     h.boosted = true; h.found = true;
     for (auto &it : h.items) if (it.kind == 1 && !it.taken) it.left *= 2;
 }
+void finish() { for (int d = 0; d < ndist(); d++) own[d] = CREW_TURF; for (auto &h : hides) h.found = true; }   // test harness
 void stats(char out[][48], int &n) {
     int mine = 0; for (int d = 0; d < ndist(); d++) mine += own[d] == CREW_TURF;
     snprintf(out[n++], 48, "TURF: %d/%d DISTRICTS", mine, ndist());

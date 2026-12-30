@@ -22,7 +22,7 @@ enum Mode { NONE, PDA, HOUSE, BUYHOUSE, STASH, GARAGE, SPRAY, TRADE, DEALER_SHOP
 static Mode mode = NONE;
 static int cur, target, tab, tradeValue, shopColor;
 }
-namespace gps { void line(float px, float pz, float gx, float gz, std::vector<V3> &out, float h = -99); }
+#include "gps.h"
 namespace ui {
 static float mapX, mapZ;   // PDA map cursor
 static float mapK = 0.36f, mapWant = 0.36f; static int mapPin = -1;   // zoom, 0 the whole city .. 1 street by street, and the icon you're on
@@ -36,7 +36,7 @@ void setTab(int t) { tab = t < 0 ? 0 : t % NTABS; cur = 0; }
 
 bool active() { return mode != NONE; }
 static bool dealt = false; bool wasTrading() { const bool d = dealt; dealt = false; return d; }
-bool covers() { return mode == PDA || mode == SAVES; }   // the phone fills the screen: nothing behind it needs drawing
+bool covers() { return mode == PDA || (mode == SAVES && !saves::system()); }   // the phone fills the screen: nothing behind it needs drawing
 static void say(const char *s) { snprintf(note, sizeof note, "%s", s); noteT = 2.5f; }
 static void open(Mode m, int t) { mode = m; target = t; cur = 0; noteT = 0; audio::ui(1); }
 void openPDA() { open(PDA, 0); web::open(0, false); mapX = P.x; mapZ = P.z; mapPin = -1; }

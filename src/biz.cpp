@@ -305,6 +305,7 @@ void blips(BlipFn f) {
     for (auto &b : list) if (b.ok) act::blipName = b.name, f(b.x, b.z, mk(b.owned ? MK_YOURS : MK_SPEND), mi(MI_STORE));
     for (auto &s : shops) if (s.ok) act::blipName = s.name, f(s.x, s.z, mk(MK_SPEND), mi(s.kind == 2 ? MI_GUN : s.kind ? MI_SCISSORS : MI_SHIRT));
 }
+void finish() { for (auto &b : list) b.owned = true; }   // test harness
 void stats(char out[][48], int &n) {
     int o = 0, inc = 0; for (auto &b : list) if (b.owned) { o++; inc += rate(b); }
     snprintf(out[n++], 48, "BUSINESSES: %d/%d  ($%d/DAY)", o, NB, inc);

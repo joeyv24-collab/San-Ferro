@@ -71,6 +71,7 @@ void glVertexPointer(GLint,GLenum,GLsizei,const void*); void glTexCoordPointer(G
 void glColorPointer(GLint,GLenum,GLsizei,const void*); void glDrawArrays(GLenum,GLint,GLsizei); void glDrawElements(GLenum,GLsizei,GLenum,const void*);
 void glGenTextures(GLsizei,GLuint*); void glBindTexture(GLenum,GLuint); void glDeleteTextures(GLsizei,const GLuint*);
 void glTexImage2D(GLenum,GLint,GLint,GLsizei,GLsizei,GLint,GLenum,GLenum,const void*);
+void glTexSubImage2D(GLenum,GLint,GLint,GLint,GLsizei,GLsizei,GLenum,GLenum,const void*);
 void glTexParameteri(GLenum,GLenum,GLint); void glGenBuffers(GLsizei,GLuint*); void glBindBuffer(GLenum,GLuint);
 void glBufferData(GLenum,GLsizeiptr,const void*,GLenum); void glDeleteBuffers(GLsizei,const GLuint*);
 void glCullFace(GLenum); void glFrontFace(GLenum); void glFinish(void); void glPixelStorei(GLenum,GLint);

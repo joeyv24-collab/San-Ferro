@@ -39,13 +39,20 @@ void step(float k) {
     bar(k, 255); end2D(); plat_swap();
 }
 int title(int newest) {
-    prop::Peek pk; const bool back = newest >= 0 && prop::peek(newest, pk); int pick = back ? newest : -1; bool listing = false, up = true;
+    prop::Peek pk; const bool back = newest >= 0 && prop::peek(newest, pk); int pick = back ? newest : -1; bool listing = false, asking = false, up = true;
     audio::title(true); float T = 0, out = -1; double last = plat_time(); VtxVec B; Input in; char line[96]; if (back) { char cash[24]; const int m = pk.money + pk.bank; if (m >= 1000) snprintf(cash, sizeof cash, "$%d,%03d", m / 1000, m % 1000); else snprintf(cash, sizeof cash, "$%d", m); snprintf(line, sizeof line, "%sDAY %d   %s", newest == 0 ? "AUTOSAVE   " : "", pk.day + 1, cash); } else snprintf(line, sizeof line, "A NEW START. NO WITNESSES.");
     while (!plat_quit()) {
         memset(&in, 0, sizeof in); plat_poll(in); const double now = plat_time(); const float dt = plat_fixed_step() ? 1 / 30.f : clampf((float)(now - last), 0.001f, 0.05f); last = now; T += dt;
-        if (listing) { if (saves::update(in)) { listing = false; up = false; if (saves::picked() != -2) { pick = saves::picked(); out = 0; audio::ui(3); } } saves::draw(); audio::update(); plat_swap(); continue; }
+        if (listing) {
+            if (saves::update(in)) { listing = false; up = false; if (saves::picked() != -2) { pick = saves::picked(); out = 0; audio::ui(3); } } else if (!saves::system()) { saves::draw(); audio::update(); plat_swap(); continue; }   // the fridge fills the screen. The console's own goes over the top of all this
+            in.pressed = 0; in.touches = 0;
+        }
+        if (asking && up) {   // a fresh start, when there's something to lose by it
+            if (in.pressed & B_CROSS) { asking = up = false; pick = -1; out = 0; audio::ui(3); in.pressed = 0; } else if (in.pressed) { asking = up = false; audio::ui(2); }
+        }
         if (!up) { up = !in.held && !in.touches; in.pressed = 0; in.touches = 0; }   // let go of the button first
-        if (out < 0 && T > 0.35f && back && (in.pressed & (B_TRIANGLE | B_SQUARE | B_CIRCLE))) { audio::ui(1); listing = true; saves::open(false, 0); continue; }
+        if (asking) { in.pressed = 0; in.touches = 0; } else if (out < 0 && T > 0.35f && back && (in.pressed & B_SQUARE)) { audio::ui(1); asking = true; up = false; in.pressed = 0; }
+        if (out < 0 && T > 0.35f && back && (in.pressed & (B_TRIANGLE | B_CIRCLE))) { audio::ui(1); listing = true; saves::open(false, 0); continue; }
         if (out < 0 && T > 0.35f && (in.pressed || in.touches > 0)) { out = 0; audio::ui(1); audio::ui(3); } if (out >= 0 && (out += dt) > 0.62f) break;
         const float in_ = hud::easeOut(T / 1.1f), go = out < 0 ? 0 : (out / 0.55f) * (out / 0.55f), kick = T < 0.32f ? 1 + 0.10f * sinf(clampf(T / 0.32f, 0, 1) * PI) : 1 + 0.006f * sinf(T * 2.1f) + (T > 2.24f ? 0.06f * expf(-(T - 2.24f) * 5) + 0.014f * expf(-fmodf(T - 2.24f, 1.1111f) * 7) : 0);   // the name takes a breath, and everything starts to drift
         clear(); begin2D();
@@ -57,9 +64,10 @@ int title(int newest) {
             quad(L[NAME], -560 * go, 0, kick, 255);
         } else text2D(48, 440, "SAN FERRO", 6, rgb(255, 255, 255), 255, 0.2f);
         if (T < 0.30f) bar(1, (uint8_t)(255 * (1 - T / 0.30f)));
-        if (T > 0.45f && out < 0) { const float e = hud::easeBack((T - 0.45f) / 0.35f), p = 0.72f + 0.28f * sinf(T * 4.2f), x = 50 - 60 * (1 - e); const uint8_t a = (uint8_t)(255 * clampf((T - 0.45f) * 5, 0, 1)); hud::slant2D(x - 14, 497, back ? 470 : 340, 34, 8, hud::INK, (uint8_t)(a * 0.86f)); hud::drawPrompt(x, 506, back ? "START: CONTINUE   TRIANGLE: SAVES" : "START: HIT THE STREETS", 2.1f, (uint8_t)(a * p), 0); text2D(x + 2, 478, line, 1.5f, rgb(255, 226, 186), a, 0.12f); }
+        if (T > 0.45f && out < 0 && !listing && !asking) { const float e = hud::easeBack((T - 0.45f) / 0.35f), p = 0.72f + 0.28f * sinf(T * 4.2f), x = 50 - 60 * (1 - e); const uint8_t a = (uint8_t)(255 * clampf((T - 0.45f) * 5, 0, 1)); hud::slant2D(x - 14, 497, back ? 590 : 340, 34, 8, hud::INK, (uint8_t)(a * 0.86f)); hud::drawPrompt(x, 506, back ? "START: CONTINUE   TRIANGLE: LOAD   SQUARE: NEW GAME" : "START: HIT THE STREETS", 2.1f, (uint8_t)(a * p), 0); text2D(x + 2, 478, line, 1.5f, rgb(255, 226, 186), a, 0.12f); }
+        if (asking) { hud::panel2D(180, 214, 600, 128, 10, rgb(43, 35, 31), 248); const char *a = "START AGAIN FROM NOTHING?", *b = "YOUR OWN SAVES ARE SAFE. ONLY THE AUTOSAVE GETS WRITTEN OVER."; text2D(480 - textWidth(a, 3.4f) / 2, 232, a, 3.4f, rgb(255, 255, 255), 255, 0.12f, false); text2D(480 - textWidth(b, 1.7f) / 2, 274, b, 1.7f, rgb(224, 206, 178), 255, 0.12f, false); hud::drawPrompt(480, 304, "X: YES   O: NO", 2.6f, 255, 1); }
         if (out >= 0) rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(10, 6, 16), (uint8_t)(255 * clampf(go * 1.1f - 0.1f, 0, 1)));
-        end2D(); audio::update(); plat_swap();
+        end2D(); if (listing) saves::draw(); audio::update(); plat_swap();
     }
     audio::title(false); for (Layer &q : L) if (q.tex) { glDeleteTextures(1, &q.tex); q.tex = 0; } ok = false; return pick;
 }

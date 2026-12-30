@@ -295,7 +295,7 @@ static void trophies(std::vector<act::Item> &it) {
     auto add = [&](const char *l, bool got) { act::Item x{}; snprintf(x.label, 44, "%s", l); snprintf(x.right, 24, got ? "EARNED" : "-"); x.enabled = false; it.push_back(x); };
     for (int j = 0; j < NJOBS; j++) { char b[44]; snprintf(b, sizeof b, "%s GOLD", jobs::name(j)); add(b, jobs::gold(j)); }
     int owned = 0; for (auto &h : prop::houses) owned += h.owned;
-    add("KEY TO THE CITY (ALL SAFEHOUSES)", owned == (int)prop::houses.size());
+    add("KEY TO THE CITY (ALL SAFEHOUSES)", owned == (int)prop::houses.size()); add("SAN FERRO, ALL OF IT (100%)", ui::complete() >= 1);
 }
 void update(const Input &in, float dt) {
     enterT += dt; petted += dt;

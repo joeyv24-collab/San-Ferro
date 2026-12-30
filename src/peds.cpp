@@ -631,7 +631,7 @@ void update(float dt) {
             break;
         }
         case PED_GANG: {
-            if (p.foe == 3) p.y = p.roofY;
+            if (p.foe == 3) p.y = p.roofY; if (p.miffT > 0) p.miffT -= dt;
             if (p.hitT > 0.45f) { p.alert = true; gangs::provoke(p.gang); }   // shot or punched
             bool hostile = p.alert || gangs::hostile(p.gang, p.x, p.z);
             if (hostile && dp < 32 && P.health > 0) {

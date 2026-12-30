@@ -361,6 +361,7 @@ bool line(int i, char *l, int ln, char *r, int rn, RGB &c) {
 }
 bool spot(int i, float &x, float &z) { if (i < 0 || i >= NF || !F[i].ok) return false; x = F[i].x; z = F[i].z; return true; }
 void claim(int i, int w) { if (i >= 0 && i < NF) F[i].by = w; }
+void finish() { for (auto &f : F) f.owned = true; }   // test harness
 void stats(char out[][48], int &n) { int o = 0; for (auto &f : F) o += f.owned; snprintf(out[n++], 48, "FRONTS: %d/%d   UNITS MADE: %d", o, NF, made); }
 void save(ByteW &w) {
     w.put((int)NF); for (auto &f : F) { w.put((uint8_t)(f.owned | f.big << 1 | f.sec << 2 | f.tended << 3 | f.asked << 4)); w.put((uint8_t)f.stage); w.put((uint8_t)f.hands); w.put(f.stock); w.put(f.payDay); w.put(f.t0); w.put(f.t1); w.put(f.qual); }
