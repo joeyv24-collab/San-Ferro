@@ -223,7 +223,7 @@ jobs:
           grep -q "1:01F-00 2:11F-00 3:12F-00 4:02F-00 5:02F-00 6:02eR00 7:02F-00 8:02F-10 9:02F-01 10:02F-00 " ctl.out
           grep "^PADSTAT" ctl.log | awk 'NR==11{a=$19} NR==12{b=$19; p=$15} NR==13{c=$19; q=$15} END{exit !(a>=0 && b!=a && p==3 && c==a && q==0)}'
           # die with three stars, a known face and the whole street on the phone: it's over, and it stays over
-          printf '0 time 13\n0 weather 0\n3 tp 3000 1300\n60 known 360\n62 wanted 3\n64 tellall  \n66 heatlog  \n150 hurt 900\n290 heatlog  \n500 heatlog  \n900 heatlog  \n905 quit\n' > die.txt
+          printf '0 time 13\n0 weather 0\n2 lives 0\n3 tp 3000 1300\n60 known 360\n62 wanted 3\n64 tellall  \n66 heatlog  \n150 hurt 900\n290 heatlog  \n500 heatlog  \n900 heatlog  \n905 quit\n' > die.txt
           SF_LOG=1 SF_SAVE=die.sav SF_SCRIPT=die.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee die.log
           grep -q "HEATLOG stars 3 known 3" die.log && test $(grep -c "HEATLOG stars 0 known 0 gang . calls 0" die.log) -eq 3 && test $(grep -c "HEATLOG stars 0 known 0 gang 0 calls 0" die.log) -ge 2
           # the snap gun: hammering the buttons doesn't open doors, watching the pins does
