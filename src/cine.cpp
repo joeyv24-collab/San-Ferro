@@ -26,7 +26,7 @@ static void shot(int k, float t, V3 p, float h, V3 &e, V3 &a) {
         const float dx = a.x - e.x, dz = a.z - e.z; e.y = std::max(e.y, a.y + sqrtf(dx * dx + dz * dz) * 0.37f); return;
     }
     switch (k) {
-    case CHASE: e = p - f * (15.f - t * 0.25f) + r * (side * 1.6f) + u * 8.4f; a = p + f * 5.f + u * 0.4f; break;
+    case CHASE: { const float far_ = P.car >= 0 && cars[P.car].hoon ? 1.25f : 1.f; e = p - f * ((15.f - t * 0.25f) * far_) + r * (side * 1.6f) + u * (8.4f * far_); a = p + f * (5.f * far_ * far_) + u * 0.4f; } break;
     case FRONT: e = p + f * (13.5f - t * 0.3f) + r * (side * 5.f) + u * 7.0f; a = p + u * 0.5f; break;
     case SIDE: e = p + r * (side * 13.f) + f * (3.f - t * 0.9f) + u * 7.4f; a = p + f * 1.0f + u * 0.4f; break;
     case CRANE: { float q = h + side * (0.6f + t * 0.10f); e = p + V3{-sinf(q) * 17.f, 27.f - t * 0.7f, -cosf(q) * 17.f}; a = p + f * 4.f; } break;
@@ -37,7 +37,8 @@ static void shot(int k, float t, V3 p, float h, V3 &e, V3 &a) {
 }
 static void cut(V3 p, float h) {
     for (int tries = 0; tries < 14; tries++) {
-        int k = rand() % NK; if (k == last && tries < 9) continue; side = rand() & 1 ? 1.f : -1.f; V3 e, a;
+        int k = rand() % NK; if (k == last && tries < 9) continue; if (P.car >= 0 && cars[P.car].hoon && (k == SIDE || k == WHEEL)) k = rand() % 3 ? CHASE : CRANE;   // you want to see what she's about to go round
+        side = rand() & 1 ? 1.f : -1.f; V3 e, a;
         if (k == CORNER) { float x = p.x + sinf(h) * 40 + cosf(h) * side * 9, z = p.z + cosf(h) * 40 - sinf(h) * side * 9; post = {x, world::height(x, z) + 8.f, z}; }
         shot(k, 0, p, h, e, a); V3 e2, a2; shot(k, 3, p + V3{sinf(h) * 20, 0, cosf(h) * 20}, h, e2, a2); if (!open_(e, a) || (tries < 9 && !open_(e2, a2))) continue; kind = k; T = 0; dur = k == CORNER ? 7.f : 5.5f + act::rnd() * 2.5f; fresh = true; blocked = 0; last = k; return;
     }

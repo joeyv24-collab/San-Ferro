@@ -29,7 +29,7 @@ struct Car {
     int ai = 0;            // AI_NONE / AI_TRAFFIC / AI_PURSUIT / AI_IDLE
     bool cop = false, hasDriver = false;
     int dir = 0, nextDir = -1, crewOut = 0;
-    float stuckT = 0, reverseT = 0, waitT = 0, sirenT = 0, lockT = 0;
+    float stuckT = 0, reverseT = 0, waitT = 0, holdT = 0, sirenT = 0, lockT = 0;
     bool counted = false; // takedown already credited
     float skidPos[4] = {0, 0, 0, 0}; bool skidOn = false;
     float easy = 1;        // a racer who's letting you catch up
@@ -45,7 +45,8 @@ struct Car {
     float panicT = 0;
     float goX = 0, goZ = 0; int goMode = 0;   // 3 cruise to a destination, 4 drive off (split up & take)
     int8_t blink = 0; float blinkT = 0;   // indicators: 1 / -1 a side, 2 both (waiting at the kerb)
-    bool goFast = false, pullOver = false;   // AI_CREW: 0 drive to (goX,goZ) and wait there, 1 hold, 2 getaway run       // civilian driver spooked by gunfire: floors it away from you
+    bool goFast = false, pullOver = false, hoon = false; uint8_t why = 0; float nos = 0, squeeze = 0;   // hoon: a girl told to step on it gets the same car you do, slides and nitro and all
+      // AI_CREW: 0 drive to (goX,goZ) and wait there, 1 hold, 2 getaway run       // civilian driver spooked by gunfire: floors it away from you
     int jobVeh = -1;       // spawned at a job depot (noodle / Ammu-Nation vans only start their job from these)
     uint32_t id = 0;
     float yawV = 0, slip = 0, slipV = 0, drift = 0, driftT = 0, eng = 0, brk = 0, stab = 9, tap = 0, gas0 = 0, donut = 0, lock = 0, tidy = 0, nose = 0, noseV = 0, lean = 0, leanV = 0; int8_t side = 0; bool sideways = false;   // yours only: see drive() in vehicle.cpp. sideways: she's had the drift setup

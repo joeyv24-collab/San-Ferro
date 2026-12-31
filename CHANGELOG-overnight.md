@@ -472,3 +472,11 @@ Everything in the city that scored 8 or lower got another go.
 367. **Cable cars, rebuilt at the right size.** The old ones were shorter than the people riding them. Now there's headroom, benches back to back, brass poles, and a board down each side to stand on.
 368. You hang off it properly: hand round the pole, leaning out. The girls hop on with you, one up front and one on the other side, and hop off when you do. Kirby runs alongside.
 369. The film camera has its own set of shots for the cable car, keeps to the side you're on, and doesn't show the see-through outline any more. There are other passengers, and they change at every stop.
+370. **STEP ON IT means it now.** She goes flat out, picks a gap and goes for it: weaves lane to lane, takes the wrong side, splits the middle, slides the corners, nitro on the straights, and a handbrake turn to park. About twice as fast across town as before, even with the extra traffic.
+371. There's something to cut up: while she's at it, traffic turns up on the road she's about to take. If it's completely jammed she leans on the horn and people move over.
+372. The girls have plenty to say about it: close ones, slides, jumps, dents, and getting there. The film camera stays on the angles where you can see what's coming.
+373. **Getaways:** same driving, and she thinks. She picks the way out with the fewest cop cars on it, takes corners to break their line of sight, and doesn't U-turn into them. In testing she used to get you busted every time.
+374. **Nobody gets stranded.** Told to drive from up an alley, a back garden or the middle of a park, the girls used to push the wall for ever. Now they work out the way back to a road, in reverse if that's quicker.
+375. **Traffic** keeps its distance from the bumper in front, lets whoever gets to a crossing first go first, and waits for oncoming cars before turning across them. Less than half the bumps.
+376. **Cops and gang cars** slow for corners, go round people instead of through them, spread out round you instead of piling into each other, and don't get lost when they come off the pavement onto a side street.
+377. The girls stop for people crossing when they're driving normally.

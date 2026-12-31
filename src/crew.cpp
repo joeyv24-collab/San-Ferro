@@ -669,6 +669,7 @@ static void updatePartner(int i, float dt) {
         if (m.calmT > 6 && p.health < 100) p.health = std::min(100.f, p.health + 5 * dt);   // patch themselves up between fights
         // lost: catch up out of sight
         if (m.mode == M_FOLLOW && (dist(p.x, p.z, P.x, P.z) > 55 || m.stuckT > 2.2f)) {   // reappear behind you, just off screen
+            if (getenv("SF_LOG")) printf("LAGGED %d d %.0f stuck %.1f at %.0f %.0f you %.0f %.0f\n", i, dist(p.x, p.z, P.x, P.z), m.stuckT, p.x, p.z, P.x, P.z);
             float x, z; if (world::nearestCell(P.x - sinf(followH) * 26, P.z - cosf(followH) * 26, world::C_WALK, 20, x, z) ||
                             world::nearestCell(P.x - sinf(followH) * 12, P.z - cosf(followH) * 12, world::C_WALK, 20, x, z)) { p.x = x; p.z = z; p.y = world::height(x, z); }
             m.stuckT = 0;

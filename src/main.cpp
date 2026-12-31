@@ -247,6 +247,23 @@ static void carCollisions() {
 }
 static void enterCar(int best);
 static void debugCmd(const char *s);
+#ifndef __vita__
+// test harness: how well is everybody driving? Seconds, speed, bumps, crashes, time on the pavement, time stood still, and anybody stuck for good
+struct Meter { float t = 0, d = 0, off = 0, still = 0, top = 0; int hits = 0, hard = 0, jams = 0, revs = 0; }; static Meter meters[12]; static bool aiMeter = false;
+struct MeterCar { uint32_t id = 0; float still = 0, cool = 0, v = 0; bool rev = false, parked = false, air = false; }; static std::vector<MeterCar> meterCars;
+static void meterTick(float dt) {
+    for (auto &c : cars) {
+        if (c.wrecked || !c.hasDriver || c.driven || isBoat(c.type) || c.ai == AI_NONE || c.ai == AI_CABLE || c.ai == AI_IDLE) continue; Meter &m = meters[c.ai == AI_TRAFFIC && c.cop ? 11 : c.ai]; MeterCar *q = 0; for (auto &k : meterCars) if (k.id == c.id) q = &k; if (!q) { meterCars.push_back(MeterCar()); q = &meterCars.back(); q->id = c.id; }
+        const float sp = hypotf(c.vx, c.vz); m.t += dt; m.d += sp * dt; m.top = std::max(m.top, sp); if (!world::drivable(world::cellAt(c.x, c.z))) m.off += dt; q->cool -= dt; if (c.bump > 0.2f && q->cool <= 0) { q->cool = 0.6f; if (!q->air) { m.hits++; if (c.bump > 0.6f) m.hard++; } if (getenv("SF_HITLOG")) { int w = -1; float wd = 49; if (getenv("SF_CUTLOG") && c.ai == AI_CREW) for (auto &o : cars) if (&o != &c && fabsf(o.x - c.x) < 9 && fabsf(o.z - c.z) < 9) printf("  NEAR ai %d type %d rel %.1f %.1f v %.1f %.1f h %.2f dir %d next %d lock %.1f pass %.1f yield %.1f wait %.1f\n", o.ai, o.type, o.x - c.x, o.z - c.z, o.vx, o.vz, o.h, o.dir, o.nextDir, o.lockT, o.passT, o.yieldT, o.waitT); for (auto &o : cars) if (&o != &c) { const float d = (o.x - c.x) * (o.x - c.x) + (o.z - c.z) * (o.z - c.z); if (d < wd) { wd = d; w = o.ai * 100 + o.type; } } printf(q->air ? "LAND ai %d %.2f at %.0f %.0f sp %.1f dir %d pass %.1f with %d %.1f rib %d drift %.0f why %d v %.1f\n" : "HIT ai %d %.2f at %.0f %.0f sp %.1f dir %d pass %.1f with %d %.1f rib %d drift %.0f why %d v %.1f\n", c.ai, c.bump, c.x, c.z, sp, c.dir, c.passT, w, sqrtf(wd), c.rib, c.drift, c.why, q->v); } q->v = sp; }
+        q->air = c.air; const bool parked = (c.ai == AI_CREW || c.ai == AI_ROUTE) && c.goMode == 1; if (c.ai == AI_CREW && parked && m.t > 3 && !q->parked) printf("ARRIVED %.1f s %.0f m\n", m.t, m.d); q->parked = parked; if (sp < 0.5f && !parked) { m.still += dt; const float w = q->still; q->still += dt; if (w < 25 && q->still >= 25) { m.jams++; if (getenv("SF_HITLOG")) printf("JAM ai %d at %.0f %.0f h %.2f dir %d next %d rib %d wait %.1f stuck %.1f\n", c.ai, c.x, c.z, c.h, c.dir, c.nextDir, c.rib, c.waitT, c.stuckT); } } else q->still = 0;
+        const bool rev = c.reverseT > 0; if (rev && !q->rev) m.revs++; q->rev = rev;
+    }
+}
+static void meterPrint() {
+    static const char *N[12] = {"", "TRAFFIC", "CHASERS", "", "SPOOKED", "CREW", "GANG", "RACERS", "", "DELIVERY", "", "PATROL"}; for (int i = 0; i < 12; i++) if (meters[i].t > 1) { const Meter &m = meters[i]; printf("DRIVE %-8s mins %.1f avg %.1f top %.1f hits/min %.2f hard/min %.2f off %.1f%% still %.1f%% jams %d revs/min %.2f\n", N[i], m.t / 60, m.d / m.t, m.top, m.hits * 60 / m.t, m.hard * 60 / m.t, 100 * m.off / m.t, 100 * m.still / m.t, m.jams, m.revs * 60 / m.t); }
+    fflush(stdout); for (auto &m : meters) m = Meter(); meterCars.clear(); aiMeter = true;
+}
+#endif
 static void doorSpot(const Car &c, float side, float &x, float &z);
 static void enterCar(int best);
 void debugTeleport(float x, float z) { char t[64]; snprintf(t, sizeof t, "tp %.1f %.1f", x, z); debugCmd(t); }
@@ -255,6 +272,9 @@ static int dbgTris = 0, dbgDraws = 0;
 static void debugCmd(const char *s) {
     float a, b; static float harnessV = 22; char w[32];
     { char t[64]; snprintf(t, sizeof t, "%s", s); int n = (int)strlen(t); while (n > 0 && t[n - 1] == ' ') t[--n] = 0; if (act::debug(t) || town::debug(t) || sneak::debug(t) || moves::debug(t)) return; }
+#ifndef __vita__
+    if (!strncmp(s, "aimeter", 7)) { meterPrint(); return; }
+#endif
     if (!strcmp(s, "tris  ")) { printf("TRIS %.0f %.0f: %d in %d\n", P.x, P.z, dbgTris, dbgDraws); return; }
     if (sscanf(s, "tp %f %f", &a, &b) == 2) {
         P.x = a; P.z = b; P.y = world::height(a, b);
@@ -535,7 +555,7 @@ static void updateCarsFx(float dt) {
                 float ox = c.skidPos[k * 2], oz = c.skidPos[k * 2 + 1], ex = rx * 0.18f, ez = rz * 0.18f;
                 float y0 = world::height(ox, oz) + 0.1f, y1 = world::height(wx[k], wz[k]) + 0.1f;
                 fx::skid({ox - ex, y0, oz - ez}, {ox + ex, y0, oz + ez}, {wx[k] - ex, y1, wz[k] - ez}, {wx[k] + ex, y1, wz[k] + ez});
-                if (c.driven && c.skid > 0.55f) { if (puff) { const uint8_t g = world::cellAt(wx[k], wz[k]); const bool dirt = g == world::C_PARK || g == world::C_BEACH; if (dirt || weather::wetness() < 0.4f) fx::tyre({wx[k], y1 + 0.35f, wz[k]}, {c.vx * 0.22f - fx * 2.2f, 0, c.vz * 0.22f - fz * 2.2f}, c.skid, dirt); else fx::dust({wx[k], y1 + 0.3f, wz[k]}); } }
+                if ((c.driven || c.hoon) && c.skid > 0.55f) { if (puff) { const uint8_t g = world::cellAt(wx[k], wz[k]); const bool dirt = g == world::C_PARK || g == world::C_BEACH; if (dirt || weather::wetness() < 0.4f) fx::tyre({wx[k], y1 + 0.35f, wz[k]}, {c.vx * 0.22f - fx * 2.2f, 0, c.vz * 0.22f - fz * 2.2f}, c.skid, dirt); else fx::dust({wx[k], y1 + 0.3f, wz[k]}); } }
                 else if (emit && c.skid > 0.65f) fx::dust({wx[k], y1 + 0.4f, wz[k]});
             }
             for (int k = 0; k < 2; k++) { c.skidPos[k * 2] = wx[k]; c.skidPos[k * 2 + 1] = wz[k]; }
@@ -970,6 +990,9 @@ static void updatePlayer(const Input &in0, float dt) {
     }
     { PROF_SCOPE(P_TRAFFIC); traffic::update(dt); }
     { PROF_SCOPE(P_CARCOL); carCollisions(); }
+#ifndef __vita__
+    if (aiMeter) meterTick(dt);
+#endif
     if (P.car >= 0) { Car &c = cars[P.car]; shake = std::max(shake, c.bump); if (c.bump > 1.0f) freeze(0.045f); c.bump = 0; }   // only for a proper crash
 #ifndef __vita__
     { static const bool bl = getenv("SF_BUMPLOG") != 0; if (bl && P.car >= 0 && cars[P.car].bump > 0.15f) printf("BUMP %.2f at %.0f %.0f\n", cars[P.car].bump, P.x, P.z); }

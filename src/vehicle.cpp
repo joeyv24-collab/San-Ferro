@@ -424,7 +424,7 @@ static void drive(Car &c, const CarInput &in, const CarType &t, float slope, flo
     const bool kit = c.sideways; const float loose_ = kit ? lerpf(SLIDE[c.type], 1.10f, 0.55f) : SLIDE[c.type], need = (12.5f + 4.f * (1 - loose_)) * (kit ? 0.60f : 1.f), ang = sp > 3 ? atan2f(-vr, vf) : 0;   // nose minus travel; steering right swings it negative
     c.stab = in.brake > 0.5f ? (c.stab > 1 ? 0 : c.stab + dt) : c.stab <= 1 && c.stab >= 0 ? -c.stab - 0.01f : c.stab < 0 ? 9 : c.stab;   // a dab of the brake: down, and up again. Negative for the one frame it comes off
     c.tap = std::max(0.f, c.tap - dt); if (gas > 0.5f && c.gas0 <= 0.5f) c.tap = std::max(c.tap, 0.55f); c.gas0 = gas;   // the gas has just gone on: the back wheels are spinning again
-    if (c.drift <= 0 && vf > need) {
+    if (c.drift <= 0 && vf > need && (!c.hoon || in.handbrake)) {
         const bool dab = c.stab < 0 && c.stab > -0.24f && gas > 0.5f && fabsf(in.steer) > 0.55f && vf > need + 1.5f && loose_ > 0.4f, pull = (in.handbrake && fabsf(in.steer) > 0.22f) || dab, loose = fabsf(ang) > 0.30f && gas > 0.5f && c.shoved <= 0;
         if (pull || loose) { c.side = loose && !pull ? (ang < 0 ? 1 : -1) : in.steer > 0 ? 1 : -1; c.drift = 1; c.driftT = 0; c.slip = -ang * c.side; c.slipV = pull ? (dab ? 2.5f : 3.4f) * (0.35f + 0.65f * loose_) / sqrtf(m) * calm(sp) : 0.4f; }
     }
@@ -497,7 +497,7 @@ void updateCar(Car &c, const CarInput &in0, float dt) {
     float g = world::height(c.x, c.z);
     float slope = (world::height(c.x + fx * 1.5f, c.z + fz * 1.5f) - world::height(c.x - fx * 1.5f, c.z - fz * 1.5f)) / 3.f;
     bool placed = false;
-    if (!c.air && c.driven && !c.wrecked) { const bool was = c.drift > 0; drive(c, in, t, slope, dt, vf, vr); placed = was || c.drift > 0; }   // a slide sets its own course
+    if (!c.air && (c.driven || c.hoon) && !c.wrecked) { const bool was = c.drift > 0; drive(c, in, t, slope, dt, vf, vr); placed = was || c.drift > 0; }   // a slide sets its own course
     else if (!c.air) {
         c.drift = 0;
         // a beaten-up engine loses its top end; a burning one barely pulls
@@ -533,7 +533,7 @@ void updateCar(Car &c, const CarInput &in0, float dt) {
         // velocity stays in the old frame: next tick the new heading sees it as sideways slip,
         // which grip then pulls back in line (handbrake = low grip = drift)
     } else {   // off the ground she carries on turning the way she was going round, and a slide's still a slide when she comes down
-        c.yawV *= expf(-0.5f * dt); c.h = wrapAngle(c.h - (c.yawV + c.spin + (c.driven && !c.wrecked ? in.steer * 0.6f : 0.f)) * dt);
+        c.yawV *= expf(-0.5f * dt); c.h = wrapAngle(c.h - (c.yawV + c.spin + ((c.driven || c.hoon) && !c.wrecked ? in.steer * 0.6f : 0.f)) * dt);
         if (c.drift > 0) { c.slip = clampf(wrapAngle(atan2f(c.vx, c.vz) - c.h) * c.side, 0, 1.4f); c.slipV = 0; }
     }
     if (!placed) { c.vx = fx * vf + rx * vr; c.vz = fz * vf + rz * vr; } else { fx = sinf(c.h); fz = cosf(c.h); rx = cosf(c.h); rz = -sinf(c.h); }
@@ -553,7 +553,7 @@ void updateCar(Car &c, const CarInput &in0, float dt) {
     }
     c.x = nx; c.z = nz;
     // world collision on both circles
-    float circ[2][2], r; carCircles(c, circ, r);
+    float circ[2][2], r; carCircles(c, circ, r); if (c.squeeze > 0) { c.squeeze -= dt; if (world::cellAt(nx, nz) != world::C_WATER) r *= c.squeeze > 1 ? 0.02f : 0.35f; }   // been wedged for ages: the bumpers are allowed to fold in
     for (int i = 0; i < 2; i++) {
         float px, pz;
         if (!noWalls && world::collide(circ[i][0], circ[i][1], r, 0.6f, c.y, px, pz)) {
@@ -586,7 +586,7 @@ void updateCar(Car &c, const CarInput &in0, float dt) {
     float tp = c.air ? c.pitch : -atanf(slope);
     c.pitch = lerpf(c.pitch, tp, clampf(8 * dt, 0, 1));
     c.roll = lerpf(c.roll, clampf(-vr * 0.02f, -0.12f, 0.12f), clampf(6 * dt, 0, 1));
-    if (c.driven && !c.air) { c.pitch += (tp + c.nose - c.pitch) * clampf(18 * dt, 0, 1); c.roll = c.lean; }
+    if ((c.driven || c.hoon) && !c.air) { c.pitch += (tp + c.nose - c.pitch) * clampf(18 * dt, 0, 1); c.roll = c.lean; }
 }
 void driveTest(int type) {
     const Car keep = cars[P.car]; noWalls = true; const float dt = 1 / 30.f; const CarType &t = CAR_TYPES[type];
@@ -842,14 +842,14 @@ void updateWheels(float dt, float cx, float cz) {
         float d2 = dx * dx + dz * dz; if (d2 > R2 * 2.5f || !cull::sphere(c.x, c.y + 0.7f, c.z, CAR_TYPES[c.type].len * 0.6f)) { c.lastH = c.h; continue; }
         const CarType &t = CAR_TYPES[c.type]; float r = wheelR(c.type), v = c.vx * sinf(c.h) + c.vz * cosf(c.h);
         if (dt > 0) {
-            float yaw = wrapAngle(c.h - c.lastH) / dt, st = c.driven && c.drift > 0 && fabsf(c.lock) > 0.25f ? -c.lock * (c.sideways ? 0.95f : 0.80f) : c.drift > 0 ? c.side * (c.sideways ? clampf(c.slip * 1.05f, 0, 0.95f) : clampf(c.slip * 0.8f, 0, 0.6f)) : fabsf(v) > 0.8f ? clampf(atanf(yaw * t.len * 0.68f / v), -0.55f, 0.55f) : c.steerVis;
+            float yaw = wrapAngle(c.h - c.lastH) / dt, st = (c.driven || c.hoon) && c.drift > 0 && fabsf(c.lock) > 0.25f ? -c.lock * (c.sideways ? 0.95f : 0.80f) : c.drift > 0 ? c.side * (c.sideways ? clampf(c.slip * 1.05f, 0, 0.95f) : clampf(c.slip * 0.8f, 0, 0.6f)) : fabsf(v) > 0.8f ? clampf(atanf(yaw * t.len * 0.68f / v), -0.55f, 0.55f) : c.steerVis;
             c.steerVis += (st - c.steerVis) * clampf((c.drift > 0 ? 18 : 12) * dt, 0, 1); c.wheelRot = fmodf(c.wheelRot + v * dt / (r * carScale(c.type)), 2 * PI); c.lastH = c.h;
         }
         if (!budget && !c.driven) continue; if (budget) budget--; c.wheelsLive = true;   // yours always gets them
         M4 m = m4trans(c.x, c.y, c.z) * m4roty(c.h) * m4rotx(c.pitch) * m4rotz(c.roll) * m4scale(carScale(c.type));
         float wz = BASE[c.type].len / 2 * 0.68f, wx = BASE[c.type].wid / 2 * 0.87f; RGB hub = c.type == CAR_VELA || c.type == CAR_SUAVE ? rgb(236, 226, 190) : c.type == CAR_TOASTR || c.type == CAR_RAGAZZA ? rgb(70, 72, 82) : c.type == CAR_DAYDREAM || c.type == CAR_CROUTON ? rgb(250, 244, 226) : c.type == CAR_CRUISER ? rgb(150, 150, 158) : rgb(206, 208, 216);
         for (int sx = -1; sx <= 1; sx += 2) for (int sz = -1; sz <= 1; sz += 2) {
-            const float pop = c.driven && sz > 0 ? clampf((fabsf(c.steerVis) - 0.16f) / 0.40f, 0, 1) : 0;   // from up here you'd never see them, so on full lock they stick out of the arches
+            const float pop = (c.driven || c.hoon) && sz > 0 ? clampf((fabsf(c.steerVis) - 0.16f) / 0.40f, 0, 1) : 0;   // from up here you'd never see them, so on full lock they stick out of the arches
             float a = sz > 0 ? c.steerVis : 0, ca = cosf(a), sa = sinf(a), ox = sx * (wx + 0.30f * pop), oz = sz * wz + 0.08f * pop;
             auto P3 = [&](float lx, float ly, float lz) { float X = ox + lx * ca + lz * sa, Y = r + ly, Z = oz - lx * sa + lz * ca;   // hub space -> world
                 return V3{m.m[0] * X + m.m[4] * Y + m.m[8] * Z + m.m[12], m.m[1] * X + m.m[5] * Y + m.m[9] * Z + m.m[13], m.m[2] * X + m.m[6] * Y + m.m[10] * Z + m.m[14]}; };

@@ -538,4 +538,20 @@ jobs:
           printf '0 time 13\n1 weather 0\n1 tut\n3 storydone 7f\n4 storymode 1\n5 mission 7\n60 kstat\n80 storygo\n140 storystep 2\n150 robtp 4.3 -10\n180 hold triangle\n260 release triangle\n270 storystat\n280 robtp -4 -4.4\n330 storystat\n400 storystep 5\n410 robtp 4.65 -16\n425 robtp 4.65 -34\n450 storystat\n500 storygo\n530 storystat\n560 hold circle\n562 release circle\n600 storystat\n700 hold cross\n702 release cross\n740 comic stat\n760 hold circle\n762 release circle\n900 kstat\n901 quit\n' > hcat.txt
           SF_LOG=1 SF_SAVE=hcat.sav SF_SCRIPT=hcat.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee hcat.log
           test "$(grep "^STORY" hcat.log | awk '{print $3 $5}' | tr "\n" " ")" = "73 74 76 76 -17 " && grep -q "COMIC on 1" hcat.log && test "$(grep "^KIRBY" hcat.log | awk '{print $3}' | tr "\n" " ")" = "0 1 "
+          # everybody else at the wheel: ordinary traffic keeps itself out of trouble
+          printf '0 time 13\n0 weather 0\n1 nokirby\n2 nocops\n3 tp 1500 1500\n300 aimeter\n3600 aimeter\n3601 quit\n' > aidrv.txt
+          SF_LOG=1 SF_SAVE=aidrv.sav SF_SCRIPT=aidrv.txt timeout 280 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee aidrv.log
+          test "$(grep "^DRIVE TRAFFIC" aidrv.log | tail -1 | awk '{print ($10 < 0.8 && $6 > 6 && $18 == 0) ? "fine" : "bad"}')" = fine
+          # STEP ON IT: across town in no time, through the traffic, and there in one piece
+          printf '0 time 13\n0 weather 0\n1 tut\n1 nokirby\n2 nocops\n3 tp 2700 1304\n4 crewhere\n6 car 0\n8 enter\n60 wp 1500 2600\n62 order 1 2\n75 order 1 4\n76 aimeter\n5400 pos\n5401 quit\n' > cutup.txt
+          SF_LOG=1 SF_SAVE=cutup.sav SF_SCRIPT=cutup.txt timeout 280 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee cutup.log
+          grep "^ARRIVED" cutup.log | awk '{exit !($2 < 165)}' && grep "^CUTSTAT" cutup.log | awk '{exit !($3 >= 6 && $5 >= 10)}'
+          # left up an alley with a wall in front of it: she finds the way out
+          printf '0 time 13\n0 weather 0\n1 tut\n1 nokirby\n2 nocops\n3 tp 904 2700\n4 crewhere\n6 car 0\n8 enter\n60 wp 2300 900\n62 order 1 2\n900 pos\n901 quit\n' > wayout.txt
+          SF_LOG=1 SF_SAVE=wayout.sav SF_SCRIPT=wayout.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee wayout.log
+          grep "^POS car" wayout.log | tail -1 | awk '{d = ($3 - 904) ^ 2 + ($4 - 2700) ^ 2; exit !(d > 10000)}'
+          # two stars and a girl at the wheel: still moving, still in the car
+          printf '0 time 13\n0 weather 0\n1 tut\n1 nokirby\n3 tp 1160 900\n4 crewhere\n6 car 0\n8 enter\n60 wp 1500 1500\n62 order 1 2\n100 wanted 2\n102 aimeter\n1500 pos\n1501 aimeter\n1502 quit\n' > getawy.txt
+          SF_LOG=1 SF_SAVE=getawy.sav SF_SCRIPT=getawy.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee getawy.log
+          grep -q "^POS car" getawy.log && grep "^DRIVE CREW" getawy.log | tail -1 | awk '{exit !($6 > 12)}'
           test -s shot.ppm

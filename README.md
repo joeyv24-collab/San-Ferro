@@ -312,7 +312,7 @@ Like GTA 6 and Chinatown Wars, the city is the point. All of this is on the rada
 - **Map (START)**: right stick zooms, the left stick moves the cursor and it locks onto icons and names them, D-pad hops from icon to icon, ✕ sets or clears the waypoint, △ comes back to you. All three girls are on it, and on the radar.
 - **Being driven**: the girls and cabbies follow the exact route the map draws (`pathDrive` in `src/traffic.cpp`), stop at red lights, and squeeze through a jam if they're stuck.
 - **Phone (START)**: MAP, TEXTS, TRADE (stock and today's deals), MONEY (weekly books), PROPERTY, STATS, CONTROLS.
-- **Riding along**: film camera (D-pad up to switch it off); crew wheel > STEP ON IT for speed.
+- **Riding along**: film camera (D-pad up to switch it off); crew wheel > STEP ON IT and she cuts up: flat out, in and out of the traffic, sideways round the corners. SLOW DOWN and she's a normal person again.
 - **Hold CIRCLE while parked**: engine off, lights off, get down.
 - **Cutscenes** are pixel art stills, one or two drawings per person. The drawings are plain PNGs in `tools/art/` (one drawn pixel = 4 on screen): edit any of them, run `python3 tools/mkpix.py`, build. Scenes are two tables in `src/comic.cpp`, the frames and the lines. To give someone new a part, add their PNGs and a name to `PIC`/`WHO` there. `tools/artgen/` is how the first set was made.
 - **Businesses** ("$"): car wash, bait shop, laundromat, bar, arcade, towing yard, tea house, nightclub. Each earns per game day, and the safe holds three days of takings, so drop by to collect. Each can be upgraded once for +50%.

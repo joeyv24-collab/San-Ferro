@@ -68,7 +68,7 @@ void update(float dt, const Input &in) {
         for (int s = -1; s <= 1; s += 2) { V3 p = {c.x - sx * (L + 0.15f) + cz * W * s, c.y + 0.55f, c.z - cz * (L + 0.15f) - sx * W * s}; fx::fire(p, 0.55f); if (rand() & 1) fx::sparks(p); }
     }
 }
-float boost(const Car &c) { return burning && P.car >= 0 && &cars[P.car] == &c ? 1.f : 0.f; }
+float boost(const Car &c) { return c.nos > 0 ? 1.f : burning && P.car >= 0 && &cars[P.car] == &c ? 1.f : 0.f; }
 bool active() { return burning; }
 void hud() {
     bool drive = P.car >= 0 && !P.passenger && !isBoat(cars[P.car].type);
