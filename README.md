@@ -244,7 +244,9 @@ Walk through the door of a safehouse you own into a little 3D room seen from a f
 - **Wardrobe:** wear anything you've bought at Threadz or Clipperz, for free. Any crew member can wear it.
 - **Whiteboard:** your progress board.
 - **Trophy shelf:** gold cups for gold job ranks, plus the Key to the City for owning every safehouse.
-- **Your crew:** anyone not out with you is hanging around inside. Talk to them to **play as them**.
+- **Your crew have lives.** Anyone not out with you is at home some of the time and out the rest: Nyx at the arcade or the club, Val at the salon and then on shift at the Pelican, Neato down at the pier. The map and the crew wheel say where. **Go there and she's there:** △ says hi and she comes along. Start trouble next to her and she joins in.
+- **At home they're busy:** gaming on the couch, asleep on it, the arcade machine, dancing, yoga, pizza on the floor, the plan, the mirror, Kirby. They come and go while you're in. Talk to one to **play as her**, do **her hair and clothes**, or **head out together**.
+- **Hair dye is for everybody:** buy the bottle once at Clipperz, then use it on all three from the wardrobe (**R** for the next girl). The black parts stay black.
 - **Door:** pick who comes out with you: **go solo, bring everyone, or bring just one**. Anyone left behind stays home; call them later with MEET UP (hold D-pad →).
 
 Partners who were right behind you follow you in. While you're inside, the city waits.
@@ -268,9 +270,9 @@ Partners who were right behind you follow you in. While you're inside, the city 
 - **Hold D-pad ↓ to drop a bag** (tap still switches weapons). Walk over it and press △ to pick it up.
 - **Wasted:** your bags stay where you fell, marked on the radar, for a game day. Go back for them. **Busted:** the cops keep them.
 - **Trunks only once you've lost the cops.**
-- **Hand a bag to a partner:** hold D-pad → and press ○ (or hold L next to them and press △).
+- **Hand a bag to a partner:** crew wheel > GIVE BAG (TAKE BAG for one of hers), or △ right next to her.
 - **Who buys what:** dealers buy street product (Smokes, Bootlegs, Fireworks, Pills). Fences buy Electronics, Jewelry and marked bank bills, each at their own rate, and the rates change daily, so check both fences.
-- **Everyone carries two:** you and each partner can hold 2 bags apiece. Hand one over with hold D-pad → then ○, or hold L next to them and press △. If their hands are full, they'll tell you.
+- **Everyone carries two:** you and each partner can hold 2 bags apiece. Hand one over from the crew wheel. If their hands are full, they'll tell you.
 - **The stash (CTW):** one stash box is shared by every safehouse you own, and it takes anything from your bags: goods, Electronics, Jewelry and marked bills. **STORE EVERYTHING** empties your bags into it in one go and launders any dirty cash.
 
 **Stick minigames** (the touch minigames, redone the way Chinatown Wars did them on PSP)
@@ -334,16 +336,15 @@ Three playable characters, the three sisters: **NEATO**, **NYX** (short, black+y
 | You're driving them | YOU DRIVE: pull over and they take the wheel | SPLIT UP | | |
 | They're driving you | PULL OVER | **SPLIT UP + TAKE**: you hop out, they keep the car and head home | | SPEED UP / SLOW DOWN |
 
-- **Hold L next to a partner** (on foot, not mid-robbery) to talk to them: **△ hands them one of your bags**, **✕ takes one of theirs**, **○ tells them to hurry** (they sprint, or floor it). While you're together an **L · NAME** chip sits bottom-right.
 - A calm ride (YOU DRIVE, not wanted) obeys traffic and stops at your waypoint. If cops show up it turns into a getaway.
 
 **Partners act on their own:**
 - **Robbing:** they come in through the door, take a spot and hold the room. The clerk keeps filling the register while you crack the safe, runners get pinned to the floor, and guards they're watching surrender.
 - **Fighting:** they shoot cops when you're wanted, plus guards and armed clerks. They ride along in your car and shoot out the windows.
 - **Getaway driver:** they grab the car you last drove (or anything empty nearby, or turn up in their own) and bring it round to the street outside the store with the engine running. Hop in with △ next to it and you ride shotgun: **right stick shoots**, and they floor it to your nearest safehouse, running red lights if you're wanted. △ at low speed gets you out.
-- **Downed, not dead:** stand over a downed partner and **hold △** to revive them. Leave them 30 seconds and they're taken to hospital ($150), losing their bags.
+- **Downed, not dead:** stand over a downed partner and **hold △** to revive them. Leave them 30 seconds and they're taken to hospital ($150). Their bags stay where they fell, same as yours.
 
-**Bags per character:** △ right next to a partner opens a bag swap with them (or use L, above). Busted or wasted, you only lose the bags of whoever got caught. The others scatter home with theirs.
+**Bags per character:** △ right next to a partner opens a bag swap with them. **They pick bags up too:** anything lying near you, without being asked (crew wheel > GRAB BAG for one further off, up to 45 m). You can see what each of them's carrying on her back and on top of her name. GRAB LOOT works in gang hideouts: they do the crates and the table, the safe's yours. PUT THE LOT AWAY stashes and launders theirs with yours. Busted or wasted, you only lose the bags of whoever got caught. The others scatter home with theirs.
 
 ## Robberies 2.0
 
@@ -637,6 +638,7 @@ The game picks the mesh per crew slot in `selectModel()` in `main.cpp`.
 | File | What |
 |---|---|
 | `src/stage.cpp`, `src/stageart.inc` | Val's stage: the act, and how it all looks |
+| `src/homelife.inc`, `src/whereabouts.inc` | What the girls do at home, and where they are when they're not there |
 | `src/story.cpp` | the missions: one table of steps each, the bosses' letters, passed / failed, the STORY page, what the story opens |
 | `src/comic.cpp` | the scenes between them, two tables each |
 | `src/world.cpp` | San Ferro: coastline, hills, districts, roads, buildings, streaming, collision |

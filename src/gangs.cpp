@@ -263,27 +263,31 @@ static int nearItem(int &hi) {
     }
     return -1;
 }
-static void takeItem(Hideout &h, Item &it) {
-    char b[72];
+static void cleared(Hideout &h);
+// into your bags, or a partner's. False (and nothing's moved) if there's no room for any of it
+static bool bagItem(Hideout &h, Item &it, std::vector<Bag> &bags, char *b, size_t n) {
     if (it.kind == 0) {
         int cash = (1800 + rand() % 2500 + opsCleared * 300) * (h.boosted ? 2 : 1);
-        auto &bags = econ::mine();
         if (bags.empty()) bags.push_back(Bag());
         bags[0].cash += cash;
-        it.taken = true; snprintf(b, sizeof b, "SAFE: +$%d (DIRTY) IN YOUR BAG", cash);
+        it.taken = true; snprintf(b, n, "SAFE: +$%d (DIRTY) IN YOUR BAG", cash);
     } else if (it.kind == 1) {
         int g = SELLS[h.gang], got = 0;
-        while (it.left > 0 && econ::addGoods(g)) { it.left--; got++; }
+        while (it.left > 0 && econ::addTo(bags, g)) { it.left--; got++; }
         if (it.left <= 0) it.taken = true;
-        if (got == 0) snprintf(b, sizeof b, "BAGS FULL - HAND ONE OFF OR STASH IT");
-        else snprintf(b, sizeof b, it.taken ? "BAGGED %d %s" : "BAGGED %d %s - BAGS FULL", got, econ::GOODS[g].name);
+        if (got == 0) { snprintf(b, n, "BAGS FULL - HAND ONE OFF OR STASH IT"); return false; }
+        snprintf(b, n, it.taken ? "BAGGED %d %s" : "BAGGED %d %s - BAGS FULL", got, econ::GOODS[g].name);
     } else {
-        int got = 0; for (int k = 0; k < 2; k++) got += econ::addGoods(5);
+        int got = 0; for (int k = 0; k < 2; k++) got += econ::addTo(bags, 5);
         weapons::inv.ammo[weapons::W_SMG] += 120; weapons::inv.ammo[weapons::W_SHOTGUN] += 16;
         if (got || true) it.taken = true;
-        snprintf(b, sizeof b, got ? "KEY VALUABLE: GOLD WATCHES + THEIR GUNS" : "TOOK THEIR GUNS - NO ROOM FOR THE WATCHES");
+        snprintf(b, n, got ? "KEY VALUABLE: GOLD WATCHES + THEIR GUNS" : "TOOK THEIR GUNS - NO ROOM FOR THE WATCHES");
     }
-    showPopup(b);
+    return true;
+}
+static void takeItem(Hideout &h, Item &it) { char b[72]; bagItem(h, it, econ::mine(), b, sizeof b); showPopup(b); cleared(h); }
+static void cleared(Hideout &h) {
+    char b[72];
     bool all = true; for (auto &q : h.items) if (!q.taken) all = false;
     if (all) {
         opsCleared++; h.readyAt = gameMin() + 3 * 1440;
@@ -291,6 +295,19 @@ static void takeItem(Hideout &h, Item &it) {
         heat[h.gang] = 1;
     }
 }
+
+// GRAB LOOT in a hideout: she does the crates and the table. The safe needs the code, or somebody with patience
+static Hideout *youreIn() { if (P.car < 0) for (auto &h : hides) if (ready(h) && inRoom(h, P.x, P.z, 1.5f)) return &h; return 0; }
+bool crewLootSpot(float x, float z, float &lx, float &lz, int &kind, int &idx, int taken) {
+    Hideout *h = youreIn(); if (!h) return false; float bd = 1e9f; bool any = false;
+    for (int k = 0; k < (int)h->items.size(); k++) { const Item &it = h->items[k]; if (it.taken || (it.kind == 0 && !h->codeKnown) || (holdItem == k && holdHide == (int)(h - &hides[0]))) continue; const V3 p = h->L.at(it.lx, it.lz); const float d = dist(x, z, p.x, p.z) + ((int)(h - &hides[0]) * 64 + k == taken ? 200 : 0); if (d < bd) { bd = d; lx = p.x; lz = p.z; kind = 10 + it.kind; idx = (int)(h - &hides[0]) * 64 + k; any = true; } }
+    return any;
+}
+bool crewTake(int, int idx, std::vector<Bag> &bags, char *what, int n) {
+    const int hi = idx / 64, k = idx % 64; if (hi < 0 || hi >= (int)hides.size() || k >= (int)hides[hi].items.size() || hides[hi].items[k].taken) return false;
+    if (!bagItem(hides[hi], hides[hi].items[k], bags, what, n)) return false; cleared(hides[hi]); return true;
+}
+bool safeLeft() { Hideout *h = youreIn(); if (h) for (auto &it : h->items) if (!it.taken && it.kind == 0) return true; return false; }
 
 // ---------------------------------------------------------------- update
 void init() {

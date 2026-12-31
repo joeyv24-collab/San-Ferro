@@ -15,6 +15,7 @@ struct Player {
     float vx = 0, vz = 0;
     float cool = 0, hitDir = 0; int punchN = 0, punchKind = 0, hitN = 0, rollN = 0; float rollT = 0, rollH = 0, lungeT = 0, lungeX = 0, lungeZ = 0; bool stagger = false;   // for the animator: see animator.h
     bool squared = false; int emo = -1; float emoT = 0; int turnN = 0, oneN = 0, oneClip = 0, bitN = 0, bitClip = 0, hold = 0; float look = 0, nod = 0, lookW = 0;   // doubled back; a clip to play, whole body or waist up; somebody by the neck; where she's looking
+    int pose = -1; float poseT = 0; int prop = 0;   // something she's busy with (home.h): the clip, how far in, and what's in her hand
     int extra = -1; float extraT = 0, shrink = 0, offX = 0, offZ = 0;   // partners: a clip to play right now, and how far into a car they are
     int car = -1;
     bool passenger = false;   // riding in a crew-driven car (getaway driver)
@@ -261,6 +262,7 @@ extern int who;
 std::vector<Bag> &mine();
 int have(int g);                         // units of good g across your bags
 bool addGoods(int g);                    // into a bag with room (grabs a new bag if allowed)
+bool addTo(std::vector<Bag> &bags, int g);   // the same, for whoever's bags those are
 bool takeGoods(int g);
 int capacity();
 int units(const Bag &b);
@@ -469,6 +471,9 @@ void onDeal(int district, int value);         // selling on someone else's turf 
 int hideoutCount();
 const rob::Layout &hideout(int i);
 bool blocksLot(float x0, float z0, float x1, float z1);
+bool crewLootSpot(float x, float z, float &lx, float &lz, int &kind, int &idx, int taken = -1);   // the hideout you're in: the nearest thing a partner could bag, but not the one the other's on
+bool crewTake(int kind, int idx, std::vector<Bag> &bags, char *what, int n);
+bool safeLeft();                              // and the one thing in it she can't
 void mapInfo(int district, RGB &c, const char *&name);
 const char *hideoutName(int i);
 int hideoutGang(int i);
@@ -527,8 +532,11 @@ void getawayTarget(float &x, float &z);
 void enterCarFromCrew(int idx);
 void shotAt(float x, float z, float h, float range, float dmg);
 bool atHome(int i);                          // safehouse rooms: hanging out inside
+int fetching(uint32_t bag);                  // who's on her way to pick that up (-1: nobody)
+bool handy(int i);                           // you, or somebody near enough to put her bags down where you're putting yours
 void sendOut(int i); void backFromErrand(int i); bool where(int i, float &x, float &z);   // errands.cpp: she goes off on a job and comes back
-void comeInside(float x, float z);
+int comeInside(float x, float z);             // who did (bits)
+bool outAt(int i, float &x, float &z);       // she's out somewhere of her own: where
 void joinFromHome(int i, float x, float z);
 void homeSwap(int t);
 const char *prompt();
@@ -563,7 +571,7 @@ bool riding();                                     // on a cable car
 bool frozen();                                     // a stick minigame owns the sticks
 void ride(const Input &in, float dt);
 void stats(char out[][48], int &n);                // PDA stats lines
-void withMirror(void (*draw)(int cur, float t), int at); void mirrorCheer(); extern float mirrorYaw, mirrorCheerT;   // after openMenu: somebody to look at while you choose, and where the cursor starts
+void withMirror(void (*draw)(int cur, float t), int at); void onSides(void (*fn)(int dir)); void mirrorCheer(); extern float mirrorYaw, mirrorCheerT;   // after openMenu: somebody to look at while you choose, and where the cursor starts
 }
 // ------------------------------------------------ safehouse rooms (home.cpp)
 namespace home {

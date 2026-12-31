@@ -50,7 +50,7 @@ namespace biz {
 void finish();
 void init(); bool update(float dt, const Input &in); void drawWorld(float t); const char *prompt(); void blips(BlipFn f);
 void save(ByteW &w); void load(ByteR &r); bool debug(const char *s); void applyLook(int who); void stats(char out[][48], int &n);
-void openWardrobe(); bool doorNear(float x, float z, float r); bool where(const char *name, float &x, float &z);
+void openWardrobe(int who = -1); bool doorNear(float x, float z, float r); bool where(const char *name, float &x, float &z); bool shopAt(int kind, float &x, float &z);   // 0 clothes, 1 hair
 // hats + glasses (GTA 6: the quickest way to stop matching the description)
 uint32_t lookKey(int who);                    // everything visible: clothes, hair, hat, glasses
 int hat(int who); int glasses(int who);
@@ -81,6 +81,7 @@ void drawWorld(float t); void blips(BlipFn f); bool debug(const char *s);
 namespace controls { bool menu(const Input &in); void leave(); bool debug(const char *s); void drawPage(); void save(ByteW &w); void load(ByteR &r); }
 namespace flow { void update(float dt, const Input &in); void hud(); void vit(float x, float y); void save(ByteW &w); void load(ByteR &r); int bestCombo(); bool debug(const char *s); }
 namespace story {   // open() and sold() are in game.h
+bool valsOut();   // Val's stood somewhere with a job for you: there's only one of her
 bool active(); bool speaking(); bool talking(); void updateTalk(const Input &in); void drawTalk(float dt); void opening(); bool update(float dt, const Input &in, bool busy); void homeTick(float dt); void homeHud(); int markers(float *xz, RGB *col, int max); bool letter(int i, float &x, float &z, const char *&ch, const char *&name, const char *&sub); bool target(float &x, float &z, const char *&goal);
 void drawWorld(float t); void hud(); bool titled(); const char *title(); bool down(bool busted); void card(); const char *prompt(); int tradeRow(); const char *tradeTip(); bool menu(const Input &in); void drawPage(); void save(ByteW &w); void load(ByteR &r); const char *status(); void autoStart(bool on); bool debug(const char *s);
 }
@@ -99,7 +100,9 @@ bool on(); int best(); void setBest(int b); void reset(); float noise(); bool ca
 }
 namespace bags {
 void update(float dt, const Input &in, bool &used); void drawWorld(float t); const char *prompt(); void blips(BlipFn f); void hud();
-void dropAll(float x, float z, std::vector<Bag> &from); bool debug(const char *s);
+void dropAll(float x, float z, std::vector<Bag> &from, int whose = -1); bool debug(const char *s);
+uint32_t nearest(float x, float z, float r, float lain = 0); bool spot(uint32_t id, float &x, float &z); bool take(uint32_t id, std::vector<Bag> &to); int whose(uint32_t id);   // for anybody else who might pick one up
+void duffel(MeshBuilder &m, V3 c, float l, float h, float d, float yaw, int kind);
 }
 namespace boats {
 void init(); void update(float dt); void blips(BlipFn f); bool debug(const char *s);

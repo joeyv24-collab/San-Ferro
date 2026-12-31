@@ -30,8 +30,10 @@ yellow = lambda h, s, v: (h >= 18) & (h <= 72) & (s > .38) & (v > .22)
 crimson = lambda h, s, v: ((h >= 312) | (h <= 16)) & (s > .38) & (v > .12)
 navy = lambda h, s, v: ((h >= 195) & (h <= 268) & (s > .04) & (s < .6) & (v < .46)) | crimson(h, s, v)   # and the red that bled in from next door
 plum = lambda h, s, v: (h >= 252) & (h <= 300) & (s > .33) & (v > .16)
+lilac = lambda h, s, v: (h >= 235) & (h <= 300) & (s > .16) & (v > .42)
 RULES = {'neato': [(8, TOP, yellow, None), (0, TOP, yellow, None), (5, LEGS, navy, ('foot', 'toe')), (3, HAIR, crimson, None), (4, HAIR, crimson, None)],
-         'nyx': [(2, TOP, yellow, None), (2, LEGS, plum, (0.27, 0.765)), (5, HAIR, yellow, None), (6, HAIR, yellow, None), (7, HAIR, yellow, None)]}
+         'nyx': [(2, TOP, yellow, None), (2, LEGS, plum, (0.27, 0.765)), (5, HAIR, yellow, None), (6, HAIR, yellow, None), (7, HAIR, yellow, None)],
+         'nexa': [(3, HAIR, lilac, None), (4, HAIR, lambda h, s, v: lilac(h, s, v) & (v > .52), None)]}   # the stand-in for Val: only the hair, and only the light side of it
 out = b'SFW1' + bytes([len(RULES)])
 for name, rules in RULES.items():
     T, S, V, B, N = load(name); lab = {}; full = {}
@@ -40,7 +42,7 @@ for name, rules in RULES.items():
     # how bright the main colour of each is: that's the tone the dye lands on, and everything else is a shade of it
     ref = []
     for w in (TOP, LEGS, HAIR):
-        l = np.concatenate([(T[t][..., :3][L == w] @ np.array([.30, .59, .11])) for t, L in lab.items()]); ref.append(int(np.clip(np.percentile(l, 72), 1, 255)) if len(l) else 255); print(name, ('top', 'legs', 'hair')[w - 1], len(l), 'texels, main tone', ref[-1])
+        l = np.concatenate([np.zeros(0)] + [(T[t][..., :3][L == w] @ np.array([.30, .59, .11])) for t, L in lab.items()]); ref.append(int(np.clip(np.percentile(l, 72), 1, 255)) if len(l) else 255); print(name, ('top', 'legs', 'hair')[w - 1], len(l), 'texels, main tone', ref[-1])
     out += bytes(ref) + bytes([len(lab)])
     for t, L in lab.items():
         f = L.ravel(); cut = np.flatnonzero(np.diff(f)) + 1; st = np.concatenate([[0], cut]); en = np.concatenate([cut, [len(f)]]); runs = []

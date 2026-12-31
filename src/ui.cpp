@@ -134,11 +134,11 @@ void update(const Input &in) {
                 bags[0].marked += econ::stashMarked; econ::stashMarked = 0; say("MARKED BILLS IN YOUR BAG");
             }
         } else if (ok) {   // store everything you're carrying
-            int n = 0;
-            for (auto &b : bags) { for (int k = 0; k < econ::NGOODS; k++) { econ::stash[k] += b.goods[k]; n += b.goods[k]; b.goods[k] = 0; } econ::stashMarked += b.marked; n += b.marked > 0; b.marked = 0; }
+            int n = 0, hers = 0;
+            for (int i = 0; i < econ::CREW; i++) if (crew::handy(i)) { for (auto &b : econ::carry[i]) { const int was = n; for (int k = 0; k < econ::NGOODS; k++) { econ::stash[k] += b.goods[k]; n += b.goods[k]; b.goods[k] = 0; } econ::stashMarked += b.marked; n += b.marked > 0; b.marked = 0; if (i != econ::who) hers += n - was; } }
             int c = rob::bankCash();
-            econ::tidy(bags);
-            char m[48]; snprintf(m, sizeof m, c ? "STASHED IT ALL + LAUNDERED $%d" : (n ? "STASHED IT ALL" : "NOTHING TO STASH"), c); say(m);
+            for (auto &v : econ::carry) econ::tidy(v);
+            char m[64]; snprintf(m, sizeof m, c ? "STASHED IT ALL + LAUNDERED $%d" : (n ? hers ? "STASHED IT ALL, THE GIRLS' BAGS TOO" : "STASHED IT ALL" : "NOTHING TO STASH"), c); say(m);
         }
         break;
     }

@@ -36,13 +36,14 @@ struct AnimIn {
     float look = 0, nod = 0, lookW = 0;                           // where her eyes are: turn and dip from straight ahead, and how much she cares
     int reW = 0; float reT = 0;                                   // changing the magazine: which gun (0: no) and how far into its clip
     int extra = -1; float extraT = 0;                             // a clip the game drives directly (emotes, car doors)
+    bool easy = false;                                            // in no hurry: she settles into it and out of it, and can look up from it
 };
 
 struct Animator {
     BonePose cur, prev; float pend = 0, dt0 = 0; Carry<MAXBONES> carry; bool started = false;
     int full = -1; float fullT = 0, fullRate = 1; bool lying = false, onBack = true;   // one-shot clip that takes the whole body
     int part = -1; float partT = 0;                                                    // flinch on the move: chest and arms only
-    int wasExtra = -1; bool wasAim = false, wasBusted = false;
+    int wasExtra = -1; bool wasEasy = false; bool wasAim = false, wasBusted = false;
     float phase = 0, crouchW = 0, sneakPh = 0, moveW = 0, aimW = 0, sprintT = 0, stillT = 1, fireT = 9, drawT = 9, holsterT = 9, guardT = 0, dir = 0, lastCool = 0, lx = 0, lz = 0;
     int gun = 1, lastRoll = 0, lastPunch = 0, lastHit = 0, lastTurn = 0, lastOne = 0, lastBit = 0; float gunShow = 0, recoil = 0; float reW = 0, reT = 0; int reGun = 1; float bladeW = 0, bladeK = 0, two = 0, chopT = 9; int bladeS = 1;   // reW: how much of her is busy with a magazine
     float jogT = 0, tired = 0, yawR = 0, lastYaw = 0, stepW = 0, stepPh = 0, holdW = 0, headY = 0, headP = 0; bool wasStill = true; int gunHold = 1;
@@ -123,7 +124,7 @@ struct Animator {
         wasAim = in.aiming;
         if (in.cool > lastCool + 0.02f && in.aiming) { fireT = 0; drawT = 9; aimW = std::max(aimW, 0.7f); }
         lastCool = in.cool;
-        if (in.extra != wasExtra) { cross(in.extra >= 0 && wasExtra >= 0 ? 0.09f : 0.13f); wasExtra = in.extra; }
+        if (in.extra != wasExtra) { cross(in.easy || wasEasy ? 0.42f : in.extra >= 0 && wasExtra >= 0 ? 0.09f : 0.13f); wasExtra = in.extra; wasEasy = in.easy; }
         if (in.busted != wasBusted) { cross(0.18f); wasBusted = in.busted; }
 
         // ---- legs (and everything, when nothing else is going on)
@@ -204,7 +205,7 @@ struct Animator {
     // on top of whatever clip is playing: her weight going into a turn or a stop, her chest working when she's out of breath, and her eyes.
     // None of it knows anything about the model but which bones are legs, back, neck and head
     void body(Model &M, const AnimIn &in, BonePose &p, float dt) {
-        const bool off = in.down || in.dead || in.extra >= 0 || full == clip::ROLL || full == clip::SLIDE || lying; const float w = lookOn = approach(lookOn, off ? 0.f : 1.f, 6 * dt);
+        const bool off = in.down || in.dead || (in.extra >= 0 && !in.easy) || full == clip::ROLL || full == clip::SLIDE || lying; const float w = lookOn = approach(lookOn, off ? 0.f : 1.f, 6 * dt);
         const float ahead = clampf(yawR * 0.085f, -0.42f, 0.42f), ly = in.lookW > 0 ? clampf(in.look, -1.15f, 1.15f) * in.lookW + ahead * (1 - in.lookW) : ahead, lp = in.nod * in.lookW, k = clampf(8.5f * dt, 0, 1);
         headY += (ly - headY) * k; headP += (lp - headP) * k; const float puff = tired * (0.030f + 0.016f * moveW) * sinf(in.idleT * lerpf(5.5f, 9.5f, tired)) * (1 - moveW * 0.4f);
         const V3 L = lean * w; const float hy = headY * w, hp = headP * w; if (fabsf(L.x) + fabsf(L.y) + fabsf(L.z) + fabsf(hy) + fabsf(hp) + fabsf(puff) < 0.002f) return;
@@ -236,6 +237,16 @@ struct Animator {
         else if (is("Think")) { m = 10; b = 1; }
         else if (is("Power")) { e = 5; m = 5; b = 2; }
         else if (is("Flip")) { m = 7; b = 1; }
+        else if (is("Sleep")) { e = 2; m = 0; b = 1; blink = false; }
+        else if (is("DanceA") || is("DanceB")) { e = 3; m = 4; b = 1; }
+        else if (is("Pet")) { e = 3; m = 1; b = 1; }
+        else if (is("Yoga")) { e = 2; m = 1; blink = false; }
+        else if (is("SitGame")) { e = 5; m = fmodf(in.extraT, 3.6f) > 2.2f ? 2 : 10; b = 2; }
+        else if (is("Arcade")) { e = 5; m = 12; b = 2; }
+        else if (is("Primp")) { e = 6; m = 7; b = 1; }
+        else if (is("FloorEat")) { const float t = fmodf(in.extraT, 3.6f); m = t > 0.35f && t < 0.75f ? 2 : t < 2.6f ? fmodf(t, 0.4f) < 0.2f ? 10 : 0 : 1; }
+        else if (is("Drink")) { const float t = fmodf(in.extraT, 4.8f); m = t > 1.2f && t < 2.4f ? 3 : 1; if (t > 1.3f && t < 2.3f) e = 2; }
+        else if (is("Write")) { m = fmodf(in.extraT, 4.f) > 1.3f ? 6 : 10; b = 1; }
         else if (is("Talk")) m = fmodf(talkT, 0.36f) < 0.18f ? 2 : 1;
         else if (is("CarJack") || is("CarJackR")) { e = 5; m = 12; b = 2; }
         else if (sprintT > 0.6f) { m = 2; b = 1; }

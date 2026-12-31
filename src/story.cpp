@@ -256,6 +256,7 @@ static void bumpy(float dt) {   // how close Barry is to waking up
 static void stand(float x, float z, uint32_t who, int busy, bool talks) {   // turned a bit toward the street, and all the way round to you when you come up
     if (!act::visible(x, z, 80)) return; const float d = dist(P.x, P.z, x, z); if (P.car < 0 && d < 1.15f && d > 0.01f) { P.x += (P.x - x) / d * (1.15f - d) * 0.5f; P.z += (P.z - z) / d * (1.15f - d) * 0.5f; } const float to = atan2f(P.x - x, P.z - z), k = clampf((9 - d) / 4, 0, 1); peds::drawFixture(x, z, 0.35f + wrapAngle(to - 0.35f) * smooth(k), who, 0, false, cast::CIV, d < 5.5f ? (talks ? cast::C_TALKA : cast::C_LISTEN) : busy);
 }
+bool valsOut() { return cur == AMATEUR || cur == STARTER || (cur < 0 && (offered(AMATEUR) || offered(STARTER))); }
 static void people() {
     static const uint32_t WHO[NM] = {cast::RICHIE, cast::RICHIE, cast::VAL, cast::VAL, cast::MO, cast::MO, cast::GRAN, cast::LIONEL}; static const int BUSY[NM] = {-1, cast::C_LAUGH, cast::C_TEXT, cast::C_TEXT, -1, cast::C_WAVE, -1, cast::C_PHONE}; places();
     for (int i = 0; i < NM; i++) { if (!at_[i].ok || !(cur == i || (cur < 0 && offered(i)))) continue; if (cur == SUNDAY && inRide()) continue; if (cur == AMATEUR || (cur == HOSP && step > 1)) continue; stand(at_[i].x + 2.3f, at_[i].z - 1.1f, WHO[i], BUSY[i], speaking() || cur < 0); }

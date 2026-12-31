@@ -454,3 +454,15 @@ Everything in the city that scored 8 or lower got another go.
 352. **Val's stage, repainted.** The flat cut-out is gone: she's lit and outlined, with a face, eyeliner, hoops, gloves and boots, and she bends properly in every move. Velvet curtains, a glowing PINK PELICAN sign, spotlights, a mirror ball, footlights and a shine on the floor. The front row have hats, hair and hands to throw money with, and candles.
 353. The three costumes are real costumes now: the astronaut's helmet, the banker's hat and briefcase, the lobster's claws.
 354. What the crowd says moved to the left, and CLIMB stops below the sign, so nothing covers her at the top of the pole. Still light: 18 draws.
+
+## The girls have lives now
+355. **They pick up bags.** Drop one, or leave one where you fell, and whoever's behind you with a hand free runs over and gets it. GRAB BAG on the crew wheel sends her for one further off. LEAVE IT if you'd rather she didn't.
+356. You can see what they're carrying: a duffel across the back, a second one in the hand, and little bags on top of their names. The duffels look like duffels.
+357. **GRAB LOOT works in gang hideouts.** They empty the crates and take what's on the table, one each. The safe's still yours.
+358. If one of them ends up in hospital her bags stay where she fell, instead of vanishing. Two bags means pistol only for them too.
+359. At home, PUT THE LOT AWAY takes what's in the girls' bags as well, and their dirty cash gets laundered with yours.
+360. **Everybody's hair.** Buy the dye once and use it on all three of them from the wardrobe at home, or by talking to her: R goes to the next girl. Val's hair dyes too now, and the black streaks stay black.
+361. **They do things at home.** Thirteen new animations: phone on the couch, video games, a nap, the arcade machine, two dances, a mug of something, petting Kirby, adding to the plan, yoga, the mirror, pizza on the floor, texting. They walk from one to the next, look up when you come over, and have something to say about it.
+362. **They're not always in.** Each of them has her own day. They head out and come back while you're sat there, and if you go where the map says she is, she's there. Say hi and she'll come with you.
+363. Start a fight round the corner from one of them and she turns up in the middle of it.
+364. Switching to somebody who's out puts you where she is, not at home. Time passes indoors.

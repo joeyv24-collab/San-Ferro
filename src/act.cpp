@@ -63,8 +63,9 @@ bool shopSpot(float x, float z, float &ox, float &oz, float &h) {
 static bool menuOn = false; static std::string mTitle, mHint; static std::vector<Item> mItems; static MenuFn mFn; static int mCur; static float mOpenT;
 static void (*mMirror)(int, float) = 0; static float mClock = 0; float mirrorYaw = 0, mirrorCheerT = 9;   // somebody to look at while you choose
 void withMirror(void (*draw)(int cur, float t), int at) { mMirror = draw; if (at > 0 && at < (int)mItems.size()) mCur = at; mOpenT = 1; } void mirrorCheer() { mirrorCheerT = 0; }
+static void (*mSides)(int) = 0; void onSides(void (*fn)(int dir)) { mSides = fn; }   // L and R do something here
 void openMenu(const char *title, const std::vector<Item> &items, MenuFn fn, const char *hint) {
-    mTitle = title; mItems = items; mFn = fn; mCur = 0; menuOn = true; mOpenT = 0; mMirror = 0; mHint = hint ? hint : "X SELECT   O BACK";
+    mTitle = title; mItems = items; mFn = fn; mCur = 0; menuOn = true; mOpenT = 0; mMirror = 0; mSides = 0; mHint = hint ? hint : "X SELECT   O BACK";
     while (mCur < (int)mItems.size() - 1 && !mItems[mCur].enabled) mCur++;
     audio::ui(1);
 }
@@ -75,6 +76,7 @@ static void menuUpdate(const Input &in) {
     if (fabsf(in.ly) > 0.6f) { rep -= 1 / 30.f; if (rep <= 0) { mv = in.ly > 0 ? 1 : -1; rep = 0.18f; } } else rep = 0;
     if (mv && n) { mCur = (mCur + mv + n) % n; audio::ui(0); }
     if (mMirror) { if (fabsf(in.rx) > 0.15f) mirrorYaw = wrapAngle(mirrorYaw + in.rx * 3.2f / 30); if (in.touches > 0 && in.tx > 640) { static float tx = 0; static double at = 0; const double now = plat_time(); if (now - at < 0.15) mirrorYaw = wrapAngle(mirrorYaw + (in.tx - tx) * 0.012f); tx = in.tx; at = now; } }
+    if (mSides && (in.pressed & (B_L | B_R))) { void (*f)(int) = mSides; menuOn = false; audio::ui(0); f(in.pressed & B_R ? 1 : -1); return; }
     if (in.pressed & B_CROSS) {
         if (n && mItems[mCur].enabled) { menuOn = false; audio::ui(1); MenuFn f = mFn; f(mCur); }
         else audio::ui(2);

@@ -819,8 +819,7 @@ void frontRoad(int i, float &x, float &z, float &h) { const Layout &L = stores[i
 const char *storeName(int i) { static char b[48]; snprintf(b, sizeof b, "%s %s", world::districtName(stores[i].district), TYPE_NAME[stores[i].L.type]); for (char *c = b; *c; c++) *c = (char)toupper(*c); return b; }
 int bankCash() {
     int sum = 0;
-    for (auto &b : econ::mine()) { sum += b.cash; b.cash = 0; }
-    econ::tidy(econ::mine());
+    for (int i = 0; i < econ::CREW; i++) if (crew::handy(i)) { for (auto &b : econ::carry[i]) { sum += b.cash; b.cash = 0; } econ::tidy(econ::carry[i]); }   // hers as well
     ledger::tag(ledger::HEISTS); wallet::bank += sum;   // laundered straight into the account
     // a robbery you got home from is a robbery that's over
     if (robbing && act >= 0 && dist(P.x, P.z, stores[act].L.x, stores[act].L.z) > 60) finishRobbery();

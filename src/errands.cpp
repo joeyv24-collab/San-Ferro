@@ -18,7 +18,7 @@ static int has(int w, int g) { int n = econ::stash[g]; for (auto &b : econ::carr
 static int load_(int w, int g) { return std::min(has(w, g), econ::capacity()); }
 static int worth(int d, int g, int n) { if (g < econ::G_WEED) return econ::buyPrice(d, g) * n; float keep = econ::glut[d]; int s = 0; for (int i = 0; i < n; i++) { s += econ::buyPrice(d, g); econ::glut[d] += 1; } econ::glut[d] = keep; return s; }
 static float trip(float x, float z, int d) { return 22 + dist(x, z, econ::dealers[d].x, econ::dealers[d].z) / 30.f; }
-static void from(int w, float &x, float &z) { if (out(w)) { float k = clampf(job[w].t / job[w].dur, 0, 1); x = job[w].x + (econ::dealers[job[w].dealer].x - job[w].x) * k; z = job[w].z + (econ::dealers[job[w].dealer].z - job[w].z) * k; } else if (!crew::where(w, x, z)) { int h = std::max(0, prop::lastHouse()); x = prop::houses[h].x; z = prop::houses[h].z; } }
+static void from(int w, float &x, float &z) { if (out(w)) { float k = clampf(job[w].t / job[w].dur, 0, 1); x = job[w].x + (econ::dealers[job[w].dealer].x - job[w].x) * k; z = job[w].z + (econ::dealers[job[w].dealer].z - job[w].z) * k; } else if (crew::where(w, x, z) || crew::outAt(w, x, z)) {} else { int h = std::max(0, prop::lastHouse()); x = prop::houses[h].x; z = prop::houses[h].z; } }
 
 // ---------------------------------------------------------------- the page
 static bool on = false; static int who = 0, row = 0, sel = 0, first = 0; static float T = 0, deny = 0; static std::vector<int> goods, list;

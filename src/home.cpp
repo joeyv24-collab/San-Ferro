@@ -13,6 +13,7 @@
 #include "town_art.h"
 #include "hud.h"
 #include "audio.h"
+#include "home.h"
 #include <stdlib.h>
 #include <algorithm>
 
@@ -123,7 +124,7 @@ static RGB outside() {
     static const struct { float h; RGB c; } K[] = {{0, {34, 42, 92}}, {5, {34, 42, 92}}, {6.2f, {236, 150, 140}}, {7.6f, {176, 208, 232}}, {10, {132, 200, 240}}, {16.5f, {132, 200, 240}}, {18.3f, {252, 162, 92}}, {19.3f, {204, 96, 120}}, {20.4f, {70, 60, 124}}, {21.2f, {34, 42, 92}}, {24, {34, 42, 92}}};
     const float h = clampf(minutes / 60.f, 0, 23.99f); int i = 0; while (h >= K[i + 1].h) i++; RGB c = mix(K[i].c, K[i + 1].c, (h - K[i].h) / (K[i + 1].h - K[i].h)); return mix(c, shade(rgb(150, 166, 184), dark() ? 0.35f : 1), clampf(weather::gloom() + weather::amount(weather::OVERCAST) * 0.5f, 0, 0.75f));
 }
-static int builtAt = -1; static int hourNow() { return (int)(minutes / 20) * 4 + weather::state(); }
+static int builtAt = -1; static int hourNow() { return (int)(minutes / 60) * 4 + weather::state(); }
 static void build(int th, int hs) {
     const bool nt = dark(); const RGB sky = outside(), pane = nt ? rgb(255, 220, 120) : mix(sky, rgb(255, 255, 255), 0.55f); builtAt = hourNow();   // town lights after dark, clouds by day
     MeshBuilder m;
@@ -221,28 +222,26 @@ static bool blocked(float x, float z) {
     return false;
 }
 static const float TX = 1.97f, TZ = -3.40f; static float petted = 9; static bool catNear() { const float dx = TX - me.x, dz = TZ + 0.55f - me.z; return dx * dx + dz * dz < 0.95f * 0.95f; }
+#include "homelife.inc"
 static int crewNear() {
-    for (int i = 0; i < econ::CREW; i++) if (i != econ::who && crew::atHome(i)) { float dx = crewP[i].x - me.x, dz = crewP[i].z - me.z; if (dx * dx + dz * dz < 1.6f * 1.6f) return i; }
+    for (int i = 0; i < econ::CREW; i++) if (i != econ::who && crew::atHome(i) && life[i].st != L_AWAY && life[i].st != L_LEAVE) { float dx = crewP[i].x - me.x, dz = crewP[i].z - me.z; if (dx * dx + dz * dz < 1.35f * 1.35f) return i; }
     return -1;
 }
+static bool onCouch(int i) { return life[i].act <= HA_NAP && life[i].st >= L_SETTLE && life[i].st <= L_RISE; }
 static int spotNear() {
     for (int i = 0; i < NSPOT; i++) { float dx = SPOTS[i].x - me.x, dz = SPOTS[i].z - me.z; if (dx * dx + dz * dz < 1.3f * 1.3f) return i; }
     return -1;
 }
-static void placeCrew() {
-    for (int i = 0; i < econ::CREW; i++) {
-        crewP[i] = Player(); crewP[i].x = CREW_POS[i][0]; crewP[i].z = CREW_POS[i][1]; crewP[i].h = atan2f(0 - crewP[i].x, 1 - crewP[i].z);
-        crewP[i].idleT = i * 1.7f;
-    }
+static int talkable() {   // her, unless you're closer to whatever she's stood next to. On the couch it's always her: the couch comes with her
+    const int c = crewNear(), s = spotNear(); if (c < 0 || s < 0 || onCouch(c)) return c; return hypotf(SPOTS[s].x - me.x, SPOTS[s].z - me.z) < hypotf(crewP[c].x - me.x, crewP[c].z - me.z) ? -1 : c;
 }
 void enter(int h) {
     house = h; on = true; enterT = 0;
     doorX = P.x; doorZ = P.z; doorH = P.h;
-    crew::comeInside(P.x, P.z);          // partners right behind you follow you in
+    const int with = crew::comeInside(P.x, P.z);   // partners right behind you follow you in
     me = Player(); me.x = SPOTS[S_DOOR].x - 0.6f; me.z = SPOTS[S_DOOR].z - 0.4f; me.h = PI * 1.25f;
-    placeCrew();
+    theme = themeFor(h); setLives(with);
     for (int i = 0; i < econ::CREW; i++) coming[i] = false;
-    theme = themeFor(h);
     if (!built || builtTheme != theme * 1000 + h) build(theme, h);
     int c = rob::bankCash(); if (c > 0) { char b[48]; snprintf(b, sizeof b, "LAUNDERED $%d", c); showPopup(b); }
     kirby::rested(); petted = 9; prop::autosave(h);
@@ -276,18 +275,21 @@ static void couchPick(int c) {
     if (c == 0) ui::openSaves(house);
     else if (c == 1) {
         minutes += 360; if (minutes >= 1440) { minutes -= 1440; day++; }
-        P.health = jobs::maxHealth(); police::reset();
+        P.health = jobs::maxHealth(); police::reset(); setLives(0);
         showPopup("SLEPT 6 HOURS - HEALED UP, THE HEAT DIED DOWN");
     }
 }
 static void boardPick(int) {}
 static int talkTo = -1;
 static void crewPick(int c) {
+    if (c == 3 && talkTo >= 0 && onCouch(talkTo)) { couchPick(1); return; }
+    if (c == 1 && talkTo >= 0) { biz::openWardrobe(talkTo); return; }
+    if (c == 2 && talkTo >= 0 && crew::atHome(talkTo)) { leave(2 + talkTo); return; }
     if (c == 0 && talkTo >= 0) {
-        int old = econ::who;
+        int old = econ::who; const V3 at = life[talkTo].st == L_WALK ? V3{crewP[talkTo].x, 0, crewP[talkTo].z} : standAt(life[talkTo]);   // on her feet, if she was lying down
         crew::homeSwap(talkTo);
         // you take their spot in the room, they take yours
-        Player t = me; me = crewP[talkTo]; crewP[old] = t; crewP[old].speed = 0; crewP[old].walkW = 0;
+        const Player t = me; me = Player(); me.x = at.x; me.z = at.z; me.h = crewP[talkTo].h; crewP[old] = t; crewP[old].speed = 0; crewP[old].walkW = 0; crewP[old].y = 0; life[talkTo] = Life(); life[old] = Life(); goDo(old);
         char b[48]; snprintf(b, sizeof b, "YOU'RE PLAYING %s", crew::name(talkTo)); showPopup(b);
     }
 }
@@ -311,17 +313,17 @@ void update(const Input &in, float dt) {
     }
     me.walkW = approach(me.walkW, me.speed > 0.3f ? 1.f : 0.f, 6 * dt);
     me.animT += dt * clampf(me.speed / 2.4f, 0.6f, 2.6f); me.idleT += dt;
-    for (auto &c : crewP) { c.idleT += dt; float want = atan2f(me.x - c.x, me.z - c.z); c.h = wrapAngle(c.h + wrapAngle(want - c.h) * clampf(2 * dt, 0, 1)); }
+    minutes += dt; if (minutes >= 1440) { minutes -= 1440; day++; }   // the day goes on without you
+    lives(dt);
     if ((in.pressed & B_SQUARE) && enterT > 0.3f) { ui::openSaves(house); return; }   // from anywhere in the room: there's always somebody sitting on the couch
     if (!(in.pressed & B_TRIANGLE) || enterT < 0.3f) return;
     if (catNear()) { petted = 0; me.h = atan2f(TX - me.x, TZ - me.z); audio::cat(0, P.x, P.z); return; }
-    int cm = crewNear();
+    int cm = talkable();
     if (cm >= 0) {
         talkTo = cm;
-        std::vector<act::Item> it(2);
-        snprintf(it[0].label, 44, "PLAY AS %s", crew::name(cm)); it[0].enabled = true;
-        snprintf(it[1].label, 44, "NEVER MIND"); it[1].enabled = true;
-        act::openMenu(crew::name(cm), it, crewPick, "X PICK   O BACK   (TAKE HER ALONG AT THE DOOR)");
+        const int n = onCouch(cm) ? 5 : 4; std::vector<act::Item> it(n); const char *const L[5] = {"PLAY AS HER", "HER HAIR + CLOTHES", "HEAD OUT TOGETHER", n == 5 ? "SHOVE OVER, I'M SLEEPING (6 HOURS)" : "NEVER MIND", "NEVER MIND"}; for (int i = 0; i < n; i++) { snprintf(it[i].label, 44, "%s", L[i]); it[i].enabled = true; }
+        if (life[cm].act != HA_NAP) { if (life[cm].st == L_WALK) { life[cm].st = L_TALK; life[cm].t = 0; } life[cm].told = true; }
+        act::openMenu(crew::name(cm), it, crewPick, "X PICK   O BACK");
         return;
     }
     switch (spotNear()) {
@@ -382,10 +384,10 @@ void draw() {
     }
     // the crew at home, then you
     crewDrawScale = 0.5f;
-    for (int i = 0; i < econ::CREW; i++) if (i != econ::who && crew::atHome(i)) drawCrewBody(crewP[i], rgb(255, 255, 255), false, 0, false, i);
+    mats(); for (int i = 0; i < econ::CREW; i++) if (shown(i)) drawCrewBody(crewP[i], rgb(255, 255, 255), false, 0, false, i);
     drawCrewBody(me, rgb(255, 255, 255), false, 0, false, econ::who);
     crewDrawScale = 1;
-    begin2D();
+    begin2D(); if (!act::modal() && !ui::active()) overHeads(pr * v);
     char b[64];
     hud::slant2D(-10, 14, 420, 44, 12, hud::INK, 255);
     hud::slant2D(-6, 18, 412, 36, 12, hud::ORANGE, 255);
@@ -395,7 +397,7 @@ void draw() {
     hud::drawPopups(1 / 30.f, SCREEN_H - 120, SCREEN_W - 26);
     snprintf(b, sizeof b, "PLAYING: %s", crew::name(econ::who)); text2D(18, 70, b, 2, crew::color(econ::who), 255, 0, false);
     const char *pr2 = 0;
-    int cm = crewNear(), sp = spotNear();
+    int cm = talkable(), sp = spotNear();
     static char pb[64];
     if (catNear()) pr2 = petted < 3 ? 0 : "TRIANGLE: PET KIRBY"; else if (cm >= 0) { snprintf(pb, sizeof pb, "TRIANGLE: TALK TO %s", crew::name(cm)); pr2 = pb; }
     else if (sp >= 0) { snprintf(pb, sizeof pb, "TRIANGLE: %s", SPOTS[sp].label); pr2 = pb; }
@@ -415,7 +417,9 @@ bool debug(const char *s) {
     if (!strcmp(s, "roomspot door")) { me.x = SPOTS[S_DOOR].x; me.z = SPOTS[S_DOOR].z; return true; }
     if (!strcmp(s, "roomspot stash")) { me.x = SPOTS[S_STASH].x; me.z = SPOTS[S_STASH].z + 0.3f; return true; }
     if (!strcmp(s, "roomspot couch")) { me.x = SPOTS[S_COUCH].x; me.z = SPOTS[S_COUCH].z + 0.2f; return true; }
-    if (!strcmp(s, "roomcrew")) { for (int i = 0; i < econ::CREW; i++) if (i != econ::who && crew::atHome(i)) { me.x = crewP[i].x + 0.8f; me.z = crewP[i].z + 0.6f; break; } return true; }
+    if (!strcmp(s, "roomcrew")) { for (int i = 0; i < econ::CREW; i++) if (i != econ::who && crew::atHome(i)) { const V3 a = standAt(life[i]); me.x = a.x + 0.3f; me.z = a.z + 0.3f; if (blocked(me.x, me.z)) { me.x = a.x; me.z = a.z; } break; } return true; }
+    int g, a; if (sscanf(s, "homeact %d %d", &g, &a) == 2) { g %= econ::CREW; a %= NHA; crew::debug("homebody 1"); if (g != econ::who) { Life &l = life[g]; l = Life(); l.act = l.last = a; l.seat = a == HA_GAME; l.st = L_DO; l.t = 1; l.left = 999; } return true; }
+    if (!strcmp(s, "homestat")) { for (int i = 0; i < econ::CREW; i++) printf("LIFE %d st %d act %d %.1f,%.1f home %d\n", i, life[i].st, life[i].act, crewP[i].x, crewP[i].z, crew::atHome(i)); fflush(stdout); return true; }
     return false;
 }
 }

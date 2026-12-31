@@ -10,6 +10,12 @@
 #include "texts.h"
 #include "errands.h"
 #include "audio.h"
+#include "kit.h"
+#include "act.h"
+#include "home.h"
+#include "stage.h"
+#include "town.h"
+#include "citymap.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -17,7 +23,7 @@
 #include <vector>
 
 namespace crew {
-enum { M_FOLLOW, M_WAIT, M_GUARD, M_LEAVE, M_DRIVER, M_BOARD, M_DISTRACT, M_LOOT };
+enum { M_FOLLOW, M_WAIT, M_GUARD, M_LEAVE, M_DRIVER, M_BOARD, M_DISTRACT, M_LOOT, M_FETCH };
 struct Member {
     const char *name; RGB col, tint;
     bool inWorld = false; int mode = M_FOLLOW;
@@ -37,7 +43,9 @@ struct Member {
     int ack = 0; float ackT = 9; bool going = false; float still = 0, pace = -1;   // the order she's just nodded at / keeping up with you
     arms::Mate cut; float bladeT = 0; int edge = 0;                                 // something sharp of her own, while it's out
     float flank = 0, flankT = 0; float fightT = 0, fidget = 8, puff = 0; float helpT = 0; bool post = false; uint32_t tgt = 0; float slowT = 0;                            // getting somebody up / she was sent to that spot / stuck in traffic
-    float lootT = 0;                          // GRAB LOOT: time spent on the current register / case / drawer / trolley
+    bool hang = false, waved = false; int hangV = 0; float hangT = 0;   // out on her own somewhere, and you've bumped into her
+    uint32_t bag = 0, noBag = 0; float bagT = 0, reachT = 0;   // a duffel on the ground she's going for / one she's been told to leave, or can't get to
+    int lootIdx = -1; float lootT = 0;        // GRAB LOOT: time spent on the current register / case / drawer / trolley
 };
 static bool holdFire = false;   // HOLD FIRE ON COPS: the crew won't shoot police (keeps the stars from climbing)
 bool holdingFire() { return holdFire; }
@@ -83,6 +91,11 @@ bool armedPartnerNear(float x, float z, float r) {
     for (int i = 0; i < econ::CREW; i++) if (partner(i) && !M[i].inCar && M[i].downT <= 0 && dist(M[i].p.x, M[i].p.z, x, z) < r) return true;
     return false;
 }
+int fetching(uint32_t bag) { if (bag) for (int i = 0; i < econ::CREW; i++) if (partner(i) && M[i].mode == M_FETCH && M[i].bag == bag) return i; return -1; }
+bool handy(int i) { return i == me() || atHome(i) || (partner(i) && !M[i].inCar && M[i].downT <= 0 && dist(M[i].p.x, M[i].p.z, P.x, P.z) < 25); }
+static bool roomy(int i) { return (int)econ::carry[i].size() < econ::MAX_CARRY; }
+// what she shoots with: not the launcher, and with a bag in each hand, nothing that needs two of them
+static int gunOf(const Member &m) { const int w = m.inv.cur; return weapons::isGun(w) && w != weapons::W_ROCKET && w != weapons::W_FLAME && !(weapons::heavy(w) && econ::carry[m.slot].size() >= 2) ? w : (int)weapons::W_PISTOL; }
 int partnerAt(float x, float z, float r) {
     for (int i = 0; i < econ::CREW; i++) if (partner(i) && !M[i].inCar && M[i].downT <= 0 && dist(M[i].p.x, M[i].p.z, x, z) < r) return i;
     return -1;
@@ -104,12 +117,13 @@ static void spawnNear(Member &m) {
 }
 // ---------------------------------------------------------------- safehouse rooms (home.cpp)
 RGB color(int i) { return M[i < 0 || i >= econ::CREW ? 0 : i].col; }
-bool atHome(int i) { return i != me() && i >= 0 && i < econ::CREW && !M[i].inWorld && !errands::out(i); }
+static int venueOf(int i); static void hangOff(int i); static float stayHome(int i, float min_);
+bool atHome(int i) { return i != me() && i >= 0 && i < econ::CREW && !M[i].inWorld && !errands::out(i) && venueOf(i) < 0; }
 bool where(int i, float &x, float &z) { if (i < 0 || i >= econ::CREW || !M[i].inWorld) return false; x = M[i].p.x; z = M[i].p.z; return true; }
 void sendOut(int i) {   // if she's here she walks off round the corner first
-    Member &m = M[i]; if (i == me()) return; m.eta = 0; m.after = false; if (!m.inWorld) return; if (m.driving) { if (Car *c = carById(m.carId)) { c->ai = AI_NONE; c->hasDriver = false; } m.driving = false; } m.inCar = false; m.mode = M_LEAVE; }
-void comeInside(float x, float z) {   // partners right behind you follow you through the door
-    for (int i = 0; i < econ::CREW; i++) if (partner(i) && !M[i].inCar && M[i].downT <= 0 && !M[i].driving && dist(M[i].p.x, M[i].p.z, x, z) < 25) { M[i].inWorld = false; M[i].mode = M_FOLLOW; }
+    Member &m = M[i]; if (i == me()) return; hangOff(i); m.eta = 0; m.after = false; if (!m.inWorld) return; if (m.driving) { if (Car *c = carById(m.carId)) { c->ai = AI_NONE; c->hasDriver = false; } m.driving = false; } m.inCar = false; m.mode = M_LEAVE; }
+int comeInside(float x, float z) {   // partners right behind you follow you through the door
+    int who = 0; for (int i = 0; i < econ::CREW; i++) if (partner(i) && !M[i].inCar && !M[i].hang && M[i].downT <= 0 && !M[i].driving && dist(M[i].p.x, M[i].p.z, x, z) < 25) { M[i].inWorld = false; M[i].mode = M_FOLLOW; M[i].bag = 0; stayHome(i, 200); who |= 1 << i; } return who;
 }
 void joinFromHome(int i, float x, float z) {
     Member &m = M[i];
@@ -126,7 +140,7 @@ void homeSwap(int t) {
 void react(int e) { for (int i = 0; i < econ::CREW; i++) if (partner(i) && !M[i].inCar && M[i].downT <= 0 && M[i].p.speed < 0.4f && M[i].calmT > 0.5f && dist(M[i].p.x, M[i].p.z, P.x, P.z) < 14) { M[i].p.emo = e; M[i].p.emoT = 0; } }
 void sendHome() { for (int i = 0; i < econ::CREW; i++) if (partner(i)) { M[i].mode = M_LEAVE; M[i].inCar = false; } }
 void onRespawn() {   // you went down: the others scatter and lie low at home, bags and all
-    for (int i = 0; i < econ::CREW; i++) if (i != me()) { M[i].inWorld = false; M[i].inCar = false; M[i].downT = 0; }
+    for (int i = 0; i < econ::CREW; i++) if (i != me()) { if (!M[i].hang && M[i].inWorld) stayHome(i, 200); hangOff(i); M[i].inWorld = false; M[i].inCar = false; M[i].downT = 0; }
 }
 
 // ---------------------------------------------------------------- cars
@@ -134,6 +148,7 @@ static uint32_t together = 0;
 void boarding(uint32_t id) {   // you've got hold of the door handle: they go for theirs. 0: you changed your mind
     for (int i = 0; i < econ::CREW; i++) {
         Member &m = M[i]; if (!partner(i) || m.downT > 0) continue; Car *c = carById(id ? id : together);
+        if (id && m.mode == M_FETCH) { float bx, bz; if (bags::spot(m.bag, bx, bz) && dist(bx, bz, m.p.x, m.p.z) < 3.5f && bags::take(m.bag, econ::carry[i])) audio::bag(true); m.mode = M_FOLLOW; m.bag = 0; }
         if (id) { if (c && m.mode == M_FOLLOW && !m.inCar && dist(m.p.x, m.p.z, c->x, c->z) < 14) { m.mode = M_BOARD; m.boardId = id; } }
         else if (together && m.mode == M_BOARD && m.boardId == together) m.mode = M_FOLLOW; else if (together && c && P.car < 0 && m.inCar && !m.driving && m.carId == together) m.inCar = false;
     }
@@ -170,7 +185,8 @@ static void stopDriving(Member &m) {
 static void swapTo(int t) {
     if (errands::out(t)) { errands::cancel(t); texts::say(econ::who, "NEVER MIND"); } M[t].eta = 0;
     int o = me();
-    Member &old = M[o], &nw = M[t];
+    Member &old = M[o], &nw = M[t]; float ox, oz; const bool isOut = !nw.inWorld && outAt(t, ox, oz); hangOff(t);
+    if (isOut) { nw.p = Player(); nw.p.x = ox; nw.p.z = oz; nw.p.y = world::height(ox, oz); nw.p.health = 100; nw.inWorld = true; nw.inCar = nw.driving = false; nw.mode = M_FOLLOW; }   // wherever she'd got to
     if (!nw.inWorld) {   // they're at home: switch to them there (GTA V-style), the old one carries on
         int h = prop::lastHouse(); if (h < 0 || h >= (int)prop::houses.size()) h = 0;
         nw.p = Player(); nw.p.x = prop::houses[h].x; nw.p.z = prop::houses[h].z + 1; nw.p.y = world::height(nw.p.x, nw.p.z); nw.p.health = 100;
@@ -239,7 +255,7 @@ static void partnerFire(Member &m, float tx, float tz, float dt) {
     float h = atan2f(tx - m.p.x, tz - m.p.z);
     m.p.h = h; m.aimT = 0.4f;
     if (m.fireT > 0) return;
-    int w = weapons::isGun(m.inv.cur) && m.inv.cur != weapons::W_ROCKET && m.inv.cur != weapons::W_FLAME ? m.inv.cur : (int)weapons::W_PISTOL;   // nobody trusts a sister with the launcher
+    int w = gunOf(m);
     if (!weapons::clearShot(m.p.x, m.p.z, tx, tz, m.p.y + 1.6f)) { m.blindT = 0.7f; m.fireT = 0.15f; return; }   // nothing to hit from here: move (see fighting)
     {   // you're in the way: don't shoot through you - step out to the side instead
         float fx = sinf(h), fz = cosf(h), dx = P.x - m.p.x, dz = P.z - m.p.z, along = dx * fx + dz * fz, side = fabsf(dx * fz - dz * fx);
@@ -294,6 +310,8 @@ static void callout(Member &m, float hx, float hz) {   // a shout when trouble s
 }
 // ---- walking round buildings: A* over a small grid between them and where they're headed, only when the straight line is blocked
 static bool walkable(float x, float z) { float px, pz; return !world::collide(x, z, 0.5f, 0.6f, world::height(x, z), px, pz); }
+#include "whereabouts.inc"
+static float stayHome(int i, float m) { return stayT[i] = std::max(stayT[i], m); }
 static bool lineClear(float x0, float z0, float x1, float z1) {
     float d = dist(x0, z0, x1, z1); int n = (int)(d / 0.9f) + 1;
     for (int i = 1; i <= n; i++) { float t = i / (float)n; if (!walkable(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t)) return false; }
@@ -513,8 +531,8 @@ static void updatePartner(int i, float dt) {
     if (m.downT > 0) {
         m.downT -= dt;
         if (m.downT <= 0) {
-            char b[64]; snprintf(b, sizeof b, "%s WAS TAKEN TO HOSPITAL (-$150)", m.name); showPopup(b);
-            ledger::tag(ledger::TROUBLE); wallet::charge(150); econ::carry[i].clear();
+            char b[80]; const int left = (int)econ::carry[i].size(); snprintf(b, sizeof b, left ? "%s WAS TAKEN TO HOSPITAL (-$150). HER BAG%s STILL THERE" : "%s WAS TAKEN TO HOSPITAL (-$150)", m.name, left > 1 ? "S ARE" : "'S"); showPopup(b);
+            ledger::tag(ledger::TROUBLE); wallet::charge(150); bags::dropAll(p.x, p.z, econ::carry[i], i);   // the same as yours: where she fell, for a day
             m.inWorld = false;
         }
         return;
@@ -530,8 +548,8 @@ static void updatePartner(int i, float dt) {
     if (m.mode == M_LOOT) {   // GRAB LOOT (GTA 6): they work the place themselves and fill their own bags
         float lx, lz; int kind, idx;
         char b[80];
-        static float waitT[econ::CREW];
-        if (!rob::crewLootSpot(p.x, p.z, lx, lz, kind, idx)) {
+        static float waitT[econ::CREW]; int hers = -1; for (int k = 0; k < econ::CREW; k++) if (k != i && partner(k) && M[k].mode == M_LOOT) hers = M[k].lootIdx;
+        if (!rob::crewLootSpot(p.x, p.z, lx, lz, kind, idx) && !gangs::crewLootSpot(p.x, p.z, lx, lz, kind, idx, hers)) {
             float wx, wz;
             if (rob::active() && econ::carry[i].empty() && (waitT[i] += dt) < 30 && rob::crewWaitSpot(wx, wz)) {   // nothing out yet: hover by the counter for it
                 if (waitT[i] < dt * 1.5f) { say(m, "WAITING ON THE CASH"); }
@@ -542,21 +560,38 @@ static void updatePartner(int i, float dt) {
                 return;
             }
             waitT[i] = 0;
-            m.mode = M_FOLLOW; say(m, rob::active() ? "NOTHING LEFT I CAN GRAB" : "JOB'S OVER - RIGHT BEHIND YOU"); return;
+            m.mode = M_FOLLOW; say(m, rob::active() ? "NOTHING LEFT I CAN GRAB" : gangs::safeLeft() ? "THE SAFE'S YOURS" : "JOB'S OVER - RIGHT BEHIND YOU"); return;
         }
         waitT[i] = 0;
         float hx, hz;
-        if (hostileNear(m, 7, hx, hz)) { p.speed = approach(p.speed, 0, 20 * dt); partnerFire(m, hx, hz, dt); m.lootT = 0; return; }   // someone right on them first
-        if (dist(p.x, p.z, lx, lz) > 1.3f) { moveTo(m, lx, lz, dt, 0.9f); m.lootT = 0; return; }
+        if (hostileNear(m, kind >= 10 ? 18.f : 7.f, hx, hz)) { p.speed = approach(p.speed, 0, 20 * dt); partnerFire(m, hx, hz, dt); m.lootT = 0; return; }   // someone right on them first
+        m.lootIdx = kind >= 10 ? idx : -1; const float ld = dist(p.x, p.z, lx, lz);
+        if (ld > (kind >= 10 ? 1.6f : 1.3f) && !(kind >= 10 && ld < 3 && m.stuckT > 0.35f)) { moveTo(m, lx, lz, dt, 0.9f); m.lootT = 0; return; }   // it's on a table: near enough
         p.speed = approach(p.speed, 0, 20 * dt); p.h = wrapAngle(p.h + wrapAngle(atan2f(lx - p.x, lz - p.z) - p.h) * clampf(10 * dt, 0, 1));
         m.lootT += dt; m.aimT = 0;
-        if (m.lootT >= rob::crewLootTime(kind)) {
+        if (m.lootT < dt * 1.5f) bodyClip(p, "Pickup");
+        if (m.lootT >= (kind >= 10 ? 1.6f : rob::crewLootTime(kind))) {
             m.lootT = 0;
             char w[48];
-            if (rob::crewTake(kind, idx, econ::carry[i], w, sizeof w)) say(m, w);
+            if (kind >= 10 ? gangs::crewTake(kind, idx, econ::carry[i], w, sizeof w) : rob::crewTake(kind, idx, econ::carry[i], w, sizeof w)) { say(m, w); audio::bag(true); }
             else { m.mode = M_FOLLOW; say(m, "MY BAGS ARE FULL"); }
         }
         return;
+    }
+    if (m.mode == M_FETCH) {   // there's a bag on the ground and she's got a hand free
+        float bx, bz, hx, hz; m.bagT += dt; m.aimT = 0; auto done = [&]() { m.mode = M_FOLLOW; m.bag = 0; m.reachT = 0; };
+        if (!roomy(i) || !bags::spot(m.bag, bx, bz)) { done(); return; }   // you got there first
+        if (hostileNear(m, 10, hx, hz)) { p.speed = approach(p.speed, 0, 20 * dt); partnerFire(m, hx, hz, dt); m.reachT = 0; m.bagT -= dt; return; }
+        const float d = dist(p.x, p.z, bx, bz); if (m.bagT > 14 || dist(P.x, P.z, bx, bz) > 70) { m.noBag = m.bag; done(); say(m, "CAN'T GET THE BAG"); return; }
+        if (d > 1.15f && !(d < 2.6f && m.stuckT > 0.5f)) { m.pace = clampf(d * 2.6f, 4.f, 10.f); moveTo(m, bx, bz, dt, 0.8f); m.reachT = 0; }
+        else {
+            p.speed = approach(p.speed, 0, 40 * dt); p.h = wrapAngle(p.h + wrapAngle(atan2f(bx - p.x, bz - p.z) - p.h) * clampf(14 * dt, 0, 1)); if (m.reachT <= 0) bodyClip(p, "Pickup");
+            if ((m.reachT += dt) > 0.30f) {
+                const bool yours = bags::whose(m.bag) == me(); if (bags::take(m.bag, econ::carry[i])) { if (dist(p.x, p.z, P.x, P.z) < 45) audio::bag(true); nod(m, IC_BAG); say(m, !roomy(i) ? "BOTH HANDS FULL" : yours ? "GOT YOUR BAG" : "GOT THE BAG"); } done(); m.noBag = 0;
+                if (roomy(i)) if (const uint32_t next = bags::nearest(p.x, p.z, 12)) { m.mode = M_FETCH; m.bag = next; m.bagT = 0; }   // and the other one, while she's here
+            }
+        }
+        p.walkW = approach(p.walkW, clampf(p.speed / 3.f, 0, 1), 6 * dt); p.animT += dt * (0.6f + p.speed * 0.32f); return;
     }
     if (m.mode == M_DISTRACT) {   // drawing the cops off: sprint away, then vanish and lie low
         m.distractT += dt; m.hurryT = 1;
@@ -583,7 +618,7 @@ static void updatePartner(int i, float dt) {
     } else if (m.mode == M_LEAVE) {
         moveTo(m, p.x + sinf(p.h) * 20, p.z + cosf(p.h) * 20, dt);
         float dx = p.x - P.x, dz = p.z - P.z;
-        if (dx * dx + dz * dz > 60 * 60) m.inWorld = false;
+        if (dx * dx + dz * dz > 60 * 60) { m.inWorld = false; stayHome(i, 150); }
     } else {
         float tx, tz;
         if (m.mode == M_FOLLOW && P.car >= 0 && dist(p.x, p.z, P.x, P.z) > 45) { p.speed = 0; return; }   // no room in there: she waits, and turns up when you get out
@@ -592,7 +627,7 @@ static void updatePartner(int i, float dt) {
             tx = P.x - sinf(fh) * 2.6f + cosf(fh) * side; tz = P.z - cosf(fh) * 2.6f - sinf(fh) * side;
             if (dist(p.x, p.z, P.x, P.z) < 4.5f && P.speed < 0.5f) { tx = p.x; tz = p.z; }   // you've stopped and they're close: stay put
         } else { tx = m.waitX; tz = m.waitZ; }
-        bool fighting = (m.mode != M_WAIT || police::stars() > 0) && hostileNear(m, m.mode == M_GUARD ? 30.f : 24.f, hx, hz);
+        bool fighting = (m.mode != M_WAIT || police::stars() > 0) && !m.hang && hostileNear(m, m.mode == M_GUARD ? 30.f : 24.f, hx, hz);
         if (fighting) {
             callout(m, hx, hz); if (m.calmT > 0.3f && peds::unarmedFighterAt(hx, hz)) m.fireT = std::max(m.fireT, 0.6f); m.calmT = 0;   // a beat to see what is going on
             float cx2, cz2; Ped *q = pedAt(hx, hz); const int mine = weapons::kind(weapons::inv.cur); const bool gun = q && (q->cop || q->armed || (q->gang >= 0 && weapons::isGun(q->weapon))), up = q && q->foe == 3 && q->roofY > 0, close = q && dist(p.x, p.z, hx, hz) < (mine == weapons::K_BLADE ? 15.f : 7.f);
@@ -655,13 +690,13 @@ void shotAt(float x, float z, float h, float range, float dmg) {
 // ---------------------------------------------------------------- partner menu (GTA 6)
 // context for the focused partner decides what the four face buttons do
 enum { O_NONE, O_YOU_DRIVE, O_SPLIT_UP, O_DISTRACT, O_MEET_UP, O_PULL_OVER, O_SPEED, O_SPLIT_TAKE, O_HOLD_ROOM, O_GETAWAY, O_WAIT, O_FOLLOW, O_TAKE_WHEEL, O_HAND_BAG,
-       O_HOLD_FIRE, O_TAKE_BACK, O_LOOT, O_SWITCH, O_ATTACK, O_TAKE_BAG, O_SELL };
+       O_HOLD_FIRE, O_TAKE_BACK, O_LOOT, O_SWITCH, O_ATTACK, O_TAKE_BAG, O_SELL, O_FETCH };
 static bool groupChat = false;   // one message to both of them
 static Car *myCar() { return P.car >= 0 ? &cars[P.car] : 0; }
 static void pullUp(Member &mm, int i);
 static void meetUp(Member &mm, int i) {
     if (mm.inWorld && mm.driving) { Car *pc = carById(mm.carId); if (pc) { pc->goMode = 0; pc->goX = P.x; pc->goZ = P.z; } mm.meetUp = true; say(mm, "TURNING AROUND"); return; }
-    if (mm.inWorld && dist(mm.p.x, mm.p.z, P.x, P.z) < 60) { mm.mode = M_FOLLOW; say(mm, "ON MY WAY"); return; }
+    if (mm.inWorld && dist(mm.p.x, mm.p.z, P.x, P.z) < 60) { hangOff(i); mm.mode = M_FOLLOW; say(mm, "ON MY WAY"); return; } if (mm.hang) { hangOff(i); mm.inWorld = false; }
     if (errands::out(i)) { mm.after = true; say(mm, "BUSY"); return; }
     if (mm.eta > 0) return; mm.eta = police::stars() > 0 || rob::active() ? 1.6f : 2.2f + i % 2 * 1.6f; say(mm, "PULLING UP NOW");
 }
@@ -738,8 +773,9 @@ static void doOption(int f, int op) {
         break;
     case O_WAIT: stopDriving(mm); mm.inCar = false; mm.mode = M_WAIT; mm.post = false; mm.waitX = mm.p.x; mm.waitZ = mm.p.z; say(mm, "WAITING HERE"); break;
     case O_FOLLOW: mm.mode = M_FOLLOW; say(mm, "RIGHT BEHIND YOU"); break;
-    case O_HAND_BAG: { auto &mine = econ::mine(); if ((int)econ::carry[f].size() >= econ::MAX_CARRY) say(mm, "MY HANDS ARE FULL - 2 BAGS MAX"); else if (!mine.empty()) { econ::carry[f].push_back(mine.back()); mine.pop_back(); say(mm, "GOT IT"); } } break;
-    case O_TAKE_BAG: { auto &theirs = econ::carry[f]; if (theirs.empty()) break; if ((int)econ::mine().size() >= econ::MAX_CARRY) { showPopup("HANDS FULL - 2 BAGS MAX"); break; } econ::mine().push_back(theirs.back()); theirs.pop_back(); say(mm, "ALL YOURS"); } break;
+    case O_HAND_BAG: { auto &mine = econ::mine(); if (!roomy(f)) say(mm, "MY HANDS ARE FULL - 2 BAGS MAX"); else if (!mine.empty()) { econ::carry[f].push_back(mine.back()); mine.pop_back(); audio::bag(true); if (P.speed < 5) bodyClip(P, "DropBag"); bodyClip(mm.p, "Pickup"); say(mm, roomy(f) ? "GOT YOUR BAG" : "BOTH HANDS FULL"); } } break;
+    case O_FETCH: if (mm.mode == M_FETCH) { mm.noBag = mm.bag; mm.bag = 0; mm.mode = M_FOLLOW; say(mm, "LEAVING THE BAG"); } else if (const uint32_t b = bags::nearest(P.x, P.z, 45)) { stopDriving(mm); mm.inCar = false; mm.mode = M_FETCH; mm.bag = b; mm.bagT = 0; mm.noBag = 0; say(mm, "ON THE BAG"); } break;
+    case O_TAKE_BAG: { auto &theirs = econ::carry[f]; if (theirs.empty()) break; if ((int)econ::mine().size() >= econ::MAX_CARRY) { showPopup("HANDS FULL - 2 BAGS MAX"); break; } econ::mine().push_back(theirs.back()); theirs.pop_back(); audio::bag(true); if (P.speed < 5) bodyClip(P, "Pickup"); bodyClip(mm.p, "DropBag"); say(mm, "ALL YOURS"); } break;
     case O_ATTACK: if (const int L = target(); L >= 0) { markKey = (uint32_t)peds::list[L].look; markT = 25; markOrder = true; } holdFire = false; mm.atkT = 25; mm.blindT = 0; if (mm.mode != M_FOLLOW) { stopDriving(mm); mm.inCar = false; mm.mode = M_FOLLOW; } say(mm, "ON IT - COVER ME"); break;
     default: break;
     }
@@ -758,9 +794,9 @@ static void slotsFor(int f, WheelSlot *o) {
     bool down = mm.inWorld && mm.downT > 0, here = mm.inWorld && !down && mm.mode != M_LEAVE && mm.mode != M_DISTRACT;
     if (here && mm.driving) { Car *pc = carById(mm.carId); if (pc && pc->goMode == 4) here = false; }
     bool drivesMe = mc && P.passenger && mm.driving && mm.carId == mc->id, ridesWithMe = mc && !P.passenger && mm.inCar && mm.carId == mc->id;
-    if (here && d > 60 && !mm.driving) here = false;
+    if (here && ((d > 60 && !mm.driving) || (mm.hang && d > 25))) here = false;
     const char *away = down ? "SHE'S DOWN - GO AND HELP HER UP" : "SHE'S NOT WITH YOU - CALL HER OVER FIRST", *why = "";
-    bool robbing = rob::active() || (P.car < 0 && rob::inActiveRoom(P.x, P.z)), hot = police::stars() > 0;
+    float lx_, lz_; int lk, li; bool robbing = rob::active() || (P.car < 0 && (rob::inActiveRoom(P.x, P.z) || gangs::crewLootSpot(P.x, P.z, lx_, lz_, lk, li))), hot = police::stars() > 0;
     bool sw = canSwitch(f, why); S(0, IC_SWITCH, "SWITCH", sw ? "PLAY AS HER, WHEREVER SHE IS" : why, O_SWITCH, sw);
     // follow / wait / come here
     if (down) S(1, IC_FOLLOW, "FOLLOW", away, O_NONE, false);
@@ -792,7 +828,10 @@ static void slotsFor(int f, WheelSlot *o) {
     // attack, or bags when you're close and it's quiet
     float hx, hz; bool foes = hot || threatAt(P.x, P.z, 34, hx, hz), nearBy = here && !mm.inCar && P.car < 0 && d < 14;
     if (foes || drivesMe || ridesWithMe) S(7, IC_ATTACK, "ATTACK", !here ? away : mm.inCar ? "SHE SHOOTS FROM THE CAR WHEN COPS GET CLOSE" : "SHE PUSHES UP AND TAKES THEM ON", O_ATTACK, here && !mm.inCar);
-    else if (!econ::mine().empty()) S(7, IC_BAG, "GIVE BAG", nearBy ? "HAND HER ONE OF YOUR BAGS" : "GET CLOSER TO HER", O_HAND_BAG, nearBy);
+    else if (here && mm.mode == M_FETCH) S(7, IC_BAG, "LEAVE IT", "SHE LEAVES THE BAG WHERE IT IS", O_FETCH);
+    else if (here && !mm.inCar && P.car < 0 && roomy(f) && bags::nearest(P.x, P.z, 45)) S(7, IC_BAG, "GRAB BAG", "SHE GOES AND GETS THE BAG ON THE GROUND", O_FETCH);
+    else if (!econ::mine().empty() && roomy(f) && !(econ::carry[f].size() > econ::mine().size())) S(7, IC_BAG, "GIVE BAG", nearBy ? "HAND HER ONE OF YOUR BAGS" : "GET CLOSER TO HER", O_HAND_BAG, nearBy);
+    else if (!econ::carry[f].empty() && (int)econ::mine().size() >= econ::MAX_CARRY) S(7, IC_BAG, "TAKE BAG", "YOU'VE BOTH GOT YOUR HANDS FULL", O_TAKE_BAG, false);
     else if (!econ::carry[f].empty()) S(7, IC_BAG, "TAKE BAG", nearBy ? "TAKE ONE OF HER BAGS" : "GET CLOSER TO HER", O_TAKE_BAG, nearBy);
     else S(7, IC_ATTACK, "ATTACK", here ? "THERE'S NOBODY TO FIGHT" : away, O_ATTACK, false);
 }
@@ -817,9 +856,9 @@ bool wheelPick(int f, int slot) {
     groupChat = false; return true;
 }
 // ---- all of them at once, and the order that's obvious right now
-static bool with(int i) { return partner(i) && M[i].downT <= 0 && M[i].mode != M_LEAVE && M[i].mode != M_DISTRACT; }
+static bool with(int i) { return partner(i) && !M[i].hang && M[i].downT <= 0 && M[i].mode != M_LEAVE && M[i].mode != M_DISTRACT; }
 int partners() { return econ::CREW - 1; }
-bool canAll(int want) { if (want == O_NONE || want == O_SWITCH || want == O_YOU_DRIVE || want == O_TAKE_WHEEL || want == O_TAKE_BACK || want == O_GETAWAY || want == O_SELL || want == O_HAND_BAG || want == O_TAKE_BAG || want == O_SPLIT_TAKE || want == O_PULL_OVER || want == O_SPEED) return false; return true; }
+bool canAll(int want) { if (want == O_NONE || want == O_SWITCH || want == O_YOU_DRIVE || want == O_TAKE_WHEEL || want == O_TAKE_BACK || want == O_GETAWAY || want == O_SELL || want == O_HAND_BAG || want == O_TAKE_BAG || want == O_FETCH || want == O_SPLIT_TAKE || want == O_PULL_OVER || want == O_SPEED) return false; return true; }
 void orderAll(int slot, int want) {
     if (!canAll(want)) return; if (getenv("SF_LOG")) printf("ORDER ALL %d op %d\n", slot, want); if (want == O_MEET_UP) { texts::say(econ::who, "HANG BOTH"); groupChat = true; }
     for (int i = 0; i < econ::CREW; i++) if (i != me()) { WheelSlot q[8]; slotsFor(i, q); if (q[slot].ok && q[slot].op == want) { doOption(i, want); if (want == O_HOLD_FIRE) break; } }
@@ -828,9 +867,9 @@ void orderAll(int slot, int want) {
 Smart smart() {
     Smart r; int n = 0, away = 0, busy = 0, inOurCar = -1, first = -1; bool looting = false; for (int i = 0; i < econ::CREW; i++) if (i != me()) { if (first < 0) first = i; const Member &m = M[i]; if (!with(i) || (dist(m.p.x, m.p.z, P.x, P.z) > 60 && !m.driving)) { away++; continue; } n++; if (P.car >= 0 && m.inCar && m.carId == cars[P.car].id) { if (inOurCar < 0 || m.driving) inOurCar = i; } else if (m.mode != M_FOLLOW || m.driving) busy++; looting |= m.mode == M_LOOT; }
     WheelSlot q[8]; auto take = [&](int who, int slot, int op, const char *t) { for (int i = 0; i < econ::CREW; i++) if (i != me() && (who == i || who == econ::CREW)) { slotsFor(i, q); if (q[slot].ok && q[slot].op == op) { r.name = t; r.slot = slot; r.who = who; return true; } } return false; };
-    float hx, hz; const bool hot = police::stars() >= 2 || threatAt(P.x, P.z, 30, hx, hz), robbing = rob::active() || (P.car < 0 && rob::inActiveRoom(P.x, P.z));
+    float hx, hz; int lk, li; const bool hot = police::stars() >= 2 || threatAt(P.x, P.z, 30, hx, hz), robbing = rob::active() || (P.car < 0 && (rob::inActiveRoom(P.x, P.z) || gangs::crewLootSpot(P.x, P.z, hx, hz, lk, li)));
     if (inOurCar >= 0) { if (P.passenger) { if (take(inOurCar, 4, O_SPEED, "STEP ON IT")) return r; } else if (take(inOurCar, 2, O_TAKE_WHEEL, "YOU DRIVE")) return r; }
-    if (!n) { take(econ::CREW, 1, O_MEET_UP, "COME HERE"); return r; }
+    if (!n) { if (!take(econ::CREW, 1, O_MEET_UP, "COME HERE")) take(econ::CREW, 1, O_FOLLOW, "ON ME"); return r; }
     if (hot && take(econ::CREW, 7, O_ATTACK, "ATTACK")) return r;
     if (robbing && !looting && take(econ::CREW, 4, O_LOOT, "GRAB LOOT")) return r;
     if (busy && take(econ::CREW, 1, O_FOLLOW, "ON ME")) return r;
@@ -851,12 +890,13 @@ void point(float h) {
         m.mode = M_WAIT; m.post = true; m.waitX = x; m.waitZ = z; m.atkT = 0; nod(m, IC_WAIT); spots[i] = {x, z, 4.5f, i}; }
     say(M[(me() + 1) % econ::CREW].inWorld ? M[(me() + 1) % econ::CREW] : M[(me() + 2) % econ::CREW], "ON MY WAY"); if (getenv("SF_LOG")) printf("POINT %.1f away, %d going\n", d, n); bodyClip(P, "Send");
 }
+int homebodies(int on) { allIn = on != 0; return 0; }
 static int nearestPartner(float r);
 int defaultFocus() { int i = nearestPartner(1e9f); if (i < 0) i = (me() + 1) % econ::CREW; if (focus >= 0 && focus != me() && M[focus].inWorld) i = focus; return i; }
 float healthOf(int i) { return i == me() ? P.health / jobs::maxHealth() : !M[i].inWorld ? 1.f : M[i].downT > 0 ? 0.f : M[i].p.health / 100.f; }
 const char *status(int i) {
     Member &f = M[i]; if (i == me()) return "YOU";
-    return errands::out(i) ? errands::status(i) : !f.inWorld ? f.eta > 0 ? "ON HER WAY" : "AT HOME" : f.downT > 0 ? "DOWN!" : f.driving ? "DRIVING" : f.atkT > 0 ? "ATTACKING" : f.mode == M_WAIT ? "WAITING" : f.mode == M_DISTRACT ? "RUNNING" : f.mode == M_LEAVE ? "LEAVING" : f.mode == M_LOOT ? "LOOTING" : f.mode == M_DRIVER ? "GETTING A CAR" : f.inCar ? "IN THE CAR" : "WITH YOU";
+    const int v = venueOf(i); return errands::out(i) ? errands::status(i) : v >= 0 ? ven[v].status : !f.inWorld ? f.eta > 0 ? "ON HER WAY" : "AT HOME" : f.downT > 0 ? "DOWN!" : f.driving ? "DRIVING" : f.atkT > 0 ? "ATTACKING" : f.mode == M_WAIT ? "WAITING" : f.mode == M_DISTRACT ? "RUNNING" : f.mode == M_LEAVE ? "LEAVING" : f.mode == M_LOOT ? "LOOTING" : f.mode == M_FETCH ? "GETTING A BAG" : f.mode == M_DRIVER ? "GETTING A CAR" : f.inCar ? "IN THE CAR" : "WITH YOU";
 }
 static int nearestPartner(float r) {
     int b = -1; float bd = r;
@@ -864,6 +904,13 @@ static int nearestPartner(float r) {
     return b;
 }
 // ---------------------------------------------------------------- input
+// a bag on the ground near you and somebody behind you with a hand free: she gets it without being asked
+static void lookForBags(float dt) {
+    static float t = 0; if ((t -= dt) > 0) return; t = 0.25f; if (P.car >= 0 || P.downT > 0 || !playing() || rob::active() || story::active()) return;
+    const uint32_t b = bags::nearest(P.x, P.z, 20, 1.3f); if (!b) return; float x, z, bd = 32; bags::spot(b, x, z); int w = -1;
+    for (int i = 0; i < econ::CREW; i++) { const Member &m = M[i]; if (!partner(i) || m.mode != M_FOLLOW || m.inCar || m.downT > 0 || m.atkT > 0 || m.calmT < 1.2f || m.noBag == b || !roomy(i)) continue; const float d = dist(m.p.x, m.p.z, x, z); if (d < bd) { bd = d; w = i; } }
+    if (w >= 0) { M[w].mode = M_FETCH; M[w].bag = b; M[w].bagT = 0; M[w].reachT = 0; if (getenv("SF_LOG")) printf("FETCH %d bag %u\n", w, b); }
+}
 static float reviveT = 0; void reviveTime(float &k) { k = clampf(reviveT / 1.5f, 0, 1); }
 static void steps(float dt); static bool update_(float dt, const Input &in, bool squareFree);
 bool update(float dt, const Input &in, bool squareFree) { const bool r = update_(dt, in, squareFree); steps(dt); return r; }
@@ -874,6 +921,8 @@ static bool update_(float dt, const Input &in, bool squareFree) {
     if (calloutT > 0) calloutT -= dt;
     for (auto &m : M) m.ackT += dt; for (auto &q : spots) if (q.t > 0) q.t -= dt; if (markT > 0) markT -= dt;
     if (P.car >= 0 && !P.passenger) lastCar = cars[P.car].id;
+    lookForBags(dt); pastTime(dt);
+    if (const int hn = hangNear(2.1f); hn >= 0 && (in.pressed & B_TRIANGLE)) { joinIn(hn); used = true; }
     // revive a downed partner: stand over them and hold triangle
     int down = -1;
     for (int i = 0; i < econ::CREW; i++) if (partner(i) && M[i].downT > 0 && P.car < 0 && dist(M[i].p.x, M[i].p.z, P.x, P.z) < 1.8f) down = i;
@@ -914,7 +963,7 @@ int bagMate() {   // bags on somebody, both standing still, nothing bigger to pr
 }
 const char *prompt() {
     static char b[64];
-    if (P.car >= 0) return 0;
+    if (P.car >= 0) return 0; if (const int hn = hangNear(2.1f); hn >= 0) { snprintf(b, sizeof b, "TRIANGLE: SAY HI TO %s", M[hn].name); return b; }
     for (int i = 0; i < econ::CREW; i++) if (partner(i) && !M[i].inCar && dist(M[i].p.x, M[i].p.z, P.x, P.z) < 1.4f) {
         if (M[i].downT > 0) snprintf(b, sizeof b, "HOLD TRIANGLE: REVIVE %s", M[i].name);
         else { if (bagMate() != i) continue; snprintf(b, sizeof b, "TRIANGLE: SWAP BAGS WITH %s", M[i].name); }
@@ -925,6 +974,7 @@ const char *prompt() {
 bool debug(const char *s) {
     float a, b; if (!strcmp(s, "crewhere")) { for (int i = 0; i < econ::CREW; i++) if (i != me()) { joinFromHome(i, P.x, P.z); M[i].p.y = world::height(M[i].p.x, M[i].p.z); } return true; }
     if (sscanf(s, "crewdown %f", &a) == 1) { M[(int)a % 3].downT = 30; M[(int)a % 3].p.health = 0; return true; } if (sscanf(s, "crewhp %f %f", &a, &b) == 2) { M[(int)a % 3].p.health = b; return true; }
+    { int k; if (sscanf(s, "homebody %d", &k) == 1) { allIn = k != 0; return true; } if (sscanf(s, "goto girl %d", &k) == 1) { float x, z; if (outAt(k % 3, x, z)) { debugTeleport(x - 5, z + 1); printf("GIRL %d %s\n", k, status(k % 3)); } else printf("GIRL %d HOME\n", k); fflush(stdout); return true; } if (!strcmp(s, "daily")) { for (int i = 0; i < econ::CREW; i++) { printf("DAY %s ", M[i].name); for (int h = 0; h < 48; h++) { int v = planned(i, day, h / 2.f); if (v < 0) v = planned(i, day - 1, h / 2.f + 24); printf("%c", v < 0 ? '.' : (char)('a' + v)); } printf("  now %s at %d\n", status(i), atHome(i)); } findVenues(); for (int v = 0; v < NVENUE; v++) printf("VENUE %d %s ok %d %.0f %.0f\n", v, ven[v].tag, ven[v].ok, ven[v].x, ven[v].z); fflush(stdout); return true; } }
     if (!strcmp(s, "crewstat")) { const Smart q = smart(); printf("SMARTNOW %s %d mark %d hold %d\n", q.name, q.who, marked() ? (markOrder ? 2 : 1) : 0, holdFire); for (int i = 0; i < econ::CREW; i++) if (i != me()) { Member &m = M[i]; printf("MATE %d in %d mode %d car %d drv %d d %.1f sp %.1f down %.0f hp %.0f edge %d blade %.1f atk %.0f to %.1f off %.1f\n", i, m.inWorld, m.mode, m.inCar, m.driving, dist(m.p.x, m.p.z, P.x, P.z), m.p.speed, m.downT, m.p.health, m.edge, m.bladeT, m.atkT, m.mode == M_WAIT ? dist(m.p.x, m.p.z, m.waitX, m.waitZ) : 0.f, m.stuckT); } fflush(stdout); return true; }
     return false;
 }
@@ -958,7 +1008,7 @@ void draw(bool poseOnly) {
         if (dist(m.p.x, m.p.z, P.x, P.z) > 120) continue;
         m.p.cool = m.inv.cool;
         { static float hpWas[econ::CREW]; if (m.p.health < hpWas[i] - 0.5f && m.downT <= 0) m.p.hitN++; hpWas[i] = m.p.health; }   // flinch when hit
-        m.p.crouch = P.crouch && m.mode == M_FOLLOW && m.aimT <= 0 && m.downT <= 0 && m.p.speed < 4.2f && dist(m.p.x, m.p.z, P.x, P.z) < 18; drawCrewBody(m.p, rgb(255, 255, 255), m.aimT > 0 && m.downT <= 0 && m.bladeT <= 0, m.bladeT > 0 && m.downT <= 0 ? m.edge : weapons::isGun(m.inv.cur) && m.inv.cur != weapons::W_ROCKET && m.inv.cur != weapons::W_FLAME ? m.inv.cur : (int)weapons::W_PISTOL, m.downT > 0, i); if (poseOnly) continue;
+        m.p.crouch = P.crouch && m.mode == M_FOLLOW && m.aimT <= 0 && m.downT <= 0 && m.p.speed < 4.2f && dist(m.p.x, m.p.z, P.x, P.z) < 18; drawCrewBody(m.p, rgb(255, 255, 255), m.aimT > 0 && m.downT <= 0 && m.bladeT <= 0, m.bladeT > 0 && m.downT <= 0 ? m.edge : gunOf(m), m.downT > 0, i); if (poseOnly) continue;
         if (m.mode == M_WAIT && m.post && (spots[i].t > 0 || dist(m.p.x, m.p.z, m.waitX, m.waitZ) > 1.5f)) act::ring(m.waitX, m.waitZ, 1.0f + 0.12f * sinf(minutes * 8), m.col, 200);
         // a coloured ring at their feet so you can tell them apart (and from the crowd)
         float y = m.p.y + 0.2f, r = 1.0f; RGB c = m.col; uint8_t a = 150;
@@ -980,7 +1030,7 @@ bool blip(int i, float &x, float &z, RGB &c) {
 const char *initial(int i) { return i == 0 ? "N" : i == 1 ? "Y" : "V"; }   // Neato, nYx, Val
 // where she is on the big map, whether she's with you, on an errand, on her way or at home with her feet up
 bool mapSpot(int i, float &x, float &z) {
-    RGB c; if (i < 0 || i >= econ::CREW || i == me()) return false; if (blip(i, x, z, c)) return true; if (errands::out(i)) return errands::blip(i, x, z);
+    RGB c; if (i < 0 || i >= econ::CREW || i == me()) return false; if (blip(i, x, z, c)) return true; if (errands::out(i)) return errands::blip(i, x, z); if (outAt(i, x, z)) return true;
     float bd = 1e18f; for (auto &h : prop::houses) if (h.owned) { float d = (h.x - P.x) * (h.x - P.x) + (h.z - P.z) * (h.z - P.z); if (d < bd) { bd = d; x = h.x; z = h.z; } } if (bd > 1e17f) return false; x += i == 1 ? 14.f : -14.f; return true;
 }
 void drawHUDInner();
@@ -997,7 +1047,7 @@ static void drawMarks() {
     if (Ped *q = marked()) if (markOrder && screenAt({q->x, q->y + 4.6f, q->z}, sx, sy)) {   // him
         const float b = 3 * sinf(minutes * 9), y = sy - 6 + b; hud::quad2D(sx - 15, y - 16, sx + 15, y - 16, sx + 1, y + 5, sx - 1, y + 5, hud::INK, 255); hud::quad2D(sx - 10, y - 13, sx + 10, y - 13, sx + 0.5f, y + 0.5f, sx - 0.5f, y + 0.5f, rgb(255, 78, 62), 255); }
     for (int i = 0; i < econ::CREW; i++) {
-        Member &m = M[i]; if (i == me() || !m.inWorld || m.mode == M_LEAVE) continue; float wx = m.p.x, wz = m.p.z, wy = m.p.y; Car *c = m.inCar ? carById(m.carId) : 0; if (c) { wx = c->x; wz = c->z; wy = c->y + 1; if (P.car >= 0 && &cars[P.car] == c) continue; }
+        Member &m = M[i]; if (i == me() || !m.inWorld || m.mode == M_LEAVE || m.hang) continue; float wx = m.p.x, wz = m.p.z, wy = m.p.y; Car *c = m.inCar ? carById(m.carId) : 0; if (c) { wx = c->x; wz = c->z; wy = c->y + 1; if (P.car >= 0 && &cars[P.car] == c) continue; }
         const float d = dist(wx, wz, P.x, P.z); const bool on = screenAt({wx, wy + (m.downT > 0 ? 2.2f : 4.4f), wz}, sx, sy); const char ini[2] = {*initial(i), 0};
         if (m.downT > 0 && on) {   // on the floor: how long she's got, and how far along you are
             float k; reviveTime(k); const bool mine = k > 0 && dist(P.x, P.z, m.p.x, m.p.z) < 1.9f, late = m.downT < 10; const float y = sy - 14, p = late ? 1 + 0.08f * sinf(minutes * 14) : 1; circle2D(sx, y, 23 * p, hud::INK, 235, 28); pie(sx, y, 21 * p, mine ? k : m.downT / 30, mine ? rgb(130, 255, 140) : late ? rgb(255, 78, 62) : rgb(255, 200, 80), 255); circle2D(sx, y, 14 * p, m.col, 255, 22); text2D(sx - textWidth(ini, 2.4f) / 2 + 1, y - 8, ini, 2.4f, rgb(255, 255, 255), 255, 0, false); continue; }
@@ -1019,13 +1069,13 @@ void drawHUDInner() {
     drawMarks();
     // crew strip, top-left under the health bar: who's out, their health, their bags
     static float sf = 0, st = 6; static int lw = -1; if (lw != me()) { lw = me(); st = 5; } st -= 1 / 30.f; bool need = st > 0 || P.health < jobs::maxHealth() * 0.5f || holdFire;
-    for (int i = 0; i < econ::CREW; i++) if (i != me() && M[i].inWorld) need = true;
+    for (int i = 0; i < econ::CREW; i++) if (i != me() && M[i].inWorld && !M[i].hang) need = true;
     if (hud::fadeTo(sf, need, 1 / 30.f, 5, 1.5f) < 0.01f) { stripUp = false; return; }
     stripUp = true;   // on your own, nothing wrong: nothing to show
     float x = 250, y = SCREEN_H - 36 + 50 * (1 - hud::easeOut(sf));   // bottom row, right of the radar
     for (int i = 0; i < econ::CREW; i++) {
         Member &m = M[i];
-        bool mine = i == me(), out = mine || m.inWorld;
+        bool mine = i == me(), out = mine || (m.inWorld && !m.hang);
         float w = mine ? 138 : 118;
         // chip in the HUD's ink style: drop shadow, ink frame, a colour avatar with their initial, hp in a track
         rect2D(x + 3, y + 3, w, 26, rgb(0, 0, 0), 100);
@@ -1043,9 +1093,9 @@ void drawHUDInner() {
             rect2D(x + 30, y + 18, bw, 4, rgb(16, 13, 11));
             rect2D(x + 30, y + 18, bw * clampf(hp, 0, 1), 4, m.downT > 0 ? rgb(255, 60, 60) : hp < 0.35f ? rgb(255, 170, 60) : rgb(120, 220, 120)); }
         int nb = (int)econ::carry[i].size();
-        if (nb) { char b[8]; snprintf(b, sizeof b, "%dB", nb); text2D(x + w - textWidth(b, 1.5f) - 6, y + 4, b, 1.5f, rgb(255, 210, 120)); }
-        if (!out) text2D(x + w - 40, y + 5, "HOME", 1.3f, rgb(134, 123, 105));
-        else if (!mine && m.mode != M_FOLLOW && m.downT <= 0) { const char *t = m.mode == M_WAIT ? "WAIT" : m.mode == M_GUARD ? "GUARD" : m.mode == M_DRIVER ? "DRIVE" : m.mode == M_BOARD ? "CAR" : m.mode == M_LOOT ? "LOOT" : "BYE"; float room = w - 36 - textWidth(m.name, 1.7f), sz = std::min(1.4f, 1.4f * room / textWidth(t, 1.4f)); text2D(x + w - 4 - textWidth(t, sz), y + 5, t, sz, rgb(211, 194, 165)); }
+        { static int was[econ::CREW] = {}; static float pop[econ::CREW] = {}; if (nb != was[i]) { pop[i] = 1; was[i] = nb; } pop[i] = std::max(0.f, pop[i] - 1 / 18.f); for (int q = 0; q < std::min(nb, 2); q++) kit::wheelsBag(x + w - 15 - q * 26, y - 7 - 7 * sinf(pop[i] * PI), 0.70f, q ? rgb(96, 140, 96) : rgb(214, 128, 60)); }   // sat on top of her name
+        if (!out) { const int v = venueOf(i); const char *t = v >= 0 ? ven[v].tag : errands::out(i) ? "BUSY" : "HOME"; const float sz = std::min(1.3f, 1.3f * (w - 44 - textWidth(m.name, 1.7f)) / textWidth(t, 1.3f)); text2D(x + w - 6 - textWidth(t, sz), y + 6, t, sz, rgb(134, 123, 105)); }
+        else if (!mine && m.mode != M_FOLLOW && m.downT <= 0) { const char *t = m.mode == M_WAIT ? "WAIT" : m.mode == M_GUARD ? "GUARD" : m.mode == M_DRIVER ? "DRIVE" : m.mode == M_BOARD ? "CAR" : m.mode == M_LOOT ? "LOOT" : m.mode == M_FETCH ? "BAG" : "BYE"; float room = w - 36 - textWidth(m.name, 1.7f), sz = std::min(1.4f, 1.4f * room / textWidth(t, 1.4f)); text2D(x + w - 4 - textWidth(t, sz), y + 5, t, sz, rgb(211, 194, 165)); }
         x += w + 6;
     }
     if (holdFire && police::stars() > 0) {   // the order's on: a chip so you don't forget

@@ -77,9 +77,27 @@ jobs:
           SF_LOG=1 SF_SCRIPT=crew.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee crew.log
           grep -q "PULLING UP NOW" crew.log && grep -q "IS HERE" crew.log && grep -q "REGISTER +" crew.log
           # crew wheel: hand over a bag
+          # the girls and the bags: one's fetched without asking, one's left where she fell, and a hideout gets emptied by two people who aren't you
+          printf '0 time 13\n1 tut\n2 nokirby\n2 nocops\n4 tp 1500 1500\n5 crewhere\n10 bagat 12 4\n200 baginfo\n210 crewdown 1\n211 crewdown 2\n1140 baginfo\n1141 quit\n' > bagc.txt
+          SF_LOG=1 SF_SAVE=bagc.sav SF_SCRIPT=bagc.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee bagc.log
+          grep -q "BAGS carry 0 ground 0 .* crew 0 [01] [01]" bagc.log && grep -q "BAG'S STILL THERE" bagc.log && grep -q "BAGS carry 0 ground 1 .* crew 0 0 0" bagc.log
+          printf '0 time 13\n1 tut\n2 nokirby\n2 nocops\n3 inhideout 0\n6 crewhere\n12 hold right\n14 release right\n20 hold right\n22 release right\n600 baginfo\n601 quit\n' > bagh.txt
+          SF_LOG=1 SF_SAVE=bagh.sav SF_SCRIPT=bagh.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee bagh.log
+          grep -q "THE SAFE'S YOURS" bagh.log && grep -q "BAGS carry 0 ground 0 .* crew 0 [12] [12]" bagh.log
+          # everybody's hair, from your own wardrobe, once you've got the bottle
+          printf '0 time 13\n1 tut\n2 homebody 1\n3 dye 0 3\n4 dye 0 0\n10 gohome\n40 roomtp -40 6\n60 hold triangle\n62 release triangle\n110 hold r\n112 release r\n150 hold down\n152 release down\n160 hold cross\n162 release cross\n200 hold r\n202 release r\n240 hold down\n242 release down\n250 hold cross\n252 release cross\n280 hold circle\n282 release circle\n300 dyestat\n301 quit\n' > hair3.txt
+          SF_LOG=1 SF_SAVE=hair3.sav SF_SCRIPT=hair3.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee hair3.log
+          grep -q "DYE 0 3 3 .* can 111 spill 0 0 0" hair3.log
+          # they've got lives: Val leaves for her shift while you're sat there, and Nyx is at the arcade when the map says so
+          printf '0 time 18\n1 tut\n4 gohome\n60 homestat\n4000 homestat\n4001 quit\n' > life.txt
+          SF_LOG=1 SF_SAVE=life.sav SF_SCRIPT=life.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee life.log
+          grep "^LIFE 2" life.log | sed -n 1p | grep -q "home 1" && grep "^LIFE 2" life.log | sed -n 2p | grep -q "st 0 .*home 0"
+          printf '0 time 17.5\n1 tut\n2 nokirby\n2 nocops\n4 goto girl 1\n150 stick 1 0\n168 stick 0 0\n200 hold triangle\n202 release triangle\n280 crewstat\n281 quit\n' > sayhi.txt
+          SF_LOG=1 SF_SAVE=sayhi.sav SF_SCRIPT=sayhi.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee sayhi.log
+          grep -q "NYX: BUMPED INTO YOU" sayhi.log && grep -q "MATE 1 in 1 mode 0" sayhi.log
           printf '0 time 13\n18 order 1 1\n600 goto spray\n640 goods 0 3\n1100 order 1 7\n1130 quit\n' > hand.txt
           SF_LOG=1 SF_SCRIPT=hand.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee hand.log
-          grep -q "NYX: GOT IT" hand.log
+          grep -q "NYX: GOT YOUR BAG" hand.log
           # both wheels by button: time stands still while they're open. Weapons page: one right of the pistol = SMG. Crew: top-right = come here
           printf '0 time 13\n3 goto spray\n5 give 2\n6 give 1\n7 hold square\n17 release square\n19 stick 1 0\n20 stick 0 0\n21 stick 1 0\n22 stick 0 0\n24 hold cross\n25 release cross\n30 hold right\n32 release right\n34 stick 0.7 -0.7\n40 hold cross\n41 stick 0 0\n42 release cross\n50 baginfo\n60 hold circle\n62 release circle\n90 pos  \n91 quit\n' > wheel.txt
           SF_LOG=1 SF_SAVE=wheel.sav SF_SCRIPT=wheel.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee wheel.log
@@ -136,8 +154,8 @@ jobs:
           SF_SAVE=biz.sav SF_SCRIPT=biz1.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop
           SF_SAVE=biz.sav SF_SCRIPT=biz2.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee biz.log
           grep -q "CAR WASH ok 1 owned 1" biz.log
-          # the wardrobe: Neato and Nyx both dye, the stand-in doesn't; buying in the mirror sticks, costs what it says once, and the black in their hair isn't touched
-          grep -q "OUTFIT neato 1 nyx 1 nexa 0" biz.log && grep -q "FILE assets/wear.bin" CMakeLists.txt
+          # the wardrobe: Neato and Nyx both dye, and so does the stand-in's hair; buying in the mirror sticks, costs what it says once, and the black in their hair isn't touched
+          grep -q "OUTFIT neato 1 nyx 1 nexa 1" biz.log && grep -q "FILE assets/wear.bin" CMakeLists.txt
           if python3 -c "import numpy" 2>/dev/null; then cp assets/wear.bin wear.was && python3 tools/wear.py && cmp assets/wear.bin wear.was; fi
           printf '0 time 13\n1 tut\n2 money 1000\n3 swapto 1\n40 money 1000\n60 openhair\n80 hold down\n82 release down\n90 hold down\n92 release down\n100 hold cross\n102 release cross\n140 wearstat\n150 hold up\n152 release up\n160 hold up\n162 release up\n170 hold cross\n172 release cross\n200 wearstat\n210 hold down\n212 release down\n220 hold down\n222 release down\n230 hold cross\n232 release cross\n260 wearstat\n261 quit\n' > dye.txt
           SF_LOG=1 SF_SAVE=dye.sav SF_SCRIPT=dye.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee dye.log

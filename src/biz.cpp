@@ -49,10 +49,11 @@ static const Look PANTS[] = {{"", {0, 0, 0}, 0}, {"DENIM", {70, 110, 170}, 90}, 
 static const Look HAIR[] = {{"", {0, 0, 0}, 0}, {"JET BLACK", {30, 26, 34}, 40}, {"PLATINUM", {245, 235, 200}, 120}, {"BUBBLEGUM", {255, 120, 200}, 90},
                             {"ELECTRIC BLUE", {40, 140, 255}, 90}, {"TOXIC GREEN", {90, 240, 80}, 90}, {"COPPER", {200, 100, 40}, 60}, {"SILVER FOX", {170, 170, 180}, 70}, {"PURPLE HAZE", {130, 60, 200}, 90},
                             {"YOUR SISTER'S BLONDE", {250, 214, 40}, 80}, {"YOUR SISTER'S RED", {168, 22, 54}, 80}, {"TRAFFIC CONE", {255, 116, 24}, 90}, {"ICE MACHINE", {150, 226, 240}, 110}};
-static const char *ORIG[2][3] = {{"SUNSHINE (HERS)", "NAVY FLARES (HERS)", "CRIMSON (HERS)"}, {"BUMBLEBEE (HERS)", "RIPPED PLUM (HERS)", "BLONDE (HERS)"}};
-static const char *nameOf(int who, int part, int i) { return !i ? ORIG[who == 1][part] : part == 0 ? SHIRTS[i].name : part == 1 ? PANTS[i].name : HAIR[i].name; }
+static const char *ORIG[3][3] = {{"SUNSHINE (HERS)", "NAVY FLARES (HERS)", "CRIMSON (HERS)"}, {"BUMBLEBEE (HERS)", "RIPPED PLUM (HERS)", "BLONDE (HERS)"}, {"HER OWN", "HER OWN", "HER OWN"}};
+static const char *nameOf(int who, int part, int i) { return !i ? ORIG[who % 3][part] : part == 2 && who == 2 && (i == 9 || i == 10) ? i == 9 ? "NYX'S BLONDE" : "NEATO'S RED" : part == 0 ? SHIRTS[i].name : part == 1 ? PANTS[i].name : HAIR[i].name; }
 static const char *partName(int who, int part) { static const char *N[2][3] = {{"SHIRTS", "TROUSERS", "HAIR"}, {"JACKETS", "TIGHTS", "HAIR"}}; return N[who == 1][part]; }
 static const int NSH = sizeof SHIRTS / sizeof SHIRTS[0], NPA = sizeof PANTS / sizeof PANTS[0], NHA = sizeof HAIR / sizeof HAIR[0];
+static int girl = 0;                         // whose clothes these are: yours, or whoever's home or stood next to you (L and R)
 static uint8_t look[econ::CREW][3];          // shirt, pants, hair per crew member
 static uint16_t ownedLook[3] = {1, 1, 1};    // bit per item bought (anyone in the crew can wear it); bit 0 = the original
 static RGB dyeOf(int part, int i) { return part == 0 ? SHIRTS[i % NSH].c : part == 1 ? PANTS[i % NPA].c : HAIR[i % NHA].c; }
@@ -87,15 +88,21 @@ static float discount() { return tattoo::done() >= 25 ? 0.8f : 1.f; }   // tatto
 // the mirror: her, on the right of the list, in whatever you're pointing at. Right stick turns her round
 static std::vector<std::pair<int, int>> onList;   // each line: part (0-2 dye, 3 hat, 4 glasses, -1 nothing) and which one
 static void mirror(int cur, float t) {
-    const int who = econ::who; uint8_t l[3] = {look[who][0], look[who][1], look[who][2]}, was[2] = {acc[who][0], acc[who][1]}; if (cur >= 0 && cur < (int)onList.size()) { const int p = onList[cur].first, i = onList[cur].second; if (p >= 0 && p < 3) l[p] = (uint8_t)i; else if (p >= 3) acc[who][p - 3] = (uint8_t)i; }
+    const int who = girl; uint8_t l[3] = {look[who][0], look[who][1], look[who][2]}, was[2] = {acc[who][0], acc[who][1]}; if (cur >= 0 && cur < (int)onList.size()) { const int p = onList[cur].first, i = onList[cur].second; if (p >= 0 && p < 3) l[p] = (uint8_t)i; else if (p >= 3) acc[who][p - 3] = (uint8_t)i; }
     dress(who, 1, l); wear::trying = true; const int part = cur >= 0 && cur < (int)onList.size() ? onList[cur].first : -1; const float face = part == 3 ? 0.80f : part >= 2 ? 1.f : 0.f; drawMirror(who, 640, 54, 292, 436, face, t); wear::trying = false; acc[who][0] = was[0]; acc[who][1] = was[1];
 }
 static void openThreadz();
+enum { PG_WARD, PG_LIST, PG_ACC, PG_SHOP }; static int page = PG_WARD; static void reopen();
+static int others() { int n = 0; for (int i = 0; i < econ::CREW; i++) n += i != girl && crew::handy(i); return n; }
+static void nextGirl(int d) { for (int k = 0; k < econ::CREW; k++) { girl = (girl + d + econ::CREW) % econ::CREW; if (crew::handy(girl)) break; } act::mirrorYaw = 0; reopen(); }
+static const char *titled(const char *what) { static char b[48]; snprintf(b, sizeof b, girl == econ::who ? "%s" : "%s: %s", girl == econ::who ? what : crew::name(girl), what); return b; }
+static const char *hint(const char *s) { static char b[96]; snprintf(b, sizeof b, others() ? "%s   R: NEXT GIRL" : "%s", s); return b; }
+static void mirrored(int pg, int at) { page = pg; act::withMirror(mirror, at); if (others()) act::onSides(nextGirl); }
 static int accCat = 0;   // 0 hats, 1 glasses (shop list)
 static void openAccList(int c, int at = -1);
 static void accPick(int i) {
     if (i < 0) { openThreadz(); return; }
-    const Acc *L = accCat ? SPECS : HATS; int n = accCat ? NGL : NHT, who = econ::who;
+    const Acc *L = accCat ? SPECS : HATS; int n = accCat ? NGL : NHT, who = girl;
     if (i >= n) return;
     if (acc[who][accCat] == i) i = 0;   // pressing what you've got on takes it off
     else if (!((accOwned[accCat] >> i) & 1)) {
@@ -111,12 +118,12 @@ static void openAccList(int c, int at) {
     std::vector<act::Item> it(n); onList.clear();
     for (int i = 0; i < n; i++) {
         snprintf(it[i].label, 44, "%s", L[i].name);
-        if (acc[econ::who][c] == i) snprintf(it[i].right, 24, "WEARING");
+        if (acc[girl][c] == i) snprintf(it[i].right, 24, "WEARING");
         else if ((accOwned[c] >> i) & 1) snprintf(it[i].right, 24, "OWNED");
         else snprintf(it[i].right, 24, "$%d", (int)(L[i].price * discount()));
         it[i].enabled = true; onList.push_back({3 + c, i});
     }
-    act::openMenu(c ? "THREADZ: GLASSES" : "THREADZ: HATS", it, accPick, "X BUY / WEAR   O BACK   (NEW LOOK, NEW DESCRIPTION)"); act::withMirror(mirror, at >= 0 ? at : acc[econ::who][c]);
+    act::openMenu(titled(c ? "GLASSES" : "HATS"), it, accPick, hint("X BUY / WEAR   O BACK")); mirrored(PG_ACC, at >= 0 ? at : acc[girl][c]);
 }
 // hold D-pad up anywhere: the hats + glasses you own, on or off in a second
 static int qlCat[24], qlIdx[24];
@@ -156,42 +163,45 @@ static int priceOf(int c, int i) { const Look *L = c == 0 ? SHIRTS : c == 1 ? PA
 static void openList(int c, int at = -1);
 static void listPick(int c) {
     if (c < 0) { if (cat < 2) openThreadz(); return; }
-    if (c >= (int)onList.size()) return; const int i = onList[c].second, who = econ::who;
+    if (c >= (int)onList.size()) return; const int i = onList[c].second, who = girl;
     if (look[who][cat] == i) { showPopup("YOU'RE ALREADY WEARING IT"); openList(cat, i); return; }
     if (!((ownedLook[cat] >> i) & 1)) { ledger::tag(ledger::STYLE); if (!wallet::pay(priceOf(cat, i))) { showPopup("CAN'T AFFORD IT"); openList(cat, i); return; } }
+    if (!((ownedLook[cat] >> i) & 1) && cat == 2) showPopup("THE BOTTLE'S YOURS. DO THE OTHERS' AT HOME, FREE");
     look[who][cat] = (uint8_t)i; ownedLook[cat] |= 1 << i; applyLook(who); act::mirrorCheer(); audio::item(); openList(cat, i);
 }
 static void openList(int c, int at) {
-    cat = c; const int who = econ::who, n = c == 0 ? NSH : c == 1 ? NPA : NHA;
-    if (!wear::has(who)) { showPopup(c == 2 ? "SHE'S NOT LETTING ANYBODY NEAR THAT HAIR" : "NOTHING IN HER SIZE. TRY THE HATS"); return; }   // the third sister's a stand-in: no wardrobe till the real one's here
+    cat = c; const int who = girl, n = c == 0 ? NSH : c == 1 ? NPA : NHA;
+    if (!wear::can(who, c)) { showPopup(c == 2 ? "SHE'S NOT LETTING ANYBODY NEAR THAT HAIR" : "NOTHING IN HER SIZE. TRY THE HATS"); return; }   // the third sister's a stand-in: no wardrobe till the real one's here
     std::vector<act::Item> it; onList.clear(); int row = 0; if (at < 0) at = look[who][c];
     for (int i = 0; i < n; i++) {
-        if (c == 2 && i == (who == 1 ? 9 : 10) && look[who][c] != i) continue;   // that's just her own
+        if (c == 2 && who < 2 && i == (who == 1 ? 9 : 10) && look[who][c] != i) continue;   // that's just her own
         act::Item x{}; snprintf(x.label, 44, "%s", nameOf(who, c, i)); if (i == at) row = (int)it.size();
         if (look[who][c] == i) snprintf(x.right, 24, "WEARING"); else if ((ownedLook[c] >> i) & 1) snprintf(x.right, 24, "OWNED"); else snprintf(x.right, 24, "$%d", priceOf(c, i));
         x.enabled = true; it.push_back(x); onList.push_back({c, i});
     }
-    char t[48]; if (c == 2) snprintf(t, sizeof t, "CLIPPERZ"); else snprintf(t, sizeof t, "THREADZ: %s", partName(who, c));
-    act::openMenu(t, it, listPick, tattoo::done() >= 25 ? "X BUY   O BACK   (ARTIST DISCOUNT 20%)" : "X BUY / WEAR   O BACK"); act::withMirror(mirror, row);
+    char t[48]; snprintf(t, sizeof t, "%s", c == 2 ? titled("CLIPPERZ") : titled(partName(who, c)));
+    act::openMenu(t, it, listPick, hint("X BUY / WEAR   O BACK")); mirrored(PG_LIST, row);
 }
 // the safehouse wardrobe: everything you've bought, free to swap
 static void openWardrobeAt(int at);
 static void wardPick(int c) {
-    if (c < 0 || c >= (int)onList.size() || onList[c].first < 0) return; const int who = econ::who, p = onList[c].first, i = onList[c].second;
+    if (c < 0 || c >= (int)onList.size() || onList[c].first < 0) return; const int who = girl, p = onList[c].first, i = onList[c].second;
     if (p >= 3) acc[who][p - 3] = (uint8_t)(acc[who][p - 3] == i ? 0 : i); else { look[who][p] = (uint8_t)i; applyLook(who); }
     act::mirrorCheer(); audio::item(); openWardrobeAt(c);
 }
 static void openWardrobeAt(int at) {
-    std::vector<act::Item> it; onList.clear(); const int who = econ::who, cnt[3] = {NSH, NPA, NHA}; static const char *cn[2][3] = {{"SHIRT", "TROUSERS", "HAIR"}, {"JACKET", "TIGHTS", "HAIR"}};
-    if (wear::has(who)) for (int c = 0; c < 3; c++) for (int i = 0; i < cnt[c]; i++) if ((ownedLook[c] >> i) & 1) { act::Item x{}; snprintf(x.label, 44, "%s: %s", cn[who == 1][c], nameOf(who, c, i)); snprintf(x.right, 24, look[who][c] == i ? "ON" : ""); x.enabled = true; it.push_back(x); onList.push_back({c, i}); }
+    std::vector<act::Item> it; onList.clear(); const int who = girl, cnt[3] = {NSH, NPA, NHA}; static const char *cn[2][3] = {{"SHIRT", "TROUSERS", "HAIR"}, {"JACKET", "TIGHTS", "HAIR"}}; static const int ORDER[3] = {2, 0, 1};   // hair first: it's what everybody asks for
+    int dyes = 0; for (int c : ORDER) if (wear::can(who, c)) for (int i = 0; i < cnt[c]; i++) if ((ownedLook[c] >> i) & 1) { act::Item x{}; snprintf(x.label, 44, "%s: %s", cn[who == 1][c], nameOf(who, c, i)); snprintf(x.right, 24, look[who][c] == i ? "ON" : ""); x.enabled = true; it.push_back(x); onList.push_back({c, i}); dyes += c == 2 && i; }
     for (int k = 0; k < 2; k++) for (int i = 0; i < (k ? NGL : NHT); i++) if ((accOwned[k] >> i) & 1) { act::Item x{}; snprintf(x.label, 44, "%s", (k ? SPECS : HATS)[i].name); snprintf(x.right, 24, acc[who][k] == i ? "ON" : ""); x.enabled = true; it.push_back(x); onList.push_back({3 + k, i}); }
-    act::openMenu("WARDROBE", it, wardPick, "X WEAR   O DONE   (MORE AT THREADZ + CLIPPERZ)"); act::withMirror(mirror, at);
+    if (at < 0) { at = 0; for (size_t i = 0; i < onList.size(); i++) if (onList[i].first == 2 && onList[i].second == look[who][2]) at = (int)i; }
+    act::openMenu(titled("WARDROBE"), it, wardPick, hint(dyes ? "X WEAR   O DONE" : "X WEAR   O DONE   (HAIR DYE: CLIPPERZ)")); mirrored(PG_WARD, at);
 }
-void openWardrobe() { openWardrobeAt(0); }
+void openWardrobe(int who) { girl = who < 0 ? econ::who : who; openWardrobeAt(-1); }
+static void reopen() { if (page == PG_WARD) openWardrobeAt(-1); else if (page == PG_ACC) openAccList(accCat); else if (page == PG_LIST && wear::can(girl, cat)) openList(cat); else openThreadz(); }
 static void clothesPick(int i) { if (i == 0) openList(0); else if (i == 1) openList(1); else if (i == 2) openAccList(0); else if (i == 3) openAccList(1); }
 static void openThreadz() {
-    std::vector<act::Item> it(5); const char *N[5] = {partName(econ::who, 0), partName(econ::who, 1), "HATS", "GLASSES", "LEAVE"}; onList.clear(); for (int i = 0; i < 5; i++) { snprintf(it[i].label, 44, "%s", N[i]); it[i].enabled = i > 1 || wear::has(econ::who); if (!it[i].enabled) snprintf(it[i].right, 24, "NOT HER SIZE"); }
-    act::openMenu("THREADZ", it, clothesPick); act::withMirror(mirror, 0);
+    std::vector<act::Item> it(5); const char *N[5] = {partName(girl, 0), partName(girl, 1), "HATS", "GLASSES", "LEAVE"}; onList.clear(); for (int i = 0; i < 5; i++) { snprintf(it[i].label, 44, "%s", N[i]); it[i].enabled = i > 1 || wear::can(girl, i); if (!it[i].enabled) snprintf(it[i].right, 24, "NOT HER SIZE"); }
+    act::openMenu(titled("THREADZ"), it, clothesPick, hint("X SELECT   O BACK")); mirrored(PG_SHOP, 0);
 }
 static void bizPick(int c) {
     if (curBiz < 0 || c < 0) return;
@@ -238,6 +248,7 @@ void init() {
     for (int i = 0; i < NB; i++) for (int j = 0; j < i; j++) if (list[i].ok && list[j].ok && dist(list[i].x, list[i].z, list[j].x, list[j].z) < 6) list[i].ok = act::shopSpot(list[i].sx + 60, list[i].sz + 40, list[i].x, list[i].z, list[i].h);
 }
 bool where(const char *name, float &x, float &z) { for (auto &b : list) if (b.ok && !strcmp(b.name, name)) { x = b.x; z = b.z; return true; } return false; }
+bool shopAt(int kind, float &x, float &z) { for (auto &s : shops) if (s.ok && s.kind == kind) { x = s.x; z = s.z; return true; } return false; }
 bool doorNear(float x, float z, float r) { for (auto &b : list) if (b.ok && dist(b.x, b.z, x, z) < r) return true; for (auto &s : shops) if (s.ok && dist(s.x, s.z, x, z) < r) return true; return false; }
 static int atBiz() { for (int i = 0; i < NB; i++) if (list[i].ok && act::near(list[i].x, list[i].z, 2.4f)) return i; return -1; }
 static int atShop() { for (int i = 0; i < NS; i++) if (shops[i].ok && act::near(shops[i].x, shops[i].z, 2.4f)) return i; return -1; }
@@ -257,7 +268,7 @@ bool update(float dt, const Input &in) {
     if (b >= 0) { openBiz(b); return true; }
     int s = atShop();
     if (s >= 0) {
-        curShop = s;
+        curShop = s; girl = econ::who;
         if (shops[s].kind == 2) ui::openWeb(2, true); else if (shops[s].kind == 1) openList(2);
         else openThreadz();
         return true;
@@ -331,7 +342,9 @@ bool debug(const char *s) {
     if (sscanf(s, "look %d %d", &a, &b) == 2) { look[econ::who][a % 3] = (uint8_t)b; applyLook(econ::who); return true; }
     if (sscanf(s, "mask %d", &a) == 1) { rob::maskOwned = rob::maskOn = a; return true; }
     if (!strncmp(s, "wearstat", 8)) { const int w = econ::who; printf("WEAR who %d %d,%d,%d cash %d spill %d\n", w, look[w][0], look[w][1], look[w][2], money, wear::spilled(w)); return true; }
-    if (!strcmp(s, "openhair")) { openList(2); return true; }
+    if (!strcmp(s, "openhair")) { girl = econ::who; openList(2); return true; }
+    if (sscanf(s, "dye %d %d", &a, &b) == 2) { look[a % 3][2] = (uint8_t)(b % NHA); ownedLook[2] |= 1 << (b % NHA); applyLook(a % 3); return true; }
+    if (!strcmp(s, "dyestat")) { printf("DYE %d %d %d owned %x girl %d can %d%d%d spill %d %d %d\n", look[0][2], look[1][2], look[2][2], ownedLook[2], girl, wear::can(0, 2), wear::can(1, 2), wear::can(2, 2), wear::spilled(0), wear::spilled(1), wear::spilled(2)); fflush(stdout); return true; }
     if (!strcmp(s, "ownbiz")) { list[0].owned = true; return true; }
     if (!strcmp(s, "accinfo")) { printf("ACC hat %d glasses %d owned %x %x key %08x\n", acc[econ::who][0], acc[econ::who][1], accOwned[0], accOwned[1], lookKey(econ::who)); return true; }
     if (sscanf(s, "hat %d", &a) == 1) { acc[econ::who][0] = (uint8_t)(a % NHT); accOwned[0] |= 1 << (a % NHT); return true; }

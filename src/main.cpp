@@ -38,6 +38,7 @@ float crewDrawScale = 1;   // safehouse rooms draw people life-size (the street 
 Player P;
 std::vector<Car> cars;
 #include "animator.h"
+#include "home.h"
 static const int NMODELS = 3;
 static Model models[NMODELS];   // 0 = Neato, 1 = Nyx, 2 = Nexa (crew slots 0..2): same rig and animation list, different mesh
 static float MODEL_SCALE[NMODELS] = {1.f, 0.94f, 1.15f};   // Nyx is the short sister, Nexa the tall older one
@@ -73,6 +74,8 @@ void playerEmote(int e) {
     if (P.car >= 0 || P.downT > 0 || board.kind || e < 0 || e >= NEMOTES || emA[e] < 0) return;
     emote = e; emoteT = 0; stillT = 0; if (e == EM_CHEER) crew::react(e);
 }
+static const char *HOME_ANIM[NHA] = {"SitPhone", "SitGame", "Sleep", "Arcade", "DanceA", "DanceB", "Drink", "Pet", "Write", "Yoga", "Primp", "FloorEat", "Text"}; static int homeA[NHA];
+int homeClip(int a) { return a < 0 || a >= NHA || homeA[a] <= 0 ? -1 : homeA[a]; }   // the same place in all three of their files
 float emoteLen(int e) { return e < 0 || e >= NEMOTES || emA[e] < 0 ? 0 : animLen(emA[e]); }
 void bodyClip(Player &p, const char *c, bool whole) { for (int i = 0; i < clip::COUNT; i++) if (!strcmp(clip::NAME[i], c)) { if (whole) { p.oneClip = i; p.oneN++; } else { p.bitClip = i; p.bitN++; } return; } }
 static void poseOf(AnimIn &an, const Player &p) { an.turnN = p.turnN; an.oneN = p.oneN; an.oneClip = p.oneClip; an.bitN = p.bitN; an.bitClip = p.bitClip; an.hold = p.hold; an.look = p.look; an.nod = p.nod; an.lookW = p.lookW; }
@@ -1174,13 +1177,33 @@ static void drawGun(const Animator &A, int w) {
 struct Gaze { float t = 0.5f, x = 0, z = 0, up = 0; bool on = false; };   // who she's looking at, and for how much longer
 void gaze(Player &p, Gaze &g, bool you, float dt);
 static int crewPass = 0;   // 1: only work out the pose (the bending goes to the second core), 2: only draw it, 0: both, here and now
+// what she's carrying: one slung across her back, one in her hand. They ride on her chest and her hand, so they lean and swing with her
+static void drawDuffels(int who) {
+    const int n = std::min<int>(2, (int)econ::carry[who].size()); if (!n) return; static MeshBuilder bm; struct Ch { int sb = -1, ch = -1, hl = -1; }; static Ch C[NMODELS]; Ch &c = C[curModel]; if (c.ch < 0) { c.ch = neato.bone("spine.003"); c.hl = neato.bone("hand.L"); } if (c.ch < 0) return;
+    auto rig = [&](int b) { const V3 c0 = neato.bones[b].head, cp = neato.bonePos(b), X = neato.boneDir(b, v3(1, 0, 0)), Y = neato.boneDir(b, v3(0, 1, 0)), Z = neato.boneDir(b, v3(0, 0, 1)), t = cp - X * c0.x - Y * c0.y - Z * c0.z; return M4{{X.x, X.y, X.z, 0, Y.x, Y.y, Y.z, 0, Z.x, Z.y, Z.z, 0, t.x, t.y, t.z, 1}}; };
+    const V3 b0 = neato.bones[c.ch].head; bm.clear(); bags::duffel(bm, {0, 0, 0}, 0.24f, 0.11f, 0.12f, 0, 0); M4 m = rig(c.ch) * m4trans(b0.x - 0.01f, b0.y + 0.06f, b0.z - 0.24f) * m4rotz(0.42f) * m4rotx(-1.15f);
+    glPushMatrix(); glMultMatrixf(m.m); drawArrays(bm.v.data(), (int)bm.v.size()); glPopMatrix(); if (n < 2) return;
+    const V3 h0 = neato.bonePos(c.hl < 0 ? c.ch : c.hl); bm.clear(); bags::duffel(bm, {h0.x + 0.02f, h0.y - 0.20f, h0.z}, 0.27f, 0.12f, 0.12f, PI / 2, 1); bm.obox({h0.x + 0.02f, h0.y - 0.05f, h0.z}, 0.015f, 0.05f, 0.09f, 0, rgb(30, 26, 32)); drawArrays(bm.v.data(), (int)bm.v.size());
+}
+// phone, controller, mug, pizza, marker
+static void drawInHand(int kind, float t) {
+    static int HR[NMODELS], HL[NMODELS], FR[NMODELS]; static bool got[NMODELS]; if (!got[curModel]) { got[curModel] = true; HR[curModel] = neato.bone("hand.R"); HL[curModel] = neato.bone("hand.L"); FR[curModel] = neato.bone("forearm.R"); } if (HR[curModel] < 0 || HL[curModel] < 0 || FR[curModel] < 0) return;
+    const V3 r = neato.bonePos(HR[curModel]), l = neato.bonePos(HL[curModel]), arm = norm(r - neato.bonePos(FR[curModel])), h = r + arm * 0.05f; static MeshBuilder m; m.clear();
+    if (kind == 1) { m.obox({h.x, h.y + 0.05f, h.z + 0.01f}, 0.036f, 0.062f, 0.010f, 0, rgb(26, 24, 32)); m.obox({h.x, h.y + 0.05f, h.z - 0.004f}, 0.030f, 0.054f, 0.010f, 0, fmodf(t, 3.1f) < 1.6f ? rgb(150, 222, 255) : rgb(255, 214, 236)); }
+    else if (kind == 2) { const V3 c = (r + l) * 0.5f; m.obox({c.x, c.y + 0.02f, c.z + 0.07f}, 0.085f, 0.018f, 0.045f, 0, rgb(236, 236, 242)); m.obox({c.x + 0.045f, c.y + 0.043f, c.z + 0.07f}, 0.014f, 0.008f, 0.014f, 0, rgb(255, 98, 36)); m.obox({c.x - 0.045f, c.y + 0.043f, c.z + 0.07f}, 0.014f, 0.008f, 0.014f, 0, rgb(60, 60, 72)); }
+    else if (kind == 3) { m.cylinder({h.x, h.y - 0.02f, h.z + 0.02f}, 0.042f, 0.046f, 0.10f, 8, rgb(255, 98, 36)); m.cylinder({h.x, h.y + 0.081f, h.z + 0.02f}, 0.038f, 0.038f, 0.002f, 8, rgb(84, 48, 30)); }
+    else if (kind == 4) { const float y = h.y + 0.035f, z = h.z + 0.02f; const RGB ch = rgb(255, 204, 92), cr = rgb(206, 140, 70); for (int k = 0; k < 2; k++) { const float q = y - k * 0.012f; const V3 a = {h.x - 0.06f, q, z - 0.03f}, b = {h.x + 0.06f, q, z - 0.03f}, c = {h.x, q, z + 0.13f}; m.tri(a, b, c, k ? cr : ch); m.tri(c, b, a, k ? cr : ch); } m.obox({h.x, y, z - 0.035f}, 0.065f, 0.014f, 0.014f, 0, cr); m.obox({h.x - 0.015f, y + 0.006f, z + 0.02f}, 0.014f, 0.004f, 0.014f, 0.5f, rgb(210, 50, 40)); m.obox({h.x + 0.02f, y + 0.006f, z + 0.05f}, 0.012f, 0.004f, 0.012f, 0.2f, rgb(210, 50, 40)); }
+    else if (kind == 5) { m.obox({h.x + arm.x * 0.05f, h.y + arm.y * 0.05f, h.z + arm.z * 0.05f}, 0.012f, 0.012f, 0.055f, atan2f(arm.x, arm.z), rgb(228, 40, 50)); }
+    const V3 o = kind == 2 ? (r + l) * 0.5f : h; for (auto &q : m.v) { q.x = o.x + (q.x - o.x) * 1.7f; q.y = o.y + (q.y - o.y) * 1.7f; q.z = o.z + (q.z - o.z) * 1.7f; }   // a real phone would be two pixels
+    drawArrays(m.v.data(), (int)m.v.size());
+}
 void drawCrewBody(const Player &p, RGB tint, bool gun, int weapon, bool down, int who) {
     if (!cull::sphere(p.x, p.y + 0.9f, p.z, 2.5f)) return;   // off screen (always drawn when culling is off, e.g. safehouse)
     selectModel(who);
     Outfit dressed(who);
     AnimIn an; an.x = p.x; an.z = p.z; an.h = p.h; an.speed = p.speed; an.idleT = p.idleT; an.unit = PLAYER_SCALE * 1.15f * crewDrawScale * MODEL_SCALE[curModel];
-    { static Gaze gz[NMODELS]; if (crewPass != 2 && who >= 0 && who < NMODELS && !down) gaze(const_cast<Player &>(p), gz[who], false, animDt); }
-    poseOf(an, p); if (p.extra >= 0) { static const int C[4] = {clip::CARIN, clip::CARINR, clip::CAROUT, clip::CAROUTR}; an.extra = clip::id[C[(p.extra - 5) & 3]]; an.extraT = p.extraT; } else if (p.emo >= 0 && p.speed < 0.4f && !down && !gun) { an.extra = emA[p.emo]; an.extraT = p.emoT; } an.weapon = weapon; an.aiming = gun; if (weapons::kind(weapon) == weapons::K_BLADE && !down) { an.blade = weapon == weapons::W_SAW ? 3 : weapon == weapons::W_BAT || weapon == weapons::W_BREAD || weapon == weapons::W_GOLF ? 2 : 1; an.guard = p.squared; } an.crouch = p.crouch; an.cool = p.cool; an.down = down; an.downLeft = down ? 9.f : 0.f; an.hitN = p.hitN; an.hitDir = p.hitDir;
+    { static Gaze gz[NMODELS]; if (crewPass != 2 && who >= 0 && who < NMODELS && !down && crewDrawScale == 1) gaze(const_cast<Player &>(p), gz[who], false, animDt); }
+    poseOf(an, p); if (p.extra >= 0) { static const int C[4] = {clip::CARIN, clip::CARINR, clip::CAROUT, clip::CAROUTR}; an.extra = clip::id[C[(p.extra - 5) & 3]]; an.extraT = p.extraT; } else if (p.emo >= 0 && p.speed < 0.4f && !down && !gun) { an.extra = emA[p.emo]; an.extraT = p.emoT; } else if (p.pose >= 0 && !down && !gun) { an.extra = p.pose; an.extraT = p.poseT; an.easy = true; } an.weapon = weapon; an.aiming = gun; if (weapons::kind(weapon) == weapons::K_BLADE && !down) { an.blade = weapon == weapons::W_SAW ? 3 : weapon == weapons::W_BAT || weapon == weapons::W_BREAD || weapon == weapons::W_GOLF ? 2 : 1; an.guard = p.squared; } an.crouch = p.crouch; an.cool = p.cool; an.down = down; an.downLeft = down ? 9.f : 0.f; an.hitN = p.hitN; an.hitDir = p.hitDir;
     Animator &A = animr[curModel]; if (crewPass != 2) { neato.later = crewPass == 1; A.update(neato, an, animDt); neato.later = false; } if (crewPass == 1) return;
     M4 m = m4trans(p.x + (p.shrink > 0 ? p.offX : 0), p.y, p.z + (p.shrink > 0 ? p.offZ : 0)) * m4roty(p.h) * m4scale(PLAYER_SCALE * 1.15f * crewDrawScale * MODEL_SCALE[curModel] * (1 - 0.6f * p.shrink));
     glPushMatrix(); glMultMatrixf(m.m);
@@ -1195,6 +1218,7 @@ void drawCrewBody(const Player &p, RGB tint, bool gun, int weapon, bool down, in
     glDisable(GL_ALPHA_TEST);
     if (who >= 0 && neato.headBone >= 0) { M4 hm = neato.boneMatrix(neato.headBone); glPushMatrix(); glMultMatrixf(hm.m); if (rob::maskT > 0.5f && crewDrawScale == 1) rob::drawMask(who, headLo, headHi, neato.fit, 1); else biz::drawAccessories(who, headLo, headLo, headHi); glPopMatrix(); }
     if (A.gunShow > 0) drawGun(A, weapon);
+    if (who >= 0 && !down && crewDrawScale == 1) drawDuffels(who); if (p.prop && !down) drawInHand(p.prop, p.poseT);
     glPopMatrix();
 }
 // one of the sisters standing on a set, holding a pose. Face: -1 leaves it to the clip
@@ -1331,18 +1355,7 @@ static void drawPlayer(bool xray) {
             glPopMatrix();
         }
         if (A.gunShow > 0) drawGun(A, weapons::inv.cur == weapons::W_FISTS ? A.gun : weapons::inv.cur);
-        if (P.downT <= 0 && gameState == ST_PLAY) {   // duffels: one slung on the back, one at the hip
-            MeshBuilder bm;
-            static int sb = -1, ch = -1; if (sb < 0) { sb = neato.bone("spine"); ch = neato.bone("spine.003"); }   // carried by her chest, so it leans and bobs with her
-            V3 c0 = neato.bones[ch].head, cp = neato.bonePos(ch), X = neato.boneDir(ch, v3(1, 0, 0)), Y = neato.boneDir(ch, v3(0, 1, 0)), Z = neato.boneDir(ch, v3(0, 0, 1));
-            V3 tr = cp - X * c0.x - Y * c0.y - Z * c0.z; M4 bmx = {{X.x, X.y, X.z, 0, Y.x, Y.y, Y.z, 0, Z.x, Z.y, Z.z, 0, tr.x, tr.y, tr.z, 1}};
-            for (size_t i = 0; i < econ::mine().size(); i++) {
-                RGB c = i ? rgb(40, 70, 50) : rgb(30, 32, 36);
-                if (i == 0) { bm.box(-0.17f, 0.82f, -0.3f, 0.17f, 1.12f, -0.12f, c); bm.box(-0.03f, 1.12f, -0.26f, 0.03f, 1.3f, -0.16f, rgb(20, 20, 20)); }
-                else bm.box(0.2f, 0.55f, -0.12f, 0.36f, 0.82f, 0.16f, c);
-            }
-            glPushMatrix(); glMultMatrixf(bmx.m); drawArrays(bm.v.data(), (int)bm.v.size()); glPopMatrix();
-        }
+        if (P.downT <= 0 && gameState == ST_PLAY) drawDuffels(econ::who);
     } else {
         glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         glDepthFunc(GL_GREATER); glDepthMask(GL_FALSE);
@@ -1742,7 +1755,7 @@ static const char *prompt() {
     if (trunkAt(P.x, P.z) >= 0) return "TRIANGLE: TRUNK";
     int h = prop::atHouse(P.x, P.z);
     if (h >= 0) {
-        if (prop::houses[h].owned) { for (auto &bg : econ::mine()) if (bg.cash > 0) return "TRIANGLE: SAFEHOUSE + LAUNDER CASH"; return "TRIANGLE: SAFEHOUSE"; } snprintf(b, sizeof b, "TRIANGLE: BUY FOR $%d", prop::houses[h].price); return b;
+        if (prop::houses[h].owned) { for (int q = 0; q < econ::CREW; q++) if (crew::handy(q)) for (auto &bg : econ::carry[q]) if (bg.cash > 0) return "TRIANGLE: SAFEHOUSE + LAUNDER CASH"; return "TRIANGLE: SAFEHOUSE"; } snprintf(b, sizeof b, "TRIANGLE: BUY FOR $%d", prop::houses[h].price); return b;
     }
     int g = prop::atGarage(P.x, P.z);
     if (g >= 0) for (auto &v : prop::pvs) if (v.house == g && !v.out) return "TRIANGLE: GARAGE";
@@ -1878,7 +1891,7 @@ int main() {
     for (int m = 1; m < NMODELS; m++) { int n = models[m].adopt(models[0]); if (n) plat_log("model %d: %d movements borrowed", m, n); if (n && getenv("SF_LOG")) printf("ADOPT %d lent %d\n", m, n); }   // whoever is in the slot, she can do everything
     { static const float HEAD[NMODELS] = {1.4907f, 1.5081f, 1.3719f}; for (int m = 0; m < NMODELS; m++) if (models[m].headBone >= 0) { const float y = models[m].bones[models[m].headBone].head.y; if (y > 0.5f) MODEL_SCALE[m] *= HEAD[m] / y; } }   // a different body in the slot comes out the same height
     clip::init(neato);
-    for (int e = 0; e < NEMOTES; e++) emA[e] = neato.find(EMOTE_ANIM[e]);
+    for (int e = 0; e < NEMOTES; e++) emA[e] = neato.find(EMOTE_ANIM[e]); for (int e = 0; e < NHA; e++) homeA[e] = neato.find(HOME_ANIM[e]);
     for (int mi = 0; mi < NMODELS; mi++) {
         if (mi > 0 && models[mi].anims.empty()) continue;
         selectModel(mi);

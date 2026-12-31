@@ -38,11 +38,12 @@ int valueCarried() { int v = 0; for (auto &b : mine()) v += value(b); return v; 
 int have(int g) { int n = 0; for (auto &b : mine()) n += b.goods[g]; return n; }
 int capacity() { return MAX_CARRY * bagCap; }
 void tidy(std::vector<Bag> &v) { v.erase(std::remove_if(v.begin(), v.end(), [](const Bag &b) { return units(b) == 0 && b.cash == 0 && b.marked == 0; }), v.end()); }
-bool addGoods(int g) {
-    for (auto &b : mine()) if (units(b) < bagCap) { b.goods[g]++; return true; }
-    if ((int)mine().size() < MAX_CARRY) { Bag b; b.goods[g] = 1; mine().push_back(b); return true; }
+bool addTo(std::vector<Bag> &v, int g) {
+    for (auto &b : v) if (units(b) < bagCap) { b.goods[g]++; return true; }
+    if ((int)v.size() < MAX_CARRY) { Bag b; b.goods[g] = 1; v.push_back(b); return true; }
     return false;
 }
+bool addGoods(int g) { return addTo(mine(), g); }
 bool takeGoods(int g) {
     for (int i = (int)mine().size() - 1; i >= 0; i--) if (mine()[i].goods[g] > 0) { mine()[i].goods[g]--; tidy(mine()); return true; }
     return false;
