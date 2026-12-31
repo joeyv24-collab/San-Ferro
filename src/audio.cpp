@@ -350,7 +350,7 @@ static float runEngine(Box_ &b, const Car &c, float load, float dt, bool mine, f
 int stationCount() { return (int)stations.size(); }
 const char *stationName(int i) { return i >= 0 && i < (int)stations.size() ? stations[i].name : "RADIO OFF"; }
 int stationNow() { return station; }
-static bool titleOn = false, clubOn = false; static bool dial = false;   // the radio page is up: hear it properly
+static bool titleOn = false; static int clubOn = 0; static bool dial = false;   // the radio page is up: hear it properly
 static void tune(int s) {   // they've all been playing the whole time: you come in wherever the tune's got to
     if (s < 0 || s >= (int)stations.size()) { station = -1; return; } station = s; int total = 0, first = -1; for (int i = 0; i < (int)tracks.size(); i++) if ((int)tracks[i].st == s) { if (first < 0) first = i; total += tracks[i].blocks; } if (first < 0) return;
     int at_ = (int)fmod(clock_ * RATE / BL + s * 977.0, (double)total); for (int i = first; i < (int)tracks.size(); i++) if ((int)tracks[i].st == s) { if (at_ < (int)tracks[i].blocks) { wantTrack = i; wantBlock = at_; break; } at_ -= tracks[i].blocks; }
@@ -361,7 +361,7 @@ void radioSet(int s) { if (stations.empty()) return; if (s >= (int)stations.size
 void title(bool on_) {   // not a station you've picked, just whoever plays the best getaway music
     titleOn = on_; if (!on_) { station = -1; wantTrack = -1; wantGen.fetch_add(1, std::memory_order_release); return; } const int s = std::min(5, (int)stations.size() - 1); for (int i = 0; i < (int)tracks.size(); i++) if ((int)tracks[i].st == s) { wantTrack = i; wantBlock = std::min(208, (int)tracks[i].blocks - 1); wantGen.fetch_add(1, std::memory_order_release); return; }   // a bar before the drums come in
 }
-void club(bool on_) { clubOn = on_; if (stations.empty()) return; if (on_) { tune(std::min(2, (int)stations.size() - 1)); statT = 0; } else { station = -1; wantTrack = -1; wantGen.fetch_add(1, std::memory_order_release); } }
+void club(int on_) { const bool was = clubOn; clubOn = on_; if (stations.empty() || was == (on_ > 0)) return; if (on_) { tune(std::min(2, (int)stations.size() - 1)); statT = 0; } else { station = -1; wantTrack = -1; wantGen.fetch_add(1, std::memory_order_release); } }
 void radioShow() { cardT = 3.0f; }
 void radioDial(bool open) { dial = open; }
 void radioAbout(int s, const char *&tag, const char *&title, const char *&by) {   // what they are, and what's playing there this second
@@ -449,7 +449,7 @@ void update() {
         if (set_ && !setWas) { const int s = picked >= -1 ? picked : (int)((id * 2654435761u) >> 16) % (int)stations.size(); if (s != station || s < 0) tune(s); if (s >= 0) { cardT = 4.2f; cardStation = s; } else statT = 0; }
         float l = 0, r = 0, lp = 1; const float v = 0.74f; if (set_ && station >= 0) { l = r = v * (startT > 0.1f ? 0 : 1); if (menu) { l = r = v * 0.55f; lp = lpA(1500); } else if (wheel && !dial) lp = lpA(900); }
         else if (!inCar && playing() && !still) { for (int k = 1; k < NE; k++) { const uint32_t o = box[k].id; if (!o || (o * 2654435761u >> 27) % 5) continue; for (auto &c : cars) if (c.id == o) { float gl, gr; place(c.x, c.z, 8, 42, gl, gr); if (gl + gr > l + r) { if (station < 0) tune((int)(o % stations.size())), statT = 0; l = gl * 0.75f; r = gr * 0.75f; lp = lpA(430); } break; } } }   // the bass out of somebody else's boot
-        if (titleOn || clubOn) l = r = clubOn ? 0.80f : 0.92f, lp = 1; tMusL = l; tMusR = r; tMusLp = lp; setWas = set_; if (cardTrack != nowTrack) { if (set_ && cardTrack >= 0 && nowTrack >= 0 && station >= 0) { cardT = 4.2f; cardStation = station; } cardTrack = nowTrack; }
+        if (titleOn || clubOn) l = r = titleOn ? 0.92f : clubOn == 1 ? 0.80f : 0.30f, lp = clubOn == 3 ? lpA(420) : 1; tMusL = l; tMusR = r; tMusLp = lp; setWas = set_; if (cardTrack != nowTrack) { if (set_ && cardTrack >= 0 && nowTrack >= 0 && station >= 0) { cardT = 4.2f; cardStation = station; } cardTrack = nowTrack; }
     }
     tStatic = statT > 0 && set_ ? 0.10f : 0; tFocus = clubOn ? 1 : wheel ? lpA(750) : menu ? lpA(1100) : !playing() ? lpA(1800) : 1; { const float a = volS / 8.f, b = volM / 7.f; vSfx = 1.30f * a * a * (titleOn ? 0.30f : clubOn ? 0.9f : menu ? 0.45f : 1); vMus = b * b; } tMusL = tMusL * vMus; tMusR = tMusR * vMus;
     backendFrame();

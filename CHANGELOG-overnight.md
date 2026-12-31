@@ -422,3 +422,5 @@ Everything in the city that scored 8 or lower got another go.
 324. **The third slot is Val's.** Her name, her letter, somebody else's body for now.
 325. **Texts** tell you who's got work next. The STORY page can skip to any mission while everything's open.
 326. One thing at a time at the bottom of the screen: the name of the district waits till they've finished talking.
+327. **Races are races now.** Two of the three used to set off the wrong way and turn up a minute later. They start pointing down the road, all three, every race.
+328. You can hear the Pelican from the street, and properly from the inside.

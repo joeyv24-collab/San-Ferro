@@ -292,11 +292,12 @@ static const Line &ln() { return SC[cur].l[li]; } static const Panel &pn(int i) 
 static void step() {   // put the current line's frame on the page
     const Line &l = ln(); lt = 0; int p = l.panel; if (pn(p).page != page) { page = pn(p).page; for (int i = 0; i < 16; i++) shown[i] = false; cap[0] = 0; }
     if (!shown[p]) { shown[p] = true; pt[p] = 0; audio::ui(1); if (pn(p).fx & BURST) audio::ui(2); } if (l.who == CAP) snprintf(cap, sizeof cap, "%s", l.text);
+    const char *q = pn(p).room; audio::club(!strcmp(q, "bar") || !strcmp(q, "booth") || !strcmp(q, "stage") ? 2 : !strcmp(q, "street") ? 3 : 0);   // you can hear the Pelican from the street. You can hear it from most streets
 }
 void play(int s, void (*fn)()) { cur = s; li = 0; page = -1; T = closing = 0; after = fn; seen_ |= 1u << s; step(); plat_log("cutscene %d", s); }
 bool opening() { if (!autoOn || seen(0) || active()) return false; seen_ |= 1; return true; }   // nobody's seen the first scene yet: it's a new game
 bool once(int s, void (*fn)()) { if (!autoOn || seen(s) || active()) return false; play(s, fn); return true; }
-static void finish() { cur = -1; void (*f)() = after; after = 0; if (f) f(); }
+static void finish() { cur = -1; audio::club(0); void (*f)() = after; after = 0; if (f) f(); }
 void update(const Input &in, float dt) {
     T += dt; lt += dt; for (float &q : pt) q += dt; if (closing > 0) { if ((closing -= dt) <= 0) finish(); return; }
     const Line &l = ln(); bool all = l.who == CAP ? lt > 0.5f : lt * 46 >= (int)strlen(l.text); if (in.pressed & (B_START | B_CIRCLE)) { audio::ui(2); closing = 0.25f; return; }
