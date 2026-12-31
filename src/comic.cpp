@@ -304,18 +304,21 @@ void update(const Input &in, float dt) {
     if (in.pressed & (B_CROSS | B_TRIANGLE | B_SQUARE | B_R)) { if (!all) { lt = 99; return; } li++; audio::ui(0); if (ln().who == END) { li--; closing = 0.35f; return; } step(); }
 }
 // ---------------------------------------------------------------- drawing
-struct Pix { char name[12]; int w, h; GLuint t; }; static std::vector<Pix> art; static bool artRead = false;
+struct Pix { char name[12]; int w, h; GLuint t; const uint8_t *pal, *ix; int n; double used; }; static std::vector<Pix> art; static bool artRead = false;
 static void readArt() {
     if (artRead) return; artRead = true; long n; uint8_t *d = (uint8_t *)plat_load("pix.bin", &n); if (!d) return; if (n < 8 || memcmp(d, "SFPX", 4)) { ::free(d); return; }
-    uint8_t *p = d + 8, *e = d + n; uint32_t k; memcpy(&k, d + 4, 4); std::vector<uint8_t> px(256 * 128 * 4);
+    uint8_t *p = d + 8, *e = d + n; uint32_t k; memcpy(&k, d + 4, 4);   // the file stays in hand, squeezed; a drawing's unpacked when it's first looked at
     for (uint32_t i = 0; i < k && p + 18 <= e; i++) {
-        Pix q; memcpy(q.name, p, 12); q.name[11] = 0; uint16_t v[3]; memcpy(v, p + 12, 6); p += 18; q.w = v[0]; q.h = v[1]; const uint8_t *pal = p, *ix = p + v[2] * 3; if (q.w > 256 || q.h > 128 || ix + q.w * q.h > e) break;
-        std::fill(px.begin(), px.end(), 0); for (int y = 0; y < q.h; y++) for (int x = 0; x < q.w; x++) { int c = ix[y * q.w + x]; if (!c || c > v[2]) continue; uint8_t *o = &px[(y * 256 + x) * 4]; memcpy(o, pal + (c - 1) * 3, 3); o[3] = 255; }
-        q.t = makeTexture(256, 128, px.data(), false, false); art.push_back(q); p = (uint8_t *)ix + q.w * q.h;
+        Pix q; memcpy(q.name, p, 12); q.name[11] = 0; uint16_t v[3]; memcpy(v, p + 12, 6); p += 18; q.w = v[0]; q.h = v[1]; q.n = v[2]; q.t = 0; q.used = 0; q.pal = p; q.ix = p + v[2] * 3; if (q.w > 256 || q.h > 128 || q.ix + q.w * q.h > e) break;
+        art.push_back(q); p = (uint8_t *)q.ix + q.w * q.h;
     }
-    ::free(d);
 }
-static const Pix *pix(const char *n) { for (auto &q : art) if (!strcmp(q.name, n)) return &q; return 0; }
+static void unpack(Pix &q) {   // no more than a dozen out at once: the one nobody's looked at for longest goes back in the drawer
+    int out = 0, old = -1; const double now = plat_time(); for (size_t i = 0; i < art.size(); i++) if (art[i].t) { out++; if (now - art[i].used > 1 && (old < 0 || art[i].used < art[old].used)) old = (int)i; } if (out >= 12 && old >= 0) { glDeleteTextures(1, &art[old].t); art[old].t = 0; }
+    static std::vector<uint8_t> px; px.assign(256 * 128 * 4, 0); for (int y = 0; y < q.h; y++) for (int x = 0; x < q.w; x++) { const int c = q.ix[y * q.w + x]; if (!c || c > q.n) continue; uint8_t *o = &px[(y * 256 + x) * 4]; memcpy(o, q.pal + (c - 1) * 3, 3); o[3] = 255; }
+    q.t = makeTexture(256, 128, px.data(), false, false);
+}
+static const Pix *pix(const char *n) { for (auto &q : art) if (!strcmp(q.name, n)) { if (!q.t) unpack(q); q.used = plat_time(); return &q; } return 0; }
 static const float U = 4;   // screen pixels to a drawn one
 static float F[4][2];       // the frame, corner by corner, in drawn pixels
 static void frame(int lay, int dx, int dy) { static const float L[3][4][2] = {{{6, 5}, {234, 5}, {234, 105}, {6, 105}}, {{6, 5}, {131, 5}, {109, 105}, {6, 105}}, {{135, 5}, {234, 5}, {234, 105}, {113, 105}}}; for (int i = 0; i < 4; i++) { F[i][0] = L[lay][i][0] + dx; F[i][1] = L[lay][i][1] + dy; } }

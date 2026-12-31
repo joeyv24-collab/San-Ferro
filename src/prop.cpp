@@ -133,6 +133,10 @@ void drawWorld(float t) {
             m.box(px - 0.5f, y, pz - 0.5f, px + 0.5f, y + 6.5f, pz + 0.5f, rgb(70, 70, 80));
         }
         float hx = s.vertical ? 9 : 2.5f, hz = s.vertical ? 2.5f : 9;
+        if (fabsf(P.x - s.x) < hx + 3 && fabsf(P.z - s.z) < hz + 6) {   // you're under it: the roof's rolled back, so you can see what they're doing to your car
+            const RGB pk = rgb(235, 60, 170), wh = rgb(250, 250, 250); for (int e = -1; e <= 1; e += 2) { m.box(s.x - hx, y + 6.5f, s.z + e * (hz - 0.25f) - 0.25f, s.x + hx, y + 7.2f, s.z + e * (hz - 0.25f) + 0.25f, s.vertical ? pk : wh); m.box(s.x + e * (hx - 0.25f) - 0.25f, y + 6.5f, s.z - hz, s.x + e * (hx - 0.25f) + 0.25f, y + 7.2f, s.z + hz, s.vertical ? wh : pk); }
+            continue;
+        }
         m.box(s.x - hx, y + 6.5f, s.z - hz, s.x + hx, y + 7.4f, s.z + hz, rgb(235, 60, 170));
         m.box(s.x - hx * 0.6f, y + 7.4f, s.z - hz * 0.6f, s.x + hx * 0.6f, y + 8.6f, s.z + hz * 0.6f, rgb(250, 250, 250));
         for (int k = 0; k < 3; k++) {   // colour stripes on the sign

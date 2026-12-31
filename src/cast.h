@@ -25,6 +25,7 @@ struct Act {   // what they're doing this frame
     float look = 0, nod = 0, hunch = 0, tumble = 0;                               // head turn, chin down, shoulders up round the ears, end over end
     bool panic = false, back = false; int gun = 0; bool phone = false, brolly = false; uint32_t seed = 0;   // back: walking backwards
 };
+enum : uint32_t { CAST = 0xCA5700u, RICHIE = CAST, VAL, MO, GRAN, LIONEL, BARRY, GROOM, BESTMAN };   // looks that belong to somebody
 bool load();
 bool ready();
 float len(int clip);

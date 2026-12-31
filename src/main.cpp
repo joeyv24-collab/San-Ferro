@@ -20,6 +20,7 @@ extern long vboBytes;
 #include "audio.h"
 #include "texts.h"
 #include "act.h"
+#include "stage.h"
 #include "town.h"
 #include "radio.h"
 #include "mart.h"
@@ -165,7 +166,8 @@ static void spawnCars() {
         if (dx * dx + dz * dz > 420.f * 420.f) removeCar(i);
     }
 }
-void showPopup(const char *a) { plat_log("popup: %s", a); snprintf(popup2, sizeof popup2, "%s", a); popupT = 3.f; audio::popup(); hud::pushPopup(a); if (getenv("SF_LOG")) printf("POPUP: %s (in car: %d, bags %d, value %d)\n", a, P.car >= 0, (int)econ::mine().size(), econ::valueCarried()); }
+void showPopup(const char *a) { plat_log("popup: %s", a); if (story::lesson() && (!strcmp(a, "ARRIVED") || strstr(a, "ROBBERY OPPORTUNITY"))) return;   // not while somebody's explaining something else
+    snprintf(popup2, sizeof popup2, "%s", a); popupT = 3.f; audio::popup(); hud::pushPopup(a); if (getenv("SF_LOG")) printf("POPUP: %s (in car: %d, bags %d, value %d)\n", a, P.car >= 0, (int)econ::mine().size(), econ::valueCarried()); }
 bool playing() { return gameState == ST_PLAY; }
 void shakeCamera(float a) { shake = std::max(shake, a); }
 static float hitStop = 0, hitStopWait = 0;   // a few frames of near-freeze when something connects
@@ -1025,7 +1027,7 @@ static float lookX, lookZ;   // smoothed look-ahead offset
 // switching to someone across town (GTA V): pull up and away, wipe to her colour while her block gets built, drop in on her.
 // The city holds still meanwhile, so nothing stalls and nothing happens to you while you can't see
 static int trMode = 0; static float trT = 0, trA = 0;
-void wipe() { trMode = 1; trT = 0; }
+void wipe() { trMode = 1; trT = 0; } bool wiping() { return trMode != 0; }
 void cut() { trMode = 2; trT = 0; trA = 1; camX = P.x; camZ = P.z; camY = P.y; camH = 60; camYaw = P.h; }   // no pulling up first: you were already somewhere else
 static bool transit(float realDt) {   // true = hold the game this frame
     if (trMode == 0) {
@@ -2023,7 +2025,7 @@ int main() {
         weather::clearColor();
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
         double tRender0 = plat_time();
-        if ((comic::active() || farm::active() || mart::full() || ui::covers()) && trMode == 0) {   // these fill the screen: the city behind them needn't be drawn
+        if (stage::active() || ((comic::active() || farm::active() || mart::full() || ui::covers()) && trMode == 0)) {   // these fill the screen: the city behind them needn't be drawn
             cull::off(); hudClear = true; ledger::update(); ui::draw(); act::drawModal(); if (getenv("SF_PERF")) { glFinish(); perfR += plat_time() - tRender0; perfD += perfDraws; perfT += perfTris; if (++perfN == 150) { printf("PERF full-screen %.2fms draws %ld tris %ld\n", perfR / perfN * 1000, perfD / perfN, perfT / perfN); perfU = perfR = perfMax = 0; perfD = perfT = 0; perfN = 0; } }
             plat_swap(); continue;
         }

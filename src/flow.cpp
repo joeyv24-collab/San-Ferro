@@ -29,7 +29,7 @@ void update(float dt, const Input &in) {
     if ((restT += dt) > 1.2f) bottle = std::min(1.f, bottle + dt / 16.f);
     if (P.car < 0 || P.passenger || isBoat(cars[P.car].type) || cars[P.car].type == CAR_TRAM) { if (pts > 0) bank(); driftT = airT = fastT = 0; passes.clear(); if (P.car < 0) myCar = 0; return; }
     Car &c = cars[P.car]; float sp = sqrtf(c.vx * c.vx + c.vz * c.vz), top = CAR_TYPES[c.type].top;
-    if (c.id != myCar) { myCar = c.id; lastHp = c.health; passes.clear(); driftT = 0; if (pts > 0) bank(); static int told = 0; if (told < 2 && !everUsed) { told++; char b[72]; snprintf(b, sizeof b, "HOLD %s: NITRO. IT REFILLS BY ITSELF", controls::label(B_CIRCLE, true)); showPopup(b); } }
+    if (c.id != myCar) { myCar = c.id; lastHp = c.health; passes.clear(); driftT = 0; if (pts > 0) bank(); static int told = 0; if (told < 2 && !everUsed && (!story::lesson() || !strcmp(story::title(), "SUNDAY DRIVER"))) { told++; char b[72]; snprintf(b, sizeof b, "HOLD %s: NITRO. IT REFILLS BY ITSELF", controls::label(B_CIRCLE, true)); showPopup(b); } }
     if (c.health < lastHp - 3.5f) driftT = 0;
     if (c.health < lastHp - 3.5f && pts > 0) { lose(true); for (auto &p : passes) p.hit = true; }   // that was not style
     static float hurtT = 0; if (hurtT > 0) hurtT -= dt; if (c.health < lastHp - 0.4f) hurtT = 0.7f; if (hurtT > 0) for (auto &p : passes) p.hit = true;                              // a scrape isn't a miss

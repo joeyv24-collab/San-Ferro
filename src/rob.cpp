@@ -269,7 +269,7 @@ static void spawnPeople(int si) {
 bool active() { return robbing; }
 bool hostageHeld() { return hostage >= 0 && hostage < (int)npcs.size() && npcs[hostage].state == N_HOSTAGE; }
 bool consumedTriangle() { return triUsed; }
-int shoutJob() { if (P.car >= 0 || act < 0 || hostageHeld() || !(robbing || (inRoom(stores[act], P.x, P.z) && !P.crouch))) return 0; return robbing ? 2 : armed() && story::open(story::U_ROB) ? 1 : 3; }   // what L would do right now: start it, get them down, just yell
+int shoutJob() { if (P.car >= 0 || act < 0 || hostageHeld() || (!robbing && npcs.empty()) || !(robbing || (inRoom(stores[act], P.x, P.z) && !P.crouch))) return 0; return robbing ? 2 : armed() && story::open(story::U_ROB) ? 1 : 3; }   // what L would do right now: start it, get them down, just yell
 bool canShout() { return shoutCool <= 0; }
 float shoutAge(const char *&t) { t = shoutTxt; return sayT > 0 ? 2.2f - sayT : 9.f; }
 void toggleMask() {   // D-PAD UP held, or from the weapons page

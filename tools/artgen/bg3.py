@@ -36,7 +36,7 @@ def stage():   # drawn tall: Val's stage fills the screen
         # the sign, half of it working
         for k,ch in enumerate('PELICAN'): text(s,ch,176+k*6,20,'pink',5 if k not in(3,5) else 2,True)
         text(s,'PINK',182,13,'pink',5,True); s.r(172,10,50,1,'dark',2); s.colour(196,22,40,30,(255,90,140),.3)
-        text(s,'NO REFUNDS',40,24,'cream',3); return s.out(0,1.1)
+        text(s,'NO REFUNDS',18,60,'cream',3); return s.out(0,1.1)
     finally: bg.H=old
 def yard():   # Ferro Towing: everything here belongs to somebody
     s=C('night',1); r=np.random.RandomState(71); yy,xx=np.mgrid[0:H,0:W]; s.r(0,0,W,W,'orange',3); s.l=5.2-(yy/60.0)*2.2; s.l=np.clip(s.l,2,5.4); s.el(60,44,20,20,'yellow',5,True); s.el(60,44,15,15,'cream',6,True)

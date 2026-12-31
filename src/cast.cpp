@@ -83,9 +83,27 @@ static void dress(Who &w, int ri, uint32_t look, int gang) {
     if (gang >= 0) { RGB c = gangs::color(gang); w.col[2] = c; w.col[6] = shade(c, 0.86f); w.col[7] = rgb(247, 206, 74); }
     for (int s = 0; s < NSLOT; s++) ramps(w.ramp, s, w.col[s]);
 }
+// The cast: people who always look like themselves. Their look is 0xCA5700 and who they are; anybody can wear it, on the corner or in the crowd.
+struct Part { int body; float tall, wide; int walk, idle; const char *p[6]; uint32_t col[8]; };   // skin hair top top2 legs shoes and two extras
+static const Part CAST_[] = {
+    {2, 1.00f, 1.05f, C_WALKH, C_IDLEM,   {"b_smart.B", "t_loud.B", "h_dad.M", "x_sunnies.M", "x_chain.B"},     {0xD9A070, 0x1E1A1C, 0xE84E26, 0xF4F0E4, 0x2C2834, 0x7A4428, 0xF7D860, 0xF7D860}},   // Richie
+    {1, 1.00f, 1.00f, C_WALKF, C_IDLEHIP, {"b_boots.F", "t_coat.F", "h_pony.M", "x_handbag.F"},                 {0xEDB98C, 0x241C22, 0xE8509A, 0xF4F0E4, 0x2A2430, 0x1E1C22, 0xF7C52E, 0x2A2430}},   // Val, on her break
+    {1, 0.88f, 1.10f, C_WALKO, C_IDLEO,   {"b_long.F", "t_apron.F", "h_perm.M", "x_glasses.M"},                 {0xE2B084, 0xC9BEDC, 0x8E50C4, 0xE8582A, 0x4A3A5E, 0x2A2024, 0x2FA36B, 0xF4F0E4}},   // Auntie Mo
+    {1, 0.88f, 1.06f, C_WALKO, C_IDLEHIP, {"b_boots.F", "t_puffer.F", "h_leathercap.M", "x_scarf.F", "x_sunnies.M"}, {0xEDB98C, 0xE4E4E8, 0x9C5428, 0xF4F0E4, 0x5A4636, 0x3A2A22, 0x7A3E20, 0xF4F0E4}},   // Gran
+    {0, 1.06f, 0.92f, C_WALKM, C_IDLEM,   {"b_smart.M", "t_suit.M", "h_quiff.M", "x_glasses.M"},                {0xF6CDA4, 0xD8DAE4, 0x26305A, 0xF4F0E4, 0x26305A, 0x1E1E26, 0xF7C52E, 0xF4F0E4}},   // Lionel
+    {0, 1.00f, 1.04f, C_STAGGER, C_IDLEM, {"b_smart.M", "t_suit.M", "h_bandana.M"},                             {0xF2B08C, 0x4A3024, 0x5F6E88, 0xF4F0E4, 0x4A566C, 0x2A2024, 0xE8473A, 0xE8473A}},   // Barry
+    {0, 1.06f, 1.06f, C_WALKS, C_IDLEM,   {"b_slim.M", "t_tee.M", "h_visor.M", "x_sunnies.M", "x_chain.M"},     {0xF6CDA4, 0xE2B95E, 0xF478B0, 0xF4F0E4, 0xF4F0E4, 0xF4F2EC, 0xF7C52E, 0xF7C52E}},   // the groom, crowned
+    {2, 1.02f, 1.04f, C_WALKS, C_IDLEM,   {"b_shorts.B", "t_tee.B", "h_capback.M", "x_sunnies.M"},              {0xEDB98C, 0x4A3024, 0x3FC4D8, 0xF4F0E4, 0xF4F0E4, 0xF4F2EC, 0xF478B0, 0xF478B0}},   // and the best man
+};
+static void dressAs(Who &w, int i) {
+    const Part &q = CAST_[i % (int)(sizeof CAST_ / sizeof *CAST_)]; w.recipe = 0; w.body = q.body; w.walk = q.walk; w.idle = q.idle; w.flags = 0; w.fem = q.body == 1 || q.body == 3; w.tall = q.tall; w.wide = q.wide; w.n = 0; w.handR = w.handL = w.cup = w.stick = w.bagR = false;
+    for (const char *p : q.p) if (p) { const int k = findPiece(p); if (k < 0) continue; const int u = pieces[k].use; w.piece[w.n++] = k; if (u & 1) w.handR = true; if (u & 2) w.handL = true; if ((u & 1) && !(u & 24)) w.bagR = true; }
+    for (int s = 0; s < NSLOT; s++) { w.col[s] = s < 8 ? rgb(q.col[s] >> 16, q.col[s] >> 8 & 255, q.col[s] & 255) : rec[0].pal[s].empty() ? rgb(200, 200, 200) : rec[0].pal[s][0]; ramps(w.ramp, s, w.col[s]); }
+}
 static Who cache[256];
 const Who &who(uint32_t look, int kind, int gang) {
     uint32_t k = hash32(look * 31u + (uint32_t)kind * 977u + (uint32_t)(gang + 1) * 7919u) | 1u; Who &w = cache[(k >> 8) & 255]; if (w.key == k) return w;
+    if ((look & 0xFFFFFFE0u) == CAST) { dressAs(w, look & 31); w.key = k; return w; }
     uint32_t h = hash32(look ^ 0xA11CEu); int ri = 0;
     switch (kind) {
     case COP: ri = recipeNamed(h % 4 == 0 ? "copf" : "cop"); break; case SWAT: ri = recipeNamed("noose"); break; case FIB: ri = recipeNamed("fib"); break; case ARMY: ri = recipeNamed("army"); break;

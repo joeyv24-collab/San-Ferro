@@ -11,7 +11,8 @@
 #include "texts.h"
 #include "gps.h"
 #include "stage.h"
-void leaveCar(); void cut();   // main.cpp: out of whatever you're in; and straight to the wipe, for being somewhere else
+#include "cast.h"
+void leaveCar(); void cut(); bool wiping();   // main.cpp: out of whatever you're in; and straight to the wipe, for being somewhere else
 bool toScreen(V3 p, float &sx, float &sy);
 
 namespace story {
@@ -49,7 +50,7 @@ bool harness() { return passed >> HOUSECAT & 1; }
 static bool offered(int i) { return again == i || (!(passed >> i & 1) && (passed & NEEDS[i]) == NEEDS[i]); }
 
 // ---------------------------------------------------------------- places. They come from the city, not from a list of numbers
-struct Spot { float x = 0, z = 0, h = 0; bool ok = false; }; static Spot at_[NM], home_, ride_, doorway, station; static bool placed = false; static int gems = -1;
+struct Spot { float x = 0, z = 0, h = 0; bool ok = false; }; static Spot at_[NM], home_, ride_, doorway, station, desk_; static bool placed = false; static int gems = -1;
 static void places() {
     if (placed) return; placed = true;
     for (auto &s : town::sites()) {   // both of these face the camera, so across is x and out is +z
@@ -59,7 +60,7 @@ static void places() {
     { float x = 2950, z = 740; city::remap(x, z); float a, b; if (world::nearestCell(x, z, world::C_PIER, 400, a, b) || world::nearestCell(x, z, world::C_WALK, 300, a, b)) at_[STARTER] = {a, b, PI, true}; }
     { float x, z; if (biz::where("FERRO TOWING", x, z)) at_[SUNDAY] = {x + 2.6f, z, PI, true}; }
     { float best = 1e18f; for (int f = 0; f < 4; f++) { float x, z; if (!rob::fenceSpot(f, x, z)) break; for (int k = 0; k < rob::layoutCount(); k++) { const rob::Layout &q = rob::layout(k); if (q.type != rob::JEWEL || !q.back) continue; const float d = fabsf(dist(q.x, q.z, x, z) - 260); if (d < best) { best = d; gems = k; at_[HOUSECAT] = {x + 2.4f, z, PI, true}; } } } }   // Lionel's got two doors. The one with a jeweler's round the corner
-    { float x, z; RGB c; const char *ch; for (int k = 0; jobs::depot(k, x, z, c, ch); k++) if (miOf(ch) == MI_BADGE) { station = {x, z, 0, true}; break; } }
+    { float x, z; RGB c; const char *ch; for (int k = 0; jobs::depot(k, x, z, c, ch); k++) if (miOf(ch) == MI_BADGE) { station = {x, z, 0, true}; float a, b; desk_ = world::nearestCell(x, z, world::C_WALK, 24, a, b) ? Spot{a + (a - x) * 0.25f, b + (b - z) * 0.25f + 2.4f, 0, true} : Spot{x - 2.6f, z, 0, true}; break; } }
     if (!prop::houses.empty()) home_ = {prop::houses[0].x, prop::houses[0].z, 0, true};
 }
 static int kid() { return econ::who == NYX ? NEATO : NYX; }   // whichever of them you're not
@@ -71,7 +72,8 @@ static RGB colorOf(int w) { static const RGB C[] = {rgb(96, 206, 180), rgb(206, 
 bool speaking() { return sub && st > -0.2f; }
 static void chat(const Line *l, float wait = 0.6f) { sub = l; si = 0; st = -wait; }
 static float readTime(const char *s) { return 1.5f + strlen(s) * 0.042f; }
-static void updateChat(float dt) { if (!sub) return; st += dt; if (st > readTime(sub[si].text) + 0.45f) { st = 0; if (sub[++si].who < 0) sub = 0; } }
+static void updateChat(float dt) { if (!sub || (titleT > 0.35f && si == 0 && st <= 0)) return; st += dt;   // the title goes first, then people talk
+    if (st > readTime(sub[si].text) + 0.45f) { st = 0; if (sub[++si].who < 0) sub = 0; } }
 static const Line C_OUT[] = {{RICHIE, "Not inside! Outside! Outside's the city's problem!"}, {-1, 0}};
 static const Line C_PAL[] = {{VAL, "Got my shoe back. It's been in somebody's mouth."}, {NYX, "Did he pay his tab?"}, {NEATO, "He's paying it now. Get in."}, {-1, 0}};
 static const Line C_RUN[] = {{NYX, "His friends have got cars!"}, {VAL, "His friends have got DADS."}, {-1, 0}};
@@ -110,7 +112,7 @@ static int bouncers() { int n = 0; for (auto &p : peds::list) if (p.ev == 2 && p
 static int onYou() { int n = 0; for (uint32_t id : heavies) if (Car *g = carById(id)) if (!g->wrecked && dist(g->x, g->z, P.x, P.z) < 105) n++; return n; }
 static bool atDealer(int d) { return d >= 0 && P.car < 0 && dist(P.x, P.z, econ::dealers[d].x, econ::dealers[d].z) < 4.5f; }
 static bool shut(float &, float &) { return false; }
-static int col0 = 0, woke = 0, nDrop = 0; static float wake = 0, hp0 = 0, dropAt = 0; static bool soldIt = false, sceneOver = false, chapter = false; static Spot spray, drops[3], chemist, back_, case_;
+static int col0 = 0, woke = 0, nDrop = 0; static float wake = 0, hp0 = 0, dropAt = 0; static bool soldIt = false, sceneOver = false, chapter = false; static Spot barry_; static float ate[3]; static Spot spray, drops[3], chemist, back_, case_;
 static bool at(const Spot &s, float &x, float &z) { if (!s.ok) return false; x = s.x; z = s.z; return true; }
 static bool tHome(float &x, float &z) { x = home_.x; z = home_.z; return true; }
 static bool tCar(float &x, float &z) { Car *c = car(); if (!c) return false; x = c->x; z = c->z; return true; }
@@ -200,12 +202,12 @@ static void clean() {
     if (Car *c = car()) c->job = 0; ride = 0; if (cur == HOSP) gangs::calm();
 }
 static void begin(int m) {
-    places(); clean(); cur = m; step = 0; stepT = t_ = okT = slide = 0; titleT = 4.2f; scenePlayed = false; soldN = 0; awayT = 0; again = -1; nDrop = woke = 0; soldIt = sceneOver = false; stage::result(); police::reset(); P.health = jobs::maxHealth();
+    places(); clean(); cur = m; step = 0; stepT = t_ = okT = slide = 0; titleT = 4.2f; scenePlayed = false; soldN = 0; awayT = 0; again = -1; nDrop = woke = 0; soldIt = sceneOver = barry_.ok = false; ate[0] = ate[1] = ate[2] = 0; stage::result(); police::reset(); P.health = jobs::maxHealth();
     const Spot &s = at_[m]; if (dist(P.x, P.z, s.x, s.z) > 9 || P.car >= 0) { if (P.car >= 0) leaveCar(); P.x = s.x; P.z = s.z; P.y = world::height(P.x, P.z); P.h = s.h; P.speed = 0; cut(); } sx0 = P.x; sz0 = P.z;
     if (m == HOSP) {
         weapons::inv.cur = weapons::W_FISTS; if (minutes > 360) day++; minutes = 170; for (int i = (int)cars.size() - 1; i >= 0; i--) if (i != P.car && dist(cars[i].x, cars[i].z, ride_.x, ride_.z) < 7) { cars[i].x += 400; cars[i].wrecked = true; }   // somebody's in his space
         Car c; c.type = CAR_VELA; c.color = 9; c.x = ride_.x; c.z = ride_.z; c.y = world::height(c.x, c.z); c.h = 0; c.ai = AI_NONE; c.job = 10; c.health = 100; c.armor = 1.5f; c.wired = true; ride = cars[addCar(c)].id;   // he had it done in case of fans
-        for (int i = 0; i < 2; i++) { const float x = doorway.x + (i ? 3.4f : -3.4f), z = doorway.z + 1.2f; Ped &p = peds::spawnGang(x, z, 4, weapons::W_FISTS); p.ev = 2; p.big = 1.16f; p.hp = p.lastHp = i ? 60 : 30; p.h = atan2f(P.x - x, P.z - z); p.post = -5; }
+        for (int i = 0; i < 2; i++) { const float x = doorway.x + (i ? 3.4f : -3.4f), z = doorway.z + 1.2f; Ped &p = peds::spawnGang(x, z, 4, weapons::W_FISTS); p.ev = 2; p.big = 1.16f; p.look = i ? cast::GROOM : cast::BESTMAN; p.hp = p.lastHp = i ? 60 : 30; p.h = atan2f(P.x - x, P.z - z); p.post = -5; }
         for (int i = 0; i < econ::CREW; i++) if (crew::partner(i)) crew::sendOut(i); chat(C_OUT, 4.6f);
     } else if (m == STARTER) {
         if (weapons::inv.ammo[weapons::W_PISTOL] < 24) weapons::inv.ammo[weapons::W_PISTOL] = 24; rob::doug = true; float bd = 1e18f; store = -1;
@@ -220,7 +222,7 @@ static void begin(int m) {
     } else if (m == AMATEUR) { stage::open(300);
     } else if (m == HOT) {
         Car c; c.type = CAR_PICO; c.color = 0; float x = s.x, z = s.z, h = 0; { Car g; float a, b; if (world::nearestCell(s.x, s.z + 6, world::C_ROAD, 60, a, b)) { x = a; z = b; } (void)g; h = PI / 2; } for (int i = (int)cars.size() - 1; i >= 0; i--) if (i != P.car && dist(cars[i].x, cars[i].z, x, z) < 7) { cars[i].x += 700; cars[i].wrecked = true; }
-        c.x = x; c.z = z; c.h = h; c.y = world::height(x, z); c.ai = AI_NONE; c.job = 10; c.health = 100; c.wired = true; ride = cars[addCar(c)].id; float cx = x, cz = z; for (int i = 0; i < 3; i++) { drops[i].ok = false; for (int k = 0; k < 40 && !drops[i].ok; k++) { const float a = rnd() * 2 * PI, r = 110 + rnd() * 120; float ox, oz, rx, rz; if (!world::nearestCell(cx + cosf(a) * r, cz + sinf(a) * r, world::C_WALK, 30, ox, oz) || !world::nearestCell(ox, oz, world::C_ROAD, 9, rx, rz)) continue; bool far_ = true; for (int j = 0; j < i; j++) far_ &= dist(ox, oz, drops[j].x, drops[j].z) > 70; if (far_) drops[i] = {ox, oz, 0, true}; } if (drops[i].ok) { cx = drops[i].x; cz = drops[i].z; } else nDrop++; }
+        c.x = x; c.z = z; c.h = h; c.y = world::height(x, z); c.ai = AI_NONE; c.job = 10; c.health = 100; c.wired = true; ride = cars[addCar(c)].id; float cx = x, cz = z; for (int i = 0; i < 3; i++) { drops[i].ok = false; for (int k = 0; k < 40 && !drops[i].ok; k++) { const float a = rnd() * 2 * PI, r = 110 + rnd() * 120; float ox, oz, rx, rz; if (!world::nearestCell(cx + cosf(a) * r, cz + sinf(a) * r, world::C_WALK, 30, ox, oz) || !world::nearestCell(ox, oz, world::C_ROAD, 9, rx, rz)) continue; bool far_ = true; for (int j = 0; j < i; j++) far_ &= dist(ox, oz, drops[j].x, drops[j].z) > 70; if (far_) drops[i] = {ox, oz, atan2f(rx - ox, rz - oz), true}; } if (drops[i].ok) { cx = drops[i].x; cz = drops[i].z; } else nDrop++; }
     } else if (m == SUNDAY) {
         Car c; c.type = CAR_THUNDER; c.color = 5; float x = s.x, z = s.z, h = 0; int best = -1; chemist.ok = false; float bd = 1e18f; for (int k = 0; k < rob::layoutCount(); k++) { const rob::Layout &q = rob::layout(k); if (q.type == rob::BANK || q.type == rob::JEWEL) continue; const float d = fabsf(dist(q.x, q.z, s.x, s.z) - 850); if (d < bd) { bd = d; best = k; } } if (best >= 0) { rob::frontRoad(best, chemist.x, chemist.z, chemist.h); chemist.ok = true; }
         { V3 a; float b; if (chemist.ok && extras::planRace(s.x, s.z, chemist.x, chemist.z, a, b)) { x = a.x; z = a.z; h = b; } } for (int i = (int)cars.size() - 1; i >= 0; i--) if (i != P.car && dist(cars[i].x, cars[i].z, x, z) < 9) { cars[i].x += 700; cars[i].wrecked = true; }
@@ -250,10 +252,22 @@ static void bumpy(float dt) {   // how close Barry is to waking up
     Car *c = car(); if (!c) return; const float hit = hp0 - c->health; hp0 = c->health; if (hit > 0.4f) wake += 0.22f + 0.02f * hit; wake += dt * (c->slip > 0.24f ? 0.16f : c->y > world::height(c->x, c->z) + 0.6f ? 0.5f : -0.05f); wake = std::max(0.f, wake);
     if (wake >= 1) { wake = 0.3f; chat(woke++ ? C_WOKE2 : C_WOKE, 0); audio::honk(c->id, c->x, c->z, 1); police::crime(2, 0.4f, c->x, c->z, false); }
 }
-static void deliver() {   // out of the window and into their hands
-    Car *c = car(); if (!c || fabsf(carSpeed(*c)) > 15) return; static const Line *const W[3] = {C_NOOD1, C_NOOD2, C_NOOD3}; for (auto &d : drops) if (d.ok && dist(d.x, d.z, P.x, P.z) < 10) { d.ok = false; chat(W[std::min(nDrop, 2)], 0.1f); nDrop++; audio::pickup(); fx::dust({d.x, world::height(d.x, d.z) + 1, d.z}); wallet::earn(35); route(); break; }
+// ---------------------------------------------------------------- whoever you're here to see, standing about where you'd expect them
+static void stand(float x, float z, uint32_t who, int busy, bool talks) {   // turned a bit toward the street, and all the way round to you when you come up
+    if (!act::visible(x, z, 80)) return; const float d = dist(P.x, P.z, x, z), to = atan2f(P.x - x, P.z - z), k = clampf((9 - d) / 4, 0, 1); peds::drawFixture(x, z, 0.35f + wrapAngle(to - 0.35f) * smooth(k), who, 0, false, cast::CIV, d < 5.5f ? (talks ? cast::C_TALKA : cast::C_LISTEN) : busy);
 }
-void carSold(uint32_t id) { if (cur == PAST && id == ride) soldIt = true; }
+static void people() {
+    static const uint32_t WHO[NM] = {cast::RICHIE, cast::RICHIE, cast::VAL, cast::VAL, cast::MO, cast::MO, cast::GRAN, cast::LIONEL}; static const int BUSY[NM] = {-1, cast::C_LAUGH, cast::C_TEXT, cast::C_TEXT, -1, cast::C_WAVE, -1, cast::C_PHONE}; places();
+    for (int i = 0; i < NM; i++) { if (!at_[i].ok || !(cur == i || (cur < 0 && offered(i)))) continue; if (cur == SUNDAY && inRide()) continue; if (cur == AMATEUR || (cur == HOSP && step > 1)) continue; stand(at_[i].x + 2.3f, at_[i].z - 1.1f, WHO[i], BUSY[i], speaking() || cur < 0); }
+    if (barry_.ok && dist(barry_.x, barry_.z, P.x, P.z) < 90) peds::drawFixture(barry_.x, barry_.z, 1.2f, cast::BARRY, 0, false, cast::CIV, cast::C_LIE);   // five more minutes
+    if (cur == HOT) for (int i = 0; i < 3; i++) { const Spot &d = drops[i]; if ((d.ok || ate[i] > 0) && act::visible(d.x, d.z, 90)) { const float x = d.x + cosf(d.h) * 2.4f, z = d.z - sinf(d.h) * 2.4f; peds::drawFixture(x, z, atan2f(P.x - x, P.z - z), 0x4E00D1u + i * 77, 0, false, cast::CIV, d.ok ? cast::C_WAVE : cast::C_DANCE); } }
+    if (cur == HOT && step >= 3 && station.ok && act::visible(station.x, station.z, 90)) { const float x = desk_.x, z = desk_.z; peds::drawFixture(x, z, atan2f(P.x - x, P.z - z), 0xC0FFEEu, 0, false, cast::COP, step == 3 ? cast::C_WAVE : speaking() ? cast::C_TALKA : cast::C_LISTEN); }   // the last customer
+    setGuest(cur == SUNDAY && step < 4 && inRide() ? 1 : cur == PAST && !soldIt && inRide() ? 2 : 0, cur == SUNDAY ? rgb(122, 62, 32) : rgb(226, 64, 52), cur == SUNDAY ? rgb(156, 84, 40) : rgb(95, 110, 136));
+}
+static void deliver() {   // out of the window and into their hands
+    Car *c = car(); if (!c || fabsf(carSpeed(*c)) > 15) return; static const Line *const W[3] = {C_NOOD1, C_NOOD2, C_NOOD3}; for (auto &d : drops) if (d.ok && dist(d.x, d.z, P.x, P.z) < 10) { d.ok = false; ate[&d - drops] = 1; chat(W[std::min(nDrop, 2)], 0.1f); nDrop++; audio::pickup(); fx::dust({d.x, world::height(d.x, d.z) + 1, d.z}); wallet::earn(35); route(); break; }
+}
+void carSold(uint32_t id) { if (cur == PAST && id == ride) { soldIt = true; float x, z; if (world::nearestCell(P.x + 3, P.z + 7, world::C_WALK, 40, x, z)) barry_ = {x, z, 0, true}; } }
 bool lesson() { return cur >= 0; }   // somebody's being shown how: go easy
 static bool run(float dt) {   // true: something just ended
     stepT += dt; t_ += dt; if (titleT > 0) titleT -= dt; if (okT > 0) okT -= dt; slide = std::min(1.f, slide + dt * 4); updateChat(dt); const Step &s = ST[cur][step];
@@ -261,7 +275,7 @@ static bool run(float dt) {   // true: something just ended
 }
 void homeTick(float dt) {   // indoors the city's asleep, but the job isn't
     if (cur < 0) return; const Step &s = ST[cur][step]; const bool last = cur == HOSP ? step == 7 : cur == STARTER ? step == 7 : false;
-    if (last && !scenePlayed) { scenePlayed = true; comic::play(cur == HOSP ? 3 : 5); return; } if (last || s.house) run(dt);
+    if (last && !scenePlayed) { scenePlayed = true; sub = 0; comic::play(cur == HOSP ? 3 : 5); return; } if (last || s.house) run(dt);
 }
 bool update(float dt, const Input &in, bool busy) {
     if (screen_) return false; if (failed >= 0) { if (playing()) { screen_ = S_FAIL; scrT = 0; audio::ui(2); } return false; }
@@ -269,7 +283,7 @@ bool update(float dt, const Input &in, bool busy) {
         if (busy || !playing() || P.car >= 0 || P.downT > 0 || police::stars() > 0 || !(in.pressed & B_TRIANGLE)) return false; places();
         for (int i = 0; i < NM; i++) if (at_[i].ok && offered(i) && act::near(at_[i].x, at_[i].z, 3)) { audio::ui(1); launch(i, true); return true; } return false;
     }
-    if (cur == AMATEUR) { const int r = stage::active() ? 0 : stage::result(); if (r == 1) done(); else if (r == 2) lose("VAL CAME UP SHORT"); else if (!stage::active() && stepT > 1) stage::open(300); else stepT += dt; return false; }
+    if (cur == AMATEUR) { if (!stage::active() && !wiping()) titleT = 0; const int r = stage::active() || wiping() ? 0 : stage::result(); if (r == 1) done(); else if (r == 2) lose("VAL CAME UP SHORT"); else if (!stage::active() && stepT > 1) stage::open(300); else stepT += dt; return false; }
     if ((cur == PAST && step < 4) || cur == HOT || cur == SUNDAY) { Car *c = car(); if (!soldIt && (!c || c->wrecked || c->health <= 0)) { lose(cur == PAST ? "BARRY'S CAR'S WORTH LESS NOW" : cur == HOT ? "THAT'S A LOT OF SOUP ON THE ROAD" : "GRAN'S FINE. THE CAR ISN'T"); return false; } if (c && P.car < 0 && dist(c->x, c->z, P.x, P.z) > 260) { lose(cur == SUNDAY ? "YOU LEFT AN OLD LADY IN THE STREET" : "YOU WALKED OFF AND LEFT IT"); return false; } }
     if (cur == PAST && soldIt && step == 2) { while (cur == PAST && step < 4) next(); return false; }   // sold it blue. Barry doesn't mind
     if (cur == PAST && (step == 2 || step == 3) && inRide()) bumpy(dt);
@@ -311,6 +325,7 @@ bool letter(int i, float &x, float &z, const char *&ch, const char *&name, const
 bool target(float &x, float &z, const char *&g) { static char b[64]; if (cur < 0 || !ST[cur][step].at(x, z)) return false; g = goal(b, sizeof b); return true; }
 int markers(float *xz, RGB *col, int max) { const char *g; if (max < 1 || !target(xz[0], xz[1], g)) return 0; col[0] = mk(MK_STORY); return 1; }
 void drawWorld(float t) {
+    if (playing()) people(); else setGuest(0, {}, {});
     if (cur == HOT) if (Car *c = car()) if (!c->wrecked) {   // the bowl on the roof. It steams
         MeshBuilder &m = act::mesh(); const float y = c->y + CAR_TYPES[c->type].hgt - 0.05f, sx = sinf(c->h), cx = cosf(c->h); const V3 o = {c->x - sx * 0.1f, y, c->z - cx * 0.1f}; m.cylinder(o, 0.34f, 0.74f, 0.42f, 10, rgb(214, 50, 44)); m.cylinder({o.x, y + 0.42f, o.z}, 0.78f, 0.78f, 0.06f, 10, rgb(255, 214, 90)); m.cylinder({o.x, y + 0.46f, o.z}, 0.64f, 0.5f, 0.12f, 10, rgb(255, 226, 150));
         for (int i = 0; i < 2; i++) m.obox({o.x + cx * (0.12f + i * 0.2f) + sx * 0.3f, y + 0.68f, o.z - sx * (0.12f + i * 0.2f) + cx * 0.3f}, 0.04f, 0.04f, 0.75f, c->h + 0.12f * i, rgb(150, 84, 40)); static float puff = 0; if ((puff -= 1 / 30.f) < 0) { puff = 0.35f; fx::dust({o.x, y + 0.9f, o.z}); }
@@ -342,7 +357,7 @@ void card() {   // what to press, in the corner
 }
 bool titled() { return cur >= 0 && titleT > 0; } const char *title() { return cur < 0 ? "" : CH[cur].name; }
 void hud() {
-    if (cur < 0) { float x, z; const char *a, *b, *c; if (playing()) for (int i = 0; letter(i, x, z, a, b, c); i++) if (x > 0 && dist(P.x, P.z, x, z) < 70) { float sx, sy; if (toScreen({x, world::height(x, z) + 5.2f, z}, sx, sy) && sx > -30 && sx < SCREEN_W + 30 && sy > -30 && sy < SCREEN_H + 30) badge(sx, sy + 3 * sinf(plat_time() * 3), a, 1); } return; }
+    if (cur < 0) { float x, z; const char *a, *b, *c; if (playing()) for (int i = 0; letter(i, x, z, a, b, c); i++) if (x > 0 && dist(P.x, P.z, x, z) < 70) { float sx, sy; if (toScreen({x + 2.3f, world::height(x, z) + 5.9f, z - 1.1f}, sx, sy) && sx > -30 && sx < SCREEN_W + 30 && sy > -30 && sy < SCREEN_H + 30) badge(sx, sy + 3 * sinf(plat_time() * 3), a, 1); } return; }
     if (titleT <= 2.6f && !rob::active()) goalBar();
     if (cur == PAST && (step == 2 || step == 3) && inRide()) { const float x = SCREEN_W / 2 - 130; hud::panel2D(x, 58, 260, 24, 6, rgb(35, 29, 25), 220); text2D(x + 12, 64, wake > 0.7f ? "BARRY: STIRRING" : wake > 0.3f ? "BARRY: SNORING" : "BARRY: ASLEEP", 1.6f, rgb(255, 255, 255), 255, 0, false); rect2D(x + 134, 66, 114, 8, rgb(80, 66, 58)); rect2D(x + 134, 66, 114 * clampf(wake, 0, 1), 8, wake > 0.7f ? rgb(255, 80, 60) : rgb(255, 206, 72)); }
     if (titleT > 0) {   // LAST CALL, down in the corner the way they do it
@@ -405,7 +420,8 @@ void save(ByteW &w) { w.put(V3_); w.put(passed); w.put((uint8_t)byStory); w.put(
 void load(ByteR &r) { if (cur >= 0) { clean(); cur = -1; } screen_ = S_NONE; failed = again = launching = -1; passed = 0; byStory = false; const uint32_t v = r.get<uint32_t>(); if ((v != V2 && v != V3_) || !r.ok) return; const uint32_t p = r.get<uint32_t>(); const uint8_t b = r.get<uint8_t>(); const int c = r.get<int>(); if (r.ok) { passed = v == V3_ ? p : (p & 1) | (p >> 1 & 1) << STARTER | (p >> 2 & 1) << BLEND; byStory = b; base = c; } }
 void autoStart(bool) {}
 bool debug(const char *s) {
-    int a; if (sscanf(s, "mission %d", &a) == 1 && a >= 0 && a < NM) { launch(a, false); return true; } if (sscanf(s, "missionscene %d", &a) == 1 && a >= 0 && a < NM) { launch(a, true); return true; }
+    int a; if (sscanf(s, "storyspot %d", &a) == 1 && a >= 0 && a < NM) { places(); debugTeleport(at_[a].x + 5, at_[a].z + 3); return true; } if (sscanf(s, "stopnear %d", &a) == 1 && a >= 0 && a < 3) { const Spot &d = drops[a]; Car *c = car(); if (c && d.x) { c->x = d.x + sinf(d.h) * 6 - 11; c->z = d.z + cosf(d.h) * 6; c->h = PI / 2; c->vx = c->vz = 0; P.x = c->x; P.z = c->z; } return true; } if (!strcmp(s, "barry")) { barry_ = {P.x + 3, P.z, 0, true}; return true; }
+    if (sscanf(s, "mission %d", &a) == 1 && a >= 0 && a < NM) { launch(a, false); return true; } if (sscanf(s, "missionscene %d", &a) == 1 && a >= 0 && a < NM) { launch(a, true); return true; }
     if (sscanf(s, "storydone %x", &a) == 1) { passed = (uint32_t)a; return true; } if (sscanf(s, "storymode %d", &a) == 1) { byStory = a; return true; } if (sscanf(s, "storypage %d", &a) == 1) { sel = a & 7; ui::openPDA(); ui::setTab(9); return true; }
     if (!strcmp(s, "storygo")) { float x, z; const char *g; if (target(x, z, g)) { if (P.car >= 0) { Car &c = cars[P.car]; c.x = x; c.z = z; c.y = world::height(x, z); c.vx = c.vz = 0; } debugTeleport(x, z); } return true; }
     if (sscanf(s, "storymeet %d", &a) == 1) { places(); debugTeleport(at_[a % NM].x, at_[a % NM].z); return true; }

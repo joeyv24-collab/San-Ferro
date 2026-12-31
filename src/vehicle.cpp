@@ -765,14 +765,14 @@ void drawCar(const Car &c) {
 }
 // Who's in it: a head and shoulders behind each window, dark against the glass, with whatever hair they've got
 static RGB s_hair[4] = {rgb(206, 26, 62), rgb(40, 38, 60), rgb(196, 160, 236), rgb(60, 44, 36)}; static int8_t riders[4];
-static void seated(MeshBuilder &m, const Cab &q, float x, RGB hair, RGB top, bool drives, float lean, float nod = 0) {
+static void seated(MeshBuilder &m, const Cab &q, float x, RGB hair, RGB top, bool drives, float lean, float nod = 0, bool back = false) {
     const float yb = q.yb, h = q.yt - q.yb; x += lean; auto shape = [&](auto &&at, float w, bool left, RGB hr, RGB tp) {   // on a window: shoulders, then a round head
         V3 s[4] = {at(-w * 0.30f, 0.05f), at(w * 0.30f, 0.05f), at(w * 0.22f, 0.36f), at(-w * 0.22f, 0.36f)}; auto put = [&](V3 a, V3 b, V3 c, RGB k) { if (left) m.tri(b, a, c, k); else m.tri(a, b, c, k); }; put(s[0], s[1], s[2], tp); put(s[0], s[2], s[3], tp);
         const float hy = 0.60f + nod; const V3 c = at(0, hy); for (int i = 0; i < 8; i++) { const float a = i * PI / 4, b = (i + 1) * PI / 4; put(c, at(cosf(a) * w * 0.165f, hy + sinf(a) * 0.30f), at(cosf(b) * w * 0.165f, hy + sinf(b) * 0.30f), hr); } };
     const RGB g = rgb(58, 76, 108), hr = mix(hair, g, 0.42f), tp = mix(top, g, 0.55f), hb = mix(hair, g, 0.30f); const float e = 0.018f; (void)drives; (void)h; (void)yb;
-    shape([&](float u, float v) { const float X = x * lerpf(1, q.wt / q.wb, v) + u; return V3{X, lerpf(q.yb, q.yt, v) + e, lerpf(q.b1, q.t1, v) + e}; }, 1.35f, true, hr, tp);   // windscreen
+    if (!back) shape([&](float u, float v) { const float X = x * lerpf(1, q.wt / q.wb, v) + u; return V3{X, lerpf(q.yb, q.yt, v) + e, lerpf(q.b1, q.t1, v) + e}; }, 1.35f, true, hr, tp);   // windscreen
     if (q.b0 < 0) shape([&](float u, float v) { const float X = x * lerpf(1, q.wt / q.wb, v) + u; return V3{X, lerpf(q.yb, q.yt, v) + e, lerpf(q.b0, q.t0, v) - e}; }, 1.35f, false, hb, tp);     // back window
-    { const float sd = x > 0 ? 1.f : -1.f, z0 = (q.mid + q.b1) / 2 - 0.10f; shape([&](float u, float v) { return V3{sd * (lerpf(q.wb, q.wt, v) + e), lerpf(q.yb, q.yt, v), z0 - 0.10f * v + u}; }, 1.15f, sd > 0, hr, tp); }   // their own side
+    if (!back) { const float sd = x > 0 ? 1.f : -1.f, z0 = (q.mid + q.b1) / 2 - 0.10f; shape([&](float u, float v) { return V3{sd * (lerpf(q.wb, q.wt, v) + e), lerpf(q.yb, q.yt, v), z0 - 0.10f * v + u}; }, 1.15f, sd > 0, hr, tp); }   // their own side
 }
 // Kirby, watching where you've been: ears, eyes, and a bit of whisker in the back window. No back window, and she's up on the dash
 static bool s_cat = false; static float s_catT = 0; void setCat(bool in) { s_cat = in; s_catT += 1 / 30.f; }
@@ -783,6 +783,7 @@ static void seatedCat(MeshBuilder &m, const Cab &q, float lean) {
     disc(turn, 0.44f, 0.215f, 0.29f, ink, 0.006f); disc(turn, 0.44f, 0.190f, 0.255f, fur, 0.010f); disc(turn + 0.105f, 0.55f, 0.062f, 0.090f, ging, 0.012f); for (int s = -1; s <= 1; s += 2) tri(at(turn + s * 0.185f, 0.47f, 0.013f), at(turn + s * 0.185f, 0.42f, 0.013f), at(turn + s * 0.135f, 0.44f, 0.013f), dk); for (int i = -1; i <= 1; i++) tri(at(turn + i * 0.055f - 0.016f, 0.68f, 0.014f), at(turn + i * 0.055f + 0.016f, 0.68f, 0.014f), at(turn + i * 0.045f, 0.54f, 0.014f), dk); disc(turn, 0.31f, 0.085f, 0.10f, rgb(240, 226, 204), 0.014f); tri(at(turn - 0.026f, 0.375f, 0.018f), at(turn + 0.026f, 0.375f, 0.018f), at(turn, 0.32f, 0.018f), rgb(238, 150, 138));
     const bool shut = fmodf(s_catT, 4.3f) < 0.16f; for (int s = -1; s <= 1; s += 2) { disc(turn + s * 0.088f, 0.455f, 0.052f, shut ? 0.012f : 0.070f, rgb(178, 222, 96), 0.016f); if (!shut) disc(turn + s * 0.088f, 0.455f, 0.020f, 0.058f, ink, 0.020f); }
 }
+static int s_guest = 0; static RGB s_gHair, s_gTop; void setGuest(int where, RGB hair, RGB top) { s_guest = where; s_gHair = hair; s_gTop = top; }   // somebody who isn't one of yours: 1 up front, 2 asleep in the back
 void setRiders(int driver, int beside) { riders[0] = (int8_t)driver; riders[1] = (int8_t)beside; }   // which sisters are in your car: -1 nobody
 // Shooting out of the window: a sleeve, a hand and whatever's in it, on whichever side you're pointing. It comes back in to reload
 static struct { float out = 0, h = 0, side = 1, kick = 0; int gun = 0; } arm; static float grooveT = 0, groove = 0, dialK = 0;
@@ -809,6 +810,7 @@ static void drawRiders(const Car &c) {
     if (mine) {   // yours nod along to whatever's on, and whoever's driving leans over to change it
         auto nod = [&](float ph) { const float b = sinf(grooveT + ph); return groove * (0.075f * b * fabsf(b) - 0.03f); };
         if (riders[0] >= 0) seated(m, q, x, s_hair[riders[0] & 3], SL[riders[0] % 3], true, lat - 0.30f * smooth(dialK) * x, nod(0)); if (riders[1] >= 0) seated(m, q, -x, s_hair[riders[1] & 3], SL[riders[1] % 3], false, lat, nod(0.9f));
+        if (s_guest == 1 && riders[1] < 0) seated(m, q, -x, s_gHair, s_gTop, false, lat, nod(0.9f)); if (s_guest == 2) seated(m, q, -x * 0.5f, s_gHair, s_gTop, false, lat * 1.8f, -0.20f + 0.02f * sinf(grooveT * 0.5f), true);
         if (s_cat) seatedCat(m, q, lat);
         drawArm(c, q, SL[std::max<int>(0, riders[P.passenger && riders[1] >= 0 ? 1 : 0]) % 3]);
     }

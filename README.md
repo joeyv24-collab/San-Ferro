@@ -7,6 +7,8 @@ A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
 
 - **All eight missions of chapter one are in,** with a new opening. Start a new game to see it from the top, or find them on the phone: START, then R for **STORY**. An old save keeps what it's done, and Richie, Mo and Lionel have work for it.
 - **The people:** Richie (R) and Val (V) are at the Pink Pelican, Val's on the pier after that. Auntie Mo (M) is at Lucky Bowl, Gran (G) at Ferro Towing, Lionel (L) by the pier. Somebody texts you when there's a new one.
+- **They're standing there.** Walk up to whoever's under the letter and press TRIANGLE. The noodle run has people waiting on the corner, too.
+- **Under a SPRAY & PRAY the roof rolls back** so you can see your car.
 - **Val's stage:** the pink shoe on the map, outside the Pelican. Left stick keeps her up. X spin, TRIANGLE climb, SQUARE hang, CIRCLE floor, L listen. The front row show what they want. Different moves in a row pay more. **R takes a bow and keeps the money;** fall and it's Richie's. Better nights open worse costumes.
 - **Kirby's yours from the start,** but in STORY OPENS IT she stays at home till Lionel gives her his old partner's harness.
 - **Val's in the third slot now.** She's borrowing a body till hers is done (`assets/nexa.mdl`), and she's an outline in the scenes (`tools/art/val.png`, `valshoe.png`).

@@ -305,7 +305,7 @@ static void stack(Heap &h) {
     const Site &s = S[h.site]; h.s.clear(); h.hit = false; h.t = 0; int n = 6 + (int)(bump(h.site, 1) * 3);
     for (int i = 0; i < n; i++) { float a = (bump(h.site, 10 + i) - 0.5f) * 3.6f, b = (bump(h.site, 30 + i) - 0.5f) * 1.7f; V3 p = local(s, a, b); bool stood = i == n - 1; Scoot q; q.p = {p.x, p.y + (stood ? 0 : 0.18f + i * 0.13f), p.z}; q.v = {0, 0, 0}; q.yaw = bump(h.site, 50 + i) * 6.28f; q.roll = stood ? 0.08f : (bump(h.site, 70 + i) < 0.5f ? 1.45f : -1.45f) + (bump(h.site, 90 + i) - 0.5f) * 0.4f; q.tilt = stood ? 0 : (bump(h.site, 110 + i) - 0.5f) * 0.45f; q.spin = 0; q.loose = false; h.s.push_back(q); }
 }
-static float cardT = 0, cardA = 0; static int cardI = -1; static const char *cardN = 0, *cardJ = 0; static uint8_t shown[MAXS];
+static float cardT = 0, cardA = 0, cardX = 0, cardZ = 0; static int cardI = -1; static const char *cardN = 0, *cardJ = 0; static uint8_t shown[MAXS];
 static void scatter(Heap &h, const Car &c) {
     h.hit = true; h.t = 0; float sp = sqrtf(c.vx * c.vx + c.vz * c.vz); int i = 0;
     for (auto &q : h.s) { float a = bump(i, 5) * 6.28f, k = 1.5f + bump(i, 6) * 3.5f; q.v = {c.vx * (0.5f + bump(i, 9) * 0.6f) + cosf(a) * k, 5.f + bump(i, 7) * 5 + sp * 0.14f, c.vz * (0.5f + bump(i, 9) * 0.6f) + sinf(a) * k}; q.spin = (bump(i, 8) - 0.5f) * 18; q.loose = true; i++; }
@@ -318,7 +318,7 @@ static float rectDist(const Site &s, float x, float z) { float dx = std::max(0.f
 void update(float dt) {
     sites(); static bool ready = false; if (!ready) { ready = true; setup(); }
     clk += dt; if (clk > 3600) clk -= 3600;
-    float pv = P.car >= 0 ? fabsf(carSpeed(cars[P.car])) : P.speed; if (!bannerUp()) cardT -= dt;
+    float pv = P.car >= 0 ? fabsf(carSpeed(cars[P.car])) : P.speed; if (!bannerUp()) cardT -= dt; if (cardI >= 0 && cardT > 0 && dist(P.x, P.z, cardX, cardZ) > 45) cardT = 0;
     static int rot = 0; rot = (rot + 1) % MAXS;
     for (size_t i = 0; i < S.size(); i++) {
         const Site &s = S[i]; float dx = s.x - P.x, dz = s.z - P.z, d2 = dx * dx + dz * dz;
@@ -331,7 +331,7 @@ void update(float dt) {
         if (s.kind == DRUMS && d < 60) { bongoT -= dt; if (bongoT <= 0) { static const uint8_t PAT[16] = {2, 0, 3, 3, 0, 2, 3, 0, 2, 0, 3, 0, 2, 2, 3, 3}; int k = PAT[bongoN++ & 15]; bongoT += 0.17f; if (bongoT < 0) bongoT = 0.17f; if (k && act::rnd() < 0.9f) audio::critter(k, s.x, s.z, 0.94f + act::rnd() * 0.12f); } }   // nearly in time
         if (s.kind == PIANO && P.car < 0 && P.downT <= 0) { V3 p = local(s, 0, 1.9f); if (dist(P.x, P.z, p.x, p.z) < 1.7f && P.speed < 0.4f) { pianoT -= dt; if (pianoT <= 0) { static const float SC[8] = {1, 1.125f, 1.25f, 1.5f, 1.6875f, 2, 2.25f, 2.5f}; pianoN = std::max(0, std::min(7, pianoN + (int)(act::rnd() * 5) - 2)); audio::critter(6, s.x, s.z, SC[pianoN] * (act::rnd() < 0.08f ? 1.06f : 1)); pianoT = act::rnd() < 0.25f ? 0.52f : 0.26f; } } }
         // the brass plaque
-        if (s.name && i < MAXS) { bool calm = playing() && police::stars() == 0 && !rob::active() && !jobs::active() && !act::modal() && pv < (P.car >= 0 ? 5.f : 9.f); float reach = s.kind == SEALIONS || s.kind == SPILL ? 12.f : s.big ? 2.5f : 2.2f; if (rd > 30) shown[i] = 0; else if (rd < reach && !shown[i] && calm && cardT <= 0) { shown[i] = 1; cardI = (int)i; cardN = s.name; cardJ = s.joke; cardT = 7; } if (cardI == (int)i && rd > reach + 12) cardT = std::min(cardT, 0.f); }
+        if (s.name && i < MAXS) { bool calm = playing() && police::stars() == 0 && !rob::active() && !jobs::active() && !act::modal() && pv < (P.car >= 0 ? 5.f : 9.f); float reach = s.kind == SEALIONS || s.kind == SPILL ? 12.f : s.big ? 2.5f : 2.2f; if (rd > 30) shown[i] = 0; else if (rd < reach && !shown[i] && calm && cardT <= 0) { shown[i] = 1; cardI = (int)i; cardN = s.name; cardJ = s.joke; cardT = 7; cardX = P.x; cardZ = P.z; } if (cardI == (int)i && rd > reach + 12) cardT = std::min(cardT, 0.f); }
     }
     for (auto &h : heaps) {
         const Site &s = S[h.site]; float d = dist(s.x, s.z, P.x, P.z);

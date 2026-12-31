@@ -424,3 +424,16 @@ Everything in the city that scored 8 or lower got another go.
 326. One thing at a time at the bottom of the screen: the name of the district waits till they've finished talking.
 327. **Races are races now.** Two of the three used to set off the wrong way and turn up a minute later. They start pointing down the road, all three, every race.
 328. You can hear the Pelican from the street, and properly from the inside.
+
+## Polish before the first run at chapter one
+329. **There's somebody there now.** Richie, Val, Auntie Mo, Gran and Lionel stand at their own spots, dressed like their pictures, and turn round and talk when you walk up. The letter hangs over their heads. (Their looks live in `cast.cpp`, CAST_.)
+330. The noodle run has customers: they wave till you get there and dance when they've got their bowl. The last one's in uniform.
+331. The bachelor party's dressed for it: pink shirt, blue shirt, sunglasses.
+332. Barry's in the back seat while you drive, and asleep on the sidewalk once his car's sold. Gran rides up front.
+333. Everybody who belongs to a spot (dealers, fences, fares) has a shadow, like the rest of the street.
+334. **Under a SPRAY & PRAY the roof rolls back**, so you see the car change color and you see yourself get out.
+335. Missions keep the screen clearer: no nitro tip, ARRIVED or ROBBERY OPPORTUNITY on top of a lesson, and nobody talks over the mission's name.
+336. After Val's set the wipe used to stick behind MISSION PASSED. It finishes first now.
+337. **The stage is a lot lighter:** the whole city was still being drawn behind it. 65 draws and 23,000 triangles down to 5 and 1,300.
+338. Story pictures are unpacked as they're needed and put away after, instead of all 46 at the first scene: shorter wait, about 4 MB back.
+339. L doesn't offer to shout at an empty shop. NO REFUNDS isn't hidden behind the money. A place's name card goes away when you do.
