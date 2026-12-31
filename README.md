@@ -636,7 +636,7 @@ The game picks the mesh per crew slot in `selectModel()` in `main.cpp`.
 
 | File | What |
 |---|---|
-| `src/stage.cpp` | Val's stage: her, the front row, the money and the broom |
+| `src/stage.cpp`, `src/stageart.inc` | Val's stage: the act, and how it all looks |
 | `src/story.cpp` | the missions: one table of steps each, the bosses' letters, passed / failed, the STORY page, what the story opens |
 | `src/comic.cpp` | the scenes between them, two tables each |
 | `src/world.cpp` | San Ferro: coastline, hills, districts, roads, buildings, streaming, collision |

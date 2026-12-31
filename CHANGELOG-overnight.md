@@ -451,3 +451,6 @@ Everything in the city that scored 8 or lower got another go.
 349. Still on the handbrake with the stick thrown over the other way: she comes round, instead of going stiff. A brush with a wall doesn't end a slide.
 350. The little pause on a bump is only for proper crashes.
 351. **No more speed lines** at the edges of the screen.
+352. **Val's stage, repainted.** The flat cut-out is gone: she's lit and outlined, with a face, eyeliner, hoops, gloves and boots, and she bends properly in every move. Velvet curtains, a glowing PINK PELICAN sign, spotlights, a mirror ball, footlights and a shine on the floor. The front row have hats, hair and hands to throw money with, and candles.
+353. The three costumes are real costumes now: the astronaut's helmet, the banker's hat and briefcase, the lobster's claws.
+354. What the crowd says moved to the left, and CLIMB stops below the sign, so nothing covers her at the top of the pole. Still light: 18 draws.
