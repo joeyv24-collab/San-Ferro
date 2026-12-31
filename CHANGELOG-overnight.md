@@ -438,3 +438,8 @@ Everything in the city that scored 8 or lower got another go.
 338. Story pictures are unpacked as they're needed and put away after, instead of all 46 at the first scene: shorter wait, about 4 MB back.
 339. L doesn't offer to shout at an empty shop. NO REFUNDS isn't hidden behind the money. A place's name card goes away when you do.
 340. The letter tucks itself away when you're face to face, you can't walk through whoever you came to see, and a mission starts with a clean screen.
+341. **The little map keeps to the job.** On a mission it shows where you're going, your own places and whatever that mission's about. Everything else comes back when it's over.
+342. **Nobody calls the cops on your first night.** Hospitality could end with a chase nobody had explained yet, and you couldn't get in your own front door.
+343. Cars you're lent for a job take about twice the beating. Barry still notices every bump.
+344. Lose Gran's race and the others ease off a bit next time, up to three times.
+345. NEAR MISS and the rest sit under Barry's bar and the race clock instead of on top of them. Dealers you happen to drive past don't interrupt a job.

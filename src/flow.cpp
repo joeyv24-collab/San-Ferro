@@ -78,7 +78,7 @@ void hud() {
     }
     float cx = SCREEN_W / 2; char b[64];
     if (pts > 0) {
-        float y = 78, k = clampf(flashT, 0, 1); snprintf(b, sizeof b, "%s", trick);
+        float y = story::lesson() ? 98 : 78, k = clampf(flashT, 0, 1); snprintf(b, sizeof b, "%s", trick);
         text2D(cx - textWidth(b, 2.2f) / 2, y, b, 2.2f, mix(rgb(255, 255, 255), rgb(255, 230, 90), k), 255, 0.12f);
         if (pts > 0) {
             snprintf(b, sizeof b, "%d", (int)pts); char m[8]; snprintf(m, sizeof m, "X%d", mult); float s = 4 + k * 0.7f, s2 = 3.f, tw = textWidth(b, s) + 10 + textWidth(m, s2), x = cx - tw / 2;

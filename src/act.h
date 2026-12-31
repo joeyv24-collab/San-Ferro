@@ -43,7 +43,7 @@ namespace extras {
 void finish();
 void init(); bool update(float dt, const Input &in); void drawWorld(float t); void hud(); const char *prompt();
 void blips(BlipFn f); void save(ByteW &w); void load(ByteR &r); bool debug(const char *s); void onKill(float x, float z);
-bool digging(); float rampH(float x, float z); bool clearZone(float x, float z); int markers(float *xz, RGB *c, int max); bool busy(); bool planRace(float x0, float z0, float x1, float z1, V3 &at, float &h); bool raceGo(); bool raceEnd(float &x, float &z); int raceResult(); bool raceAim(float &x, float &z); void raceOff();
+bool digging(); float rampH(float x, float z); bool clearZone(float x, float z); int markers(float *xz, RGB *c, int max); bool busy(); bool planRace(float x0, float z0, float x1, float z1, V3 &at, float &h); bool raceGo(); extern int raceKind; bool raceEnd(float &x, float &z); int raceResult(); bool raceAim(float &x, float &z); void raceOff();
 void stats(char out[][48], int &n);
 }
 namespace biz {

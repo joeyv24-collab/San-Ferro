@@ -309,6 +309,7 @@ bool planRace(float x0, float z0, float x1, float z1, V3 &at, float &h) {   // c
     while (step[iz * G + ix] > 0) { int go = -1; for (int k = 0; k < 4; k++) { const int d = dir < 0 ? k : (dir + (k ? k : 0)) % 4; const int n = in(ix + DX[d]) && in(iz + DZ[d]) ? step[(iz + DZ[d]) * G + ix + DX[d]] : -1; if (n >= 0 && n == step[iz * G + ix] - 1 && open_(ix, iz, d)) { go = d; break; } } if (go < 0) return false; if ((dir >= 0 && go != dir && run) || run >= 2) { r.cps.push_back({X(ix), 0, X(iz)}); run = 0; } dir = go; ix += DX[go]; iz += DZ[go]; run++; }
     r.cps.push_back({X(ex), 0, X(ez)}); const V3 a = r.cps[0], b = r.cps[1]; const float l = dist(a.x, a.z, b.x, b.z), hx = (b.x - a.x) / l, hz = (b.z - a.z) / l; at = {a.x + hx * 4, 0, a.z + hz * 4}; h = atan2f(hx, hz); return true;
 }
+int raceKind = 0;   // how many times they've beaten you: they get a bit lazier each time, up to three
 bool raceGo() { if (P.car < 0 || special.cps.size() < 3) return false; raceRes = 0; raceOn = SPECIAL; line_up(special, false); return true; }
 bool raceEnd(float &x, float &z) { if (special.cps.empty()) return false; x = special.cps.back().x; z = special.cps.back().z; return true; }
 int raceResult() { return raceRes; } bool raceAim(float &x, float &z) { if (raceOn < 0 || countT > 0) return false; const V3 &c = raceNow().cps[std::min(cpIdx, (int)raceNow().cps.size() - 1)]; x = c.x; z = c.z; return true; } void raceOff() { if (raceOn == SPECIAL) endRace(0); raceRes = 0; }
@@ -350,7 +351,7 @@ static void updateRace(float dt) {
             return;
         }
     }
-    const int togo = (int)r.cps.size() - 1 - cpIdx; const float lead = togo <= 1 ? -25.f : togo == 2 ? -4.f : 16.f, easy = togo <= 1 ? 0.5f : togo == 2 ? 0.58f : 0.66f;
+    const int togo = (int)r.cps.size() - 1 - cpIdx; const float lead = (togo <= 1 ? -25.f : togo == 2 ? -4.f : 16.f) - 9 * raceKind, easy = (togo <= 1 ? 0.5f : togo == 2 ? 0.58f : 0.66f) - 0.04f * raceKind;
     for (int i = 0; i < nRacers; i++) {
         Racer &rc = racers[i]; if (rc.done) continue;
         Car *c = carById(rc.id); if (!c) { rc.done = true; continue; }

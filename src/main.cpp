@@ -82,9 +82,10 @@ enum { ST_PLAY, ST_BUSTED, ST_WASTED };
 static bool autoDrive = false; static float racerK = 0;   // test harness: drives the race for you, this well
 #ifndef __vita__
 // test harness: somebody with thumbs. Foot down, a look down the road, a tenth of a second late, on the brakes for corners (1) or not (2)
-static int thumbs = 0; static float thX = 0, thZ = 0; static struct { float t, drift, maxV, dist, worst, off; int bumps, n, slides, spins; } th; static uint32_t thRnd = 1;
+static int thumbs = 0; static bool thAuto = false; static float thX = 0, thZ = 0; static struct { float t, drift, maxV, dist, worst, off; int bumps, n, slides, spins; } th; static uint32_t thRnd = 1;
 static CarInput thumbDrive(Car &c, float dt) {
     static std::vector<V3> way; static float re = 0, late[4] = {0}; static int li = 0; CarInput in = {0, 0, 0, false};
+    if (thAuto) { const char *g; float x, z; if (!story::target(x, z, g)) { in.brake = hypotf(c.vx, c.vz) > 2; return in; } if (thX != x || thZ != z) re = 0; thX = x; thZ = z; if (hypotf(c.x - thX, c.z - thZ) < 9.f + hypotf(c.vx, c.vz) * 0.45f) { in.brake = hypotf(c.vx, c.vz) > 2.f; if (hypotf(c.x - thX, c.z - thZ) < 13) return in; in.brake = 0; } }   // wherever the job says, and stop there
     if (hypotf(c.x - thX, c.z - thZ) < 22) { if (!th.n || th.t > 0) th.n++; th.t = std::max(th.t, 0.01f); }
     if ((re -= dt) <= 0) { re = 0.25f; way.clear(); gps::line(c.x, c.z, thX, thZ, way, 0); }
     const float v = sqrtf(c.vx * c.vx + c.vz * c.vz), a = v > 3 ? atan2f(c.vx, c.vz) : c.h; if (way.size() < 2) { in.throttle = 0.4f; return in; }
@@ -166,7 +167,7 @@ static void spawnCars() {
         if (dx * dx + dz * dz > 420.f * 420.f) removeCar(i);
     }
 }
-void showPopup(const char *a) { plat_log("popup: %s", a); if (story::lesson() && (!strcmp(a, "ARRIVED") || strstr(a, "ROBBERY OPPORTUNITY"))) return;   // not while somebody's explaining something else
+void showPopup(const char *a) { plat_log("popup: %s", a); if (story::lesson() && (!strcmp(a, "ARRIVED") || strstr(a, "ROBBERY OPPORTUNITY") || (strstr(a, "DEALER FOUND") && strcmp(story::title(), "SPECIAL BLEND")))) return;   // not while somebody's explaining something else
     snprintf(popup2, sizeof popup2, "%s", a); popupT = 3.f; audio::popup(); hud::pushPopup(a); if (getenv("SF_LOG")) printf("POPUP: %s (in car: %d, bags %d, value %d)\n", a, P.car >= 0, (int)econ::mine().size(), econ::valueCarried()); }
 bool playing() { return gameState == ST_PLAY; }
 void shakeCamera(float a) { shake = std::max(shake, a); }
@@ -278,6 +279,7 @@ static void debugCmd(const char *s) {
     else if (sscanf(s, "footway %f", &a) == 1) footWay = (int)a;
     else if (!strncmp(s, "footing", 7)) { for (int j = -12; j <= 12; j++) { for (int i = -16; i <= 16; i++) { const float k = world::footing(P.x + i, P.z + j); putchar(!i && !j ? '@' : k <= 0 ? '#' : k >= 6 ? 'o' : k > 3 ? '=' : k > 1.6f ? '-' : k > 1.02f ? ',' : '.'); } putchar('\n'); } }
     else if (sscanf(s, "thumbsto %f %f", &a, &b) == 2) { thX = a; thZ = b; memset(&th, 0, sizeof th); }
+    else if (sscanf(s, "thumbauto %f", &a) == 1) thAuto = a != 0;
     else if (sscanf(s, "thumbs %f", &a) == 1) thumbs = (int)a;
     else if (!strncmp(s, "becar", 5)) { if (P.car >= 0) { int k = 0; sscanf(s, "becar %d", &k); cars[P.car].type = k % NCARTYPES; } }
     else if (!strncmp(s, "thumbstat", 9)) printf("THUMBS %-11s t %.1f there %d dist %.0f avg %.1f max %.1f slides %d (%.1fs) worst %.0f spins %d bumps %d off %.1fs hp %.0f\n", P.car >= 0 ? CAR_TYPES[cars[P.car].type].name : "-", th.t, th.n, th.dist, th.dist / std::max(th.t, 0.1f), th.maxV, th.slides, th.drift, th.worst * 57.3f, th.spins, th.bumps, th.off, P.car >= 0 ? cars[P.car].health : 0);
@@ -1526,7 +1528,7 @@ static void drawRadar() {
     // blips
     struct Bl { float x, y, ux, uy, d; RGB c; const char *ch; int pri; bool edge; }; static std::vector<Bl> bl; bl.clear();   // gathered first, then drawn with what matters most on top
     auto put = [&](float wx, float wz, RGB c, const char *ch, bool clampEdge, int pri) {
-        if (pri == 0 && range > 330) return; float bx, by; toMap(wx, wz, bx, by); float k = edgeK(bx, by, 11); if (k < 1 && !clampEdge) return; if (k < 1) k = edgeK(bx, by, 16); const float l = sqrtf(bx * bx + by * by) + 1e-3f;
+        if (pri == 0 && range > 330) return; if (pri < 2 && !story::onMap(miOf(ch))) return; float bx, by; toMap(wx, wz, bx, by); float k = edgeK(bx, by, 11); if (k < 1 && !clampEdge) return; if (k < 1) k = edgeK(bx, by, 16); const float l = sqrtf(bx * bx + by * by) + 1e-3f;
         bl.push_back({floorf(cx + bx * k + 0.5f), floorf(cy + by * k + 0.5f), bx / l, by / l, l, c, ch, pri, k < 1});
     };
     auto blip = [&](float wx, float wz, RGB c, const char *ch, bool clampEdge) { put(wx, wz, c, ch, clampEdge, clampEdge ? 2 : 1); };
