@@ -236,7 +236,8 @@ static void updateRampage(float dt) {
 enum { NRACE = 5 };
 struct Race { float x, z; uint32_t seed; float bestT; bool won; std::vector<V3> cps; };
 static std::vector<Race> races;
-static int raceOn = -1; static bool trial = false; static int cpIdx = 0; static float raceT = 0, countT = 0, goT = 0;
+// SPECIAL: one the story's laid on. raceRes: where you came in it, -1 if you never finished
+static int raceOn = -1, raceRes = 0; static Race special; enum { SPECIAL = 99 }; static Race &raceNow() { return raceOn == SPECIAL ? special : races[raceOn]; } static bool trial = false; static int cpIdx = 0; static float raceT = 0, countT = 0, goT = 0;
 static struct Racer { uint32_t id; int cp; bool done; float t; } racers[3]; static int nRacers = 0, finishers = 0;
 static bool roadSeg(float x0, float z0, float x1, float z1) {
     int n = (int)(dist(x0, z0, x1, z1) / 6);
@@ -283,12 +284,8 @@ static void endRace(const char *why) {
     nRacers = 0; raceOn = -1;
     if (why) showPopup(why);
 }
-static void startRace(int i, bool tt) {
-    Race &r = races[i];
-    if (!tt) {
-        if (!wallet::pay(100)) { showPopup("ENTRY IS $100"); return; }
-    }
-    raceOn = i; trial = tt; cpIdx = 1; raceT = 0; countT = 3; finishers = 0; nRacers = 0;
+static void line_up(Race &r, bool tt) {
+    trial = tt; cpIdx = 1; raceT = 0; countT = 3; finishers = 0; nRacers = 0;
     Car &me = cars[P.car];
     float hx = r.cps[1].x - r.cps[0].x, hz = r.cps[1].z - r.cps[0].z, hl = sqrtf(hx * hx + hz * hz); hx /= hl; hz /= hl;
     me.x = r.cps[0].x + hx * 4; me.z = r.cps[0].z + hz * 4; me.h = atan2f(hx, hz); me.vx = me.vz = 0; me.y = world::height(me.x, me.z);
@@ -297,15 +294,28 @@ static void startRace(int i, bool tt) {
             Car c; c.type = k == 0 ? CAR_VELA : k == 1 ? CAR_FEROCE : CAR_VELA; c.color = (k * 3 + 1) % 10;
             float side = (k % 2 ? 1 : -1) * 3.2f, back = -6.f * (k / 2 + 1) + (k == 0 ? 6 : 0);
             c.x = me.x - hz * side + hx * back; c.z = me.z + hx * side + hz * back; c.h = me.h; c.y = world::height(c.x, c.z);
-            c.ai = AI_RACE; c.hasDriver = false; c.goX = r.cps[1].x; c.goZ = r.cps[1].z; c.health = 160;
+            c.ai = AI_RACE; c.hasDriver = false; c.goX = r.cps[1].x; c.goZ = r.cps[1].z; c.health = 160; traffic::initLane(c);
             racers[nRacers++] = {cars[addCar(c)].id, 1, false, 0};
         }
     }
-    showPopup(tt ? "TIME TRIAL - BEAT THE CLOCK" : "STREET RACE - $800 TO THE WINNER");
 }
+static void startRace(int i, bool tt) { if (!story::open(story::U_RACE)) { showPopup("THEY DON'T KNOW YOU. GO AND SEE GRAN FIRST"); return; } if (!tt && !wallet::pay(100)) { showPopup("ENTRY IS $100"); return; } raceOn = i; line_up(races[i], tt); showPopup(tt ? "TIME TRIAL - BEAT THE CLOCK" : "STREET RACE - $800 TO THE WINNER"); }
+bool planRace(float x0, float z0, float x1, float z1, V3 &at, float &h) {   // corner to corner, by the shortest way: where it starts, and which way you're pointing
+    enum { G = 48 }; static int16_t step[G * G]; for (auto &v : step) v = -1; static const int DX[4] = {0, 1, 0, -1}, DZ[4] = {1, 0, -1, 0}; auto X = [](int i) { return i * 96 + 8.f; }; auto in = [](int i) { return i > 1 && i < G - 1 && i * 96 < world::SIZE - 150; };
+    auto open_ = [&](int ix, int iz, int d) { return in(ix + DX[d]) && in(iz + DZ[d]) && roadSeg(X(ix), X(iz), X(ix + DX[d]), X(iz + DZ[d])); };
+    auto node = [&](float x, float z, int &bx, int &bz) { float bd = 1e18f; const int cx = (int)floorf((x - 8) / 96 + 0.5f), cz = (int)floorf((z - 8) / 96 + 0.5f); for (int j = cz - 2; j <= cz + 2; j++) for (int i = cx - 2; i <= cx + 2; i++) { if (!in(i) || !in(j)) continue; int n = 0; for (int d = 0; d < 4; d++) n += open_(i, j, d); const float q = dist(X(i), X(j), x, z); if (n >= 2 && q < bd) { bd = q; bx = i; bz = j; } } return bd < 1e17f; };
+    int ax, az, ex, ez; if (!node(x0, z0, ax, az) || !node(x1, z1, ex, ez) || (ax == ex && az == ez)) return false; std::vector<int> q; q.push_back(ez * G + ex); step[ez * G + ex] = 0; for (size_t i = 0; i < q.size() && step[az * G + ax] < 0; i++) { const int ix = q[i] % G, iz = q[i] / G; for (int d = 0; d < 4; d++) if (open_(ix, iz, d)) { const int k = (iz + DZ[d]) * G + ix + DX[d]; if (step[k] < 0) { step[k] = step[q[i]] + 1; q.push_back(k); } } }
+    if (step[az * G + ax] < 3) return false; Race &r = special; r = Race(); r.seed = 1; r.bestT = 0; r.won = false; r.x = X(ax); r.z = X(az); r.cps.push_back({r.x, 0, r.z}); int ix = ax, iz = az, dir = -1, run = 0;
+    while (step[iz * G + ix] > 0) { int go = -1; for (int k = 0; k < 4; k++) { const int d = dir < 0 ? k : (dir + (k ? k : 0)) % 4; const int n = in(ix + DX[d]) && in(iz + DZ[d]) ? step[(iz + DZ[d]) * G + ix + DX[d]] : -1; if (n >= 0 && n == step[iz * G + ix] - 1 && open_(ix, iz, d)) { go = d; break; } } if (go < 0) return false; if ((dir >= 0 && go != dir && run) || run >= 2) { r.cps.push_back({X(ix), 0, X(iz)}); run = 0; } dir = go; ix += DX[go]; iz += DZ[go]; run++; }
+    r.cps.push_back({X(ex), 0, X(ez)}); const V3 a = r.cps[0], b = r.cps[1]; const float l = dist(a.x, a.z, b.x, b.z), hx = (b.x - a.x) / l, hz = (b.z - a.z) / l; at = {a.x + hx * 4, 0, a.z + hz * 4}; h = atan2f(hx, hz); return true;
+}
+bool raceGo() { if (P.car < 0 || special.cps.size() < 3) return false; raceRes = 0; raceOn = SPECIAL; line_up(special, false); return true; }
+bool raceEnd(float &x, float &z) { if (special.cps.empty()) return false; x = special.cps.back().x; z = special.cps.back().z; return true; }
+int raceResult() { return raceRes; } bool raceAim(float &x, float &z) { if (raceOn < 0 || countT > 0) return false; const V3 &c = raceNow().cps[std::min(cpIdx, (int)raceNow().cps.size() - 1)]; x = c.x; z = c.z; return true; } void raceOff() { if (raceOn == SPECIAL) endRace(0); raceRes = 0; }
 static void updateRace(float dt) {
     if (raceOn < 0) return;
-    Race &r = races[raceOn];
+    Race &r = raceNow();
+    if (P.car < 0 && raceOn == SPECIAL) { raceRes = -1; endRace(0); return; }
     if (P.car < 0) { endRace(trial ? "TIME TRIAL ABANDONED" : "RACE ABANDONED - YOU LEFT YOUR CAR"); return; }
     Car &me = cars[P.car];
     if (countT > 0) {
@@ -320,7 +330,7 @@ static void updateRace(float dt) {
     if (dist(me.x, me.z, cp.x, cp.z) < 15) {
         cpIdx++; audio::ui(0);
         if (cpIdx >= (int)r.cps.size()) {
-            int place = finishers + 1; char b[72];
+            int place = finishers + 1; char b[72]; if (raceOn == SPECIAL) { raceRes = place; endRace(0); return; }
             if (trial) {
                 bool beat = raceT <= par(r), best = r.bestT <= 0 || raceT < r.bestT;
                 if (best) r.bestT = raceT;
@@ -340,17 +350,18 @@ static void updateRace(float dt) {
             return;
         }
     }
+    const int togo = (int)r.cps.size() - 1 - cpIdx; const float lead = togo <= 1 ? -25.f : togo == 2 ? -4.f : 16.f, easy = togo <= 1 ? 0.5f : togo == 2 ? 0.58f : 0.66f;
     for (int i = 0; i < nRacers; i++) {
         Racer &rc = racers[i]; if (rc.done) continue;
         Car *c = carById(rc.id); if (!c) { rc.done = true; continue; }
         if (c->wrecked || c->health <= 0) { rc.done = true; continue; }
         V3 q = r.cps[rc.cp];
-        if (dist(c->x, c->z, q.x, q.z) < 16) {
+        const bool more = rc.cp + 1 < (int)r.cps.size(); const V3 nx = r.cps[more ? rc.cp + 1 : rc.cp]; if (dist(c->x, c->z, q.x, q.z) < 16 || (more && dist(c->x, c->z, nx.x, nx.z) < dist(q.x, q.z, nx.x, nx.z) - 14)) {
             rc.cp++;
             if (rc.cp >= (int)r.cps.size()) { rc.done = true; rc.t = raceT; finishers++; c->ai = AI_TRAFFIC; traffic::initLane(*c); continue; }
             q = r.cps[rc.cp];
         }
-        c->goX = q.x; c->goZ = q.z;
+        c->goX = q.x; c->goZ = q.z; c->easy = raceOn == SPECIAL && (rc.cp > cpIdx || (rc.cp == cpIdx && dist(c->x, c->z, q.x, q.z) < dist(P.x, P.z, q.x, q.z) - lead)) ? easy : 1;   // Gran's got a reputation: they don't like being too far in front of her
         // rubber band: stragglers out of sight get a nudge forward
         float dme = dist(c->x, c->z, P.x, P.z);
         if (rc.cp < cpIdx - 1 && dme > 160) { V3 a = r.cps[rc.cp]; c->x = a.x; c->z = a.z; c->y = world::height(a.x, a.z); c->vx = c->vz = 0; c->h = atan2f(r.cps[std::min(rc.cp + 1, (int)r.cps.size() - 1)].x - a.x, r.cps[std::min(rc.cp + 1, (int)r.cps.size() - 1)].z - a.z); traffic::initLane(*c); }
@@ -359,7 +370,7 @@ static void updateRace(float dt) {
 }
 static int racePosition() {
     if (raceOn < 0) return 0;
-    Race &r = races[raceOn]; int pos = 1 + finishers;
+    Race &r = raceNow(); int pos = 1 + finishers;
     V3 mycp = r.cps[std::min(cpIdx, (int)r.cps.size() - 1)];
     float myd = dist(P.x, P.z, mycp.x, mycp.z);
     for (int i = 0; i < nRacers; i++) {
@@ -439,7 +450,7 @@ int markers(float *xz, RGB *col, int max) {
     int n = 0;
     auto add = [&](float x, float z, RGB c) { if (n < max) { xz[n * 2] = x; xz[n * 2 + 1] = z; col[n] = c; n++; } };
     if (raceOn >= 0) {
-        Race &r = races[raceOn];
+        Race &r = raceNow();
         for (int i = cpIdx; i < (int)r.cps.size() && i < cpIdx + 2; i++) add(r.cps[i].x, r.cps[i].z, i == cpIdx ? rgb(255, 230, 60) : rgb(255, 160, 60));
     }
     return n;
@@ -499,7 +510,7 @@ void drawWorld(float t) {
             m.box(r.x + 0.1f + a * 0.4f, y + 3.8f + b * 0.4f, r.z - 0.03f, r.x + 0.5f + a * 0.4f, y + 4.2f + b * 0.4f, r.z + 0.03f, (a + b) % 2 ? rgb(20, 20, 20) : rgb(245, 245, 245));
     }
     if (raceOn >= 0) {
-        Race &r = races[raceOn];
+        Race &r = raceNow();
         for (int i = cpIdx; i < (int)r.cps.size() && i < cpIdx + 2; i++) {
             bool next = i == cpIdx, last = i == (int)r.cps.size() - 1;
             RGB c = last ? rgb(255, 255, 255) : next ? rgb(255, 230, 60) : rgb(255, 160, 60);
@@ -511,9 +522,9 @@ void drawWorld(float t) {
 void hud() {
     char b[64];
     if (raceOn >= 0) {
-        Race &r = races[raceOn];
+        Race &r = raceNow();
         const int n = (int)r.cps.size() - 1, at = std::min(cpIdx, n); char q[32]; if (trial) snprintf(q, sizeof q, "PAR %.0f", par(r)); else snprintf(q, sizeof q, "%s OF %d", racePosition() == 1 ? "1ST" : racePosition() == 2 ? "2ND" : racePosition() == 3 ? "3RD" : "LAST", nRacers + 1);
-        const RGB c = trial ? raceT < par(r) * 0.8f ? rgb(130, 226, 130) : raceT < par(r) ? rgb(255, 206, 64) : rgb(255, 96, 80) : racePosition() == 1 ? rgb(130, 226, 130) : rgb(255, 140, 60); const hud::Card k = hud::task2D(trial ? "TIME TRIAL" : "STREET RACE", c, q, 340, 40); snprintf(b, sizeof b, "%d:%04.1f", (int)raceT / 60, fmodf(raceT, 60)); text2D(k.x + 20, k.y + 9, b, 2.9f, rgb(255, 255, 255), 255, 0.08f, false); snprintf(b, sizeof b, "%d/%d", at, n); const float bw = textWidth(b, 1.8f); text2D(k.x + k.w - 14 - bw, k.y + 14, b, 1.8f, rgb(214, 196, 166), 255, 0, false); hud::meter2D(k.x + 142, k.y + 16, k.w - 170 - bw, 9, at / (float)std::max(1, n), c);
+        const RGB c = trial ? raceT < par(r) * 0.8f ? rgb(130, 226, 130) : raceT < par(r) ? rgb(255, 206, 64) : rgb(255, 96, 80) : racePosition() == 1 ? rgb(130, 226, 130) : rgb(255, 140, 60); const hud::Card k = hud::task2D(trial ? "TIME TRIAL" : raceOn == SPECIAL ? "THE PHARMACY RUN" : "STREET RACE", c, q, 340, 40); snprintf(b, sizeof b, "%d:%04.1f", (int)raceT / 60, fmodf(raceT, 60)); text2D(k.x + 20, k.y + 9, b, 2.9f, rgb(255, 255, 255), 255, 0.08f, false); snprintf(b, sizeof b, "%d/%d", at, n); const float bw = textWidth(b, 1.8f); text2D(k.x + k.w - 14 - bw, k.y + 14, b, 1.8f, rgb(214, 196, 166), 255, 0, false); hud::meter2D(k.x + 142, k.y + 16, k.w - 170 - bw, 9, at / (float)std::max(1, n), c);
         if (countT > 0 || goT > 0) {   // each one lands and shrinks; GO goes
             const bool go = countT <= 0; if (go) goT -= 1 / 30.f; const float f = go ? 1 - goT / 0.9f : ceilf(countT) - countT, z = go ? 11 + 7 * hud::easeOut(f * 3) + 10 * clampf(f - 0.6f, 0, 1) : 13 - 4 * hud::easeOut(clampf(f * 4, 0, 1)); const uint8_t al = go ? (uint8_t)(255 * clampf((1 - f) * 3, 0, 1)) : 255; snprintf(b, sizeof b, go ? "GO!" : "%d", (int)ceilf(countT)); hud::comicText(SCREEN_W / 2 - textWidth(b, z) / 2, SCREEN_H / 2 - 60 - z * 3.5f, b, z, go ? rgb(130, 240, 130) : rgb(255, 230, 90), al, 0.15f);
         }
@@ -586,8 +597,9 @@ bool debug(const char *s) {
     if (sscanf(s, "goto race %d", &i) == 1) { if (i < (int)races.size()) { Race &r = races[i]; if (P.car >= 0) { Car &c = cars[P.car]; c.x = r.x + 3; c.z = r.z + 3; c.vx = c.vz = 0; c.y = world::height(c.x, c.z); } else { P.x = r.x + 3; P.z = r.z + 3; } } return true; }
     if (sscanf(s, "race %d", &i) == 1) { if (i < (int)races.size() && P.car >= 0) startRace(i, false); return true; }
     if (sscanf(s, "trial %d", &i) == 1) { if (i < (int)races.size() && P.car >= 0) startRace(i, true); return true; }
+    if (!strcmp(s, "racestat")) { printf("RACE on %d cp %d of %d t %.1f res %d:", raceOn, cpIdx, raceOn < 0 ? 0 : (int)raceNow().cps.size(), raceT, raceRes); for (int k = 0; k < nRacers; k++) { Car *c = carById(racers[k].id); printf(" [%d %s cp %d v %.0f d %.0f]", k, racers[k].done ? "done" : "on", racers[k].cp, c ? fabsf(carSpeed(*c)) : -1.f, c ? dist(c->x, c->z, P.x, P.z) : -1.f); } printf("\n"); fflush(stdout); return true; }
     if (!strcmp(s, "racecp")) {   // test: warp to the next checkpoint
-        if (raceOn >= 0 && P.car >= 0) { V3 c = races[raceOn].cps[cpIdx]; Car &me = cars[P.car]; me.x = c.x; me.z = c.z; me.y = world::height(c.x, c.z); me.vx = me.vz = 0; }
+        if (raceOn >= 0 && P.car >= 0) { V3 c = raceNow().cps[cpIdx]; Car &me = cars[P.car]; me.x = c.x; me.z = c.z; me.y = world::height(c.x, c.z); me.vx = me.vz = 0; }
         return true;
     }
     if (!strcmp(s, "rampgo")) { startRampage(0); return true; }

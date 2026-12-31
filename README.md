@@ -3,7 +3,16 @@
 A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
 *GTA: Chinatown Wars*, set in San Ferro, a fictional San Francisco.
 
-## The home stretch (this version)
+## Chapter one (this version)
+
+- **All eight missions of chapter one are in,** with a new opening. Start a new game to see it from the top, or find them on the phone: START, then R for **STORY**. An old save keeps what it's done, and Richie, Mo and Lionel have work for it.
+- **The people:** Richie (R) and Val (V) are at the Pink Pelican, Val's on the pier after that. Auntie Mo (M) is at Lucky Bowl, Gran (G) at Ferro Towing, Lionel (L) by the pier. Somebody texts you when there's a new one.
+- **Val's stage:** the pink shoe on the map, outside the Pelican. Left stick keeps her up. X spin, TRIANGLE climb, SQUARE hang, CIRCLE floor, L listen. The front row show what they want. Different moves in a row pay more. **R takes a bow and keeps the money;** fall and it's Richie's. Better nights open worse costumes.
+- **Kirby's yours from the start,** but in STORY OPENS IT she stays at home till Lionel gives her his old partner's harness.
+- **Val's in the third slot now.** She's borrowing a body till hers is done (`assets/nexa.mdl`), and she's an outline in the scenes (`tools/art/val.png`, `valshoe.png`).
+- **ALL OPEN / STORY OPENS IT** on the STORY page still decides whether the city's all there or opens up a mission at a time. ALL OPEN is how it starts.
+
+## The home stretch
 
 - **The save menu is the Vita's own.** The same one the games off a cartridge use: pick a slot, it asks, it saves. It's the same everywhere: SQUARE at home, △ at the fridge, △ on the title screen to load. The title screen has **□ NEW GAME** as well. Your saves are where they always were.
   - If it ever won't open, the fridge menu comes up instead. If you get a blank screen, hold **L and R** for two seconds. Phone, CONTROLS, SAVE MENU picks which of the two you get. `ux0:data/SanFerro/log.txt` says what happened.
@@ -32,9 +41,8 @@ A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
 
 ## The story, and a map you can read
 
-- **Three missions are in:** LAST CALL, STARTER STORE and SPECIAL BLEND. A new game starts with the first one. On a game you already have, look for the orange letters on the map: **!** the first night, **V** Val, **M** Auntie Mo. Walk up, △.
 - **Each one teaches something** on a card in the corner: fighting, driving and saving; hold-ups; dealing. Go down in the middle and ✕ starts it again, with nothing taken off you.
-- **STORY** is a new page of the phone (START, then R). It lists chapter one, takes you to a job, and lets you play one again. **□** there switches the city between ALL OPEN (how it starts) and STORY OPENS IT.
+- **STORY** is a new page of the phone (START, then R). It lists chapter one, takes you to a job, lets you play one again, or skip to one. **□** there switches the city between ALL OPEN (how it starts) and STORY OPENS IT.
 - **Map colours say what a place is for:** orange story, gold earn, green deal, purple sell, blue spend, pink fun, white yours, red trouble. SELECT (or a tap on the key) shows one colour at a time.
 - **New places:** the Pink Pelican on Pier Row and Lucky Bowl in the Lantern District. Home is now the blue door next to Lucky Bowl.
 
@@ -627,6 +635,7 @@ The game picks the mesh per crew slot in `selectModel()` in `main.cpp`.
 
 | File | What |
 |---|---|
+| `src/stage.cpp` | Val's stage: her, the front row, the money and the broom |
 | `src/story.cpp` | the missions: one table of steps each, the bosses' letters, passed / failed, the STORY page, what the story opens |
 | `src/comic.cpp` | the scenes between them, two tables each |
 | `src/world.cpp` | San Ferro: coastline, hills, districts, roads, buildings, streaming, collision |

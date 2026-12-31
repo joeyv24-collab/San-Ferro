@@ -121,6 +121,12 @@ def sight(p):    # a landmark: a star
     p.poly(*[(16+(15.5 if i % 2 == 0 else 6.6)*math.sin(i*math.pi/5), 17-(15.5 if i % 2 == 0 else 6.6)*math.cos(i*math.pi/5)) for i in range(10)])
 @icon
 def alert(p): p.poly((11.5, 2), (20.5, 2), (18.6, 20), (13.4, 20)); p.oval(16, 26.4, 4)
+@icon
+def stage(p):    # a shoe you can't walk home in
+    p.poly((4, 6), (9, 5), (13, 14), (21, 21), (30, 23), (30, 27.5), (17, 27.5), (9, 19), (7.6, 28), (5, 28)); p.oval(6.6, 6.6, 2.6)
+@icon
+def paw(p):      # the cat
+    p.oval(16, 21.5, 8, 7); p.oval(6, 14, 3.4, 4.4); p.oval(12, 7, 3.4, 4.8); p.oval(20, 7, 3.4, 4.8); p.oval(26, 14, 3.4, 4.4)
 N = list(I)
 if __name__ == '__main__':
     h = ''.join('0123456789abcdef'[min(15, (v*15+127)//255)] for n in N for v in I[n].tobytes())

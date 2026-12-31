@@ -851,6 +851,7 @@ void look(Look &o) {
 }
 bool doug = false; bool clerkDead() { return act >= 0 && !npcs.empty() && npcs[0].role == R_CLERK && npcs[0].state == N_DEAD; }
 void fresh(int i) { if (i < 0 || i >= (int)stores.size()) return; Store &s = stores[i]; s.closedUntil = -1; s.safeOpen = s.alarmOff = s.tapeGone = false; s.camAlive = true; if (act == i) { act = -1; npcs.clear(); } }   // morning again
+bool fenceSpot(int i, float &x, float &z) { if (i < 0 || i >= (int)fences.size()) return false; x = fences[i].x; z = fences[i].z; return true; }
 bool openNow(int i) { return i >= 0 && i < (int)stores.size() && now() >= stores[i].closedUntil; }
 bool point(int what, int n, V3 &p) {
     if (act < 0) return false; const Store &s = stores[act]; const Layout &L = s.L; const float hw = L.w / 2; auto one = [&](V3 q, float up) { if (n) return false; p = q; p.y = L.floorY + up; return true; };

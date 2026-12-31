@@ -201,7 +201,7 @@ void update(const Input &in) {
                 int v = prop::sellValue(c.type) * (int)(c.health + 20) / 120;
                 ledger::tag(ledger::CARS); wallet::earn(v); prop::soldToday++;
                 char b[48]; snprintf(b, sizeof b, "SOLD +$%d", v); showPopup(b);
-                int idx = P.car; P.car = -1; c.driven = false;
+                int idx = P.car; story::carSold(c.id); P.car = -1; c.driven = false;
                 P.x = c.x + cosf(c.h) * 2.2f; P.z = c.z - sinf(c.h) * 2.2f;
                 removeCar(idx);
                 close();

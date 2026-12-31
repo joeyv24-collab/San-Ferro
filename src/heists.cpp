@@ -100,7 +100,7 @@ static void spawning(float dt) {
     // a gang's supply van making a drop at one of their stash houses near you
     if ((gangT -= dt) <= 0) {
         gangT = 70 + rnd() * 60;
-        if (countKind(K_GANG) == 0) {
+        if (countKind(K_GANG) == 0 && !story::active()) {   // not while somebody's got you on a job
             int pick = -1, seen = 0;
             for (int i = 0; i < gangs::hideoutCount(); i++) {
                 const rob::Layout &L = gangs::hideout(i);

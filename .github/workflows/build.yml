@@ -96,7 +96,7 @@ jobs:
           SF_SAVE=errand.sav SF_LOG=1 SF_SCRIPT=errand.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee errand.log
           grep -q "POPUP: NYX: GO SELL" errand.log && grep -qE "ERRANDS bank [1-9]" errand.log && grep -qE "LEDGER week 0 in [1-9]" errand.log
           # every cutscene plays through to the end and hands the game back; ducked in a parked car, the cops lose you
-          for s in 0 1 2 3 4 5 6; do { echo "5 comic $s"; for i in $(seq 1 45); do echo "$((5 + i * 6)) hold cross"; echo "$((6 + i * 6)) release cross"; done; echo "300 comic stat"; echo "302 quit"; } > comic.txt
+          for s in 0 1 2 3 4 5 6 7 8 9 10 11 12 13; do { echo "5 comic $s"; for i in $(seq 1 64); do echo "$((5 + i * 6)) hold cross"; echo "$((6 + i * 6)) release cross"; done; echo "410 comic stat"; echo "412 quit"; } > comic.txt
           SF_SCRIPT=comic.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee comic$s.log; grep -q "COMIC on 0 seen $((1 << s))" comic$s.log; done
           printf '3 goto spray\n10 wanted 2\n40 tp 3010 2300\n45 car 0\n47 enter\n60 hold circle\n800 pos  \n801 quit\n' > duck.txt
           SF_SCRIPT=duck.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee duck.log
@@ -233,7 +233,7 @@ jobs:
           # the map: everything on it has a picture, and going to one puts you where it says. Then autosave: nothing on the street, once as you come in the door, and it's all there next time
           printf '0 time 13\n5 maplist\n6 quit\n' > pins.txt
           SF_SAVE=pins.sav SF_SCRIPT=pins.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | grep "^PIN" > pins.log
-          awk '$5<0 && $0 !~ /NYX|NEXA|[|] STORY$/ {bad=1} END{exit !(NR>120 && !bad)}' pins.log
+          awk '$5<0 && $0 !~ /NYX|VAL$|VAL \||[|] STORY$/ {bad=1} END{exit !(NR>120 && !bad)}' pins.log
           grep -E "FOR SALE|TATTOO|CLOTHES|BARBER|BUSINESS|FARM|CASH MACHINE|FENCE|FERRO MOTORS" pins.log | awk 'BEGIN{print "0 time 13"; f=10} {print f" brawl 0"; print f+1" tp "$2" "$3; print f+24" promptstat"; f+=26} END{print f" quit"}' > spots.txt
           SF_SAVE=spots.sav SF_SCRIPT=spots.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | grep "^PROMPTAT" > spots.log
           awk '/TRIANGLE:/{n++} END{print n" of "NR; exit !(NR>35 && n>=NR-1)}' spots.log
@@ -388,19 +388,19 @@ jobs:
           printf '0 time 13\n1 tut\n5 tp 1500 1500\n40 kstat\n45 kpose 4 0\n60 kpose 3 0\n80 kpose 7 1\n95 kstat\n96 quit\n' > kmodel.txt
           SF_LOG=1 SF_SAVE=kmodel.sav SF_SCRIPT=kmodel.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee kmodel.log
           test $(grep "^KIRBY out" kmodel.log | grep -c "model 787") -eq 2
-          # THE STORY. The first night: two bouncers, one yellow car, home, and save
+          # THE STORY. The first night: two of the bachelor party, one yellow car, home, and save
           printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 missionscene 0\n8 hold circle\n9 release circle\n60 storystat\n100 storyone\n150 storystat\n200 storykill\n240 storystat\n241 storycar\n270 hold r\n380 storykill\n420 release r\n480 storygo\n484 storystat\n500 exit\n530 gohome 0\n570 hold circle\n571 release circle\n620 storystat\n660 hold square\n662 release square\n720 hold cross\n722 release cross\n780 hold circle\n782 release circle\n860 storystat\n861 quit\n' > last.txt
           SF_LOG=1 SF_SAVE=last.sav SF_SCRIPT=last.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee last.log
           test "$(grep "^STORY" last.log | awk '{print $3 $5}' | tr "\n" " ")" = "00 02 03 07 08 -19 " || { grep "^STORY" last.log; false; }
           grep -q "^STORY cur -1 step 9 passed 1 .* scr 1" last.log
           # Doug: in, hello, the till, out, and home with it
-          printf '0 time 21\n1 weather 0\n1 tut\n2 nokirby\n3 storydone 1\n10 mission 1\n80 storygo\n110 give 1\n130 robtp 2.8 -1.4\n160 robaim 3.8 -4.4\n200 storystat\n230 hold l\n231 release l\n500 aim 0 0\n505 robtp 2.8 -2.0\n507 hold triangle\n508 release triangle\n530 storystat\n540 robtp 0 5\n641 heat 0\n700 storystat\n720 storygo\n726 gohome 0\n800 hold circle\n802 release circle\n840 storystat\n841 quit\n' > starter.txt
+          printf '0 time 21\n1 weather 0\n1 tut\n2 nokirby\n3 storydone 7\n10 mission 3\n80 storygo\n110 give 1\n130 robtp 2.8 -1.4\n160 robaim 3.8 -4.4\n200 storystat\n230 hold l\n231 release l\n500 aim 0 0\n505 robtp 2.8 -2.0\n507 hold triangle\n508 release triangle\n530 storystat\n540 robtp 0 5\n641 heat 0\n700 storystat\n720 storygo\n726 gohome 0\n800 hold circle\n802 release circle\n840 storystat\n841 quit\n' > starter.txt
           SF_LOG=1 SF_SAVE=starter.sav SF_SCRIPT=starter.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee starter.log
-          grep -q "^STORY cur 1 step 3 " starter.log && grep -q "^STORY cur 1 step 5 " starter.log && grep -q "^STORY cur 1 step 7 " starter.log && grep -q "^STORY cur -1 step 8 passed 3 .* scr 1" starter.log
+          grep -q "^STORY cur 3 step 3 " starter.log && grep -q "^STORY cur 3 step 5 " starter.log && grep -q "^STORY cur 3 step 7 " starter.log && grep -q "^STORY cur -1 step 8 passed f .* scr 1" starter.log
           # four to one dealer, four to a better one, and the money
-          printf '0 time 15\n1 weather 0\n1 tut\n2 nokirby\n3 storydone 3\n5 mission 2\n100 storygo\n170 hold triangle\n172 release triangle\n200 hold left\n201 release left\n210 hold left\n211 release left\n220 hold left\n221 release left\n230 hold left\n231 release left\n250 hold circle\n251 release circle\n300 storystat\n335 storygo\n370 hold triangle\n372 release triangle\n390 hold r\n392 hold left\n393 release left\n396 release r\n420 hold circle\n421 release circle\n500 storystat\n501 quit\n' > blend.txt
+          printf '0 time 15\n1 weather 0\n1 tut\n2 nokirby\n3 storydone 1\n5 mission 4\n100 storygo\n170 hold triangle\n172 release triangle\n200 hold left\n201 release left\n210 hold left\n211 release left\n220 hold left\n221 release left\n230 hold left\n231 release left\n250 hold circle\n251 release circle\n300 storystat\n335 storygo\n370 hold triangle\n372 release triangle\n390 hold r\n392 hold left\n393 release left\n396 release r\n420 hold circle\n421 release circle\n500 storystat\n501 quit\n' > blend.txt
           SF_LOG=1 SF_SAVE=blend.sav SF_SCRIPT=blend.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee blend.log
-          grep -q "^STORY cur 2 step 2 .* sold 4 " blend.log && grep -q "^STORY cur -1 step 4 passed 7 .* sold 8 " blend.log
+          grep -q "^STORY cur 4 step 2 .* sold 4 " blend.log && grep -q "^STORY cur -1 step 4 passed 11 .* sold 8 " blend.log
           # go down in the middle of one and you go again, with nothing taken. With the story in charge, nobody deals or gets robbed till you have been shown how. And all of it is in the save
           printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 mission 0\n100 storykill\n130 storycar\n150 storydie\n320 storystat\n340 hold cross\n342 release cross\n420 storystat\n421 storykill\n440 storycar\n460 storybust\n600 storystat\n620 hold circle\n622 release circle\n640 storystat\n645 storydone 1\n646 storymode 1\n650 rob 1\n652 give 1\n670 robtp 2.8 -1.4\n680 robaim 3.8 -4.4\n740 aim 0 0\n745 save\n760 quit\n' > retry.txt
           SF_LOG=1 SF_SAVE=retry.sav SF_SCRIPT=retry.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee retry.log
@@ -411,7 +411,7 @@ jobs:
           # every place on the map is a kind of place, and has its colour. The club and the noodle shop are where they should be, and home is over the noodles
           printf '0 time 13\n1 tut\n5 maplist\n6 pos  \n7 quit\n' > kinds.txt
           SF_LOG=1 SF_SAVE=kinds.sav SF_SCRIPT=kinds.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee kinds.log
-          test $(grep "^PIN" kinds.log | grep -v "NYX\|NEXA\|NEATO" | grep -c "NO KIND") -eq 0 && for k in STORY EARN DEAL SPEND FUN YOURS; do grep -q "^PIN.*| $k$" kinds.log; done
+          test $(grep "^PIN" kinds.log | grep -v "NYX\|VAL$\|VAL |\|NEATO" | grep -c "NO KIND") -eq 0 && for k in STORY EARN DEAL SPEND FUN YOURS; do grep -q "^PIN.*| $k$" kinds.log; done
           grep -q "THE PINK PELICAN at" kinds.log && grep -q "LUCKY BOWL at" kinds.log && test $(grep "^PIN" kinds.log | grep "LUCKY BOWL\|Lantern Walk-up" | awk '{x[NR]=$2; z[NR]=$3} END {d=(x[1]-x[2])^2+(z[1]-z[2])^2; print (d < 400)}') -eq 1
           # cops and paramedics with a life of their own: every play can be put on, and none of them falls to bits
           printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 tp 2264 1724\n20 beat break\n40 beatgo\n140 beatstat\n330 beatstat\n350 beat ticket\n370 beatgo\n470 beatstat\n660 beatstat\n680 beat line\n700 beatgo\n800 beatstat\n990 beatstat\n1010 beat chase\n1030 beatgo\n1130 beatstat\n1320 beatstat\n1340 beat nap\n1360 beatgo\n1460 beatstat\n1650 beatstat\n1670 beat dance\n1690 beatgo\n1790 beatstat\n1980 beatstat\n2000 beat selfie\n2020 beatgo\n2120 beatstat\n2310 beatstat\n2330 beat stroll\n2350 beatgo\n2450 beatstat\n2640 beatstat\n2660 beat callout\n2680 beatgo\n2780 beatstat\n2970 beatstat\n2990 beat lunch\n3010 beatgo\n3110 beatstat\n3300 beatstat\n3320 beat runaway\n3340 beatgo\n3440 beatstat\n3630 beatstat\n3700 quit\n' > beats.txt
@@ -493,4 +493,25 @@ jobs:
           # somebody sits on the controller. Nothing they can do is a crash
           python3 tools/mash.py 25 2600 > mash.txt
           SF_LOG=1 SF_SAVE=mash.sav SF_SCRIPT=mash.txt timeout 400 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop > mash.log
+          # Barry: into his car, wake him up, new paint, sold, and he comes with it
+          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 storydone 1\n5 mission 1\n60 storystat\n80 storygo\n100 storystat\n140 storycar\n150 storystat\n200 storywake\n230 heat 0\n330 storygo\n345 hold triangle\n347 release triangle\n380 hold cross\n382 release cross\n420 storystat\n430 heat 0\n440 hold triangle\n442 release triangle\n470 hold down\n471 release down\n476 hold down\n477 release down\n482 hold down\n483 release down\n490 hold cross\n492 release cross\n520 storystat\n900 storystat\n901 quit\n' > past.txt
+          SF_LOG=1 SF_SAVE=past.sav SF_SCRIPT=past.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee past.log
+          test "$(grep "^STORY" past.log | awk '{print $3 $5}' | tr "\n" " ")" = "10 11 12 13 14 -15 " && grep -q "^STORY cur -1 step 5 passed 3 .* scr 1" past.log
+          # Val's stage: somebody who can dance makes the money, somebody who never steers keeps falling off, and it is a job of its own afterwards
+          printf '0 time 22\n1 tut\n2 nokirby\n3 storydone 3\n4 stagebot 1\n5 mission 2\n1900 stagestat\n2000 storystat\n2060 hold cross\n2062 release cross\n2070 hold cross\n2072 release cross\n2100 stagego\n2105 stagebot 2\n2110 hold triangle\n2112 release triangle\n2800 stagestat\n4100 stagestat\n4101 quit\n' > amat.txt
+          SF_LOG=1 SF_SAVE=amat.sav SF_SCRIPT=amat.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee amat.log
+          grep -q "^STORY cur -1 .* passed 7 .* scr 1" amat.log && test $(grep "^STAGE" amat.log | head -1 | awk '{print $11}') -ge 500
+          test $(grep "^STAGE" amat.log | sed -n 2p | sed "s/.*falls \([0-9]*\).*/\1/") -ge 2 && grep "^STAGE" amat.log | sed -n 2p | grep -q "on 1 phase 1"
+          # three orders, two stars, and one more for the police
+          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 storydone 1f\n5 mission 5\n80 storycar\n100 storystat\n200 storygo\n240 storystat\n300 storygo\n400 storygo\n410 storystat\n430 nocops\n470 heat 0\n540 storystat\n700 storygo\n730 storystat\n1100 storystat\n1101 quit\n' > noods.txt
+          SF_LOG=1 SF_SAVE=noods.sav SF_SCRIPT=noods.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee noods.log
+          test "$(grep "^STORY" noods.log | awk '{print $3 $5}' | tr "\n" " ")" = "51 51 52 53 54 -15 " && grep -q "^STORY cur 5 step 2 .* stars 2 " noods.log
+          # Gran: a race to the pharmacy, two bad losers, and home
+          printf '0 time 17\n1 weather 0\n1 tut\n2 nokirby\n3 storydone 3f\n5 mission 6\n60 storystat\n80 storycar\n110 storystat\n240 hold r\n420 release r\n430 racecp\n450 racecp\n470 racecp\n490 racecp\n510 racecp\n530 racecp\n550 racecp\n570 racecp\n590 racecp\n610 racecp\n640 storystat\n710 storykill\n830 storystat\n840 storygo\n870 storystat\n1040 storystat\n1041 quit\n' > gran.txt
+          SF_LOG=1 SF_SAVE=gran.sav SF_SCRIPT=gran.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee gran.log
+          test "$(grep "^STORY" gran.log | awk '{print $3 $5}' | tr "\n" " ")" = "60 61 62 63 64 -15 "
+          # Lionel: in the back, off with the alarm, Kirby on the glass, out, and a harness. After the last one there is a scene, and the city hands her over
+          printf '0 time 13\n1 weather 0\n1 tut\n3 storydone 7f\n4 storymode 1\n5 mission 7\n60 kstat\n80 storygo\n140 storystep 2\n150 robtp 4.3 -10\n180 hold triangle\n260 release triangle\n270 storystat\n280 robtp -4 -4.4\n330 storystat\n400 storystep 5\n410 robtp 4.65 -16\n425 robtp 4.65 -34\n450 storystat\n500 storygo\n530 storystat\n560 hold circle\n562 release circle\n600 storystat\n700 hold cross\n702 release cross\n740 comic stat\n760 hold circle\n762 release circle\n900 kstat\n901 quit\n' > hcat.txt
+          SF_LOG=1 SF_SAVE=hcat.sav SF_SCRIPT=hcat.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee hcat.log
+          test "$(grep "^STORY" hcat.log | awk '{print $3 $5}' | tr "\n" " ")" = "73 74 76 76 -17 " && grep -q "COMIC on 1" hcat.log && test "$(grep "^KIRBY" hcat.log | awk '{print $3}' | tr "\n" " ")" = "0 1 "
           test -s shot.ppm

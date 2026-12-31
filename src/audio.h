@@ -46,6 +46,7 @@ int stationCount(); const char *stationName(int i); int stationNow();   // -1: o
 void radioStep(int dir);                         // the next station along (off is one of them)
 void radioSet(int s); void radioShow(); void radioDial(bool open);   // straight to one (-1: off); put its name up; the page of them is open
 void radioAbout(int s, const char *&tag, const char *&title, const char *&by);
+void club(bool on);                              // the Pelican's sound system: the disco station, as loud as it goes
 void title(bool on);                             // the title screen's tune, from the top
 bool radioCard(const char *&name, const char *&line, const char *&by, float &t);   // what's on, for a few seconds after it changes
 const char *advert(int &station);                // a word from their sponsors

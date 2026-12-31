@@ -537,6 +537,7 @@ static CarInput routeDrive(Car &c, float dt) {
     routeGuide = false;
     return in;
 }
+CarInput racer(Car &c, float dt, float k) { const float dx = c.goX - c.x, dz = c.goZ - c.z, sp = std::min(CAR_TYPES[c.type].top * k, 46.f); return dx * dx + dz * dz < 40 * 40 ? steerTo(c, c.goX, c.goZ, sp, dt) : laneDrive(c, dt, true, c.goX, c.goZ, sp); }
 CarInput autopilot(Car &c, float dt) { return laneDrive(c, dt, false, 0, 0, 24); }
 void initLane(Car &c) { c.dir = headingDir(c.h); c.nextDir = -1; c.rib = -1; }
 bool laneSpawn(float minR, float maxR, Car &out, bool drives) {
@@ -652,7 +653,7 @@ void update(float dt) {
             else if (c.ai == AI_GANG) in = gangChase(c, dt);
             else if (c.ai == AI_RACE) {   // racers: flat out between checkpoints (extras.cpp sets goX/goZ), lights be damned
                 float dx = c.goX - c.x, dz = c.goZ - c.z;
-                float sp = std::min(CAR_TYPES[c.type].top * (0.86f + 0.1f * (c.id % 3) / 2.f), 44.f);
+                float sp = std::min(CAR_TYPES[c.type].top * (0.86f + 0.1f * (c.id % 3) / 2.f), 44.f) * c.easy;
                 in = dx * dx + dz * dz < 40 * 40 ? steerTo(c, c.goX, c.goZ, sp, dt) : laneDrive(c, dt, true, c.goX, c.goZ, sp);
             }
             else if (c.ai == AI_ROUTE) in = routeDrive(c, dt);

@@ -455,6 +455,7 @@ bool update(const Input &in, float dt, float camYaw) {
     if (P.car >= 0) {
         Car &c = cars[P.car];
         int j = jobFor(c);
+        if ((in.pressed & B_SELECT) && j >= 0 && !P.passenger && !story::open(story::U_JOBS)) { showPopup("NOBODY'S HIRING. AUNTIE MO MIGHT BE"); return true; }
         if ((in.pressed & B_SELECT) && j >= 0 && !P.passenger) {
             used = true;
             if (kind >= 0) end("QUIT");

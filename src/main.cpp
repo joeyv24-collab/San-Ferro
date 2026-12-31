@@ -78,7 +78,7 @@ static void poseOf(AnimIn &an, const Player &p) { an.turnN = p.turnN; an.oneN = 
 static uint32_t nextCarId = 1; static const char *prompt(); static const char *lSays = ""; /* what L would do right now, in words */ static float doorBack(const Car &c);
 enum { ST_PLAY, ST_BUSTED, ST_WASTED };
 #include "gps.h"
-static bool autoDrive = false;
+static bool autoDrive = false; static float racerK = 0;   // test harness: drives the race for you, this well
 #ifndef __vita__
 // test harness: somebody with thumbs. Foot down, a look down the road, a tenth of a second late, on the brakes for corners (1) or not (2)
 static int thumbs = 0; static float thX = 0, thZ = 0; static struct { float t, drift, maxV, dist, worst, off; int bumps, n, slides, spins; } th; static uint32_t thRnd = 1;
@@ -372,6 +372,7 @@ static void debugCmd(const char *s) {
         camX = tx; camZ = tz; camY = P.y; world::stream(tx, tz, true); spawnCars();
     }
     else if (!strcmp(s, "auto  ")) { autoDrive = true; if (P.car >= 0) traffic::initLane(cars[P.car]); }
+    else if (sscanf(s, "racer %f", &a) == 1) racerK = a;
     else if (sscanf(s, "wanted %f", &a) == 1) police::crime(a, 0, P.x, P.z, false);
     else if (sscanf(s, "order %f %f", &a, &b) == 2) { if (!crew::wheelPick((int)a, (int)b)) printf("ORDER refused %d %d\n", (int)a, (int)b); }
     else if (sscanf(s, "wp %f %f", &a, &b) == 2) { ui::waypoint = true; ui::wpX = a; ui::wpZ = b; }
@@ -920,7 +921,7 @@ static void updatePlayer(const Input &in0, float dt) {
         ci.brake = (in.held & B_L) ? 1.f : 0.f;
         P.steer = approach(P.steer, in.lx, (fabsf(in.lx) > fabsf(P.steer) ? 5.f : 9.f) * dt);  // smooth analog steering
         ci.steer = P.steer; ci.handbrake = (in.held & B_CROSS) != 0;
-        if (autoDrive) ci = traffic::autopilot(c, dt);
+        if (autoDrive) ci = traffic::autopilot(c, dt); if (racerK > 0 && extras::raceAim(c.goX, c.goZ)) ci = traffic::racer(c, dt, racerK);
 #ifndef __vita__
         if (thumbs && getenv("SF_THLOG")) { static int k = 0; if (++k % 3 == 0) printf("TH %.1f %.1f h %.2f v %.1f steer %.2f gas %.0f br %.0f drift %.0f ang %.2f spin %.2f grip %.2f\n", c.x, c.z, c.h, carSpeed(c), ci.steer, ci.throttle, ci.brake, c.drift, wrapAngle(c.h - atan2f(c.vx, c.vz)), c.spin, c.gripK); }
 #endif
@@ -943,7 +944,7 @@ static void updatePlayer(const Input &in0, float dt) {
         if (c.burnT > 0 && !c.wrecked && popupT <= 0) showPopup("IT'S ON FIRE - GET OUT!");
         bool slow = fabsf(carSpeed(c)) < 5;
         int spray = prop::atSpray(c.x, c.z), garage = prop::atGarage(c.x, c.z);
-        if ((in.pressed & B_TRIANGLE) && slow && spray >= 0) ui::openSpray();
+        if ((in.pressed & B_TRIANGLE) && slow && spray >= 0) { if (story::open(story::U_SPRAY)) ui::openSpray(); else showPopup("\"WE DON'T DO WALK-INS.\" ASK RICHIE"); }
         else if ((in.pressed & B_TRIANGLE) && slow && garage >= 0 && c.personal >= 0) {   // park it in the garage
             prop::PV &pv = prop::pvs[c.personal];
             pv.house = garage; pv.out = false; pv.trunk = c.trunk;
@@ -1796,7 +1797,8 @@ static void drawHUD(float dt) {
         if (money >= wallet::CAP) text2D(bx - 34 - textWidth("POCKETS FULL", 1.6f), by + 3, "POCKETS FULL", 1.6f, rgb(255, 180, 60));
     }
     if (districtT > 0) {
-        if (!story::titled()) hud::drawDistrict(popup, districtT, SCREEN_W, std::min(SCREEN_H - prUp, texts::showing() ? texts::top() + 4 : 1e9f));
+        if (story::speaking() && districtT > 0) districtT = 3.5f;   // one at a time
+        else if (!story::titled()) hud::drawDistrict(popup, districtT, SCREEN_W, std::min(SCREEN_H - prUp, texts::showing() ? texts::top() + 4 : 1e9f));
         districtT -= dt;
     }
     hud::drawPopups(dt, ui::waypoint ? 318 : 362, 18, true); ledger::card(dt);

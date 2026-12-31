@@ -43,14 +43,14 @@ namespace extras {
 void finish();
 void init(); bool update(float dt, const Input &in); void drawWorld(float t); void hud(); const char *prompt();
 void blips(BlipFn f); void save(ByteW &w); void load(ByteR &r); bool debug(const char *s); void onKill(float x, float z);
-bool digging(); float rampH(float x, float z); bool clearZone(float x, float z); int markers(float *xz, RGB *c, int max); bool busy();
+bool digging(); float rampH(float x, float z); bool clearZone(float x, float z); int markers(float *xz, RGB *c, int max); bool busy(); bool planRace(float x0, float z0, float x1, float z1, V3 &at, float &h); bool raceGo(); bool raceEnd(float &x, float &z); int raceResult(); bool raceAim(float &x, float &z); void raceOff();
 void stats(char out[][48], int &n);
 }
 namespace biz {
 void finish();
 void init(); bool update(float dt, const Input &in); void drawWorld(float t); const char *prompt(); void blips(BlipFn f);
 void save(ByteW &w); void load(ByteR &r); bool debug(const char *s); void applyLook(int who); void stats(char out[][48], int &n);
-void openWardrobe(); bool doorNear(float x, float z, float r);
+void openWardrobe(); bool doorNear(float x, float z, float r); bool where(const char *name, float &x, float &z);
 // hats + glasses (GTA 6: the quickest way to stop matching the description)
 uint32_t lookKey(int who);                    // everything visible: clothes, hair, hat, glasses
 int hat(int who); int glasses(int who);
@@ -64,7 +64,7 @@ void init(); bool update(float dt, const Input &in, bool busy); void drawWorld(f
 bool active(); void updateModal(const Input &in, float dt); void draw(); bool raiding(); bool mine(int front); int crewCrop(int front); void release(int front); void claim(int front, int who); int count(); bool line(int i, char *l, int ln, char *r, int rn, RGB &c); bool spot(int i, float &x, float &z);
 void save(ByteW &w); void load(ByteR &r); bool debug(const char *s); void stats(char out[][48], int &n);
 }
-namespace comic { void portrait(const char *pic, float x, float y, float w, float h, float k); bool active(); bool seen(int scene); bool once(int scene, void (*then)() = 0); bool opening(); void play(int scene, void (*then)() = 0); void update(const Input &in, float dt); void draw(); void autoStart(bool on); void save(ByteW &w); void load(ByteR &r); bool debug(const char *s); }   // cutscenes. 0 how it starts, 1 first farm, 2 first lab
+namespace comic { void picture(const char *pic, float x, float y, float w, float h); void portrait(const char *pic, float x, float y, float w, float h, float k); bool active(); bool seen(int scene); bool once(int scene, void (*then)() = 0); bool opening(); void play(int scene, void (*then)() = 0); void update(const Input &in, float dt); void draw(); void autoStart(bool on); void save(ByteW &w); void load(ByteR &r); bool debug(const char *s); }   // cutscenes. 0 how it starts, 1 first farm, 2 first lab
 namespace ledger { void save(ByteW &w); void load(ByteR &r); }
 namespace wallet { void blips(BlipFn f); void save(ByteW &w); void load(ByteR &r); }
 namespace heists {   // CTW van hijacks (crack them open at a lockup) + GTA 6 tails: gang vans to hideouts, money trucks to banks
@@ -81,7 +81,7 @@ void drawWorld(float t); void blips(BlipFn f); bool debug(const char *s);
 namespace controls { bool menu(const Input &in); void leave(); bool debug(const char *s); void drawPage(); void save(ByteW &w); void load(ByteR &r); }
 namespace flow { void update(float dt, const Input &in); void hud(); void vit(float x, float y); void save(ByteW &w); void load(ByteR &r); int bestCombo(); bool debug(const char *s); }
 namespace story {   // open() and sold() are in game.h
-bool active(); bool talking(); void updateTalk(const Input &in); void drawTalk(float dt); void opening(); bool update(float dt, const Input &in, bool busy); void homeTick(float dt); void homeHud(); int markers(float *xz, RGB *col, int max); bool letter(int i, float &x, float &z, const char *&ch, const char *&name, const char *&sub); bool target(float &x, float &z, const char *&goal);
+bool active(); bool speaking(); bool talking(); void updateTalk(const Input &in); void drawTalk(float dt); void opening(); bool update(float dt, const Input &in, bool busy); void homeTick(float dt); void homeHud(); int markers(float *xz, RGB *col, int max); bool letter(int i, float &x, float &z, const char *&ch, const char *&name, const char *&sub); bool target(float &x, float &z, const char *&goal);
 void drawWorld(float t); void hud(); bool titled(); const char *title(); bool down(bool busted); void card(); const char *prompt(); int tradeRow(); const char *tradeTip(); bool menu(const Input &in); void drawPage(); void save(ByteW &w); void load(ByteR &r); const char *status(); void autoStart(bool on); bool debug(const char *s);
 }
 namespace events { bool active(); void update(float dt, bool busy); int markers(float *xz, RGB *col, int max); void drawWorld(float t); void hud(); void save(ByteW &w); void load(ByteR &r); int count(); void autoStart(bool on); bool debug(const char *s); }

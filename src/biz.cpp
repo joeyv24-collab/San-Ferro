@@ -237,6 +237,7 @@ void init() {
     // never two counters on the same door
     for (int i = 0; i < NB; i++) for (int j = 0; j < i; j++) if (list[i].ok && list[j].ok && dist(list[i].x, list[i].z, list[j].x, list[j].z) < 6) list[i].ok = act::shopSpot(list[i].sx + 60, list[i].sz + 40, list[i].x, list[i].z, list[i].h);
 }
+bool where(const char *name, float &x, float &z) { for (auto &b : list) if (b.ok && !strcmp(b.name, name)) { x = b.x; z = b.z; return true; } return false; }
 bool doorNear(float x, float z, float r) { for (auto &b : list) if (b.ok && dist(b.x, b.z, x, z) < r) return true; for (auto &s : shops) if (s.ok && dist(s.x, s.z, x, z) < r) return true; return false; }
 static int atBiz() { for (int i = 0; i < NB; i++) if (list[i].ok && act::near(list[i].x, list[i].z, 2.4f)) return i; return -1; }
 static int atShop() { for (int i = 0; i < NS; i++) if (shops[i].ok && act::near(shops[i].x, shops[i].z, 2.4f)) return i; return -1; }

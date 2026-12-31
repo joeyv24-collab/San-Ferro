@@ -75,7 +75,7 @@ static const Lesson LS[] = {
         {BT, "GO IN AND START A BATCH, OR TRIM WHAT'S THERE", [] { return farm_ && ownFront(); }, true, B_NONE},
         {BDOT, "BRING IT IN AND LOAD YOUR BAGS. IT TAKES A FEW HOURS TO GROW BACK", [] { return homemade() > 0; }, false, B_NONE},
         {BT, "ANY DEALER BUYS IT. SPREAD IT AROUND, THEY GET SICK OF IT", [] { return sold_ && homemade() < have0; }, true, B_NONE}, {0, 0, 0, false, 0}}},
-    {"YOUR SISTERS", "THEY DRIVE, THEY ROB, THEY CARRY BAGS.", MI_HOUSE, rgb(255, 98, 36), {
+    {"YOUR CREW", "THEY DRIVE, THEY ROB, THEY CARRY BAGS.", MI_HOUSE, rgb(255, 98, 36), {
         {BPAD, "TAP RIGHT FOR THE CREW WHEEL, THEN HANG OUT", [] { for (int i = 0; i < econ::CREW; i++) if (crew::partner(i)) return true; return false; }, false, B_NONE},
         {BPAD, "SAME WHEEL GIVES ORDERS: FOLLOW, WAIT, ATTACK. IN A CAR: YOU DRIVE. IN A ROBBERY: GRAB LOOT", [] { return (wheels::used & 2) != 0; }, true, B_NONE},
         {BPAD, "SWITCH ON THE WHEEL MAKES YOU HER", [] { return econ::who != whoStart; }, true, B_NONE}, {0, 0, 0, false, 0}}},

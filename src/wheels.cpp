@@ -239,7 +239,7 @@ void draw(float dt) {
     circle2D(cx, cy, 76 * grow, hud::INK, A, 40); circle2D(cx, cy, 71 * grow, rgb(43, 35, 31), A, 40);
     if (f < econ::CREW) {
         circle2D(cx, cy - 28, 24, hud::INK, A, 24); circle2D(cx, cy - 28, 21, healthOf(f) > 0 ? col : rgb(96, 78, 68), A, 24);
-        char ini[2] = {"NYX"[f % 3], 0}; centred(cx, cy - 40, ini, 3.4f, rgb(255, 255, 255), A);
+        char ini[2] = {"NYV"[f % 3], 0}; centred(cx, cy - 40, ini, 3.4f, rgb(255, 255, 255), A);
         centred(cx, cy + 4, name(f), 2.2f, rgb(255, 255, 255), A);
         const char *t = status(f); centred(cx, cy + 25, t, textWidth(t, 1.5f) > 124 ? 1.25f : 1.5f, healthOf(f) <= 0 ? rgb(255, 90, 80) : col, A);
         rect2D(cx - 44, cy + 42, 88, 8, hud::INK, A); float hp = healthOf(f); rect2D(cx - 42, cy + 44, 84 * clampf(hp, 0, 1), 4, hp < 0.35f ? rgb(255, 170, 60) : rgb(120, 220, 120), A);

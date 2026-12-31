@@ -122,7 +122,7 @@ bool spawnThrower(float x, float z, int gang, float r); bool rooftop(float x, fl
 namespace traffic {
 void update(float dt);                       // spawning/despawn + AI driving for all AI cars
 void initLane(Car &c);                       // snap a freshly placed car onto its lane
-CarInput autopilot(Car &c, float dt);        // test harness: drive the player's car
+CarInput racer(Car &c, float dt, float k); CarInput autopilot(Car &c, float dt);        // test harness: drive the player's car
 bool laneSpawn(float minR, float maxR, Car &out, bool drives = false);   // drives: off-grid roads will do too
 int signal(int ix, int iz, int axis);        // 0 red, 1 green, 2 yellow; axis 0 = north-south
 void drawSignals(float cx, float cz); extern int lightsMet, lightsRun;
@@ -441,7 +441,7 @@ void debugCode(); void debugStores();
 int count();
 struct Look { bool near, inside, armed, robbing, hostage, safeOpen, cracking, alarmOff, tapes, backOpen, picking, atSafe; int type, till, clicks, clean, drawers; };   // how it's going, for the lessons
 enum { PT_CLERK, PT_HOSTAGE, PT_TILL, PT_ALARM, PT_DESK, PT_BACK, PT_SAFE, PT_DOOR, PT_GUARD, PT_DRAWER };
-void look(Look &o); bool point(int what, int n, V3 &p); bool openNow(int store); void fresh(int store); bool clerkDead(); extern bool doug;   // doug: tonight he does the talking (story.cpp). point: where the n-th of them is
+void look(Look &o); bool point(int what, int n, V3 &p); bool openNow(int store); bool fenceSpot(int i, float &x, float &z); void fresh(int store); bool clerkDead(); extern bool doug;   // doug: tonight he does the talking (story.cpp). point: where the n-th of them is
 // armoured truck deliveries (heists.cpp drives the real truck): the vault is open while it's parked out front
 bool crewWaitSpot(float &lx, float &lz);
 bool crewLootSpot(float x, float z, float &lx, float &lz, int &kind, int &idx);   // nearest thing a partner can bag
@@ -478,7 +478,7 @@ int product(int g);                                         // the good a gang m
 }
 // ------------------------------------------------ the crew (phase 5)
 namespace crew { void debugSwap(int t); }
-namespace story { enum { U_ROB, U_DEAL }; bool open(int what); void sold(int n); bool lawless(); }   // has the story got that far yet? and: that much not-oregano just went
+namespace story { enum { U_ROB, U_DEAL, U_STAGE, U_JOBS, U_RACE, U_SNEAK, U_CAT, U_SPRAY }; bool open(int what); void sold(int n); bool lawless(); void carSold(uint32_t id); bool lesson(); bool harness(); }   // has the story got that far yet? and: that much not-oregano just went
 namespace controls { void apply(Input &in, float dt); uint32_t phys(uint32_t job); const char *label(uint32_t job, bool driving); bool sprintToggles(); void glyphs(bool game); }
 namespace guide {   // HOW TO: every racket in town, a step at a time (guide.cpp)
 extern uint32_t done, offered; int count(); bool on(); void start(int lesson); void watch(); void card(const char *name, RGB c, int key, const char *t, int k, int n, int state, float slide, float skip, const char *foot); void arrow(V3 p, RGB c, float t); void update(const Input &in, float dt); void draw(); bool menu(const Input &in); void drawPage(); bool debug(const char *s);

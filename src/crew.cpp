@@ -1,4 +1,5 @@
-// The crew: three playable characters (Neato, Nyx and Nexa: three sisters, one model each).
+// The crew: three playable characters. Neato and Nyx are sisters; Val dances where they work. One model each, and Val's is on loan (nexa.mdl)
+// till hers is finished.
 // D-PAD RIGHT stops time and opens the crew wheel (wheels.cpp): switch to them, follow / wait, drive, rob, fight, bags.
 // Partners read the situation: they follow, ride along, cover the clerk while you crack the safe, pin
 // down runners, shoot back at cops and guards, and get downed instead of dying - reach them in time.
@@ -45,7 +46,7 @@ static float calloutT = 0;   // one shout at a time across the crew
 static Member M[econ::CREW] = {
     {"NEATO", rgb(255, 98, 36), rgb(255, 255, 255)},
     {"NYX", rgb(255, 210, 44), rgb(245, 224, 191)},
-    {"NEXA",  rgb(190, 150, 255), rgb(245, 224, 191)},
+    {"VAL",   rgb(190, 150, 255), rgb(245, 224, 191)},
 };
 static void say(Member &mm, const char *what, float wait = 0) { texts::say(mm.slot, what, wait); }
 static void nod(Member &mm, int icon) { mm.ack = icon; mm.ackT = 0; }   // a picture over her head: heard you
@@ -976,7 +977,7 @@ bool blip(int i, float &x, float &z, RGB &c) {
     c = m.downT > 0 && fmodf(minutes, 1.f) < 0.5f ? rgb(255, 60, 60) : m.col;
     return true;
 }
-const char *initial(int i) { return i == 0 ? "N" : i == 1 ? "Y" : "X"; }   // Neato, nYx, neXa: all three start with N
+const char *initial(int i) { return i == 0 ? "N" : i == 1 ? "Y" : "V"; }   // Neato, nYx, Val
 // where she is on the big map, whether she's with you, on an errand, on her way or at home with her feet up
 bool mapSpot(int i, float &x, float &z) {
     RGB c; if (i < 0 || i >= econ::CREW || i == me()) return false; if (blip(i, x, z, c)) return true; if (errands::out(i)) return errands::blip(i, x, z);
@@ -1033,7 +1034,7 @@ void drawHUDInner() {
         if (mine) rect2D(x, y, w, 2, m.col);   // active character: a lit top edge
         circle2D(x + 13, y + 13, 11, hud::INK, 255, 14);
         circle2D(x + 13, y + 13, 9, out ? m.col : rgb(80, 65, 57), 255, 14);
-        char ini[2] = {"NYX"[(&m - M) % 3], 0};   // N / Y / X: Neato, nYx, neXa (all three names start with N)
+        char ini[2] = {"NYV"[(&m - M) % 3], 0};
         text2D(x + 9, y + 7, ini, 1.6f, rgb(255, 255, 255), 255, 0, false);
         RGB tc = !out ? rgb(134, 123, 105) : m.downT > 0 ? rgb(255, 80, 80) : rgb(255, 255, 255);
         text2D(x + 30, y + 4, m.name, 1.7f, tc);

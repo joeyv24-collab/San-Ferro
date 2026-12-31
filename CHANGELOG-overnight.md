@@ -414,3 +414,11 @@ Everything in the city that scored 8 or lower got another go.
 316. **Fewer messages:** OUT OF BREATH twice and then the bar's enough; nothing you didn't chase tells you it got away. A gangster you barge gives you one warning.
 317. **Fixed: gangs blaming you for nothing.** A cop's stray bullet that hits a gangster isn't your fault any more, and the guards with bats in the hideouts no longer turn up "already hurt", which used to set the whole gang on you from streets away.
 318. **No more arrows on the ground,** unless you ask for them in Phone, CONTROLS. An old save doesn't bring them back.
+319. **The story starts over,** the way it was meant to: eleven dollars, an eviction notice with confetti in it, and a job at the Pink Pelican. Nobody gets fired. A bachelor party runs out on the tab, and Val comes home with you.
+320. **Five more missions,** so chapter one's all there: PAST DUE (Barry's car, with Barry in it), AMATEUR NIGHT (Val's stage), EXTRA HOT (the noodle run), SUNDAY DRIVER (Gran's prescription), HOUSE CAT (Lionel, a jeweler's and Kirby). A scene at the end, when the rent's paid.
+321. **Val's stage.** One set a night. Balance, five moves, five regulars who want different things, a bow to keep the money, a broom if you fall. Four costumes, each worse than the last.
+322. **New faces and rooms** for the scenes: Gran, Lionel, Barry, the groom, Kirby, upstairs at home, the stage, Ferro Towing, Lionel's shop.
+323. **Kirby** has to be asked for, if the story's opening the city: she's at home till Lionel gives her a harness. After that she wears it.
+324. **The third slot is Val's.** Her name, her letter, somebody else's body for now.
+325. **Texts** tell you who's got work next. The STORY page can skip to any mission while everything's open.
+326. One thing at a time at the bottom of the screen: the name of the district waits till they've finished talking.

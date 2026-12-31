@@ -63,7 +63,7 @@ static void lands() {
     if (K.mode == AT_SEAT) { K.st = INSIDE; K.outAt = 2.5f; audio::cat(3, K.x, K.z); return; } if (K.mode == AT_ROAD && P.car >= 0) { bolt(); return; } K.small = false; K.st = HEEL; K.sp = 3;
 }
 bool nineLives() {   // the last bullet turns out to have been one of hers
-    if (lives_ <= 0 || lifeCd > 0 || frozen || !playing() || cellIsWater()) return false; lives_--; lifeCd = 20; P.health = 45; P.downT = 0; P.bustT = 0; P.stagger = 0; showPopup("KIRBY LENT YOU A LIFE. THAT'S YOUR ONE TILL SHE'S HAD A NAP"); audio::cat(1, P.x, P.z); hitPause(0.35f); shakeCamera(0.7f); K.cd = 0;
+    if (!story::open(story::U_CAT) || lives_ <= 0 || lifeCd > 0 || frozen || !playing() || cellIsWater()) return false; lives_--; lifeCd = 20; P.health = 45; P.downT = 0; P.bustT = 0; P.stagger = 0; showPopup("KIRBY LENT YOU A LIFE. THAT'S YOUR ONE TILL SHE'S HAD A NAP"); audio::cat(1, P.x, P.z); hitPause(0.35f); shakeCamera(0.7f); K.cd = 0;
     for (auto &p : peds::list) if (foul(p) && !(p.foe == 3 && p.roofY > 0)) { const float dx = p.x - P.x, dz = p.z - P.z, d = hypotf(dx, dz); if (d < 5) { slash({p.x, p.y + 1.7f, p.z}); peds::flingPed(p, dx / (d + 0.2f) * 6, dz / (d + 0.2f) * 6, 3, false); } } for (int i = 0; i < 5; i++) hearts.push_back({{P.x + (rnd() - 0.5f) * 1.6f, P.y + 2.2f + rnd(), P.z + (rnd() - 0.5f) * 1.6f}, -i * 0.08f}); return true;   // room to get up in
 }
 // ---------------------------------------------------------------- her day
@@ -74,7 +74,7 @@ static void presents(float dt) {
 }
 void update(float dt) {
     if (dt <= 0) return; if (lifeCd > 0) lifeCd -= dt; for (size_t i = 0; i < claws.size();) if ((claws[i].t += dt) > 0.26f) claws.erase(claws.begin() + i); else i++; for (size_t i = 0; i < hearts.size();) if ((hearts[i].t += dt) > 1.3f) hearts.erase(hearts.begin() + i); else i++; for (size_t i = 0; i < trail.size();) if ((trail[i].t += dt) > 0.30f) trail.erase(trail.begin() + i); else i++;
-    setCat(false); if (frozen) return; if (!playing() || rob::inActiveRoom(P.x, P.z) || home::active() || cellIsWater()) { K.out = false; return; }
+    setCat(false); if (frozen) return; if (!story::open(story::U_CAT)) { K.out = false; return; } if (!playing() || rob::inActiveRoom(P.x, P.z) || home::active() || cellIsWater()) { K.out = false; return; }
     const bool car = P.car >= 0; if (!K.out) { K.out = true; K.small = false; trail.clear(); K.prey = 0; if (car) { K.car = cars[P.car].id; K.st = fits(cars[P.car]) ? INSIDE : AWAY; K.awayT = 0; } else { K.st = HEEL; heelSpot(K.x, K.z); K.y = world::height(K.x, K.z); K.h = P.h; K.sp = 0; } }
     if ((K.st == HEEL || K.st == COMING) && hypotf(K.x - P.x, K.z - P.z) > 60) { K.st = AWAY; K.awayT = 0; }
     for (float *q : {&K.cd, &K.swatCd, &K.jing}) if (*q > 0) *q -= dt; if (K.zoom > 0) K.zoom -= dt; K.swipeT += dt; K.blink = 0; if ((K.lookT -= dt) <= 0) { K.lookT = 1 + rnd() * 2.6f; K.turn = (rnd() - 0.5f) * 1.6f; } K.look = lerpf(K.look, K.turn, clampf(5 * dt, 0, 1));
