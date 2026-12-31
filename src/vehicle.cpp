@@ -433,6 +433,7 @@ static void drive(Car &c, const CarInput &in, const CarType &t, float slope, flo
     c.lock = c.drift > 0 && !in.handbrake && in.steer * c.side > 0 ? 0.f : in.steer; c.tidy = std::max(0.f, c.tidy - dt);
     if (c.drift > 0) {
         c.driftT += dt; const float fast = kit ? lerpf(calm(sp), 1.f, 0.30f) : calm(sp); float s = in.steer * c.side, v = sp, want;   // s: 1 into the corner, -1 opposite lock
+        if (in.handbrake && s < -0.35f && c.slip < 0.34f && c.driftT > 0.12f) { c.side = -c.side; c.slip = -c.slip; c.slipV = 2.6f * (0.35f + 0.65f * loose_) / sqrtf(m) * calm(sp); c.driftT = 0; s = -s; }   // still on the handbrake and the stick's gone over: she comes round the other way
         if (in.handbrake) c.tap = std::max(c.tap, 0.38f);   // long enough to swap the stick over and find the gas
         const bool straight = !in.handbrake && gas > 0.5f && fabsf(in.steer) < 0.2f && c.driftT > 0.2f;   // stick back to the middle and your foot down: she snaps into line
         const float feather = in.handbrake || nitro > 0 ? 0.f : clampf(c.tap / 0.12f, 0, 1) * clampf((-s - 0.15f) / 0.35f, 0, 1);   // opposite lock and short presses: she stays out there as long as you keep feeding her
@@ -533,18 +534,23 @@ void updateCar(Car &c, const CarInput &in0, float dt) {
         c.skid = clampf(fabsf(vr) / 5.f, 0, 1);
         // velocity stays in the old frame: next tick the new heading sees it as sideways slip,
         // which grip then pulls back in line (handbrake = low grip = drift)
-    } else c.h = wrapAngle(c.h - c.spin * dt);
+    } else {   // off the ground she carries on turning the way she was going round, and a slide's still a slide when she comes down
+        c.yawV *= expf(-0.5f * dt); c.h = wrapAngle(c.h - (c.yawV + c.spin + (c.driven && !c.wrecked ? in.steer * 0.6f : 0.f)) * dt);
+        if (c.drift > 0) { c.slip = clampf(wrapAngle(atan2f(c.vx, c.vz) - c.h) * c.side, 0, 1.4f); c.slipV = 0; }
+    }
     if (!placed) { c.vx = fx * vf + rx * vr; c.vz = fz * vf + rz * vr; } else { fx = sinf(c.h); fz = cosf(c.h); rx = cosf(c.h); rz = -sinf(c.h); }
-    if (c.air) c.drift = 0;
+    if (c.air && c.y - g > 1.6f) c.drift = 0;
     float nx = c.x + c.vx * dt, nz = c.z + c.vz * dt;
     float ng = world::height(nx, nz);
     // vertical: follow the ground, take off over crests
     if (c.air) {
         c.vy -= 22.f * dt; c.y += c.vy * dt;
-        if (c.y <= ng) { c.bump = std::max(c.bump, -c.vy * 0.15f); if (-c.vy > 12) damageCar(c, (-c.vy - 12) * 1.5f); c.y = ng; c.vy = 0; c.air = false; }
+        if (c.y <= ng) { const float down = clampf((ng - g) / dt, -14, 14), hit = down - c.vy; c.bump = std::max(c.bump, hit * 0.09f); if (hit > 12) damageCar(c, (hit - 12) * 1.5f); c.y = ng; c.vy = down; c.air = false; }   // how hard is against the hill, not against the sea
     } else {
         float groundVy = (ng - g) / dt;
-        if (groundVy < -4.f && vf > 14) { c.air = true; c.vy = std::max(std::min(c.vy, 14.f), slope * vf); c.y += c.vy * dt; }   // keep the lip's upward speed (ramps launch you)
+        const float up = std::max(std::min(c.vy, 14.f), slope * vf); bool off = false;   // she only leaves the ground if it really drops away from under her: a ramp, a proper crest. Going down a hill isn't flying
+        if (groundVy < -3.f && vf > 14) { const float q = 0.2f; off = c.y + up * q - 11.f * q * q - world::height(c.x + c.vx * q, c.z + c.vz * q) > (c.drift > 0 ? 1.5f : 0.85f); }
+        if (off) { c.air = true; c.vy = up; c.y += c.vy * dt; }   // keep the lip's upward speed (ramps launch you)
         else { c.y = ng; c.vy = groundVy; }
     }
     c.x = nx; c.z = nz;
@@ -567,7 +573,8 @@ void updateCar(Car &c, const CarInput &in0, float dt) {
                     c.vx = nxn * hit * e + tx * vt; c.vz = nzn * hit * e + tz * vt;
                     c.bump = std::max(c.bump, hit * 0.08f);
                     if (hit > 9 && c.driven) gas::rammed(circ[i][0], circ[i][1], hit);
-                    if (hit > 3.5f) { c.drift = 0; c.yawV *= 0.4f; c.noseV += hit * 0.05f; }
+                    if (c.drift > 0 && hit < 8.f && fabsf(vt) > hit * 1.1f) c.slipV *= 0.5f;   // a brush with the kerbside doesn't stop a slide
+                    else if (hit > 3.5f) { c.drift = 0; c.yawV *= 0.4f; c.noseV += hit * 0.05f; }
                     if (hit > 6) damageCar(c, (hit - 6) * 1.6f);
                     if (hit > 5) addDent(c, circ[i][0] - nxn * r, circ[i][1] - nzn * r, hit);
                     // clipping a corner with the front or back slews the car round
@@ -603,6 +610,16 @@ void blockTest(int type) {   // test harness: out of a corner, down one block fl
     const Car keep = cars[P.car]; noWalls = true; const float dt = 1 / 60.f; Car c; c.type = type; c.driven = c.hasDriver = true; c.x = keep.x; c.z = keep.z; c.y = keep.y; c.vz = 15; c.eng = 1; auto go = [&](CarInput in) { updateCar(c, in, dt); c.x = keep.x; c.z = keep.z; c.y = keep.y; c.air = false; return hypotf(c.vx, c.vz) * dt; };
     float d = 0; while (d < 60) d += go({1, 0, 0, false}); const float top = carSpeed(c); float b = 0; while (carSpeed(c) > 15 && b < 200) b += go({0, 1, 0, false}); c.h = 0; c.vx = 0; c.vz = 25; c.yawV = 0; c.brk = 0; float turned = 0, run = 0; for (int i = 0; i < 90 && turned < PI / 2; i++) { const float a = atan2f(c.vx, c.vz); run += go({0.35f, 0, 1, false}); turned += fabsf(wrapAngle(atan2f(c.vx, c.vz) - a)); }
     printf("BLOCK %-11s after 60 m: %.0f  back to 15 in %.0f m  corner at 25: %.0f m round, out at %.0f\n", CAR_TYPES[type].name, top, b, run / std::max(turned, 0.01f), carSpeed(c)); noWalls = false;
+}
+void driftHold(int type) {   // test harness: the way people really do it, frame by frame. Looks for the nose stopping in the middle of a corner
+    static const char *N[] = {"held all the way", "tap then stick", "0.8s then stick", "stick only", "held, gas off", "stop and go", "held, swap sides"};
+    for (int sc = 0; sc < 7; sc++) for (int v0 = 10; v0 <= 40; v0 += 6) {
+        Car c; c.type = type; c.driven = c.hasDriver = true; c.vz = (float)v0; c.eng = 1; c.x = P.x; c.z = P.z; c.y = world::height(P.x, P.z); const Car keep = c; noWalls = true; const float dt = 1 / 60.f; float h0 = c.h, sum = 0, stall = 0, worst = 0, at = 0, vAt = 0; char line[400]; int n = 0; bool d0 = false; int ends = 0;
+        for (int i = 0; i < 180; i++) { const float t = i * dt; CarInput in = {1, 0, 1, false}; if (sc == 0) in.handbrake = true; if (sc == 1) in.handbrake = t < 0.15f; if (sc == 2) in.handbrake = t < 0.8f; if (sc == 4) { in.handbrake = true; in.throttle = 0; } if (sc == 5) in.handbrake = fmodf(t, 0.7f) < 0.3f; if (sc == 6) { in.handbrake = true; in.steer = t < 1.2f ? 1 : -1; }
+            updateCar(c, in, dt); c.x = keep.x; c.z = keep.z; c.y = keep.y; c.air = false; const float w = fabsf(wrapAngle(c.h - h0)) / dt, sp = sqrtf(c.vx * c.vx + c.vz * c.vz); h0 = c.h; sum += w * dt; if (d0 && c.drift <= 0) ends++; d0 = c.drift > 0;
+            if (t > 0.35f && w < 0.45f && sp > 4) { stall += dt; if (stall > worst) { worst = stall; at = t; vAt = sp; } } else stall = 0; if (i % 12 == 0 && n < 380) n += snprintf(line + n, sizeof line - n, "%s%.0f/%.1f", c.drift > 0 ? "*" : " ", sp, w); }
+        printf("DH %d %-16s v%d turned %.0f ends %d stall %.2fs at %.1fs v%.0f |%s\n", type, N[sc], v0, sum * 57.3f, ends, worst, at, vAt, line); }
+    noWalls = false;
 }
 void driftMap(int type) {   // test harness: where a slide goes and which way she's pointing, for plotting
     const Car keep = cars[P.car]; noWalls = true; const float dt = 1 / 60.f;

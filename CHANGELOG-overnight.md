@@ -443,3 +443,11 @@ Everything in the city that scored 8 or lower got another go.
 343. Cars you're lent for a job take about twice the beating. Barry still notices every bump.
 344. Lose Gran's race and the others ease off a bit next time, up to three times.
 345. NEAR MISS and the rest sit under Barry's bar and the race clock instead of on top of them. Dealers you happen to drive past don't interrupt a job.
+
+## After the first night with chapter one
+346. **The save menu.** Setting it up, the game told the console "language: not set", the console turned that down, and the fridge came up instead, every time. Now it asks the console what it's set to and hands that over. The fridge is gone: if the console still says no, our own copy asks the same things in the same order, and has the console's answer in the corner.
+347. CONTINUE, LOAD GAME, NEW GAME along the bottom of the title screen. Loading says when it's done.
+348. **Drifting downhill no longer freezes.** Any hill steeper than a gentle one counted as taking off, and nothing steers in the air: half a second of a car that wouldn't turn, then a jolt. She only leaves the ground now when it really drops away. If she does take off sideways she keeps turning and lands still sliding.
+349. Still on the handbrake with the stick thrown over the other way: she comes round, instead of going stiff. A brush with a wall doesn't end a slide.
+350. The little pause on a bump is only for proper crashes.
+351. **No more speed lines** at the edges of the screen.

@@ -187,24 +187,6 @@ inline void drawHurtEdges(float W, float H, float hpK = 1, float clock = 0) {
     if (k <= 0.01f) return;
     edgeFrame(W, H, 70 + 30 * k, rgb(220, 20, 30), (uint8_t)(150 * clampf(k, 0, 1)));
 }
-// CTW-style speed streaks: thin white wedges reaching in from the screen edges at high speed
-inline void drawSpeedLines(float W, float H, float k, float clock) {
-    if (k <= 0.02f) return;
-    static Vtx v[32 * 3]; int n = 0;
-    float cx = W / 2, cy = H / 2;
-    for (int i = 0; i < 32; i++) {
-        uint32_t h = hash2(i, (int)(clock * 12) + i * 7, 313);
-        if ((h & 3) == 0) continue;                                   // flicker: a fresh scatter 12x a second
-        float ang = (i + (h >> 8 & 255) / 255.f) * 2 * PI / 32;
-        float ca = cosf(ang), sa = sinf(ang);
-        float R0 = 560, R1 = R0 * (0.62f - 0.2f * k - (h >> 16 & 63) / 63.f * 0.12f), wd = 0.011f + (h >> 22 & 7) * 0.002f;
-        uint8_t a = (uint8_t)(clampf(k, 0, 1) * (70 + (h >> 25 & 63)));
-        v[n++] = {cx + cosf(ang - wd) * R0, cy + sinf(ang - wd) * R0 * 0.62f, 0, 0, 0, 255, 255, 255, a};
-        v[n++] = {cx + cosf(ang + wd) * R0, cy + sinf(ang + wd) * R0 * 0.62f, 0, 0, 0, 255, 255, 255, a};
-        v[n++] = {cx + ca * R1, cy + sa * R1 * 0.62f, 0, 0, 0, 255, 255, 255, 0};
-    }
-    drawArrays(v, n);
-}
 
 // ------------------------------------------------------------ wanted star pulse
 inline int starsLast = 0; inline float starPulse[6];

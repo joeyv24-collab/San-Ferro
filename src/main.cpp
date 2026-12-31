@@ -250,7 +250,7 @@ void debugTeleport(float x, float z) { char t[64]; snprintf(t, sizeof t, "tp %.1
 void debugEnterCar(int idx) { enterCar(idx); }
 static int dbgTris = 0, dbgDraws = 0;
 static void debugCmd(const char *s) {
-    float a, b; char w[32];
+    float a, b; static float harnessV = 22; char w[32];
     { char t[64]; snprintf(t, sizeof t, "%s", s); int n = (int)strlen(t); while (n > 0 && t[n - 1] == ' ') t[--n] = 0; if (act::debug(t) || town::debug(t) || sneak::debug(t) || moves::debug(t)) return; }
     if (!strcmp(s, "tris  ")) { printf("TRIS %.0f %.0f: %d in %d\n", P.x, P.z, dbgTris, dbgDraws); return; }
     if (sscanf(s, "tp %f %f", &a, &b) == 2) {
@@ -274,6 +274,9 @@ static void debugCmd(const char *s) {
     else if (sscanf(s, "brawl %f", &a) == 1) { int n = (int)a, k = 0; for (auto &q : peds::list) if (k < n && !q.cop && q.gang < 0 && !q.dog && q.state != PED_DEAD) { float an = P.h + (k - (n - 1) / 2.f) * 0.8f; q = Ped(q); q.x = P.x + sinf(an) * 5; q.z = P.z + cosf(an) * 5; q.tough = true; q.armed = false; q.state = PED_FIGHT; q.stateT = 30; q.shootT = 0.3f * k; q.lie = 0; k++; } }
     else if (!strcmp(s, "brawlstat  ")) { int f = 0, d = 0, w = 0, st = 0; for (auto &q : peds::list) { f += q.state == PED_FIGHT; d += q.state == PED_DOWN; w += q.windT > 0; st += q.stunT > 0; } printf("BRAWL fight %d down %d wind %d stun %d hp %.0f focus %.2f\n", f, d, w, st, P.health, weapons::focus); }
 #ifndef __vita__
+    else if (sscanf(s, "runv %f", &a) == 1) harnessV = a;
+    else if (sscanf(s, "runat %f %f", &a, &b) == 2) { if (P.car >= 0) { Car &c = cars[P.car]; float x, z; if (world::nearestCell(a, b, world::C_ROAD, 200, x, z)) { c.x = x; c.z = z; c.y = world::height(x, z); const float h = city::driveDist(x, z, 0, 0, 24, false) >= 0 && world::cellAt(x + 24, z) == world::C_ROAD && world::cellAt(x - 24, z) == world::C_ROAD ? PI / 2 : 0; c.h = h; c.vx = sinf(h) * harnessV; c.vz = cosf(h) * harnessV; c.drift = 0; c.slip = 0; c.health = 100; P.steer = 0; P.x = x; P.z = z; printf("RUNAT %.0f %.0f\n", x, z); } } }
+    else if (sscanf(s, "drifthold %f", &a) == 1) driftHold((int)a);
     else if (sscanf(s, "driftmap %f", &a) == 1) { if (P.car >= 0) driftMap((int)a); }
     else if (!strncmp(s, "blocktest", 9)) { if (P.car >= 0) for (int i = 0; i < NCARTYPES; i++) if (!isBoat(i) && i != CAR_TRAM) blockTest(i); }
     else if (sscanf(s, "footway %f", &a) == 1) footWay = (int)a;
@@ -927,6 +930,7 @@ static void updatePlayer(const Input &in0, float dt) {
         ci.steer = P.steer; ci.handbrake = (in.held & B_CROSS) != 0;
         if (autoDrive) ci = traffic::autopilot(c, dt); if (racerK > 0 && extras::raceAim(c.goX, c.goZ)) ci = traffic::racer(c, dt, racerK);
 #ifndef __vita__
+        { static const bool cl = getenv("SF_CARLOG") != 0; static int fno = 0; fno++; if (cl) printf("CL %d %.2f %.2f h %.3f v %.2f sp %.2f steer %.2f hb %d gas %.0f drift %.0f slip %.2f side %d stop %d dt %.4f air %d vy %.1f y %.1f\n", fno, c.x, c.z, c.h, carSpeed(c), hypotf(c.vx, c.vz), ci.steer, ci.handbrake, ci.throttle, c.drift, c.slip, (int)c.side, hitStop > 0, dt, c.air, c.vy, c.y); }
         if (thumbs && getenv("SF_THLOG")) { static int k = 0; if (++k % 3 == 0) printf("TH %.1f %.1f h %.2f v %.1f steer %.2f gas %.0f br %.0f drift %.0f ang %.2f spin %.2f grip %.2f\n", c.x, c.z, c.h, carSpeed(c), ci.steer, ci.throttle, ci.brake, c.drift, wrapAngle(c.h - atan2f(c.vx, c.vz)), c.spin, c.gripK); }
 #endif
         // drive-by: the right stick aims, L shoots (it's only the brake when you're not aiming)
@@ -963,7 +967,7 @@ static void updatePlayer(const Input &in0, float dt) {
     }
     { PROF_SCOPE(P_TRAFFIC); traffic::update(dt); }
     { PROF_SCOPE(P_CARCOL); carCollisions(); }
-    if (P.car >= 0) { Car &c = cars[P.car]; shake = std::max(shake, c.bump); if (c.bump > 0.5f) freeze(0.05f); c.bump = 0; }
+    if (P.car >= 0) { Car &c = cars[P.car]; shake = std::max(shake, c.bump); if (c.bump > 1.0f) freeze(0.045f); c.bump = 0; }   // only for a proper crash
 #ifndef __vita__
     { static const bool bl = getenv("SF_BUMPLOG") != 0; if (bl && P.car >= 0 && cars[P.car].bump > 0.15f) printf("BUMP %.2f at %.0f %.0f\n", cars[P.car].bump, P.x, P.z); }
 #endif
@@ -1753,7 +1757,6 @@ static void drawHUD(float dt) {
     hudDt = dt;
     HP(-1);
     hud::drawHurtEdges(SCREEN_W, SCREEN_H, gameState == ST_PLAY ? P.health / jobs::maxHealth() : 1, clock_);
-    if (P.car >= 0 && gameState == ST_PLAY) hud::drawSpeedLines(SCREEN_W, SCREEN_H, clampf((fabsf(carSpeed(cars[P.car])) - 30) / 16.f, 0, 1), clock_);
     HP(0);
     const char *pr = prompt(); static float prA = 0, prUp = 0; static char prT[96] = "";   // GTA 6: prompts live bottom-right, white words with the real button
     if (pr) snprintf(prT, sizeof prT, "%s", pr);

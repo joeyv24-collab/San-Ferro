@@ -27,7 +27,7 @@ static float enterT = 0;
 struct Spot { float x, z; const char *label; };
 enum { S_COUCH, S_STASH, S_WARDROBE, S_BOARD, S_SHELF, S_DOOR, S_FRIDGE, NSPOT };
 static const Spot SPOTS[NSPOT] = {{-2.8f, -2.6f, "COUCH: SAVE / SLEEP"}, {3.6f, -2.8f, "STASH BOX"}, {-4.0f, 0.2f, "WARDROBE"},
-                                  {0.4f, -3.1f, "WHITEBOARD"}, {4.0f, -0.6f, "TROPHY SHELF"}, {3.9f, 3.1f, "DOOR: HEAD OUT"}, {3.8f, 1.45f, "FRIDGE: SAVE YOUR GAME"}};
+                                  {0.4f, -3.1f, "WHITEBOARD"}, {4.0f, -0.6f, "TROPHY SHELF"}, {3.9f, 3.1f, "DOOR: HEAD OUT"}, {3.8f, 1.45f, "SAVE YOUR GAME"}};
 struct Box { float x0, z0, x1, z1; };
 static const Box SOLID[] = {{-4.6f, -3.9f, -1.0f, -3.0f},   // couch
                             {2.9f, -3.9f, 4.4f, -3.1f},     // stash box

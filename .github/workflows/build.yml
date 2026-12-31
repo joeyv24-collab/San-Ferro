@@ -244,11 +244,11 @@ jobs:
           SF_SAVE=auto.sav SF_SCRIPT=auto2.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee auto2.log
           grep -q "PADSTAT .* gun 2 mag 30 ammo 200" auto2.log
           # the save menu: slot 1 is written when you say so, the autosave goes next door and leaves it alone, and slot 2 can be picked from the title screen
-          printf '0 time 13\n3 tp 2700 1300\n4 money 1111\n10 gohome\n30 hold square\n32 release square\n70 hold cross\n72 release cross\n160 money 2222\n180 hold square\n182 release square\n215 hold right\n217 release right\n230 hold cross\n232 release cross\n330 money 3333\n340 gohome\n400 quit\n' > slots.txt
+          printf '0 time 13\n3 tp 2700 1300\n4 money 1111\n10 gohome\n30 hold square\n32 release square\n60 hold cross\n62 release cross\n80 hold cross\n82 release cross\n145 hold cross\n147 release cross\n165 money 2222\n180 hold square\n182 release square\n205 hold down\n207 release down\n220 hold cross\n222 release cross\n240 hold cross\n242 release cross\n305 hold cross\n307 release cross\n330 money 3333\n340 gohome\n400 quit\n' > slots.txt
           SF_LOG=1 SF_SAVE=slots.sav SF_SCRIPT=slots.txt timeout 100 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee slots.log
           test -s slots.sav && test -s slots.sav.2 && test -s slots.sav.auto && grep -q "^AUTOSAVE" slots.log
           python3 -c "import struct; f=lambda n: struct.unpack('<i', open(n,'rb').read()[4:8])[0]; assert (f('slots.sav'), f('slots.sav.2'), f('slots.sav.auto')) == (1111, 2222, 3333)"
-          printf '60 hold triangle\n62 release triangle\n100 hold up\n102 release up\n112 hold right\n114 release right\n150 hold cross\n152 release cross\n260 gohome\n300 quit\n' > slots2.txt
+          printf '60 hold right\n62 release right\n70 hold cross\n72 release cross\n100 hold down\n102 release down\n112 hold down\n114 release down\n130 hold cross\n132 release cross\n150 hold cross\n152 release cross\n170 hold cross\n172 release cross\n260 gohome\n300 quit\n' > slots2.txt
           SF_TITLE=1 SF_SAVE=slots.sav SF_SCRIPT=slots2.txt timeout 100 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee slots2.log
           python3 -c "import struct; f=lambda n: struct.unpack('<i', open(n,'rb').read()[4:8])[0]; assert (f('slots.sav'), f('slots.sav.2'), f('slots.sav.auto')) == (1111, 2222, 2222)"
           grep -q "FILE assets/save.bin" CMakeLists.txt
@@ -389,7 +389,7 @@ jobs:
           SF_LOG=1 SF_SAVE=kmodel.sav SF_SCRIPT=kmodel.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee kmodel.log
           test $(grep "^KIRBY out" kmodel.log | grep -c "model 787") -eq 2
           # THE STORY. The first night: two of the bachelor party, one yellow car, home, and save
-          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 missionscene 0\n8 hold circle\n9 release circle\n60 storystat\n100 storyone\n150 storystat\n200 storykill\n240 storystat\n241 storycar\n270 hold r\n380 storykill\n420 release r\n480 storygo\n484 storystat\n500 exit\n530 gohome 0\n570 hold circle\n571 release circle\n620 storystat\n660 hold square\n662 release square\n720 hold cross\n722 release cross\n780 hold circle\n782 release circle\n860 storystat\n861 quit\n' > last.txt
+          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 missionscene 0\n8 hold circle\n9 release circle\n60 storystat\n100 storyone\n150 storystat\n200 storykill\n240 storystat\n241 storycar\n270 hold r\n380 storykill\n420 release r\n480 storygo\n484 storystat\n500 exit\n530 gohome 0\n570 hold circle\n571 release circle\n620 storystat\n660 hold square\n662 release square\n690 hold cross\n692 release cross\n715 hold cross\n717 release cross\n780 hold cross\n782 release cross\n860 storystat\n861 quit\n' > last.txt
           SF_LOG=1 SF_SAVE=last.sav SF_SCRIPT=last.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee last.log
           test "$(grep "^STORY" last.log | awk '{print $3 $5}' | tr "\n" " ")" = "00 02 03 07 08 -19 " || { grep "^STORY" last.log; false; }
           grep -q "^STORY cur -1 step 9 passed 1 .* scr 1" last.log
@@ -466,21 +466,21 @@ jobs:
           printf '0 time 13\n1 weather 0\n3 tp 2700 1300\n5 car 2\n7 enter\n20 blocktest\n24 quit\n' > block.txt
           SF_LOG=1 SF_SAVE=block.sav SF_SCRIPT=block.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee block.log
           awk '/^BLOCK/{sub("BLOCK *","");n=$1;for(i=1;i<=NF;i++){if($i=="in")s[n]=$(i+1);if($i=="25:")c[n]=$(i+1)}} END{exit !(s["Vela"]<=20 && c["Vela"]<=c["Feroce"] && s["Ragazza"]<=26 && s["Cruiser"]<=20)}' block.log
-          # the console's own save menu (a stand-in for it): save, save somewhere else, change your mind, load. And when it won't play, the fridge is still there
+          # the console's own save menu (a stand-in for it): save, save somewhere else, change your mind, load. And when it won't play, ours asks the same things
           printf '0 time 13\n1 weather 0\n1 tut\n3 tp 2700 1300\n4 money 1111\n10 gohome\n30 hold square\n32 release square\n82 hold cross\n84 release cross\n112 hold cross\n114 release cross\n202 hold cross\n204 release cross\n240 money 2222\n250 hold square\n252 release square\n300 hold down\n302 release down\n310 hold cross\n312 release cross\n330 hold circle\n332 release circle\n345 hold cross\n347 release cross\n360 hold cross\n362 release cross\n430 hold cross\n432 release cross\n470 quit\n' > sysm.txt
           SF_LOG=1 SF_SYSMENU=1 SF_SAVE=sysm.sav SF_SCRIPT=sysm.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee sysm.log
           test "$(grep '^SYS ask\|^SYS closed\|^SAVED' sysm.log | tr '\n' ',')" = "SYS ask confirm 1,SYS ask busy 1,SAVED slot 1 ok,SYS ask done 1,SYS closed,SYS ask confirm 2,SYS ask confirm 2,SYS ask busy 2,SAVED slot 2 ok,SYS ask done 2,SYS closed,"
           python3 -c "import struct; f=lambda n: struct.unpack('<i', open(n,'rb').read()[4:8])[0]; assert (f('sysm.sav'), f('sysm.sav.2')) == (1111, 2222)" && test "$(cat sysm.sav.menu)" = -1
-          printf '30 hold triangle\n32 release triangle\n80 hold cross\n82 release cross\n110 hold cross\n112 release cross\n200 pos  \n230 gohome\n260 quit\n' > sysl.txt
+          printf '30 hold triangle\n32 release triangle\n80 hold cross\n82 release cross\n110 hold cross\n112 release cross\n135 hold cross\n137 release cross\n200 pos  \n230 gohome\n260 quit\n' > sysl.txt
           SF_LOG=1 SF_SYSMENU=1 SF_TITLE=1 SF_SAVE=sysm.sav SF_SCRIPT=sysl.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee sysl.log
-          grep -q '^SYS ask confirm 2' sysl.log && grep -q '^SYS closed' sysl.log
+          grep -q '^SYS ask confirm 2' sysl.log && grep -q '^SYS ask done 2' sysl.log && grep -q '^SYS closed' sysl.log
           python3 -c "import struct; f=lambda n: struct.unpack('<i', open(n,'rb').read()[4:8])[0]; assert f('sysm.sav.auto') == 2222"
-          printf '0 time 13\n1 weather 0\n1 tut\n3 tp 2700 1300\n4 money 1111\n10 gohome\n30 hold square\n32 release square\n90 hold cross\n92 release cross\n200 quit\n' > sysn.txt
+          printf '0 time 13\n1 weather 0\n1 tut\n3 tp 2700 1300\n4 money 1111\n10 gohome\n30 hold square\n32 release square\n90 hold cross\n92 release cross\n110 hold cross\n112 release cross\n175 hold cross\n177 release cross\n200 quit\n' > sysn.txt
           SF_LOG=1 SF_SYSMENU=2 SF_SAVE=sysn.sav SF_SCRIPT=sysn.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee sysn.log
-          grep -q 'to the fridge' sysn.log && test -s sysn.sav
-          printf '0 time 13\n1 weather 0\n1 tut\n3 tp 2700 1300\n4 money 1111\n10 gohome\n30 hold square\n32 release square\n90 hold cross\n92 release cross\n150 hold l\n150 hold r\n205 release l\n205 release r\n250 hold cross\n252 release cross\n360 quit\n' > syso.txt
+          grep -q "^SAVES ourselves: it wouldn't open" sysn.log && grep -q '^SYS closed' sysn.log && test -s sysn.sav
+          printf '0 time 13\n1 weather 0\n1 tut\n3 tp 2700 1300\n4 money 1111\n10 gohome\n30 hold square\n32 release square\n90 hold cross\n92 release cross\n150 hold l\n150 hold r\n205 release l\n205 release r\n250 hold cross\n252 release cross\n270 hold cross\n272 release cross\n335 hold cross\n337 release cross\n360 quit\n' > syso.txt
           SF_LOG=1 SF_SYSMENU=3 SF_SAVE=syso.sav SF_SCRIPT=syso.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee syso.log
-          grep -q 'to the fridge: you asked' syso.log && test -s syso.sav
+          grep -q '^SAVES ourselves: you asked' syso.log && grep -q '^SYS closed' syso.log && test -s syso.sav
           # somebody on foot who does exactly what the arrows on the ground say: gets there, over the crossings, without walking into anything
           printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n10 tpw 2300 2500\n30 nocops\n40 wp 2400 2600\n41 footway 2\n1300 quit\n' > foot.txt
           SF_LOG=1 SF_SAVE=foot.sav SF_SCRIPT=foot.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee foot.log

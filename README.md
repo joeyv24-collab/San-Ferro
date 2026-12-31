@@ -16,8 +16,8 @@ A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
 
 ## The home stretch
 
-- **The save menu is the Vita's own.** The same one the games off a cartridge use: pick a slot, it asks, it saves. It's the same everywhere: SQUARE at home, △ at the fridge, △ on the title screen to load. The title screen has **□ NEW GAME** as well. Your saves are where they always were.
-  - If it ever won't open, the fridge menu comes up instead. If you get a blank screen, hold **L and R** for two seconds. Phone, CONTROLS, SAVE MENU picks which of the two you get. `ux0:data/SanFerro/log.txt` says what happened.
+- **The save menu is the Vita's own.** The same one the games off a cartridge use: pick a slot, it asks, it saves. SQUARE at home to save, LOAD GAME on the title screen to load
+  - If the Vita won't put it up, the game asks the same things itself on a dark blue screen, and says in the bottom left corner what the Vita's answer was. A photo of that corner is all it takes to fix. Blank screen? Hold **L and R** for two seconds. `ux0:data/SanFerro/log.txt` has the whole story
 - **The mini map's made for walking now.** On foot it comes in close and has the buildings on it, so it looks like what you're looking at. Your pin's the big one with a ring round it. Everything else off the edge is small.
 - **Arrows on the ground** are there if you want them, but they're off: the map does the job. Phone, CONTROLS, ARROWS ON THE GROUND.
 - **Over the map:** which way at the next corner, how far that is, what the road's called, and how far there is to go.
@@ -30,7 +30,6 @@ A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
 - **Fast cars drive like fast cars.** Richie's Vela GT, the Ragazza, the Cruiser and the rest of the quick ones stop shorter, turn tighter and don't slide unless you ask them to. His is tougher too, and he left the keys in it.
 - **Kirby's a good dog with better aim.** One of them at a time, off his feet, and then she needs a moment. He gets up again. She lends you one life, and wants a nap before she'll do it twice.
 - **Hotwiring is done by hand.** Spin the cover off, plug three wires into their own colors with the stick (or a finger), spin it over. There's no clock. Three wrong ones set the alarm off. A car you've wired stays wired.
-- **The fridge save menu:** every save's a photo of whoever you were, with the light of whatever time it was. It's the spare now.
 
 ## Cops and paramedics with a life of their own
 
@@ -652,7 +651,7 @@ The game picks the mesh per crew slot in `selectModel()` in `main.cpp`.
 | `src/web.cpp` | the phone's shops: cars, guns by drone, things nobody needs |
 | `src/pit.cpp` | fight night at the Moo Palace |
 | `src/wires.cpp` | hotwiring |
-| `src/saves.cpp` | the save menus: the console's own, and the fridge when that won't play (art: `tools/mksave.py`) |
+| `src/saves.cpp`, `src/sysdlg.cpp` | saving and loading: the console's own menu, and our copy of it for when that won't play (pictures: `assets/save.bin`) |
 | `src/sysdlg.cpp` | asking the Vita for its own save menu |
 | `src/gps.cpp`, `src/streetmap.inc` | the way there by road and on foot; the map up close |
 | `src/kirby.cpp`, `src/kirbyrig.inc` | the cat: what she does, and her model, bones and movements |

@@ -66,7 +66,7 @@ struct CarInput { float throttle, brake, steer; bool handbrake; };
 void initCars();
 void updateCar(Car &c, const CarInput &in, float dt);
 void driveTest(int type);   // test harness: prints how each car stops, turns and slides
-void driftMap(int type); void blockTest(int type);
+void driftMap(int type); void driftHold(int type); void blockTest(int type);
 void drawCar(const Car &c);
 void swingDoor(Car &c, float side, float hold);   // side 1 is the driver's; it shuts itself when nobody's holding it
 void armPose(bool aiming, float aimH, int gun, bool busy, bool fired, float dt); V3 armRoot(const Car &c, float aimH);   // shooting out of the window of the car you're in
