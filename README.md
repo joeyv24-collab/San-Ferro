@@ -324,17 +324,18 @@ Like GTA 6 and Chinatown Wars, the city is the point. All of this is on the rada
 
 Three playable characters, the three sisters: **NEATO**, **NYX** (short, black+yellow) and **NEXA** (tall, lilac). Each has their own model (`assets/neato.mdl`, `nyx.mdl`, `nexa.mdl`). Names and colours live in `src/crew.cpp`.
 
-**Partner menu (GTA 6-style).** GTA 6 dropped the character wheel for a partner menu, and so does San Ferro.
-- **Hold D-pad →**: the portraits of your two partners appear bottom-right, with the focused one's options above them. **L** focuses the other partner and **R** switches to the focused one (at home, you switch to them at the safehouse). Switching far away (150 m+) while wanted, with no cop in sight, leaves the heat with the old character.
-- The options change with what's going on:
+**The crew wheel.** D-pad → opens it and stops time. Point with a stick: ✕ her, □ both of them, △ play as her, L / R changes girl. **D-pad → twice** gives the obvious order without opening it. Hold L and press D-pad → to send them where you're facing, or at whoever you're aiming at. Switching far away (150 m+) while wanted, with no cop in sight, leaves the heat with the old character. Clockwise from the top:
 
-| Situation | ✕ | △ | ○ | □ |
-|---|---|---|---|---|
-| Partner at home / far off | (far: YOU DRIVE: they come and pick you up) | **MEET UP**: they drive over, park and tag along | | |
-| On foot together | **YOU DRIVE**: they grab a car and pull up; hop in and they drive you to your waypoint, or home | SPLIT UP (wanted: **DISTRACT LAW**: they peel off on foot, you shed a star, and 1 in 4 times they get picked up: $400 bail, bags gone) | WAIT HERE / FOLLOW ME | GETAWAY DRIVER |
-| Robbing a store | HOLD THE ROOM | GETAWAY DRIVER | WAIT HERE | DISTRACT LAW (if wanted) |
-| You're driving them | YOU DRIVE: pull over and they take the wheel | SPLIT UP | | |
-| They're driving you | PULL OVER | **SPLIT UP + TAKE**: you hop out, they keep the car and head home | | SPEED UP / SLOW DOWN |
+| Spot | What it is | When things change |
+|---|---|---|
+| Top | SWITCH | |
+| Top right | HANG OUT (she's not with you), WAIT HERE, FOLLOW ME | |
+| Right | PICK ME UP: she brings a car and drives you to your waypoint, or home | in a car together: YOU DRIVE / I'LL DRIVE |
+| Bottom right | GETAWAY: she waits outside, engine running | she's driving you: PULL OVER |
+| Bottom | GO SELL | robbery or hideout: GRAB LOOT. She's driving you: STEP ON IT |
+| Bottom left | HOLD FIRE / FIRE AT WILL | |
+| Left | GIVE BAG / TAKE BAG, on foot or in the car (GRAB BAG if there's one on the ground) | somebody to fight, or wanted: ATTACK |
+| Top left | SPLIT UP: she heads home | wanted: DISTRACT |
 
 - A calm ride (YOU DRIVE, not wanted) obeys traffic and stops at your waypoint. If cops show up it turns into a getaway.
 

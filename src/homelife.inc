@@ -1,7 +1,7 @@
 // Who's in, and what they're up to. Each of them picks something to do, walks over, does it for a while and wanders off to do something else.
 // Somebody's always leaving or just got in (crew.cpp knows where they are when they're not here).
 struct Doing { const char *clip; float sx, sz; float px, py, pz, h; float lo, hi; int prop; bool seat; };   // where she walks to, where she ends up (sat down, lying on the couch) and which way she faces
-static const Doing DO[NHA] = {
+static const Doing DO[NHOME] = {
     {"SitPhone", -3.80f, -2.42f, -3.80f, 0.80f, -3.20f, 0.05f, 14, 30, 1, true}, {"SitGame", -2.70f, -2.42f, -2.70f, 0.80f, -3.16f, 0.0f, 16, 34, 2, true}, {"Sleep", -2.70f, -2.42f, -2.55f, 0.72f, -3.22f, PI / 2, 60, 140, 0, false},
     {"Arcade", -3.66f, 2.12f, -3.70f, 0, 2.12f, -PI / 2, 12, 28, 0, false}, {"DanceA", -0.60f, 2.55f, -0.60f, 0, 2.55f, 0.15f, 9, 18, 0, false}, {"DanceB", 1.05f, 2.35f, 1.05f, 0, 2.35f, -0.1f, 9, 18, 0, false},
     {"Drink", 3.45f, 0.55f, 3.45f, 0, 0.55f, -0.9f, 10, 20, 3, false}, {"Pet", 1.93f, -2.62f, 1.93f, 0, -2.70f, PI, 9, 18, 0, false}, {"Write", -0.62f, -3.02f, -0.62f, 0, -3.10f, PI - 0.25f, 10, 20, 5, false},
@@ -11,7 +11,7 @@ enum { L_AWAY, L_WALK, L_SETTLE, L_DO, L_RISE, L_LEAVE, L_TALK };
 struct Life { int st = L_AWAY, act = HA_TEXT, last = -1, seat = 0; float t = 0, left = 0, k = 0, stuck = 0; std::vector<V3> path; bool told = false; const char *line = 0; float lineT = 9; };
 static Life life[econ::CREW]; static float lifeT = 0;
 static const float DOORX = 4.05f, DOORZ = 3.05f;
-static const char *LINES[econ::CREW][NHA][2] = {
+static const char *LINES[econ::CREW][NHOME][2] = {
    {{"I'm looking at apartments. Just looking.", "Nine unread texts. All Nyx."}, {"One more level, then rent.", "The tutorial killed me."}, {0, 0}, {"I put four dollars in this. In my own house.", "I know the pattern now."}, {"Don't look at me.", "Okay, look at me a little."}, {"This one's our song. I decided.", 0},
     {"It's mostly ice.", "We own one mug."}, {"Who's a good girl. It's you.", "She bit me. Lovingly."}, {"Step two is still question marks.", "I moved one sticky note. Big day."}, {"Breathe in. Breathe out. Rent's due.", 0}, {"Does this say 'I have a job'?", 0}, {"It's from Tuesday. It's fine.", "I left you the crusts."}, {"The landlord sent a thumbs up. What does it mean?", 0}},
    {{"im reading the comments. big mistake", "this raccoon has a JOB"}, {"HE WAS LAGGING", "dont talk im in the ZONE"}, {0, 0}, {"im literally the high score", "it ate my dollar so i ate its dollar"}, {"DANCE BREAK. mandatory", "u have to. its the law"}, {"this is my cardio", "the downstairs guy knocked. he's a fan"},
@@ -27,8 +27,8 @@ static bool freeSpot(int i, int a) {
 }
 static void choose(int i) {   // what'll she do next? Depends who she is and what time it is
     Life &l = life[i]; const float h = minutes / 60.f; const bool asleep = i == 0 ? h < 6 : i == 1 ? h > 2.5f && h < 10 : (h > 1.4f && h < 7) || (h > 10 && h < 12.5f); int best = HA_TEXT; float bs = -1;
-    static const float LIKES[econ::CREW][NHA] = {{1.0f, 0.5f, 0, 0.6f, 0.5f, 0.3f, 1.0f, 1.5f, 1.6f, 0.6f, 0.4f, 0.8f, 0.7f}, {1.0f, 1.7f, 0, 1.5f, 1.2f, 1.0f, 0.4f, 0.9f, 0.4f, 0.4f, 0.5f, 1.3f, 0.6f}, {0.8f, 0.3f, 0, 0.4f, 0.8f, 1.2f, 1.2f, 0.5f, 0.3f, 1.5f, 1.5f, 0.5f, 0.8f}};
-    for (int a = 0; a < NHA; a++) { if (a == l.last || !freeSpot(i, a)) continue; float s = a == HA_NAP ? asleep ? 9.f : 0.f : LIKES[i][a] * (0.25f + act::rnd()); if ((a == HA_DANCEA || a == HA_DANCEB) && h > 1 && h < 9) s *= 0.15f; if (a == HA_DRINK && h > 6 && h < 11) s *= 2; if (s > bs && s > 0) { bs = s; best = a; } }
+    static const float LIKES[econ::CREW][NHOME] = {{1.0f, 0.5f, 0, 0.6f, 0.5f, 0.3f, 1.0f, 1.5f, 1.6f, 0.6f, 0.4f, 0.8f, 0.7f}, {1.0f, 1.7f, 0, 1.5f, 1.2f, 1.0f, 0.4f, 0.9f, 0.4f, 0.4f, 0.5f, 1.3f, 0.6f}, {0.8f, 0.3f, 0, 0.4f, 0.8f, 1.2f, 1.2f, 0.5f, 0.3f, 1.5f, 1.5f, 0.5f, 0.8f}};
+    for (int a = 0; a < NHOME; a++) { if (a == l.last || !freeSpot(i, a)) continue; float s = a == HA_NAP ? asleep ? 9.f : 0.f : LIKES[i][a] * (0.25f + act::rnd()); if ((a == HA_DANCEA || a == HA_DANCEB) && h > 1 && h < 9) s *= 0.15f; if (a == HA_DRINK && h > 6 && h < 11) s *= 2; if (s > bs && s > 0) { bs = s; best = a; } }
     l.last = l.act = best; l.told = false; if (best <= HA_GAME) l.seat = couchTaken(i, best, best == HA_GAME ? 1 : 0) ? best == HA_GAME ? 0 : 1 : best == HA_GAME ? 1 : 0; l.left = DO[best].lo + act::rnd() * (DO[best].hi - DO[best].lo);
 }
 static V3 standAt(const Life &l) { const Doing &d = DO[l.act]; return {l.act <= HA_GAME ? l.seat ? -2.55f : -3.80f : d.sx, 0, d.sz}; }

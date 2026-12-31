@@ -466,3 +466,9 @@ Everything in the city that scored 8 or lower got another go.
 362. **They're not always in.** Each of them has her own day. They head out and come back while you're sat there, and if you go where the map says she is, she's there. Say hi and she'll come with you.
 363. Start a fight round the corner from one of them and she turns up in the middle of it.
 364. Switching to somebody who's out puts you where she is, not at home. Time passes indoors.
+
+365. **Crew wheel:** ATTACK and SPLIT UP have swapped places. ATTACK's on the left now, and with nobody to fight that spot is GIVE BAG or TAKE BAG. It works in the car as well as on foot.
+366. The buttons along the bottom of the crew wheel say what they do: TELL NYX, TELL BOTH, PLAY AS NYX. SLOW DOWN has its own icon.
+367. **Cable cars, rebuilt at the right size.** The old ones were shorter than the people riding them. Now there's headroom, benches back to back, brass poles, and a board down each side to stand on.
+368. You hang off it properly: hand round the pole, leaning out. The girls hop on with you, one up front and one on the other side, and hop off when you do. Kirby runs alongside.
+369. The film camera has its own set of shots for the cable car, keeps to the side you're on, and doesn't show the see-through outline any more. There are other passengers, and they change at every stop.

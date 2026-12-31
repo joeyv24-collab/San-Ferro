@@ -126,6 +126,7 @@ static void icon(int k, float x, float y, float s, RGB c, RGB bg, uint8_t a) {
     case IC_CALL: B(-8, -16, 16, 32, c); B(-5, -12, 10, 19, bg); O(0, 11, 2.4f, bg); break;
     case IC_WHEEL: O(0, 0, 16, c); O(0, 0, 11, bg); B(-12, -2.5f, 24, 5, c); B(-2.5f, 0, 5, 12, c); O(0, 0, 4.5f, c); break;
     case IC_CAR: B(-17, -2, 34, 10, c); hud::quad2D(x - 8 * s, y - 11 * s, x + 7 * s, y - 11 * s, x + 12 * s, y - 2 * s, x - 12 * s, y - 2 * s, c, a); O(-9, 8, 5, c); O(9, 8, 5, c); O(-9, 8, 2.2f, bg); O(9, 8, 2.2f, bg); break;
+    case IC_SLOW: T(-9, -13, 11, 0, -9, 13, c); break;
     case IC_FAST: T(-15, -11, 0, 0, -15, 11, c); T(1, -11, 16, 0, 1, 11, c); break;
     case IC_LOOT: O(0, 5, 12, c); T(-7, -14, 7, -14, 0, -2, c); B(-1.5f, -1, 3, 13, bg); B(-5, 0, 10, 3, bg); B(-5, 8, 10, 3, bg); break;
     case IC_HOLD: hud::quad2D(x - 13 * s, y - 14 * s, x + 13 * s, y - 14 * s, x + 13 * s, y + 2 * s, x - 13 * s, y + 2 * s, c, a); T(-13, 2, 13, 2, 0, 17, c); L(-8, -8, 7, 7, 4, bg); break;
@@ -262,7 +263,7 @@ void draw(float dt) {
     }
     {   // the buttons along the bottom: what each would do with the slice you're on
         struct { int g; const char *t; bool on; } K[4]; int n = 0; static char sw[24]; const bool one = f < econ::CREW;
-        K[n++] = {hud::BG_CROSS, one ? "HER" : "GO", sel >= 0 && S[sel].ok}; if (one && partners() > 1) K[n++] = {hud::BG_SQ, "BOTH", sel >= 0 && both(sel)}; if (one) { snprintf(sw, sizeof sw, "PLAY AS %s", name(f)); K[n++] = {hud::BG_TRI, sw, S[0].ok}; } K[n++] = {hud::BG_CIRC, "CLOSE", true};
+        char tell[24]; snprintf(tell, sizeof tell, one ? sel == 0 ? "SWITCH" : "TELL %s" : "TELL BOTH", one ? name(f) : ""); K[n++] = {hud::BG_CROSS, tell, sel >= 0 && S[sel].ok}; if (one && partners() > 1) K[n++] = {hud::BG_SQ, "TELL BOTH", sel >= 0 && both(sel)}; if (one) { snprintf(sw, sizeof sw, "PLAY AS %s", name(f)); K[n++] = {hud::BG_TRI, sw, S[0].ok}; } K[n++] = {hud::BG_CIRC, "CLOSE", true};
         float w = -30; for (int i = 0; i < n; i++) w += 30 + textWidth(K[i].t, 1.7f) + 32; float x = cx - w / 2, y = 531;
         for (int i = 0; i < n; i++) { const uint8_t a = K[i].on ? A : (uint8_t)(A * 0.4f); hud::buttonGlyph(x, y, K[i].g, 2.4f, a); text2D(x + 28, y - 6, K[i].t, 1.7f, rgb(255, 255, 255), a); x += 30 + textWidth(K[i].t, 1.7f) + 32; }
     }

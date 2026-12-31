@@ -20,7 +20,7 @@ static constexpr CarType BASE[NCARTYPES] = {
     {"Bison",   5.4f, 2.05f,1.85f, 37, 10, 8.0f, 2.0f, 1.4f},
     {"Squalo",  6.2f, 2.3f, 1.30f, 34, 9,  2.2f, 1.5f, 1.3f},   // speedboat: low grip = it slides on the water
     {"Wavebug", 2.8f, 1.1f, 1.10f, 30, 13, 2.8f, 2.6f, 0.5f},   // jet ski
-    {"Cable Car",8.6f,2.6f, 3.20f, 9,  2,  9.0f, 0.0f, 6.0f},  // runs on its rails (cable.cpp), never driven
+    {"Cable Car",11.6f,3.2f, 4.85f, 9,  2,  9.0f, 0.0f, 6.0f},  // runs on its rails (cable.cpp), never driven. Tall enough to stand up in: the people are nearly twice life size
     {"Thunderguts", 4.9f, 1.95f, 1.36f, 48, 15.5f, 8.2f, 2.1f, 1.15f},
     {"El Suave", 5.5f, 2.0f, 1.32f, 36, 9.5f, 8.4f, 1.9f, 1.25f},
     {"Crouton", 2.75f, 1.5f, 1.50f, 29, 11, 9.6f, 3.0f, 0.6f},
@@ -311,25 +311,23 @@ static void build_(MeshBuilder &m, int type, RGB body) {
         m.box(-W * 0.9f, 0.95f, L * 0.12f, W * 0.9f, 1.02f, L * 0.2f, rgb(30, 30, 34));      // handlebars
         return;
     }
-    if (type == CAR_TRAM) {                                        // San Ferro cable car: maroon + cream, open ends
-        RGB maroon = rgb(150, 30, 40), cream = rgb(240, 226, 186), wood = rgb(120, 80, 45), gold = rgb(230, 190, 70);
-        float c0 = -L * 0.45f, c1 = L * 0.45f;
-        m.box(-W, 0.45f, -L, W, 0.6f, L, wood);                                             // floor
-        m.box(-W, 0.6f, c0, W, 1.4f, c1, maroon);                                           // closed middle: maroon below
-        m.box(-W, 1.4f, c0, W, 1.55f, c1, gold);
-        m.box(-W + 0.05f, 1.55f, c0, W - 0.05f, 2.6f, c1, glass);                          // windows
-        for (float z = c0; z <= c1 + 0.01f; z += (c1 - c0) / 5) m.box(-W, 1.55f, z - 0.07f, W, 2.6f, z + 0.07f, cream);
-        m.box(-W, 2.6f, c0, W, 2.8f, c1, cream);
-        for (int e = -1; e <= 1; e += 2) {                                                  // open ends: benches + poles
-            float z0 = e < 0 ? -L : c1, z1 = e < 0 ? c0 : L;
-            m.box(-W, 0.6f, z0, -W + 0.45f, 1.05f, z1, wood); m.box(W - 0.45f, 0.6f, z0, W, 1.05f, z1, wood);
-            for (int s = -1; s <= 1; s += 2) m.box(s * (W - 0.1f) - 0.04f, 0.6f, e < 0 ? -L + 0.05f : L - 0.13f, s * (W - 0.1f) + 0.04f, 2.8f, e < 0 ? -L + 0.13f : L - 0.05f, gold);
-            m.box(-W, 0.45f, e < 0 ? -L - 0.25f : L, W, 0.55f, e < 0 ? -L : L + 0.25f, trim);   // running boards
+    if (type == CAR_TRAM) {                                        // San Ferro cable car: a closed middle, open ends with benches back to back, poles, and a board down each side to hang off
+        const RGB maroon = rgb(150, 30, 40), deep = rgb(112, 20, 32), cream = rgb(240, 226, 186), wood = rgb(140, 94, 52), plank = rgb(104, 68, 38), gold = rgb(230, 190, 70); const float c1 = L * 0.28f, F = 0.62f, U = 4.22f;   // F the floor, U under the roof
+        m.box(-W + 0.12f, 0.24f, -L + 0.1f, W - 0.12f, 0.5f, L - 0.1f, trim); m.box(-W, 0.5f, -L, W, F, L, plank);
+        m.box(-W, F, -c1, W, 1.86f, c1, maroon); m.box(-W - 0.02f, 1.86f, -c1 - 0.02f, W + 0.02f, 1.98f, c1 + 0.02f, gold); m.box(-W - 0.015f, 0.80f, -c1 + 0.16f, W + 0.015f, 1.68f, c1 - 0.16f, deep); m.box(-W - 0.02f, 1.14f, -0.5f, W + 0.02f, 1.36f, 0.5f, gold);
+        m.box(-W + 0.06f, 1.98f, -c1 + 0.05f, W - 0.06f, 3.56f, c1 - 0.05f, glass); for (int k = 0; k <= 4; k++) { const float z = -c1 + 2 * c1 * k / 4; m.box(-W, 1.98f, z - 0.08f, W, 3.56f, z + 0.08f, cream); } m.box(-W, 3.56f, -c1, W, U, c1, cream);
+        for (int e = -1; e <= 1; e += 2) {
+            auto span = [&](float x0, float y0, float a, float x1, float y1, float b, RGB c) { m.box(x0, y0, std::min(a * e, b * e), x1, y1, std::max(a * e, b * e), c); };   // a and b out from the middle
+            span(-0.62f, F, c1 + 0.95f, 0.62f, 1.28f, L - 0.5f, wood); span(-0.70f, 1.28f, c1 + 0.95f, 0.70f, 1.38f, L - 0.5f, shade(wood, 1.2f)); span(-0.06f, 1.38f, c1 + 0.95f, 0.06f, 2.35f, L - 0.5f, wood);   // two benches, back to back
+            span(-W + 0.14f, F, L - 0.12f, W - 0.14f, 1.72f, L, maroon); span(-W + 0.10f, 1.72f, L - 0.14f, W - 0.10f, 1.84f, L + 0.02f, gold); span(-0.26f, 1.02f, L, 0.26f, 1.50f, L + 0.10f, gold); span(-0.18f, 1.10f, L + 0.10f, 0.18f, 1.42f, L + 0.13f, e > 0 ? rgb(255, 250, 220) : rgb(200, 20, 20));   // the dash and its lamp
+            for (int s = -1; s <= 1; s += 2) { const float x = s * (W - 0.07f); for (float z : {c1 + 0.55f, (c1 + L) / 2 + 0.25f, L - 0.12f}) m.box(x - 0.045f, F, z * e - 0.045f, x + 0.045f, U, z * e + 0.045f, gold); span(x - 0.03f, 3.62f, c1, x + 0.03f, 3.68f, L - 0.1f, gold);   // poles, and a rail for the short ones
+                m.box(std::min(s * W, s * (W + 0.5f)), 0.36f, std::min(c1 * e, L * e), std::max(s * W, s * (W + 0.5f)), 0.46f, std::max(c1 * e, L * e), plank); m.box(std::min(s * (W + 0.44f), s * (W + 0.5f)), 0.36f, std::min(c1 * e, L * e), std::max(s * (W + 0.44f), s * (W + 0.5f)), 0.48f, std::max(c1 * e, L * e), gold); }   // the running board
+            span(-0.95f, 4.30f, L + 0.12f, 0.95f, 4.72f, L + 0.19f, deep); span(-0.82f, 4.40f, L + 0.19f, 0.82f, 4.62f, L + 0.21f, cream);   // where it's going
         }
-        m.box(-W - 0.1f, 2.8f, -L - 0.1f, W + 0.1f, 3.0f, L + 0.1f, cream);                    // roof
-        m.box(-W * 0.5f, 3.0f, -L * 0.6f, W * 0.5f, 3.2f, L * 0.6f, maroon);                   // clerestory
-        m.box(-0.6f, 2.9f, L + 0.05f, 0.6f, 3.15f, L + 0.12f, gold); m.box(-0.6f, 2.9f, -L - 0.12f, 0.6f, 3.15f, -L - 0.05f, gold);   // route boards
-        for (int sz = -1; sz <= 1; sz += 2) for (int sx = -1; sx <= 1; sx += 2) m.box(sx * 0.75f - 0.12f, 0, sz * L * 0.6f - 0.35f, sx * 0.75f + 0.12f, 0.5f, sz * L * 0.6f + 0.35f, tyre);
+        m.box(-W - 0.12f, U, -L - 0.12f, W + 0.12f, U + 0.16f, L + 0.12f, cream); m.box(-W * 0.86f, U + 0.16f, -L, W * 0.86f, U + 0.26f, L, shade(cream, 0.95f));
+        m.box(-W * 0.46f, U + 0.26f, -L * 0.72f, W * 0.46f, U + 0.52f, L * 0.72f, maroon); for (int k = 0; k < 8; k++) { const float z = L * 0.72f * (-0.86f + k * 0.245f); m.box(-W * 0.46f - 0.015f, U + 0.32f, z - 0.32f, W * 0.46f + 0.015f, U + 0.46f, z + 0.32f, glass); } m.box(-W * 0.52f, U + 0.52f, -L * 0.75f, W * 0.52f, U + 0.60f, L * 0.75f, cream);
+        m.box(-0.14f, U + 0.26f, L * 0.80f, 0.14f, U + 0.50f, L * 0.80f + 0.28f, gold);   // the bell
+        for (int sz = -1; sz <= 1; sz += 2) for (int sx = -1; sx <= 1; sx += 2) for (float o : {-0.5f, 0.5f}) m.box(sx * 0.95f - 0.1f, 0, sz * L * 0.58f + o - 0.32f, sx * 0.95f + 0.1f, 0.5f, sz * L * 0.58f + o + 0.32f, tyre);
         return;
     }
     if (type == CAR_ENGINE) {

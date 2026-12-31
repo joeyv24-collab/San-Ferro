@@ -5,6 +5,8 @@
 #include "mapicons.h"
 #include "citymap.h"
 #include "audio.h"
+#include "home.h"
+#include "cast.h"
 #include <stdlib.h>
 #include <algorithm>
 
@@ -14,8 +16,8 @@ struct Route { std::vector<V3> pts; std::vector<float> acc; float len; std::vect
 struct Tram { int route; float s, dwell; uint32_t id; int nextStop; float blockT = 0; };
 static std::vector<Route> routes;
 static std::vector<Tram> trams;
-static int ridingIdx = -1; static float rideSide = 1; static float unseenT = 0, distractCool = 0;
-static const float SPEED = 8.5f, DWELL = 5.f;
+static float movedX = 0, movedZ = 0; static int ridingIdx = -1; static float rideSide = 1; static float unseenT = 0, distractCool = 0;
+static const float SPEED = 8.5f, DWELL = 5.f, SITY = 0.62f;
 
 static bool roadLine(float x0, float z0, float x1, float z1) {
     int n = (int)(dist(x0, z0, x1, z1) / 6);
@@ -96,7 +98,7 @@ void update(float dt) {
         for (auto &o : cars) {
             if (&o == c || o.type == CAR_TRAM || o.air) continue;
             float dx = o.x - c->x, dz = o.z - c->z, a = dx * fx + dz * fz, sd = dx * fz - dz * fx;
-            if (a > 4 && a < 10 && fabsf(sd) < 2.2f) {
+            if (a > 4 && a < CAR_TYPES[CAR_TRAM].len / 2 + 5 && fabsf(sd) < 2.5f) {
                 blocked = true;
                 if (t.blockT > 2.5f) {   // lost patience: the cable doesn't stop - shove it off the rails
                     float push = sd >= 0 ? 1.f : -1.f;
@@ -112,20 +114,28 @@ void update(float dt) {
         float x, z, h; pointAt(r, t.s, x, z, h);
         c->vx = (x - c->x) / std::max(dt, 1e-4f); c->vz = (z - c->z) / std::max(dt, 1e-4f);
         if (dt > 0 && (c->vx * c->vx + c->vz * c->vz) > 40 * 40) { c->vx = c->vz = 0; }
+        if (ridingIdx >= 0 && &t == &trams[ridingIdx]) { movedX = x - c->x; movedZ = z - c->z; }
         c->x = x; c->z = z;
         c->h = wrapAngle(c->h + wrapAngle(h - c->h) * clampf(6 * dt, 0, 1));
-        float yf = world::height(x + sinf(c->h) * 3, z + cosf(c->h) * 3), yb = world::height(x - sinf(c->h) * 3, z - cosf(c->h) * 3);
-        c->y = (yf + yb) / 2; c->pitch = -atanf((yf - yb) / 6); c->roll = 0;
+        float yf = world::height(x + sinf(c->h) * 4, z + cosf(c->h) * 4), yb = world::height(x - sinf(c->h) * 4, z - cosf(c->h) * 4);
+        c->y = (yf + yb) / 2; c->pitch = -atanf((yf - yb) / 8); c->roll = 0;
         c->health = 1000; c->wrecked = false; c->burnT = 0; c->hasDriver = true; c->ai = AI_CABLE; c->lights = minutes < 7 * 60 || minutes > 19 * 60;
     }
 }
-bool riding() { return ridingIdx >= 0; }
+bool riding() { return ridingIdx >= 0; } float boardSide() { return rideSide; }
+// Where everybody hangs on: you on the board you boarded from, at the back; the first of the girls up front on the same side, the next across from you.
+bool spot(int n, float &x, float &y, float &z, float &h, float &side) {
+    if (ridingIdx < 0) return false; Car *c = carById(trams[ridingIdx].id); if (!c) return false; const float L = CAR_TYPES[CAR_TRAM].len / 2, W = CAR_TYPES[CAR_TRAM].wid / 2; side = n == 2 ? -rideSide : rideSide; const float pole = (L * 0.28f + L) / 2 + 0.25f, lz = n == 1 ? pole - 0.42f : -pole - 0.42f, lx = side * (W + 0.27f);   // stood behind the pole, holding it
+    const float rx = cosf(c->h), rz = -sinf(c->h), fx = sinf(c->h), fz = cosf(c->h); x = c->x + rx * lx + fx * lz; z = c->z + rz * lx + fz * lz; y = c->y + 0.47f - sinf(c->pitch) * lz; h = wrapAngle(c->h + side * 0.42f); return true;
+}
+void moved(float &dx, float &dz) { dx = movedX; dz = movedZ; }
+bool alongside(float x, float z, float r) { if (ridingIdx < 0) return false; Car *c = carById(trams[ridingIdx].id); if (!c) return false; const float fx = sinf(c->h), fz = cosf(c->h), dx = x - c->x, dz = z - c->z, half = CAR_TYPES[CAR_TRAM].len / 2, a = clampf(dx * fx + dz * fz, -half, half); return dist(x, z, c->x + fx * a, c->z + fz * a) < CAR_TYPES[CAR_TRAM].wid / 2 + r; }
 static int nearTram(float r) {
     for (size_t i = 0; i < trams.size(); i++) {
         Car *c = carById(trams[i].id); if (!c || sqrtf(c->vx * c->vx + c->vz * c->vz) > 9.5f) continue;
-        // distance to the car's long axis, not its centre: it's 8.6 m long
+        // distance to the car's long axis, not its centre: it's a long one
         float fx = sinf(c->h), fz = cosf(c->h), dx = P.x - c->x, dz = P.z - c->z;
-        float a = clampf(dx * fx + dz * fz, -4.3f, 4.3f);
+        const float half = CAR_TYPES[CAR_TRAM].len / 2, a = clampf(dx * fx + dz * fz, -half, half);
         if (dist(P.x, P.z, c->x + fx * a, c->z + fz * a) < r) return (int)i;
     }
     return -1;
@@ -145,22 +155,19 @@ bool tryBoard() {
 void ride(const Input &in, float dt) {
     Tram &t = trams[ridingIdx];
     Car *c = carById(t.id);
-    if (!c) { ridingIdx = -1; return; }
-    // stand on the back platform, hanging off the pole
-    float lx = rideSide * (CAR_TYPES[CAR_TRAM].wid / 2 + 0.45f), lz = -CAR_TYPES[CAR_TRAM].len / 2 + 1.0f;   // on the running board, outside the roofline
-    float rx = cosf(c->h), rz = -sinf(c->h), fx = sinf(c->h), fz = cosf(c->h);
-    P.x = c->x + rx * lx + fx * lz; P.z = c->z + rz * lx + fz * lz; P.y = c->y + 0.5f;
-    float aim = sqrtf(in.rx * in.rx + in.ry * in.ry);
+    if (!c) { ridingIdx = -1; P.pose = -1; P.y = world::height(P.x, P.z); return; }
+    float hx, sd; spot(0, P.x, P.y, P.z, hx, sd); const float rx = cosf(c->h), rz = -sinf(c->h); static float rideT = 0; rideT += dt;
+    float aim = cine::on() ? 0 : sqrtf(in.rx * in.rx + in.ry * in.ry);
     float cy = cameraYaw(), cfx = sinf(cy), cfz = cosf(cy), crx = -cosf(cy), crz = sinf(cy);
     if (aim > 0.5f) {   // shoot from the platform
         float ah = atan2f(crx * in.rx - cfx * in.ry, crz * in.rx - cfz * in.ry);
-        P.h = ah; P.aimT = 0.3f;
+        P.h = ah; P.aimT = 0.3f; P.pose = -1;
         int w = weapons::inv.cur;
         if (weapons::trigger((in.held & B_R) != 0)) {
             weapons::fire(w, P.x, P.z, P.y + 2.0f, ah, weapons::BY_PLAYER, c->id, 0.05f);
             weapons::spent();
         }
-    } else P.h = wrapAngle(c->h + PI / 2 * rideSide);
+    } else { P.h = hx; P.pose = P.aimT > 0 ? -1 : homeClip(rideSide > 0 ? HA_RIDE : HA_RIDER); P.poseT = rideT; }
     P.speed = 0; P.walkW = 0; P.idleT += dt; P.vx = c->vx; P.vz = c->vz;
     if (P.health > 0 && P.health < jobs::maxHealth()) P.health = std::min(jobs::maxHealth(), P.health + 3 * dt);
     // heat: no cop eyes on you for a while and the trail goes cold
@@ -170,9 +177,9 @@ void ride(const Input &in, float dt) {
     }
     if ((in.pressed & B_TRIANGLE) || P.downT > 0) {   // hop off to the kerb side
         float sp = sqrtf(c->vx * c->vx + c->vz * c->vz);
-        ridingIdx = -1;
-        P.x = c->x + rx * 2.6f * rideSide; P.z = c->z + rz * 2.6f * rideSide; P.y = world::height(P.x, P.z);
-        float px, pz; if (world::collide(P.x, P.z, 0.45f, 0.6f, P.y, px, pz)) { P.x = c->x - rx * 2.6f * rideSide; P.z = c->z - rz * 2.6f * rideSide; P.y = world::height(P.x, P.z); }
+        ridingIdx = -1; P.pose = -1; const float off = CAR_TYPES[CAR_TRAM].wid / 2 + 1.3f, bx = P.x, bz = P.z;
+        P.x = bx + rx * 1.0f * rideSide; P.z = bz + rz * 1.0f * rideSide; P.y = world::height(P.x, P.z);
+        float px, pz; if (world::collide(P.x, P.z, 0.45f, 0.6f, P.y, px, pz)) { P.x = c->x - rx * off * rideSide; P.z = c->z - rz * off * rideSide; P.y = world::height(P.x, P.z); }
         if (sp > 6) { P.vx = c->vx * 0.5f; P.vz = c->vz * 0.5f; P.downT = 0.6f; }   // jumped off a moving car: stumble
     }
 }
@@ -181,8 +188,14 @@ const char *prompt() {
     if (P.car < 0 && nearTram(4.f) >= 0) return "TRIANGLE: HOP ON THE CABLE CAR";
     return 0;
 }
+// The other passengers. The roof hides them from up on the rooftops, so they only turn up for the film camera. Different ones after every stop
+static void passengers() {
+    if (ridingIdx < 0 || !cine::on()) return; const Tram &t = trams[ridingIdx]; Car *c = carById(t.id); if (!c) return; const float L = CAR_TYPES[CAR_TRAM].len / 2, c1 = L * 0.28f, rx = cosf(c->h), rz = -sinf(c->h), fx = sinf(c->h), fz = cosf(c->h);
+    struct Seat { float x, z, turn; int act; bool stays; }; const Seat S[] = {{0, c1 + 0.42f, 0, cast::C_PUSH, true}, {0.42f, c1 + 1.75f, 1, cast::C_SIT, false}, {-0.42f, c1 + 2.35f, -1, cast::C_SIT, false}, {-0.42f, -c1 - 1.65f, -1, cast::C_SIT, false}, {0.42f, -c1 - 2.45f, 1, cast::C_SIT, false}};
+    for (int i = 0; i < 5; i++) { const Seat &q = S[i]; const uint32_t who = q.stays ? 0x6121Bu : (uint32_t)(t.nextStop * 0x9E37u + ridingIdx * 0x51F1u + i * 0x2C1Bu + 0x3D00u); if (!q.stays && (who >> 3) % 5 == 0) continue; const float x = c->x + rx * q.x + fx * q.z, z = c->z + rz * q.x + fz * q.z, y = c->y - sinf(c->pitch) * q.z + (q.stays ? 0.62f : SITY); peds::drawFixture(x, z, wrapAngle(c->h + q.turn * PI / 2), who, 0, false, cast::CIV, q.act, y); }
+}
 void drawWorld(float t) {
-    (void)t;
+    (void)t; passengers();
     for (auto &r : routes) {
         if (!r.built) {   // rails: two steel strips with the cable slot between, laid once
             MeshBuilder m;
@@ -199,8 +212,8 @@ void drawWorld(float t) {
                         m.quad({x0 + px * (off - w), y0, z0 + pz * (off - w)}, {x0 + px * (off + w), y0, z0 + pz * (off + w)},
                                {x1 + px * (off + w), y1, z1 + pz * (off + w)}, {x1 + px * (off - w), y1, z1 + pz * (off - w)}, c);
                     };
-                    strip(-0.75f, 0.09f, rgb(150, 150, 160)); strip(0.75f, 0.09f, rgb(150, 150, 160)); strip(0, 0.05f, rgb(30, 30, 34));
-                    strip(-1.3f, 0.04f, rgb(110, 100, 90)); strip(1.3f, 0.04f, rgb(110, 100, 90));
+                    strip(-0.95f, 0.09f, rgb(150, 150, 160)); strip(0.95f, 0.09f, rgb(150, 150, 160)); strip(0, 0.05f, rgb(30, 30, 34));
+                    strip(-1.6f, 0.04f, rgb(110, 100, 90)); strip(1.6f, 0.04f, rgb(110, 100, 90));
                 }
             }
             // stop signs: maroon pole + plaque on the kerb side

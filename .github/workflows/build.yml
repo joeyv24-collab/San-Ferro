@@ -95,9 +95,11 @@ jobs:
           printf '0 time 17.5\n1 tut\n2 nokirby\n2 nocops\n4 goto girl 1\n150 stick 1 0\n168 stick 0 0\n200 hold triangle\n202 release triangle\n280 crewstat\n281 quit\n' > sayhi.txt
           SF_LOG=1 SF_SAVE=sayhi.sav SF_SCRIPT=sayhi.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee sayhi.log
           grep -q "NYX: BUMPED INTO YOU" sayhi.log && grep -q "MATE 1 in 1 mode 0" sayhi.log
-          printf '0 time 13\n18 order 1 1\n600 goto spray\n640 goods 0 3\n1100 order 1 7\n1130 quit\n' > hand.txt
+          printf '0 time 13\n18 order 1 1\n600 goto spray\n640 goods 0 3\n1099 wheelstat\n1100 order 1 6\n1125 wheelstat\n1130 quit\n' > hand.txt
           SF_LOG=1 SF_SCRIPT=hand.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee hand.log
           grep -q "NYX: GOT YOUR BAG" hand.log
+          # the left of the wheel is bags till there's a fight, and SPLIT UP's up at the top left
+          grep "^WHEEL 1" hand.log | sed -n 1p | grep -q "GIVE BAG | SPLIT UP$" && grep "^WHEEL 1" hand.log | sed -n 2p | grep -q "| TAKE BAG | SPLIT UP$" && grep "^WHEEL 3" hand.log | sed -n 1p | grep -q "BAGS | SPLIT UP$"
           # both wheels by button: time stands still while they're open. Weapons page: one right of the pistol = SMG. Crew: top-right = come here
           printf '0 time 13\n3 goto spray\n5 give 2\n6 give 1\n7 hold square\n17 release square\n19 stick 1 0\n20 stick 0 0\n21 stick 1 0\n22 stick 0 0\n24 hold cross\n25 release cross\n30 hold right\n32 release right\n34 stick 0.7 -0.7\n40 hold cross\n41 stick 0 0\n42 release cross\n50 baginfo\n60 hold circle\n62 release circle\n90 pos  \n91 quit\n' > wheel.txt
           SF_LOG=1 SF_SAVE=wheel.sav SF_SCRIPT=wheel.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee wheel.log
@@ -144,6 +146,10 @@ jobs:
           printf '0 time 13\n3 goto tram\n6 hold triangle\n7 release triangle\n100 quit\n' > tram.txt
           SF_LOG=1 SF_SCRIPT=tram.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee tram.log
           grep -q "ALL ABOARD" tram.log
+          # the girls hop on with you, hang on, and get off when you do
+          printf '0 time 13\n1 tut\n2 nokirby\n2 nocops\n4 goto tram\n6 crewhere\n14 hold triangle\n16 release triangle\n300 crewstat\n400 hold triangle\n402 release triangle\n500 crewstat\n501 quit\n' > tramc.txt
+          SF_LOG=1 SF_SAVE=tramc.sav SF_SCRIPT=tramc.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee tramc.log
+          grep "^MATE" tramc.log | awk '{ for (i=1;i<=NF;i++) if ($i=="d") { if ($(i+1) > 10) bad=1; n++ } } END { exit !(n == 4 && !bad) }'
           printf '0 time 13\n3 goto spray\n5 car 2\n7 enter\n10 goto ramp 1\n11 hold r\n100 goto race 0\n110 race 0\n200 racecp\n202 racecp\n204 racecp\n206 racecp\n208 racecp\n210 racecp\n212 racecp\n214 racecp\n216 racecp\n218 racecp\n240 quit\n' > race.txt
           SF_LOG=1 SF_SCRIPT=race.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee race.log
           grep -q "UNIQUE STUNT" race.log && grep -q "PLACE" race.log

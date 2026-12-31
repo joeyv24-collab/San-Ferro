@@ -75,7 +75,7 @@ void onCarjack(Car &c);                       // you took one of their vehicles
 bool debug(const char *s); void stats(char out[][48], int &n);
 }
 namespace cable {
-void init(); void update(float dt); bool riding(); void ride(const Input &in, float dt); bool tryBoard(); const char *prompt();
+void init(); void update(float dt); bool riding(); void ride(const Input &in, float dt); bool tryBoard(); const char *prompt(); bool spot(int n, float &x, float &y, float &z, float &h, float &side); float boardSide(); bool alongside(float x, float z, float r); void moved(float &dx, float &dz);   // where the nth person hangs on; near enough to jump for it; how far it went this frame
 void drawWorld(float t); void blips(BlipFn f); bool debug(const char *s);
 }
 namespace controls { bool menu(const Input &in); void leave(); bool debug(const char *s); void drawPage(); void save(ByteW &w); void load(ByteR &r); }

@@ -113,7 +113,7 @@ struct Blow { float reach, arc, dmg, fling, up, side; bool sharp, heavy; int id;
 struct Hurt { int n = 0, dead = 0, floored = 0, blocked = 0; }; Hurt hack(float x, float z, float h, const Blow &b); bool blocks(const Ped &p, float dx, float dz); void burn(float x, float z, float r, float secs, int by);
 void clearCops();
 void build();   // poses the crowd; draw() puts it on the screen
-void drawFixture(float x, float z, float h, uint32_t look, float lie = 0, bool handsUp = false, int kind = 0, int act = -1);
+void drawFixture(float x, float z, float h, uint32_t look, float lie = 0, bool handsUp = false, int kind = 0, int act = -1, float y = -999);
 void hose(float x, float z, float h, float range);   // fire-engine water knocks people over
 bool nearestCop(float x, float z, float r, float &cx, float &cz);
 Ped &spawnThief(float x, float z);
@@ -503,7 +503,7 @@ namespace crew {
 extern bool stripUp;                    // the crew strip is on screen (prompts sit above it)
 void init();
 bool update(float dt, const Input &in, bool squareFree);   // true if it used this frame's square/triangle
-enum { IC_NONE, IC_SWITCH, IC_FOLLOW, IC_WAIT, IC_CALL, IC_WHEEL, IC_CAR, IC_FAST, IC_LOOT, IC_HOLD, IC_SPLIT, IC_ATTACK, IC_BAG, IC_FIST, IC_PISTOL, IC_SMG, IC_SHOTGUN, IC_MASK, IC_HAT, IC_W0 = 40 };   // IC_W0 + weapons::W_*: every weapon
+enum { IC_NONE, IC_SWITCH, IC_FOLLOW, IC_WAIT, IC_CALL, IC_WHEEL, IC_CAR, IC_FAST, IC_LOOT, IC_HOLD, IC_SPLIT, IC_ATTACK, IC_BAG, IC_FIST, IC_PISTOL, IC_SMG, IC_SHOTGUN, IC_MASK, IC_HAT, IC_SLOW, IC_W0 = 40 };   // IC_W0 + weapons::W_*: every weapon
 struct WheelSlot { const char *name, *text; int op, icon; bool ok; };
 void wheelSlots(int f, WheelSlot *out8);     // the crew wheel's orders for partner f (econ::CREW = both)
 bool wheelPick(int f, int slot);

@@ -520,6 +520,10 @@ def clip_list():
     C['FloorEat'] = dict(keys=((0, flr), (0.5, up(flr, wR=(-0.22, 0.02, 0.36), eR=(0.8, -0.5, 0.1), hd=(0, 2, 0))), (0.9, up(flr, wR=(-0.22, 0.03, 0.34), eR=(0.8, -0.5, 0.1), hd=(0, 8, 0), ch=(0, 22, 0))), (1.4, up(flr, wR=(-0.04, -0.36, 0.46), hd=(0, 6, 0))), (2.0, up(flr, hd=(14, 6, 4))), (2.7, up(flr, hd=(-12, 4, -4), wR=(0.04, -0.40, 0.44))), (3.6, flr)), loop=True, fps=12)
     tx = up(RELAX, pel=(0, 0, 6), ch=(0, 8, -6), hd=(4, 24, 0), fL=(0.02, 0, 0.12, 0, 10), fR=(0.02, 0, -0.02, 0, 12), wR=(-0.04, -0.30, 0.50), eR=(0.6, -0.8, 0), hL=(0.02, -0.46, 0.26), eL=(0.8, -0.5, -0.2))
     C['Text'] = dict(keys=((0, tx), (0.8, up(tx, wR=(-0.05, -0.28, 0.50))), (1.8, up(tx, pel=(0, 0, -5), ch=(0, 8, 5), hd=(-2, 22, 0))), (2.6, up(tx, pel=(0, 0, -5), ch=(0, 4, 5), hd=(-24, -2, 0), wR=(0.02, -0.38, 0.48))), (3.4, up(tx, pel=(0, 0, -5), ch=(0, 8, 5), hd=(0, 24, 0))), (4.4, tx)), loop=True, fps=12)
+    # hanging off a cable car: right hand round a pole in front of her, leaning out, the other one enjoying itself
+    rd = dict(root=(0.10, -0.05, 0), pel=(6, 2, -9), ch=(8, 0, -5), hd=(6, -6, 4), fL=(0.02, 0, -0.10, 0, 20), fR=(0.02, 0, 0.12, 0, 0), wR=(0.34, 0.16, 0.52), eR=(0.4, -0.9, -0.2), hL=(0.46, -0.24, 0.02), eL=(0.6, -0.4, -0.7))
+    C['Ride'] = dict(keys=((0, rd), (0.9, up(rd, root=(0.13, -0.06, 0), pel=(8, 2, -12), hL=(0.52, -0.10, -0.04), hd=(12, -8, 5))), (1.8, up(rd, hL=(0.50, -0.02, 0.06), hd=(20, -6, 3))), (2.6, up(rd, root=(0.08, -0.05, 0), pel=(4, 2, -7), hL=(0.44, -0.30, 0.04), hd=(-4, -4, 4))), (3.6, rd)), loop=True, fps=14)
+    C['RideR'] = dict(keys=tuple((t, mirror(k)) for t, k in C['Ride']['keys']), loop=True, fps=14)
     for n in ('CarIn', 'CarOut', 'CarJack'): C[n + 'R'] = one(*[(t, mirror(k)) for t, k in C[n]['keys']])
     return C
 

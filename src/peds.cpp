@@ -903,9 +903,9 @@ static void person(Ped &p, bool detail, float ink) {
     add(w, a, &p.memo, detail, ink); if (p.hands) props(p, ink); if (p.foe && !(p.foe != 2 && down)) kit(p, a.full, ink);
 }
 struct FixShadow { float x, z, h; bool lie; }; static FixShadow s_fix[40]; static int s_nfix = 0;   // whoever was drawn last frame gets a shadow this frame, like the rest of the street
-void drawFixture(float x, float z, float h, uint32_t look, float lie, bool handsUp, int kind, int act) {   // somebody who belongs to a place, not to the crowd
-    if ((kind == cast::CIV || look == 0xC0FFEEu) && s_nfix < 40) s_fix[s_nfix++] = {x, z, h, lie > 0 || act == cast::C_LIE || act == cast::C_LIETHUMB};
-    using namespace cast; const Who &w = who(look, kind); Act a; a.x = x; a.z = z; a.y = world::height(x, z); a.h = h; a.scale = PLAYER_SCALE; a.t = s_clock + (hash32(look) & 1023) * 0.013f; a.seed = look;
+void drawFixture(float x, float z, float h, uint32_t look, float lie, bool handsUp, int kind, int act, float y) {   // somebody who belongs to a place, not to the crowd
+    if (y < -900 && (kind == cast::CIV || look == 0xC0FFEEu) && s_nfix < 40) s_fix[s_nfix++] = {x, z, h, lie > 0 || act == cast::C_LIE || act == cast::C_LIETHUMB};
+    using namespace cast; const Who &w = who(look, kind); Act a; a.x = x; a.z = z; a.y = y < -900 ? world::height(x, z) : y; a.h = h; a.scale = PLAYER_SCALE; a.t = s_clock + (hash32(look) & 1023) * 0.013f; a.seed = look;
     if (lie > 0) { a.full = hash32(look) & 1 ? C_FALLB : C_DEATH; a.fullT = 9; } else if (handsUp) { a.full = C_HANDSUP; a.fullT = a.t; } else if (act >= 0) { a.full = act; a.fullT = a.t; if (act == C_PHONE || act == C_TALKA || act == C_TALKB || act == C_LISTEN || act == C_TEXT) { a.full = -1; a.up = act; a.upT = a.t; a.phone = act == C_PHONE || act == C_TEXT; } }
     begin(); add(w, a, 0, true, inkWidth(x, a.y, z)); flush();
 }

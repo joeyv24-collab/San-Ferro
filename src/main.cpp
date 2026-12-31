@@ -74,7 +74,7 @@ void playerEmote(int e) {
     if (P.car >= 0 || P.downT > 0 || board.kind || e < 0 || e >= NEMOTES || emA[e] < 0) return;
     emote = e; emoteT = 0; stillT = 0; if (e == EM_CHEER) crew::react(e);
 }
-static const char *HOME_ANIM[NHA] = {"SitPhone", "SitGame", "Sleep", "Arcade", "DanceA", "DanceB", "Drink", "Pet", "Write", "Yoga", "Primp", "FloorEat", "Text"}; static int homeA[NHA];
+static const char *HOME_ANIM[NHA] = {"SitPhone", "SitGame", "Sleep", "Arcade", "DanceA", "DanceB", "Drink", "Pet", "Write", "Yoga", "Primp", "FloorEat", "Text", "Ride", "RideR"}; static int homeA[NHA];
 int homeClip(int a) { return a < 0 || a >= NHA || homeA[a] <= 0 ? -1 : homeA[a]; }   // the same place in all three of their files
 float emoteLen(int e) { return e < 0 || e >= NEMOTES || emA[e] < 0 ? 0 : animLen(emA[e]); }
 void bodyClip(Player &p, const char *c, bool whole) { for (int i = 0; i < clip::COUNT; i++) if (!strcmp(clip::NAME[i], c)) { if (whole) { p.oneClip = i; p.oneN++; } else { p.bitClip = i; p.bitN++; } return; } }
@@ -1315,7 +1315,7 @@ static void animatePlayer() {   // once a frame, before she's drawn
     an.dead = gameState == ST_WASTED; an.down = P.downT > 0; an.downLeft = P.downT; an.stagger = P.stagger;
     an.busted = gameState == ST_BUSTED || P.bustT > 0.2f;
     an.crouch = P.crouch || P.dip; { float ct = 0, k; an.reW = P.car < 0 ? weapons::reloading(ct, k) : 0; an.reT = ct; } an.rollN = P.rollN; an.punchN = P.punchN; an.punchKind = std::min(P.punchKind, 2); an.hitN = P.hitN; an.hitDir = P.hitDir;
-    if (emote >= 0) { an.extra = emA[emote]; an.extraT = emoteT; }
+    if (emote >= 0) { an.extra = emA[emote]; an.extraT = emoteT; } if (P.pose >= 0 && !act::riding()) P.pose = -1; if (P.pose >= 0) { an.extra = P.pose; an.extraT = P.poseT; an.easy = true; }
     { float ct; const char *cl = sneak::clip(ct); if (!cl) cl = rob::clip(ct); if (!cl && wires::on()) { cl = "Jim"; ct = wires::busyFor(); } if (cl) { an.extra = neato.find(cl); an.extraT = ct; } if (smashT > 0) { an.extra = clip::id[clip::SMASH]; an.extraT = smashT; } }
     boardScale = 1; boardOff = {0, 0, 0};
     if (board.kind && board.t > 0) {   // people are drawn larger than cars: she shrinks to fit as she ducks in
@@ -2075,7 +2075,7 @@ int main() {
         drawWheels();
         s_xrayEye = eye; { static const bool hid = getenv("SF_HID") != 0; if (hid && P.car < 0 && footWay) {   // test harness: how often is there a building between you and yourself?
             static int n = 0, h = 0, run = 0, worst = 0; static float wx = 0, wz = 0; bool b = false; for (float t = 0.5f; t < 0.995f && !b; t += t > 0.9f ? 0.006f : 0.02f) b = world::blocksShot(lerpf(eye.x, P.x, t), lerpf(eye.z, P.z, t), lerpf(eye.y, P.y + 1.3f, t)); n++; h += b; run = b ? run + 1 : 0; if (run > worst) { worst = run; wx = P.x; wz = P.z; } if (n % 300 == 0) printf("HID %d of %d frames, longest %.1f s to %.1f %.1f pitch %.2f\n", h, n, worst / 30.f, wx, wz, look::pitch()); } }
-        drawPlayer(true);   // see-through silhouette first: tested against the city only, never against her own body
+        if (!cine::on()) drawPlayer(true);   // see-through silhouette first: tested against the city only, never against her own body
         peds::draw();        // people come after it: standing behind somebody isn't being behind a building
         econ::drawWorld(clock_);
         prop::drawWorld(clock_);

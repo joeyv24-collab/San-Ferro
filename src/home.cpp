@@ -418,7 +418,7 @@ bool debug(const char *s) {
     if (!strcmp(s, "roomspot stash")) { me.x = SPOTS[S_STASH].x; me.z = SPOTS[S_STASH].z + 0.3f; return true; }
     if (!strcmp(s, "roomspot couch")) { me.x = SPOTS[S_COUCH].x; me.z = SPOTS[S_COUCH].z + 0.2f; return true; }
     if (!strcmp(s, "roomcrew")) { for (int i = 0; i < econ::CREW; i++) if (i != econ::who && crew::atHome(i)) { const V3 a = standAt(life[i]); me.x = a.x + 0.3f; me.z = a.z + 0.3f; if (blocked(me.x, me.z)) { me.x = a.x; me.z = a.z; } break; } return true; }
-    int g, a; if (sscanf(s, "homeact %d %d", &g, &a) == 2) { g %= econ::CREW; a %= NHA; crew::debug("homebody 1"); if (g != econ::who) { Life &l = life[g]; l = Life(); l.act = l.last = a; l.seat = a == HA_GAME; l.st = L_DO; l.t = 1; l.left = 999; } return true; }
+    int g, a; if (sscanf(s, "homeact %d %d", &g, &a) == 2) { g %= econ::CREW; a %= NHOME; crew::debug("homebody 1"); if (g != econ::who) { Life &l = life[g]; l = Life(); l.act = l.last = a; l.seat = a == HA_GAME; l.st = L_DO; l.t = 1; l.left = 999; } return true; }
     if (!strcmp(s, "homestat")) { for (int i = 0; i < econ::CREW; i++) printf("LIFE %d st %d act %d %.1f,%.1f home %d\n", i, life[i].st, life[i].act, crewP[i].x, crewP[i].z, crew::atHome(i)); fflush(stdout); return true; }
     return false;
 }

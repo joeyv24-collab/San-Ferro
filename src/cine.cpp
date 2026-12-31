@@ -14,6 +14,17 @@ static bool open_(V3 e, V3 a) { if (e.y < world::height(e.x, e.z) + 1.0f) return
 enum { CHASE, FRONT, SIDE, CRANE, CORNER, WHEEL, NK };
 static void shot(int k, float t, V3 p, float h, V3 &e, V3 &a) {
     V3 f = {sinf(h), 0, cosf(h)}, r = {cosf(h), 0, -sinf(h)}, u = {0, 1, 0};
+    if (act::riding()) {   // a cable car: it's long and it's tall, so from further off, and on whoever's hanging on. Her side of it, never through the roof
+        side = cable::boardSide(); p.y += 1.5f; switch (k) {
+        case CHASE: e = p - f * (19.f - t * 0.3f) + r * (side * 7.5f) + u * 8.6f; a = p + r * (side * 0.8f) - f * 0.5f; break;
+        case FRONT: e = p + f * (17.f - t * 0.35f) + r * (side * 8.f) + u * 8.0f; a = p + r * (side * 0.6f) + f * 0.6f; break;
+        case SIDE: e = p + r * (side * 17.f) + f * (3.5f - t * 1.1f) + u * 7.2f; a = p + u * 0.3f; break;
+        case CRANE: { const float q = h + side * (0.9f + t * 0.10f); e = p + V3{-sinf(q) * 21.f, 26.f - t * 0.8f, -cosf(q) * 21.f}; a = p + f * 2.f; } break;
+        case CORNER: e = post; a = p + r * (side * 0.8f); break;
+        default: e = p - f * (5.0f + t * 0.1f) + r * (side * 9.4f) + u * 4.4f; a = p - f * 3.2f + r * (side * 1.4f) + u * 0.5f; break;   // close on her
+        }
+        const float dx = a.x - e.x, dz = a.z - e.z; e.y = std::max(e.y, a.y + sqrtf(dx * dx + dz * dz) * 0.37f); return;
+    }
     switch (k) {
     case CHASE: e = p - f * (15.f - t * 0.25f) + r * (side * 1.6f) + u * 8.4f; a = p + f * 5.f + u * 0.4f; break;
     case FRONT: e = p + f * (13.5f - t * 0.3f) + r * (side * 5.f) + u * 7.0f; a = p + u * 0.5f; break;
