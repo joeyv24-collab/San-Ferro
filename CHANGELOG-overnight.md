@@ -437,3 +437,4 @@ Everything in the city that scored 8 or lower got another go.
 337. **The stage is a lot lighter:** the whole city was still being drawn behind it. 65 draws and 23,000 triangles down to 5 and 1,300.
 338. Story pictures are unpacked as they're needed and put away after, instead of all 46 at the first scene: shorter wait, about 4 MB back.
 339. L doesn't offer to shout at an empty shop. NO REFUNDS isn't hidden behind the money. A place's name card goes away when you do.
+340. The letter tucks itself away when you're face to face, you can't walk through whoever you came to see, and a mission starts with a clean screen.

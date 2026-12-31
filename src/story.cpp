@@ -202,7 +202,7 @@ static void clean() {
     if (Car *c = car()) c->job = 0; ride = 0; if (cur == HOSP) gangs::calm();
 }
 static void begin(int m) {
-    places(); clean(); cur = m; step = 0; stepT = t_ = okT = slide = 0; titleT = 4.2f; scenePlayed = false; soldN = 0; awayT = 0; again = -1; nDrop = woke = 0; soldIt = sceneOver = barry_.ok = false; ate[0] = ate[1] = ate[2] = 0; stage::result(); police::reset(); P.health = jobs::maxHealth();
+    places(); clean(); hud::npops = 0; cur = m; step = 0; stepT = t_ = okT = slide = 0; titleT = 4.2f; scenePlayed = false; soldN = 0; awayT = 0; again = -1; nDrop = woke = 0; soldIt = sceneOver = barry_.ok = false; ate[0] = ate[1] = ate[2] = 0; stage::result(); police::reset(); P.health = jobs::maxHealth();
     const Spot &s = at_[m]; if (dist(P.x, P.z, s.x, s.z) > 9 || P.car >= 0) { if (P.car >= 0) leaveCar(); P.x = s.x; P.z = s.z; P.y = world::height(P.x, P.z); P.h = s.h; P.speed = 0; cut(); } sx0 = P.x; sz0 = P.z;
     if (m == HOSP) {
         weapons::inv.cur = weapons::W_FISTS; if (minutes > 360) day++; minutes = 170; for (int i = (int)cars.size() - 1; i >= 0; i--) if (i != P.car && dist(cars[i].x, cars[i].z, ride_.x, ride_.z) < 7) { cars[i].x += 400; cars[i].wrecked = true; }   // somebody's in his space
@@ -254,7 +254,7 @@ static void bumpy(float dt) {   // how close Barry is to waking up
 }
 // ---------------------------------------------------------------- whoever you're here to see, standing about where you'd expect them
 static void stand(float x, float z, uint32_t who, int busy, bool talks) {   // turned a bit toward the street, and all the way round to you when you come up
-    if (!act::visible(x, z, 80)) return; const float d = dist(P.x, P.z, x, z), to = atan2f(P.x - x, P.z - z), k = clampf((9 - d) / 4, 0, 1); peds::drawFixture(x, z, 0.35f + wrapAngle(to - 0.35f) * smooth(k), who, 0, false, cast::CIV, d < 5.5f ? (talks ? cast::C_TALKA : cast::C_LISTEN) : busy);
+    if (!act::visible(x, z, 80)) return; const float d = dist(P.x, P.z, x, z); if (P.car < 0 && d < 1.15f && d > 0.01f) { P.x += (P.x - x) / d * (1.15f - d) * 0.5f; P.z += (P.z - z) / d * (1.15f - d) * 0.5f; } const float to = atan2f(P.x - x, P.z - z), k = clampf((9 - d) / 4, 0, 1); peds::drawFixture(x, z, 0.35f + wrapAngle(to - 0.35f) * smooth(k), who, 0, false, cast::CIV, d < 5.5f ? (talks ? cast::C_TALKA : cast::C_LISTEN) : busy);
 }
 static void people() {
     static const uint32_t WHO[NM] = {cast::RICHIE, cast::RICHIE, cast::VAL, cast::VAL, cast::MO, cast::MO, cast::GRAN, cast::LIONEL}; static const int BUSY[NM] = {-1, cast::C_LAUGH, cast::C_TEXT, cast::C_TEXT, -1, cast::C_WAVE, -1, cast::C_PHONE}; places();
@@ -357,7 +357,8 @@ void card() {   // what to press, in the corner
 }
 bool titled() { return cur >= 0 && titleT > 0; } const char *title() { return cur < 0 ? "" : CH[cur].name; }
 void hud() {
-    if (cur < 0) { float x, z; const char *a, *b, *c; if (playing()) for (int i = 0; letter(i, x, z, a, b, c); i++) if (x > 0 && dist(P.x, P.z, x, z) < 70) { float sx, sy; if (toScreen({x + 2.3f, world::height(x, z) + 5.9f, z - 1.1f}, sx, sy) && sx > -30 && sx < SCREEN_W + 30 && sy > -30 && sy < SCREEN_H + 30) badge(sx, sy + 3 * sinf(plat_time() * 3), a, 1); } return; }
+    if (cur < 0) { float x, z; const char *a, *b, *c; if (playing()) for (int i = 0; letter(i, x, z, a, b, c); i++) if (x > 0 && dist(P.x, P.z, x, z) < 70) { float sx, sy; if (toScreen({x + 2.3f, world::height(x, z) + 5.9f, z - 1.1f}, sx, sy) && sx > -30 && sx < SCREEN_W + 30 && sy > -30 && sy < SCREEN_H + 30) { const float s = P.car < 0 ? clampf((dist(P.x, P.z, x + 2.3f, z - 1.1f) - 3.2f) / 1.6f, 0, 1) : 1.f; if (s > 0.1f) badge(sx, sy + 3 * sinf(plat_time() * 3), a, s); } }   // tucked away once you're face to face
+    return; }
     if (titleT <= 2.6f && !rob::active()) goalBar();
     if (cur == PAST && (step == 2 || step == 3) && inRide()) { const float x = SCREEN_W / 2 - 130; hud::panel2D(x, 58, 260, 24, 6, rgb(35, 29, 25), 220); text2D(x + 12, 64, wake > 0.7f ? "BARRY: STIRRING" : wake > 0.3f ? "BARRY: SNORING" : "BARRY: ASLEEP", 1.6f, rgb(255, 255, 255), 255, 0, false); rect2D(x + 134, 66, 114, 8, rgb(80, 66, 58)); rect2D(x + 134, 66, 114 * clampf(wake, 0, 1), 8, wake > 0.7f ? rgb(255, 80, 60) : rgb(255, 206, 72)); }
     if (titleT > 0) {   // LAST CALL, down in the corner the way they do it
