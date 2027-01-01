@@ -2,7 +2,7 @@ name: Crash hunt
 on: push
 jobs:
   loop:
-    strategy: { fail-fast: false, matrix: { rev: [crash-hunt, e3781cf], copy: [1, 2, 3, 4] } }
+    strategy: { fail-fast: false, matrix: { rev: [crash-hunt], copy: [1, 2, 3], way: ["NOTHING=1", "LP_NUM_THREADS=0", "SF_ONECORE=1", "mesa_glthread=false", "GLIBC_TUNABLES=glibc.malloc.tcache_count=0"] } }
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,6 +15,7 @@ jobs:
           cp -r hunt /tmp/hunt; [ "${{ matrix.rev }}" = crash-hunt ] || git checkout -q ${{ matrix.rev }}; git log --oneline -1
           make -f Makefile.linux 2>&1 | grep -i "error:"
           ulimit -c unlimited; sudo sysctl -w kernel.core_pattern=/tmp/core.%p > /dev/null
+          export ${{ matrix.way }}
           one() { for i in $(seq 1 $3); do rm -f /tmp/core.*; SF_LOG=1 SF_SAVE=s_$1_$2_$i.sav SF_SCRIPT=/tmp/hunt/$1.txt timeout 400 xvfb-run -a -s "-screen 0 960x544x24" stdbuf -oL ./san-ferro-desktop > l_$1_$2_$i.log 2>&1; r=$?; if [ $r = 0 ]; then echo "$1 $2 $i fine"; else echo "$1 $2 $i CRASHED ($r)"; tail -8 l_$1_$2_$i.log | cut -c1-200; C=$(ls /tmp/core.* | head -1); [ -z "$D" ] && { D=1; export DEBUGINFOD_URLS="https://debuginfod.ubuntu.com"; timeout 900 gdb -q -batch -ex "set debuginfod enabled on" -ex "bt 50" -ex "info registers" ./san-ferro-desktop $C 2>&1 | grep -v "^\[New\|^Download" | cut -c1-360 | tail -90; }; fi; done; }
-          one bags a 12; one v1 b 12; one walkc c 12
+          D=1; one walkc c 24
           exit 0
