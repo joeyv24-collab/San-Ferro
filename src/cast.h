@@ -23,7 +23,7 @@ struct Act {   // what they're doing this frame
     int up = -1; Mask mask = M_UPPER; float upT = 0, upW = 1;                     // something the arms are doing meanwhile
     int hit = -1; float hitT = 0, hitW = 0;
     float look = 0, nod = 0, hunch = 0, tumble = 0;                               // head turn, chin down, shoulders up round the ears, end over end
-    bool panic = false, back = false; int gun = 0; bool phone = false, brolly = false; uint32_t seed = 0;   // back: walking backwards
+    bool panic = false, back = false, hot = false; int gun = 0; bool phone = false, brolly = false; uint32_t seed = 0;   // back: walking backwards
 };
 enum : uint32_t { CAST = 0xCA5700u, RICHIE = CAST, VAL, MO, GRAN, LIONEL, BARRY, GROOM, BESTMAN, SONNY, DEACON, ORTIZ, SAGE, CLAY, LINDA, DOUG, TEAM, BISHOP, MOM };   // looks that belong to somebody
 bool load();
@@ -34,7 +34,7 @@ void begin();
 void add(const Who &w, const Act &a, Memo *m, bool detail, float ink);   // ink: outline width in model units, 0 = none
 void flush(); void kick();
 V3 dog(int breed, RGB fur, bool patch, float x, float y, float z, float h, float ph, float go, float t, float ink);   // returns the collar
-V3 hand(bool right);   // of whoever was added last, in the world
+V3 hand(bool right); V3 head();   // of whoever was added last, in the world
 int recipes(); const char *recipeName(int i); const Who &sample(int recipe, uint32_t look);
 extern int statV, statI, statInkV, statInkI;
 }

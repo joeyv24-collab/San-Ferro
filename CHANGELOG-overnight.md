@@ -522,3 +522,12 @@ Everything in the city that scored 8 or lower got another go.
 411. On your own with just the cat? Kirby spots things too. She's less specific.
 412. CONTROLS has a switch for each: THE GIRLS POINT THINGS OUT, and THE GIRLS CHAT ON THE WAY.
 413. Long captions in the scenes go onto a second row instead of off the edge.
+414. **Hits land.** A flash where the punch connects, whoever it is lights up and shivers while the world holds still, the camera gets shoved the way you swung, and teeth come out. Bats, golf clubs, and people running into each other get it too.
+415. **The last one goes down slow.** Put two or more down and the last of them drops in slow motion with the camera in close. After that it waits a while before it does it again.
+416. Anybody thrown in the air comes down the right way up, bounces once, kicks up dust and sees stars. The thud is when they land now, not when they take off.
+417. People you're fighting leave each other room, so you can see who's who and who's about to swing.
+418. **Money pops.** Floor somebody and the bills go up in the air when he lands. Anything you earn flies up off the street into the counter, and the counter jumps as it lands. Swapping girls doesn't count as a payday anymore.
+419. **Crashes have weight.** Sparks for a knock; glass, paint and dust for a proper one; the car rocks on its springs and the camera goes with it. Hitting a person has its own.
+420. **Explosions are drawn.** One big cloud with an ink line round it that burns down to smoke, and wheels, doors and a bumper that come off, bounce down the road and stay there.
+421. Getting in and out of a car: her shadow goes in with her instead of waiting in the street, she doesn't flicker on the roof on the way out, and the car dips when she sits down.
+422. Knocking somebody out inside a store finally feels like you hit him.

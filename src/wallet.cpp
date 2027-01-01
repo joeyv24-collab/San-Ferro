@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <algorithm>
 
+bool toScreen(V3 p, float &sx, float &sy);   // main.cpp
 namespace wallet {
 using act::dist;
 int bank = 0;
@@ -34,7 +35,7 @@ void dropCash(float x, float z, int n) {
 }
 void switchTo(int from, int to) {
     if (from < 0 || from >= econ::CREW || to < 0 || to >= econ::CREW || from == to) return;
-    pocket[from] = money; money = pocket[to];
+    pocket[from] = money; money = pocket[to]; hud::moneySwap = true;
 }
 static float trail = 0;            // dollars through VENMOO lately; fades a little every game day
 static float lastMin = -1;
@@ -118,7 +119,7 @@ bool update(float dt, const Input &in) {
         if (P.car >= 0 || P.downT > 0 || dist(P.x, P.z, p.x, p.z) > 1.6f || money >= CAP) continue;
         int take = std::min(p.cash, CAP - money); money += take; p.cash -= take;
         char b[64]; snprintf(b, sizeof b, p.cash > 0 ? "+$%d - STILL $%d THERE" : "+$%d", take, p.cash); showPopup(b);
-        hud::moneyT = 0; bodyClip(P, "Pickup");
+        hud::moneyT = 0; bodyClip(P, "Pickup"); { float sx, sy; if (toScreen({p.x, world::height(p.x, p.z) + 0.5f, p.z}, sx, sy)) hud::moneyFrom(sx, sy); }
     }
     if (!(in.pressed & B_TRIANGLE)) return false;
     if (atATM() < 0) return false;

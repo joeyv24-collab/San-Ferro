@@ -1,6 +1,7 @@
 #include <time.h>
 extern int gpsRuns;
 // San Ferro: main loop, player, camera, HUD.
+#include "wham.h"
 #include "walkin.h"
 #include "club.h"
 #include "spot.h"
@@ -180,6 +181,7 @@ bool playing() { return gameState == ST_PLAY; }
 void shakeCamera(float a) { shake = std::max(shake, a); }
 static float hitStop = 0, hitStopWait = 0;   // a few frames of near-freeze when something connects
 static void freeze(float t); void hitPause(float t) { freeze(t); }
+bool heldStill() { return hitStop > 0; } static int frameNo = 0; int hitFrame() { return frameNo; }
 static void freeze(float t) { if (hitStopWait > 0) return; if (getenv("SF_LOG")) printf("FREEZE %.3f\n", t); hitStop = t; hitStopWait = t + 0.12f; }
 // ids are handed out in increasing order and cars only ever get appended (addCar) or erased
 // in place (removeCar), so the vector stays sorted by id: binary search instead of a linear scan
@@ -206,7 +208,7 @@ void hurtPlayer(float dmg, float fx, float fz, float knock) {
         if (knock > 0) {
             P.vx = dx / l * knock; P.vz = dz / l * knock;
             bool floor = knock > 3; if (floor || P.downT <= 0) P.stagger = !floor;   // fists and nightsticks stagger you; cars and blasts put you on your back
-            P.downT = std::max(P.downT, floor ? 1.2f : 0.4f);
+            P.downT = std::max(P.downT, floor ? 1.2f : 0.4f); wham::kick(dx / l, dz / l, std::min(0.9f, 0.22f + knock * 0.07f)); if (floor) { const float t = 0.34f; wham::landSoon(P.x + P.vx * t * 0.7f, P.z + P.vz * t * 0.7f, std::min(1.5f, knock / 6), t); }
         }
         if (P.downT <= 0 || P.stagger) P.hitN++;
     }
@@ -239,6 +241,7 @@ static void carCollisions() {
                 a.vx += imp / ma * nx; a.vz += imp / ma * nz; b.vx -= imp / mb * nx; b.vz -= imp / mb * nz;
                 // off-centre hits spin the car
                 a.h = wrapAngle(a.h + (p == 0 ? 1 : -1) * rv * 0.006f); b.h = wrapAngle(b.h - (q == 0 ? 1 : -1) * rv * 0.006f);
+                { const V3 at = {(ca[p][0] + cb[q][0]) / 2, (a.y + b.y) / 2, (ca[p][1] + cb[q][1]) / 2}; const bool aFirst = P.car < 0 || &cars[P.car] != &b; wham::crash(aFirst ? a : b, at, aFirst ? nx : -nx, aFirst ? nz : -nz, -rv * (aFirst ? wa : wb) * 1.4f); wham::crash(aFirst ? b : a, at, aFirst ? -nx : nx, aFirst ? -nz : nz, -rv * (aFirst ? wb : wa) * 1.4f); }
                 if (-rv > 2) { if (a.driven) a.shoved = 0.7f; if (b.driven) b.shoved = 0.7f; }
                 float s = -rv * 0.06f; a.bump = std::max(a.bump, s); b.bump = std::max(b.bump, s);
                 if (-rv > 5) { damageCar(a, (-rv - 5) * 1.3f * mb); damageCar(b, (-rv - 5) * 1.3f * ma); }
@@ -303,6 +306,7 @@ static void debugCmd(const char *s) {
 #ifndef __vita__
     else if (sscanf(s, "runv %f", &a) == 1) harnessV = a;
     else if (sscanf(s, "runat %f %f", &a, &b) == 2) { if (P.car >= 0) { Car &c = cars[P.car]; float x, z; if (world::nearestCell(a, b, world::C_ROAD, 200, x, z)) { c.x = x; c.z = z; c.y = world::height(x, z); const float h = city::driveDist(x, z, 0, 0, 24, false) >= 0 && world::cellAt(x + 24, z) == world::C_ROAD && world::cellAt(x - 24, z) == world::C_ROAD ? PI / 2 : 0; c.h = h; c.vx = sinf(h) * harnessV; c.vz = cosf(h) * harnessV; c.drift = 0; c.slip = 0; c.health = 100; P.steer = 0; P.x = x; P.z = z; printf("RUNAT %.0f %.0f\n", x, z); } } }
+    else if (sscanf(s, "aimcar %f %f", &a, &b) == 2) { if (P.car >= 0) { Car &c = cars[P.car]; c.h = wrapAngle(a * PI / 180); c.vx = sinf(c.h) * b; c.vz = cosf(c.h) * b; } }
     else if (sscanf(s, "drifthold %f", &a) == 1) driftHold((int)a);
     else if (sscanf(s, "driftmap %f", &a) == 1) { if (P.car >= 0) driftMap((int)a); }
     else if (!strncmp(s, "blocktest", 9)) { if (P.car >= 0) for (int i = 0; i < NCARTYPES; i++) if (!isBoat(i) && i != CAR_TRAM) blockTest(i); }
@@ -526,7 +530,7 @@ static void explode(Car &c) {
     V3 p = {c.x, c.y + 1, c.z};
     fx::explosion(p);
     for (int i = 0; i < 5; i++) { float a = i * 1.257f + c.h; addDent(c, c.x + sinf(a) * 3, c.z + cosf(a) * 3, 9 + (rand() % 8)); }   // blown out all round
-    c.wrecked = true; c.exploded = true; c.vy = 7; c.air = true; c.burnT = 0;
+    wham::scrap(c); c.wrecked = true; c.exploded = true; c.vy = 9; c.air = true; c.burnT = 0;
     shakeCamera(1.0f);
     for (auto &o : cars) if (&o != &c) {
         float dx = o.x - c.x, dz = o.z - c.z, d = sqrtf(dx * dx + dz * dz);
@@ -631,9 +635,12 @@ static void boardCar(int idx) {
     if (!ride) { c.ai = AI_NONE; if (!c.hasDriver) crew::boarding(c.id); }   // they've seen you: the car stops
     emote = -1; P.aimT = 0; P.punchT = 0; hard.on = false; kirby::invite(c.id, board.side, board.kind == BD_JACK);
 }
+static void rock(Car &c, float side, float k) { if (c.driven) c.leanV -= side * k * 9; else c.roll = clampf(c.roll - side * k, -0.25f, 0.25f); }   // somebody's weight on one side of it
+void rockCar(Car &c, float dx, float dz, float k) { rock(c, dx * cosf(c.h) - dz * sinf(c.h) > 0 ? -1.f : 1.f, k); }   // hit from that side: it leans away
 static bool updateBoard(const Input &in, float dt) {   // true while she's busy with the door
     if (board.kind == BD_NONE) return false;
-    Car *c = carById(board.car); board.t += board.kind == BD_OUT ? dt * 1.45f : 0;
+    Car *c = carById(board.car); const float tWas = board.t; board.t += board.kind == BD_OUT ? dt * 1.45f : 0; auto at = [&](float t) { return tWas < t && board.t >= t; };
+    if (c && board.kind == BD_OUT && at(0.22f)) rock(*c, board.side, 0.045f);
     if (board.kind == BD_OUT) {
         if (c && board.t < 0.44f) swingDoor(*c, board.side, 0.05f);
         bool push = in.lx * in.lx + in.ly * in.ly > 0.1f || (in.held & B_R) || in.rx * in.rx + in.ry * in.ry > 0.1f;
@@ -657,7 +664,8 @@ static bool updateBoard(const Input &in, float dt) {   // true while she's busy 
         P.h = wrapAngle(P.h + wrapAngle(c->h - P.h) * clampf(20 * dt, 0, 1));
         if (board.kind == BD_IN && board.t > 0.30f && board.t < 0.40f && kirby::coming()) swingDoor(*c, board.side, 0.05f);   // after you
         else board.t += dt * (board.kind == BD_JACK ? 1.30f : 1.35f);
-        if (board.kind == BD_JACK && !board.thrown && board.t > 0.48f && c->hasDriver) {
+        if (at(board.kind == BD_JACK ? 1.06f : 0.46f)) rock(*c, board.side, 0.055f);
+        if (board.kind == BD_JACK && !board.thrown && board.t > 0.48f && c->hasDriver) { rock(*c, board.side, 0.09f); shakeCamera(0.05f);
             throwDriver(*c); heists::onCarjack(*c); c->hasDriver = false; c->ai = AI_NONE; c->crewOut = 0; board.thrown = true; crew::boarding(c->id);
             peds::flung(c->x + cosf(c->h) * board.side * (CAR_TYPES[c->type].wid / 2 + 2.2f) - sinf(c->h) * 1.2f, c->z - sinf(c->h) * board.side * (CAR_TYPES[c->type].wid / 2 + 2.2f) - cosf(c->h) * 1.2f, cosf(c->h) * board.side * 4, -sinf(c->h) * board.side * 4);
         }
@@ -826,7 +834,8 @@ static void updatePlayer(const Input &in0, float dt) {
             chainT -= dt;
             if (landT > 0 && (landT -= dt) <= 0 && !down) {
                 int hit = peds::punch(P.x, P.z, P.h, P.punchKind); audio::strike(hit, P.punchKind, P.x, P.z); rob::punchAt(P.x, P.z, P.h);
-                if (hit == peds::HIT_COUNTER) { freeze(0.16f); shakeCamera(0.28f); chain = 2; } else if (hit == peds::HIT_FLOOR) { freeze(0.11f); shakeCamera(0.24f); } else if (hit) { freeze(0.055f); shakeCamera(0.08f); } else if (P.punchKind >= 2) shakeCamera(0.06f);
+                if (hit == peds::HIT_COUNTER) { freeze(0.16f); shakeCamera(0.24f); chain = 2; } else if (hit == peds::HIT_FLOOR) { freeze(0.12f); shakeCamera(0.20f); } else if (hit) { freeze(P.punchKind == 1 ? 0.075f : 0.055f); shakeCamera(0.05f); } else if (P.punchKind >= 2) shakeCamera(0.06f);
+                if (hit) wham::kick(sinf(P.h), cosf(P.h), hit >= peds::HIT_FLOOR ? 0.85f : P.punchKind == 1 ? 0.34f : 0.22f); if (hit >= peds::HIT_FLOOR) wham::floored(1);
             }
             if ((in.pressed & B_R) && !down && !rolling) queued = true;
             if (down) { queued = false; landT = 0; P.lungeT = 0; }
@@ -1022,7 +1031,7 @@ static void respawn(bool busted) {
     if (P.car >= 0) { cars[P.car].driven = false; P.car = -1; }
     weapons::hands(false); moves::cancel(); jobs::cancel(); rob::cancel(); wires::quit(); sneak::quit(); smashT = 0; jimId = 0; P.crouch = false; crew::onRespawn();
     police::reset(); gangs::calm();                                                  // dying or getting nicked settles it. With everybody
-    arms::reset(); P = Player(); P.x = bx; P.z = bz; P.y = world::height(bx, bz); P.health = jobs::maxHealth();
+    arms::reset(); wham::reset(); P = Player(); P.x = bx; P.z = bz; P.y = world::height(bx, bz); P.health = jobs::maxHealth();
     if (story::down(busted)) bustCarId = 0; else if (busted && story::favor()) { bustCarId = 0; showPopup("ORTIZ LOST THE PAPERWORK. YOU'VE STILL GOT EVERYTHING"); } else {   // in the middle of somebody's job? You go again, and it costs you nothing
     int fee, seized = 0; bool impounded = false;
     int pocket = money; money = 0;   // GTA 6: whatever cash was on you is gone - the bank's what's safe
@@ -1152,7 +1161,7 @@ static M4 viewMatrix(V3 &eyeOut) {
     float camH = debugCamH > 0 ? debugCamH : ::camH;
     if (walkin::on()) { V3 e, a; walkin::view(e, a); eyeOut = e; return m4lookat(e, a, {0, 1, 0}); }
     if (cine::on()) { V3 e, a; cine::view(e, a); eyeOut = e; return m4lookat(e, a, {0, 1, 0}); }
-    float back = camH / tanf(look::pitch());
+    camH *= wham::closer(); float back = camH / tanf(look::pitch());
     V3 at = {camX, camY, camZ};
     V3 eye = {camX - sinf(camYaw) * back, camY + camH, camZ - cosf(camYaw) * back};
     if (shake > 0) {   // smooth layered sines instead of white noise: punchy, not nauseating
@@ -1160,6 +1169,7 @@ static M4 viewMatrix(V3 &eyeOut) {
         float ox = (sinf(t * 37) + 0.6f * sinf(t * 23 + 1.3f)) * a, oz = (sinf(t * 31 + 2) + 0.6f * sinf(t * 19 + 0.4f)) * a, oy = sinf(t * 29 + 0.7f) * a * 0.4f;
         eye.x += ox; eye.y += oy; eye.z += oz; at.x += ox * 0.6f; at.z += oz * 0.6f;
     }
+    wham::nudge(eye, at);
     eyeOut = eye;
     return m4lookat(eye, at, {0, 1, 0});
 }
@@ -1328,7 +1338,7 @@ void drawFace(int who, float cx, float cy, float r, RGB bg) {
     for (int i = 0; i < 4; i++) neato.cell[i] = cellWas[i]; dressed.off(); selectModel(econ::who); glDisable(GL_TEXTURE_2D); glViewport(0, 0, SCREEN_W, SCREEN_H);
 }
 static V3 s_xrayEye = {0, 0, 0};
-static float boardScale = 1; static V3 boardOff = {0, 0, 0};
+static float boardScale = 1, boardIn = 0; static V3 boardOff = {0, 0, 0};
 static float ramp(float t, float a, float b) { return smooth((t - a) / (b - a)); }
 // What she's looking at. Mostly where she's going; now and then somebody walking by; a copper on her tail gets a look over the shoulder; whoever's standing there with something to say gets her full attention
 static inline float dist2(float ax, float az, float bx, float bz) { return (ax - bx) * (ax - bx) + (az - bz) * (az - bz); }
@@ -1356,19 +1366,19 @@ static void animatePlayer() {   // once a frame, before she's drawn
     an.crouch = P.crouch || P.dip; { float ct = 0, k; an.reW = P.car < 0 ? weapons::reloading(ct, k) : 0; an.reT = ct; } an.rollN = P.rollN; an.punchN = P.punchN; an.punchKind = std::min(P.punchKind, 2); an.hitN = P.hitN; an.hitDir = P.hitDir;
     if (emote >= 0) { an.extra = emA[emote]; an.extraT = emoteT; } if (P.pose >= 0 && !act::riding()) P.pose = -1; if (P.pose >= 0) { an.extra = P.pose; an.extraT = P.poseT; an.easy = true; }
     { float ct; const char *cl = sneak::clip(ct); if (!cl) cl = rob::clip(ct); if (!cl && wires::on()) { cl = "Jim"; ct = wires::busyFor(); } if (cl) { an.extra = neato.find(cl); an.extraT = ct; } if (smashT > 0) { an.extra = clip::id[clip::SMASH]; an.extraT = smashT; } }
-    boardScale = 1; boardOff = {0, 0, 0};
-    if (board.kind && board.t > 0) {   // people are drawn larger than cars: she shrinks to fit as she ducks in
+    boardScale = 1; boardIn = 0; boardOff = {0, 0, 0};
+    if (board.kind && (board.t > 0 || board.kind == BD_OUT)) {   // people are drawn larger than cars: she shrinks to fit as she ducks in
         using namespace clip; bool R = board.side < 0; float t = board.t;
         an.extra = id[board.kind == BD_JACK ? (R ? CARJACKR : CARJACK) : board.kind == BD_OUT ? (R ? CAROUTR : CAROUT) : (R ? CARINR : CARIN)]; an.extraT = t;
         float in = board.kind == BD_IN ? ramp(t, 0.27f, 0.60f) : board.kind == BD_JACK ? ramp(t, 0.92f, 1.28f) : 1 - ramp(t, 0.08f, 0.42f);
-        boardScale = 1 - 0.6f * in;
+        boardScale = 1 - 0.6f * in; boardIn = in;
         if (Car *c = carById(board.car)) { const float o = -board.side * 0.50f * in, f = 0.42f * in; boardOff = {cosf(c->h) * o + sinf(c->h) * f, 0, -sinf(c->h) * o + cosf(c->h) * f}; }
     }
     animr[curModel].update(neato, an, animDt);
 }
 static void drawPlayer(bool xray) {
     if (story::asCat()) return;
-    if (P.car >= 0 || (xray && board.kind && board.t > 0.1f)) return;   // no see-through silhouette while she's half inside a car
+    if (P.car >= 0 || (xray && board.kind && (board.t > 0.1f || board.kind == BD_OUT))) return;   // no see-through silhouette while she's half inside a car
     selectModel(econ::who);
     Outfit dressed(econ::who);
     V3 xs = {0, 0, 0};
@@ -1847,6 +1857,7 @@ static void drawHUD(float dt) {
     snprintf(b, sizeof b, "%s %02d:%02d", DAYS[day % 7], mins / 60, mins % 60);
     text2D(SCREEN_W - textWidth(b, 2.5f) - 20, 16, b, 2.5f, rgb(255, 255, 255));
     weather::drawIcon(SCREEN_W - textWidth(b, 2.5f) - 26, 14);
+    if (hud::fromT <= 0 && money > hud::moneyLast) { float sx, sy; if (toScreen({P.x, P.y + 2, P.z}, sx, sy)) hud::moneyFrom(clampf(sx, 60, SCREEN_W - 60.f), clampf(sy, 80, SCREEN_H - 40.f)); }
     hud::drawMoney(dt, money, SCREEN_W - 20, 44, (uint8_t)(255 * cashF));
     if (cashF > 0.01f) {   // the bank under the cash - VENMOO's blue V (GTA 6 does a B here; safe if you go down)
         char bb[32]; snprintf(bb, sizeof bb, "$%d", wallet::bank);
@@ -1968,7 +1979,7 @@ int main() {
         lgDraws += perfDraws; lgTris += perfTris;   // last frame's counters, for the log
         dbgTris = perfTris; dbgDraws = perfDraws; perfDraws = perfTris = 0;
         float dt = plat_fixed_step() ? 1 / 30.f : (float)clampf((float)(now - last), 0.001f, 0.05f);
-        hitStopWait -= dt; if (hitStop > 0) { hitStop -= dt; dt *= 0.06f; }
+        frameNo++; wham::update(dt); hitStopWait -= dt; if (hitStop > 0) { hitStop -= dt; dt *= 0.06f; } dt *= wham::rate();
         animDt = dt;
         fps = lerpf(fps, 1.f / std::max(0.001f, (float)(now - last)), 0.05f);
         double lgFrame = now - last;
@@ -2101,7 +2112,7 @@ int main() {
         glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(GL_FALSE);
         hudView = view; rob::maskT = approach(rob::maskT, rob::maskOn ? 1.f : 0.f, animDt * 3.2f); updateDoors(animDt); if (P.dialT > 0) P.dialT -= animDt; if (P.car >= 0) { float ct, k; armPose((carAim || (P.passenger && rideAimT > 0)) && weapons::armed(weapons::inv.cur), rideLock ? atan2f(rideX - cars[P.car].x, rideZ - cars[P.car].z) : carAimH, weapons::inv.cur, weapons::reloading(ct, k) != 0, carShot, animDt); radioPose(audio::stationNow() >= 0 && radio::riding(), P.dialT, animDt); } else armPose(false, 0, 0, false, false, 1); carShot = false; { int beside = -1; if (P.car >= 0) for (int i = 0; i < econ::CREW; i++) if (i != econ::who && crew::partner(i) && crew::ridingIn(i) == cars[P.car].id) { beside = i; break; } if (P.passenger) setRiders(beside, econ::who); else setRiders(P.car >= 0 ? econ::who : -1, beside); } updateWheels(animDt, camX, camZ); world::shadowMark(1); beginBatch();   // every car's and everybody's shadow in one draw. Where the city already casts one, nothing's added
         for (auto &c : cars) { float dx = c.x - camX, dz = c.z - camZ; if (dx * dx + dz * dz < 260 * 260 && cull::sphere(c.x - 1.5f, c.y, c.z - 1.3f, 6.5f)) drawCarShadow(c); }
-        if (P.car < 0 && !story::asCat()) { VtxVec sv; peds::personShadow(sv, P.x, P.z, P.h, P.crouch ? 2.3f : 3.5f, false, 118); drawArrays(sv.data(), (int)sv.size()); }
+        if (P.car < 0 && !story::asCat()) { VtxVec sv; peds::personShadow(sv, P.x + boardOff.x, P.z + boardOff.z, P.h, (P.crouch ? 2.3f : 3.5f) * (1 - 0.75f * boardIn), false, (uint8_t)(118 * (1 - boardIn))); /* it goes in the car with her */ drawArrays(sv.data(), (int)sv.size()); }
         if (const float wa = sneak::whistleAge(); wa < 0.75f && P.car < 0) {   // how far that carried
             VtxVec rv; const float k = hud::easeOut(wa / 0.75f), r = 1 + 10 * k, r2 = r + 0.45f; const uint8_t a = (uint8_t)(190 * (1 - k)); auto pt = [&](float ang, float q) { const float x = P.x + sinf(ang) * q, z = P.z + cosf(ang) * q; return Vtx{x, world::height(x, z) + 0.14f, z, 0, 0, 120, 214, 255, a}; };
             for (int n = 0; n < 40; n++) { const float a0 = n * PI / 20, a1 = (n + 0.7f) * PI / 20; Vtx A = pt(a0, r), B = pt(a1, r), C = pt(a1, r2), E = pt(a0, r2); for (const Vtx &v : {A, B, C, A, C, E}) rv.push_back(v); }
@@ -2162,8 +2173,8 @@ int main() {
         GP(5);
         {
             V3 r = {view.m[0], view.m[4], view.m[8]}, u = {view.m[1], view.m[5], view.m[9]};
-            fx::dark = clampf(night, 0, 1); fx::draw(r, u);
-            weapons::draw(); arms::drawWorld();
+            fx::dark = clampf(night, 0, 1); fx::draw(r, u); wham::draw(r, u);
+            weapons::draw(); arms::drawWorld(); wham::drawWorld();
             fx::drawSirens(clock_);
             traffic::drawSignals(camX, camZ); town::drawNight(night, clock_);
         }

@@ -3,7 +3,17 @@
 A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
 *GTA: Chinatown Wars*, set in San Ferro, a fictional San Francisco.
 
-## The story's locked in (this version)
+## Hits, crashes and money (this version)
+
+General polish, starting with the things you do all the time.
+
+- **Fights:** a flash where it lands, the world holds still for a blink, they fly, bounce and see stars. The last one down goes in slow motion.
+- **Crashes:** sparks, glass and paint come off, and the car rocks on its springs.
+- **Explosions:** drawn with an ink line like everything else, and the wheels come off.
+- **Money:** bills fly up off the street into the counter.
+- **Cars:** getting in and out is cleaner, and the car dips when somebody sits down.
+
+## The story's locked in
 
 - **Start a new game to see it properly.** The new scenes play by themselves after the jobs they belong to. If you finished a job before this version, play it again from STORY on the phone and its scene comes after.
 - **The girls point things out** when they're with you: safes, cameras, notes, back doors, hideouts and so on, with an arrow on it. The button's underneath the first few times. If one of them suggests somewhere, **D-pad right** puts it on the map.
@@ -664,6 +674,7 @@ The game picks the mesh per crew slot in `selectModel()` in `main.cpp`.
 | `src/rideme.cpp` | RIDE ME: the page, the drivers and what they say, the ratings (`src/taxi.cpp` does the driving) |
 | `src/comic3.inc` | the scenes between the jobs, and the ending. Which job each one follows is `after_` in story.cpp |
 | `src/walkin.cpp` | the three of them walking in at half speed |
+| `src/wham.cpp` | what a hit feels like: flashes, slow motion, dust, crashes, explosions, bits that come off |
 | `src/club.cpp` | running the Pink Pelican, and what people say to the hat |
 | `src/spot.cpp`, `src/spotlines.inc` | the girls noticing things, having ideas and talking on the way: `notice` is when, spotlines.inc is the words |
 | `src/story.cpp` | the missions: one table of steps each, the bosses' letters, passed / failed, the STORY page, what the story opens |

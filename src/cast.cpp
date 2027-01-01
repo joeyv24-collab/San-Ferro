@@ -136,8 +136,8 @@ static void at(Pose &out, int ci, float t) {
 static bool owns(Mask m, int b) { switch (m) { case M_ALL: return true; case M_UPPER: return upper[b] > 0; case M_ARMR: return b >= UAR && b <= HAR; case M_ARML: return b >= UAL && b <= HAL; default: return b >= UAL && b <= HAR; } }
 static void mix(Pose &p, const Pose &b, float w, Mask m = M_ALL) { if (w <= 0.001f) return; for (int i = 0; i < NB; i++) if (owns(m, i)) { p.q[i] = qmix(p.q[i], b.q[i], w); p.o[i] = p.o[i] + (b.o[i] - p.o[i]) * w; } }
 struct Mx { float r[9]; V3 t; };   // the bone, straight into the world
-static Mx M[NB]; static V3 handW[2];
-V3 hand(bool right) { return handW[right]; }
+static Mx M[NB]; static V3 handW[2], headJ;
+V3 hand(bool right) { return handW[right]; } V3 head() { const Mx &q = M[HEAD]; const V3 e = headJ; return {q.r[0] * e.x + q.r[1] * e.y + q.r[2] * e.z + q.t.x, q.r[3] * e.x + q.r[4] * e.y + q.r[5] * e.z + q.t.y, q.r[6] * e.x + q.r[7] * e.y + q.r[8] * e.z + q.t.z}; }
 struct VtxC { float x, y, z; uint32_t c; };
 static std::vector<VtxC, RawAlloc<VtxC>> bv, iv; static std::vector<uint16_t, RawAlloc<uint16_t>> bi, ii;
 void begin();
@@ -255,7 +255,7 @@ void add(const Who &w, const Act &a, Memo *m, bool detail, float ink) {
     }
     for (int s = 0; s < 2; s++) { int b = s ? HAR : HAL; V3 e = H[b] + (H[b] - H[b - 1]) * 0.33f; const Mx &q = M[b]; handW[s] = {q.r[0] * e.x + q.r[1] * e.y + q.r[2] * e.z + q.t.x, q.r[3] * e.x + q.r[4] * e.y + q.r[5] * e.z + q.t.y, q.r[6] * e.x + q.r[7] * e.y + q.r[8] * e.z + q.t.z}; }
     // ---- colours: lit warm, shaded cool, two clear tones with a soft edge like a comic panel
-    const float inv = 1.f / (127.f * (sx * 2 + sy) / 3); strike(w.ramp);
+    const float inv = 1.f / (127.f * (sx * 2 + sy) / 3); headJ = H[HEAD]; if (a.hot) { static Ramp R; static bool made = false; if (!made) { made = true; for (int s = 0; s < NSLOT; s++) ramps(R, s, rgb(255, 250, 236)); } strike(R); } else strike(w.ramp);   // lit up, for the frame it connects
     for (int i = 0; i < w.n; i++) { const Piece &q = pieces[w.piece[i]]; if ((q.use & 1) && (a.gun || a.phone || a.brolly)) continue; if ((q.use & 3) && full >= 0 && full != w.idle && full != C_SIT && full != C_JOGSTOP) continue; put(q, detail, ink, inv); }   // hands empty themselves in an emergency
     if (a.phone) put(pieces[pPhone[w.body]], detail, ink, inv); if (a.gun) put(pieces[a.gun > 1 ? pSmg : pPistol], detail, ink, inv); if (a.brolly) umbrella(a, w.tall, ink);
 }

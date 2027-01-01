@@ -1,5 +1,6 @@
 #include <cstdlib>
 #include <cstdio>
+#include "wham.h"
 #include "vehicle.h"
 #include "citymap.h"
 #include "world.h"
@@ -569,7 +570,7 @@ void updateCar(Car &c, const CarInput &in0, float dt) {
                     float dvt = std::min(fabsf(vt), 0.3f * (1 + e) * hit + 2.5f * dt);
                     vt -= (vt > 0 ? dvt : -dvt);
                     c.vx = nxn * hit * e + tx * vt; c.vz = nzn * hit * e + tz * vt;
-                    c.bump = std::max(c.bump, hit * 0.08f);
+                    c.bump = std::max(c.bump, hit * 0.08f); wham::crash(c, {circ[i][0] - nxn * r, c.y, circ[i][1] - nzn * r}, nxn, nzn, hit);
                     if (hit > 9 && c.driven) gas::rammed(circ[i][0], circ[i][1], hit);
                     if (c.drift > 0 && hit < 8.f && fabsf(vt) > hit * 1.1f) c.slipV *= 0.5f;   // a brush with the kerbside doesn't stop a slide
                     else if (hit > 3.5f) { c.drift = 0; c.yawV *= 0.4f; c.noseV += hit * 0.05f; }

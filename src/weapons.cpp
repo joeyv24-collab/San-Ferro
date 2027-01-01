@@ -1,5 +1,6 @@
 // Guns: hitscan bullets with tracers. The player aims with the right stick
 // (with soft auto-lock); cops use the same code to shoot back.
+#include "wham.h"
 #include "game.h"
 #include "world.h"
 #include "audio.h"
@@ -129,10 +130,10 @@ static void hitPed(Ped &p, float dmg, float dx, float dz, int by) {
         bool wasCop = p.cop;
         // knockback scales with the hit: a pistol drops them, a point-blank shotgun blast throws them
         float kb = 2.5f + dmg * 0.12f;
-        p.state = PED_DEAD; p.stateT = 25; p.vx = dx * kb; p.vz = dz * kb; p.vy = 1.5f + dmg * 0.04f; p.y += 0.1f;
+        p.state = PED_DEAD; p.stateT = 25; p.vx = dx * kb; p.vz = dz * kb; p.vy = 1.5f + dmg * 0.04f; p.y += 0.1f; p.thud = true; p.turns = 0; p.airT = 0.3f; p.hitT = 0.5f; p.koed = false;
         if (p.foe == 3 && p.roofY > 0) { p.roofY = 0; p.vx = -dx * 5; p.vz = -dz * 5; p.vy = 3; spawnPickup(p.x - dx * 5, p.z - dz * 5, W_MOLOTOV, 2, 0); }   // and down he comes
         if (p.foe == 1 && by == BY_PLAYER && rand() % 3 == 0) spawnPickup(p.x, p.z, W_BAT, 1, 0);
-        if (by == BY_PLAYER) shakeCamera(sharp ? 0.12f : 0.05f);   // a little kick on the kill
+        if (by == BY_PLAYER) { shakeCamera(sharp ? 0.12f : 0.05f); wham::hit({p.x - dx * 0.3f, p.y + 2.3f, p.z - dz * 0.3f}, dx, dz, sharp ? 0.95f : dmg > 30 ? 0.75f : 0.55f, sharp ? wham::BIG : wham::YOURS); if (P.car < 0) wham::floored(1, 4); }   // a little kick on the kill
         if (sharp) audio::bullseye(), word({p.x, p.y + 4.2f, p.z}, "BULLSEYE!", rgb(255, 90, 70), 3.8f);
         if (by == BY_PLAYER) {
             if (wasCop) { police::crime(3, 1.0f, p.x, p.z, false); spawnPickup(p.x, p.z, W_PISTOL, 12, 0); }

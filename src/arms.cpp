@@ -1,6 +1,7 @@
 // Everything you swing, throw or set light to. The sword is the point of it: at a sprint it's one long run through a crowd, left, right, left, right,
 // without ever breaking step; standing still it's two cuts and a full turn that clears a circle. Get somebody every few seconds and the count climbs,
 // your breath comes back, and past ten you're faster than they are. Also here: bottles, grenades, rockets, fire, and who's caught in it.
+#include "wham.h"
 #include "act.h"
 #include "web.h"
 #include "hud.h"
@@ -46,14 +47,14 @@ float topSpeed(float want) {   // heavier things slow you down while they're wor
 static void things(float reach, float dmg, float carDmg, const Blade *b) {   // cars, shop counters and whatever else is in the way
     for (auto &c : cars) {
         if (c.wrecked || c.type == CAR_TRAM) continue; const float dx = c.x - P.x, dz = c.z - P.z; if (dx * dx + dz * dz > 60) continue; float cc[2][2], r; carCircles(c, cc, r);
-        for (auto &k : cc) { const float ex = k[0] - P.x, ez = k[1] - P.z, d = sqrtf(ex * ex + ez * ez) + 1e-3f; if (d - r > reach - 0.9f || fabsf(wrapAngle(atan2f(ex, ez) - P.h)) > 0.9f) continue; const float q = std::max(0.5f, d - r), wx = P.x + ex / d * q, wz = P.z + ez / d * q; const V3 at = {wx, c.y + 0.9f, wz}; damageCar(c, carDmg); addDent(c, wx, wz, b && b->heavy ? 9.f : 4.f); c.gunT = 4; fx::sparks(at); audio::blade(2, wx, wz, b && b->heavy ? 0.72f : 1); if (c.cop) police::crime(1, 0.3f, c.x, c.z, false); else if (!c.hasDriver && !c.driven && c.alarmT <= 0 && c.personal < 0) c.alarmT = 6; shakeCamera(0.05f); break; }
+        for (auto &k : cc) { const float ex = k[0] - P.x, ez = k[1] - P.z, d = sqrtf(ex * ex + ez * ez) + 1e-3f; if (d - r > reach - 0.9f || fabsf(wrapAngle(atan2f(ex, ez) - P.h)) > 0.9f) continue; const float q = std::max(0.5f, d - r), wx = P.x + ex / d * q, wz = P.z + ez / d * q; const V3 at = {wx, c.y + 0.9f, wz}; damageCar(c, carDmg); addDent(c, wx, wz, b && b->heavy ? 9.f : 4.f); c.gunT = 4; fx::sparks(at); if (b) wham::hit(at, -ex / d, -ez / d, b->heavy ? 0.85f : 0.5f, wham::METAL); rockCar(c, ex, ez, b && b->heavy ? 0.09f : 0.03f); audio::blade(2, wx, wz, b && b->heavy ? 0.72f : 1); if (c.cop) police::crime(1, 0.3f, c.x, c.z, false); else if (!c.hasDriver && !c.driven && c.alarmT <= 0 && c.personal < 0) c.alarmT = 6; shakeCamera(0.05f); break; }
     }
     if (b && b->sharp) rob::shotAt(P.x, P.z, P.y + 1.8f, P.h, reach + 0.4f, dmg); else rob::punchAt(P.x, P.z, P.h);
 }
 static void land(bool run) {   // every frame the edge is moving: whoever's come into it since
     const Blade &b = *cur; const bool whole = fabsf(sw->to - sw->from) > 300, big = step == 2 && b.n == 3; peds::Blow q; q.reach = b.reach + (run ? 0.35f : 0); q.arc = whole ? 7.f : (fabsf(sw->to - sw->from) * 0.5f + 8) * DEG; q.dmg = b.dmg * (big ? 1.5f : 1) * (frenzy > 0 && b.sharp ? 1.6f : 1); q.fling = b.fling * (big ? 1.35f : 1); q.up = b.up * (big ? 1.6f : 1); q.side = (float)lastSide; q.sharp = b.sharp; q.heavy = b.heavy || big; q.id = swingId;
     const peds::Hurt h = peds::hack(P.x, P.z, P.h, q); if (!struck) { struck = true; things(b.reach, b.dmg, b.car, &b); }
-    if (h.blocked) { audio::blade(2, P.x, P.z); shakeCamera(0.10f); } if (h.n <= h.blocked) return; audio::blade(b.hit, P.x, P.z, big ? 0.88f : 1); add(h.dead + h.floored); if (!first) { first = true; hitPause(run ? b.stop * 0.6f : big ? b.stop * 1.7f : b.stop); } shakeCamera(std::min(0.30f, (run ? 0.05f : 0.09f) + 0.05f * (h.dead + h.floored)));
+    if (h.blocked) { audio::blade(2, P.x, P.z); shakeCamera(0.10f); } if (h.n <= h.blocked) return; audio::blade(b.hit, P.x, P.z, big ? 0.88f : 1); add(h.dead + h.floored); wham::floored(h.dead + h.floored); wham::kick(sinf(P.h), cosf(P.h), (run ? 0.15f : 0.28f) + (b.heavy || big ? 0.30f : 0)); if (!first) { first = true; hitPause(run ? b.stop * 0.6f : big ? b.stop * 1.7f : b.stop); } shakeCamera(std::min(0.30f, (run ? 0.05f : 0.09f) + 0.05f * (h.dead + h.floored)));
 }
 void melee(const Input &in, float dt, bool down, bool rolling, float mag, float want, bool steer) {
     const int w = inv.cur; if (w == W_SAW) {   // held, not swung

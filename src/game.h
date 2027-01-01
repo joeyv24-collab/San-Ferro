@@ -56,6 +56,7 @@ void word(V3 at, const char *s, RGB c, float size = 3.4f);   // a comic-book wor
 enum PedState { PED_WALK, PED_FLEE, PED_DOWN, PED_DEAD, PED_COP_CHASE, PED_COP_RETURN, PED_WANDER_OFF, PED_CROSS, PED_IDLE, PED_GANG,
                 PED_CALL, PED_FIGHT, PED_HANDSUP, PED_HELD, PED_SCENE };   // witness phoning it in / a civilian who fights back / hands up at gunpoint
 struct Ped {
+    int purse = 0; bool thud = false, koed = false; uint8_t turns = 0; float airT = 0.4f;   // what falls out of them when they come down; they're about to; seeing stars
     float jamT = 0, sideT = 0, sideA = 0, jamX = 0, jamZ = 0;   // walking into something: how long, and which way round it
     int tac = 0; float tacT = 0, coverX = 0, coverZ = 0, duck = 0;   // gunfights: what they're up to, for how long, where the cover is, how far they're crouched
     float x, z, y, h, speed = 0, animT = 0, stateT = 0;
@@ -108,6 +109,7 @@ bool unarmedFighterAt(float x, float z);
 bool subdue(float x, float z);             // a partner floors a civilian brawler (no crime)   // a civilian swinging at you (for the crew)
 enum { HIT_NONE, HIT_JAB, HIT_FLOOR, HIT_COUNTER };
 int punch(float x, float z, float h, int kind);   // 0/1 a jab, 2 the big one, 3 at a run. Returns HIT_*
+int standing(float x, float z, float r);    // how many round here still mean it
 int punchTarget(float x, float z, float h, bool steer, float reach);   // who you'd mean, or -1
 struct Blow { float reach, arc, dmg, fling, up, side; bool sharp, heavy; int id; };   // half the sweep; what it does; which way the edge was going (+ her left); id: nobody gets the same swing twice
 struct Hurt { int n = 0, dead = 0, floored = 0, blocked = 0; }; Hurt hack(float x, float z, float h, const Blow &b); bool blocks(const Ped &p, float dx, float dz); void burn(float x, float z, float r, float secs, int by);
@@ -598,7 +600,7 @@ void sparks(V3 p); void gore(V3 p, float dx, float dz); void splat(float x, floa
 void dust(V3 p); void tyre(V3 p, V3 v, float k, bool dirt); extern float dark;
 void muzzle(V3 p);
 void water(V3 p, V3 v); void slop(V3 p, V3 v); void gas(V3 p, RGB c, float size);   // slop: it comes out of the same kind of hose
-void steam(V3 p);
+void steam(V3 p); void puff(V3 p, V3 v, float size, float life); void bit(V3 p, V3 v, RGB c, float size, float life, bool flat = false);   // dust going somewhere; something small and solid (flat: money)
 void scorch(float x, float z, float r);
 void drawScorches();
 void casing(V3 p, float h, bool mag = false);

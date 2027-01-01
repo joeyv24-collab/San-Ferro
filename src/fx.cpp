@@ -1,3 +1,4 @@
+#include "wham.h"
 #include "game.h"
 #include "world.h"
 #include "audio.h"
@@ -5,7 +6,7 @@
 #include <algorithm>
 
 namespace fx {
-enum { SMOKE, FIRE, FLASH, DEBRIS, BLOOD, SPARK, DUST, WATER, STEAM, CASING, SHOCK, JET, TYRE, DIRT, SLOP, GAS };
+enum { SMOKE, FIRE, FLASH, DEBRIS, BLOOD, SPARK, DUST, WATER, STEAM, CASING, SHOCK, JET, TYRE, DIRT, SLOP, GAS, BIT, BILL };
 struct Part { V3 p, v; float life, max, size; int type; RGB c = {255, 255, 255}; };
 static std::vector<Part> parts;
 static GLuint tex; float dark = 0;   // how much of the daylight's gone: smoke is only as bright as the street
@@ -30,15 +31,15 @@ void fire(V3 p, float s) {
 }
 void jet(V3 p, V3 v, float life) { if (parts.size() > 620) return; parts.push_back({p, v, life, life, 0.45f, JET}); }
 void explosion(V3 p) {
-    audio::explosion(p.x, p.z);
-    parts.push_back({p, {0, 0, 0}, 0.35f, 0.35f, 16, FLASH});
+    audio::explosion(p.x, p.z); wham::blast(p, 1);
+    parts.push_back({p, {0, 0, 0}, 0.20f, 0.20f, 13, FLASH});
     // chain reactions shouldn't snowball: fewer sprites while the pool is busy (big alpha sprites are the Vita's fill-rate cost)
     float q = parts.size() > 400 ? 0.4f : parts.size() > 250 ? 0.65f : 1.f;
-    for (int i = 0; i < (int)(24 * q); i++) {
+    for (int i = 0; i < (int)(6 * q); i++) {
         float a = rnd() * 2 * PI, s = 4 + rnd() * 10;
         parts.push_back({{p.x, p.y + 1, p.z}, {cosf(a) * s, 2 + rnd() * 6, sinf(a) * s}, 0.7f, 0.7f, 2.5f + rnd() * 2, FIRE});
     }
-    for (int i = 0; i < (int)(12 * q); i++) {
+    for (int i = 0; i < (int)(7 * q); i++) {
         float a = rnd() * 2 * PI, s = 2 + rnd() * 4;
         parts.push_back({{p.x, p.y + 1, p.z}, {cosf(a) * s, 4 + rnd() * 4, sinf(a) * s}, 2.5f, 2.5f, 3 + rnd() * 3, SMOKE});
     }
@@ -88,6 +89,8 @@ void dust(V3 p) { if (parts.size() < 600) parts.push_back({p, {(rnd() - .5f), 1.
 // tyre smoke: rolls off the wheel low and thick, then opens out and hangs over the road. dirt: the same off grass and sand
 void tyre(V3 p, V3 v, float k, bool dirt) { if (parts.size() < 540) { const float l = (dirt ? 0.8f : 1.25f) * (0.75f + rnd() * 0.5f); parts.push_back({p, {v.x + (rnd() - .5f) * 1.6f, 0.5f + rnd() * 0.9f, v.z + (rnd() - .5f) * 1.6f}, l, l, (0.42f + rnd() * 0.25f) * (0.6f + 0.4f * k), dirt ? DIRT : TYRE}); } }
 void water(V3 p, V3 v) { if (parts.size() < 700) parts.push_back({p, v, 0.9f, 0.9f, 0.55f + rnd() * 0.35f, WATER}); }
+void puff(V3 p, V3 v, float size, float life) { if (parts.size() < 640) parts.push_back({p, v, life, life, size, DUST}); }
+void bit(V3 p, V3 v, RGB c, float size, float life, bool flat) { if (parts.size() < 680) { parts.push_back({p, v, life, life, size, flat ? BILL : BIT}); parts.back().c = c; } }
 void slop(V3 p, V3 v) { if (parts.size() < 700) parts.push_back({p, v, 0.9f, 0.9f, 0.6f + rnd() * 0.4f, SLOP}); }
 void gas(V3 p, RGB c, float size) { if (parts.size() < 560) { parts.push_back({p, {(rnd() - .5f) * 1.6f, 0.5f + rnd() * 0.7f, (rnd() - .5f) * 1.6f}, 2.4f, 2.4f, size, GAS}); parts.back().c = c; } }
 void steam(V3 p) { if (parts.size() < 650) parts.push_back({p, {(rnd() - .5f) * 2, 3 + rnd() * 2, (rnd() - .5f) * 2}, 1.4f, 1.4f, 1.6f + rnd(), STEAM}); }
@@ -133,6 +136,10 @@ void update(float dt) {
             float g = world::height(p.p.x, p.p.z);
             if (p.p.y < g + 0.05f) { p.p.y = g + 0.05f; p.v = p.v * 0.35f; p.v.y = -p.v.y * 0.5f; }
         }
+        if (p.type == BIT || p.type == BILL) {   // teeth go like gravel; money takes its time
+            p.v.y -= (p.type == BIT ? 20 : p.v.y > 0 ? 13 : 5) * dt; if (p.type == BILL) { const float q = 1 - 1.5f * dt; p.v.x = p.v.x * q + sinf(p.life * 9 + p.size * 90) * 5 * dt; p.v.z *= q; p.v.y = std::max(p.v.y, -2.2f); }
+            const float g = world::height(p.p.x, p.p.z) + 0.07f; if (p.p.y < g) { p.p.y = g; p.v = p.v * (p.type == BIT ? 0.45f : 0.f); p.v.y = -p.v.y * 0.6f; }
+        }
         if (p.type == DEBRIS) {
             p.v.y -= 25 * dt;
             float g = world::height(p.p.x, p.p.z);
@@ -149,6 +156,7 @@ static void quad(VtxVec &v, V3 c, float s, V3 r, V3 u, RGB col, uint8_t a) {
     Vtx C = {p2.x, p2.y, p2.z, 1, 0, col.r, col.g, col.b, a}, D = {p3.x, p3.y, p3.z, 0, 0, col.r, col.g, col.b, a};
     v.push_back(A); v.push_back(B); v.push_back(C); v.push_back(A); v.push_back(C); v.push_back(D);
 }
+static void solid(VtxVec &v, V3 c, float s, V3 r, V3 u, RGB k) { const V3 q[4] = {c - r * s - u * s, c + r * s - u * s, c + r * s + u * s, c - r * s + u * s}; static const int O[6] = {0, 1, 2, 0, 2, 3}; for (int i : O) v.push_back({q[i].x, q[i].y, q[i].z, 0.5f, 0.5f, k.r, k.g, k.b, 255}); }
 void draw(V3 r, V3 u) {
     if (parts.empty()) return;
     static VtxVec sm, fi;
@@ -158,6 +166,8 @@ void draw(V3 r, V3 u) {
         if (p.type == SMOKE) quad(sm, p.p, p.size, r, u, rgb(70, 66, 72), (uint8_t)(150 * k));
         else if (p.type == DEBRIS) quad(sm, p.p, p.size, r, u, rgb(30, 25, 25), 255);
         else if (p.type == CASING) quad(sm, p.p, p.size, r, u, rgb(230, 180, 60), 255);
+        else if (p.type == BIT) { solid(sm, p.p, p.size + 0.06f, r, u, rgb(24, 16, 30)); solid(sm, p.p, p.size, r, u, p.c); }
+        else if (p.type == BILL) { const float a = p.life * 7 + p.size * 40, c = cosf(a), s = sinf(a), w = p.size * (0.45f + 0.55f * fabsf(cosf(p.life * 11))); const V3 X = r * c + u * s, Y = u * c - r * s; V3 P_[4] = {p.p - X * p.size * 1.6f - Y * w, p.p + X * p.size * 1.6f - Y * w, p.p + X * p.size * 1.6f + Y * w, p.p - X * p.size * 1.6f + Y * w}; static const int O[6] = {0, 1, 2, 0, 2, 3}; const uint8_t al = (uint8_t)(255 * std::min(1.f, k * 4)); for (int i : O) sm.push_back({P_[i].x, P_[i].y, P_[i].z, 0.5f, 0.5f, p.c.r, p.c.g, p.c.b, al}); }
         else if (p.type == SHOCK) quad(fi, p.p, p.size, {1, 0, 0}, {0, 0, 1}, rgb(255, 200, 140), (uint8_t)(160 * k));
         else if (p.type == BLOOD) quad(sm, p.p, p.size, r, u, rgb(150, 15, 20), (uint8_t)(230 * k));
         else if (p.type == DUST) quad(sm, p.p, p.size, r, u, rgb(205, 200, 195), (uint8_t)(110 * k));

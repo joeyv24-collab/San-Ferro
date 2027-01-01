@@ -110,19 +110,35 @@ inline void drawPopups(float dt, float baseY, float x0, bool left = false) {   /
 // ------------------------------------------------------------ money
 inline float ammoT = 0; inline void ammoPoke() { ammoT = 1; }   // tapped reload with nothing to do: the count gives a little jump instead
 inline double moneyShown = -1; inline int moneyLast = 0, moneyDelta = 0; inline float moneyT = 0;
+// bills come up off the street and into the counter, one after another, and it jumps as each one lands
+struct Bill { float x, y, bend, t, len, rot, spin; }; inline std::vector<Bill> bills; inline float moneyHop = 0, moneyWait = 0, fromX = -1, fromY = -1, fromT = 0; inline bool moneySwap = false;
+inline void moneyFrom(float x, float y) { fromX = x; fromY = y; fromT = 0.5f; }   // where the next lot's coming from
+inline void throwBills(int got) { const int n = std::min(14, 3 + (int)(2.2f * log10f(1 + got / 8.f) * 2)); const bool somewhere = fromT > 0; for (int i = 0; i < n && bills.size() < 28; i++) { const float a = (i * 2.4f), r = 8 + 26 * ((i * 37 % 17) / 17.f); bills.push_back({(somewhere ? fromX : 480) + cosf(a) * r, (somewhere ? fromY : 300) + sinf(a) * r * 0.7f, ((i & 1) ? 1.f : -1.f) * (40 + (i * 53 % 60)), -i * 0.045f, 0.46f + 0.02f * (i % 4), a, 7.f + i % 5}); } moneyWait = 0.42f; }
+inline void drawBills(float dt, float tx, float ty) {
+    if (fromT > 0) fromT -= dt; moneyHop = std::max(0.f, moneyHop - dt * 5); if (moneyWait > 0) moneyWait -= dt; if (bills.empty()) return; static std::vector<Vtx> v; v.clear(); size_t w = 0;
+    for (auto &b : bills) {
+        b.t += dt; const float k = b.t / b.len; if (k >= 1) { moneyHop = std::min(1.f, moneyHop + 0.55f); continue; } bills[w++] = b; if (b.t < 0) continue;
+        const float e = k * k * (1.9f - 0.9f * k), dx = tx - b.x, dy = ty - b.y, l = sqrtf(dx * dx + dy * dy) + 1, arc = sinf(k * 3.14159f) * b.bend, x = b.x + dx * e - dy / l * arc, y = b.y + dy * e + dx / l * arc - sinf(std::min(1.f, k * 3) * 3.14159f) * 14, r = b.rot + b.spin * b.t, c = cosf(r), s = sinf(r), S = (1 - 0.35f * k) * (b.t < 0.08f ? 0.4f + b.t * 7.5f : 1), f = 0.45f + 0.55f * fabsf(cosf(b.t * 13 + b.rot));
+        auto box = [&](float hw, float hh, RGB q) { const float P_[4][2] = {{-hw, -hh}, {hw, -hh}, {hw, hh}, {-hw, hh}}; static const int O[6] = {0, 1, 2, 0, 2, 3}; for (int i : O) v.push_back({x + P_[i][0] * c - P_[i][1] * s, y + P_[i][0] * s + P_[i][1] * c, 0, 0, 0, q.r, q.g, q.b, 255}); };
+        box(13.5f * S, 8.0f * S * f + 1, INK); box(11 * S, 5.8f * S * f, rgb(104, 210, 120)); box(3.6f * S, 3.0f * S * f, rgb(214, 250, 206));
+    }
+    bills.resize(w); if (!v.empty()) drawArrays(v.data(), (int)v.size());
+}
 inline void drawMoney(float dt, int money, float rightX, float y, uint8_t al = 255) {
-    if (moneyShown < 0) { moneyShown = money; moneyLast = money; }
-    if (money != moneyLast) { moneyDelta = (moneyT > 0 ? moneyDelta : 0) + money - moneyLast; moneyLast = money; moneyT = 2.2f; }
+    if (moneyShown < 0 || moneySwap) { moneyShown = money; moneyLast = money; if (moneySwap) { moneySwap = false; moneyT = 0; moneyDelta = 0; } }   // somebody else's pocket isn't a payday
+    if (money != moneyLast) { moneyDelta = (moneyT > 0 ? moneyDelta : 0) + money - moneyLast; if (money > moneyLast) throwBills(money - moneyLast); moneyLast = money; moneyT = 2.2f; }
+    drawBills(dt, rightX - 70, y + 12);
     double diff = money - moneyShown;
-    double step = std::max(fabs(diff) * 7.0 * dt, 500.0 * dt);
+    double step = moneyWait > 0 && diff > 0 ? 0 : std::max(fabs(diff) * 7.0 * dt, 500.0 * dt);
     moneyShown = fabs(diff) <= step ? money : moneyShown + (diff > 0 ? step : -step);
     bool rolling = (int)moneyShown != money;
     if (!al) { if (moneyT > 0) moneyT -= dt; return; }
     char b[32]; snprintf(b, sizeof b, "$%d", (int)moneyShown);
-    float size = 3.4f, w = textWidth(b, size);
+    float size = 3.4f * (1 + 0.20f * moneyHop), w = textWidth(b, size); const float yy = y - 4 * moneyHop;
     RGB c = rgb(120, 225, 120);
     if (rolling) c = diff > 0 ? rgb(190, 255, 170) : rgb(255, 120, 110);
-    text2D(rightX - w, y, b, size, c, al, 0.12f);
+    if (moneyHop > 0.4f) c = rgb(214, 255, 196);
+    text2D(rightX - w, yy, b, size, c, al, 0.12f);
     {   // GTA 6: a green card for the cash you're carrying
         float ix = rightX - w - 36, iy = y + 3;
         rect2D(ix - 2, iy - 2, 30, 22, INK, al); rect2D(ix, iy, 26, 18, rgb(90, 200, 110), al); rect2D(ix, iy + 4, 26, 4, rgb(40, 110, 60), al); rect2D(ix + 3, iy + 11, 9, 3, rgb(220, 255, 220), al);
