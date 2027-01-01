@@ -1,24 +1,28 @@
 name: Crash hunt
 on: push
 jobs:
-  native:
+  loop:
+    strategy: { fail-fast: false, matrix: { rev: [crash-hunt, e3781cf] } }
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: run
+        run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq g++ libx11-dev libgl1-mesa-dev xvfb gdb debuginfod > /dev/null
+          cp -r hunt /tmp/hunt; [ "${{ matrix.rev }}" = crash-hunt ] || git checkout -q ${{ matrix.rev }}; git log --oneline -1
+          sed -i 's/-O2/-O2 -g/' Makefile.linux; make -f Makefile.linux 2>&1 | grep -i "error" || true
+          export DEBUGINFOD_URLS="https://debuginfod.ubuntu.com"
+          one() { for i in 1 2 3 4 5 6 7; do SF_LOG=1 SF_SAVE=s_$1_$2_$i.sav SF_SCRIPT=/tmp/hunt/$1.txt timeout 400 xvfb-run -a -s "-screen 0 960x544x24" stdbuf -oL gdb -q -batch -ex "set debuginfod enabled on" -ex run -ex "bt 45" ./san-ferro-desktop > l_$1_$2_$i.log 2>&1; grep -aq "exited normally" l_$1_$2_$i.log && echo "$1 $2 $i fine" || { echo "$1 $2 $i CRASHED"; grep -an -B6 "malloc(" l_$1_$2_$i.log | cut -c1-200; sed -n '/received signal/,$p' l_$1_$2_$i.log | cut -c1-330 | head -70; }; done; }
+          one walkc a & one walkc b & one walkc c & one walkc d & wait
+  grind:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: run
         run: |
-          sudo apt-get update -qq; sudo apt-get install -y -qq g++ libx11-dev libgl1-mesa-dev xvfb gdb > /dev/null
-          ldd --version | head -1; g++ --version | head -1; nproc; lscpu | grep "Model name"
-          sed -i 's/-O2/-O2 -g/' Makefile.linux; grep -n "O2" Makefile.linux; make -j4 -f Makefile.linux 2>&1 | tail -2
-          one() { for i in 1 2 3 4 5 6; do SF_LOG=1 SF_SAVE=s_$1_$2_$i.sav SF_SCRIPT=hunt/$1.txt timeout 400 xvfb-run -a -s "-screen 0 960x544x24" gdb -q -batch -ex run -ex "thread apply all bt 25" ./san-ferro-desktop > l_$1_$2_$i.log 2>&1; grep -aq "exited normally" l_$1_$2_$i.log && echo "$1 $2 $i fine" || { echo "$1 $2 $i CRASHED"; grep -anE "malloc\(|free\(|corrupt|SIG" l_$1_$2_$i.log | head -5; sed -n '/received signal/,$p' l_$1_$2_$i.log | cut -c1-260 | head -140; }; done; }
-          one bags a & one bags b & one walkc c & wait
-  asan:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: run
-        run: |
-          sudo apt-get update -qq; sudo apt-get install -y -qq g++ libx11-dev libgl1-mesa-dev xvfb > /dev/null
-          sed -i 's/-O2/-O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer/' Makefile.linux; make -j4 -f Makefile.linux LDFLAGS="-fsanitize=address,undefined" 2>&1 | tail -4; ls -la san-ferro-desktop || true
-          one() { for i in 1 2 3 4; do ASAN_OPTIONS=detect_leaks=0:abort_on_error=0 SF_LOG=1 SF_SAVE=s_$1_$2_$i.sav SF_SCRIPT=hunt/$1.txt timeout 500 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop > l_$1_$2_$i.log 2>&1; echo "$1 $2 $i exit $? errors $(grep -ac 'ERROR: Addr\|runtime error' l_$1_$2_$i.log)"; grep -a "runtime error" l_$1_$2_$i.log | sort -u | head -5; grep -aA45 "ERROR: Addr" l_$1_$2_$i.log | cut -c1-240 | head -70; done; }
-          one bags a & one bags b & one walkc c & wait
+          sudo apt-get update -qq; sudo apt-get install -y -qq g++ libx11-dev libgl1-mesa-dev xvfb valgrind debuginfod libc6-dbg > /dev/null
+          sed -i 's/-O2/-O2 -g/' Makefile.linux; make -f Makefile.linux 2>&1 | grep -i "error" || true
+          export DEBUGINFOD_URLS="https://debuginfod.ubuntu.com"
+          SF_LOG=1 SF_SAVE=v.sav SF_SCRIPT=hunt/v1.txt timeout 1700 xvfb-run -a -s "-screen 0 960x544x24" valgrind --undef-value-errors=no --num-callers=22 --log-file=vg.out ./san-ferro-desktop > vg.log 2>&1 || echo "exit $?"
+          tail -4 vg.log | cut -c1-200; grep -c "Invalid" vg.out || true; head -260 vg.out | cut -c1-260; tail -3 vg.out

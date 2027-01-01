@@ -1,0 +1,74 @@
+0 time 13
+1 weather 0
+1 tut
+2 nokirby
+3 storydone ffff
+8 mission 16
+48 storystep 1
+73 hold circle
+75 release circle
+90 nocops
+93 storystep 2
+118 hold circle
+120 release circle
+135 nocops
+138 storystep 3
+163 hold circle
+165 release circle
+180 nocops
+183 storystep 4
+208 hold circle
+210 release circle
+225 nocops
+228 storystep 5
+253 hold circle
+255 release circle
+270 nocops
+273 storystep 6
+298 hold circle
+300 release circle
+315 nocops
+318 storystep 7
+343 hold circle
+345 release circle
+360 nocops
+363 storystat
+458 hold cross
+460 release cross
+470 hold circle
+472 release circle
+482 hold circle
+484 release circle
+502 mission 17
+542 storystep 1
+567 hold circle
+569 release circle
+584 nocops
+587 storystep 2
+612 hold circle
+614 release circle
+629 nocops
+632 storystep 3
+657 hold circle
+659 release circle
+674 nocops
+677 storystep 4
+702 hold circle
+704 release circle
+719 nocops
+722 storystep 5
+747 hold circle
+749 release circle
+764 nocops
+767 storystep 6
+792 hold circle
+794 release circle
+809 nocops
+812 storystat
+907 hold cross
+909 release cross
+919 hold circle
+921 release circle
+931 hold circle
+933 release circle
+951 quit
