@@ -57,7 +57,7 @@ bool menu(const Input &in) {
     const uint32_t p = in.pressed; static float rep = 0; int mv = p & B_UP ? -1 : p & B_DOWN ? 1 : 0, sd = p & B_LEFT ? -1 : p & B_RIGHT ? 1 : 0; const float dt = 1 / 30.f; if (fabsf(in.ly) > 0.6f || fabsf(in.lx) > 0.6f) { if ((rep -= dt) <= 0) { if (fabsf(in.ly) > fabsf(in.lx)) mv = in.ly > 0 ? 1 : -1; else sd = in.lx > 0 ? 1 : -1; rep = 0.18f; } } else rep = 0;
     yaw += dt * 0.7f + in.rx * dt * 3; if (shake > 0) shake -= dt; if (noteT > 0) noteT -= dt; t_ += dt;
     if (atCounter && (p & (B_L | B_R))) atCounter = false, site = HOME;   // wandered off round the phone
-    if (site == HOME) { const int n = NSITE - 1; if (mv || sd) { cur[HOME] = (cur[HOME] + mv + sd + n) % n; audio::ui(0); } if (p & B_CROSS) { site = CARS + cur[HOME]; t_ = 0; first = 0; audio::ui(1); } return false; }
+    if (site == HOME) { const int n = NSITE - 1; if (mv || sd) { cur[HOME] = (cur[HOME] + mv + sd + n) % n; audio::ui(0); } if (p & B_CROSS) { if (CARS + cur[HOME] == GUNS && !story::open(story::U_GUNS)) { audio::ui(4); say("THEY'VE NEVER HEARD OF YOU. SONNY COULD FIX THAT", true); return false; } site = CARS + cur[HOME]; t_ = 0; first = 0; audio::ui(1); } return false; }
     const int n = site == CARS ? NW_ : site == GUNS ? NG : (int)NS; int &c = cur[site]; if (mv) { c = (c + mv + n) % n; audio::ui(0); } if (site == CARS && sd) { color = (color + sd + 10) % 10; audio::ui(5); }
     if (p & B_CROSS) { if (site == CARS) buyCar(c); else if (site == GUNS) buyGun(c); else buySkip(c); } if (p & B_CIRCLE) { audio::ui(2); if (atCounter) return false; site = HOME; t_ = 0; return true; } return false;
 }

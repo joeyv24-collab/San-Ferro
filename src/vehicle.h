@@ -61,7 +61,7 @@ struct Car {
     int16_t rib = -1; int8_t ribDir = 1; float ribS = 0;   // driving along a city::drives road: which, which way, how far along
     float evadeT = 0;      // crew getaway driver: time until they re-pick an escape line
 };
-enum { AI_NONE, AI_TRAFFIC, AI_PURSUIT, AI_IDLE, AI_FLEE, AI_CREW, AI_GANG, AI_RACE, AI_CABLE, AI_ROUTE };   // AI_ROUTE: heists.cpp delivery runs (drive to goX/goZ by the rules, park)
+enum { AI_NONE, AI_TRAFFIC, AI_PURSUIT, AI_IDLE, AI_FLEE, AI_CREW, AI_GANG, AI_RACE, AI_CABLE, AI_ROUTE, AI_STORY };   // AI_STORY: story2.inc has the wheel   // AI_ROUTE: heists.cpp delivery runs (drive to goX/goZ by the rules, park)
 struct CarInput { float throttle, brake, steer; bool handbrake; };
 
 void initCars();
@@ -72,7 +72,7 @@ void drawCar(const Car &c);
 void swingDoor(Car &c, float side, float hold);   // side 1 is the driver's; it shuts itself when nobody's holding it
 void armPose(bool aiming, float aimH, int gun, bool busy, bool fired, float dt); V3 armRoot(const Car &c, float aimH);   // shooting out of the window of the car you're in
 void radioPose(bool on, float dial, float dt);   // is there music on, is somebody changing it
-void setGuest(int where, RGB hair, RGB top);   // and somebody who isn't one of yours: 1 beside you, 2 asleep in the back
+void setGuest(int where, RGB hair, RGB top);   // and somebody who isn't one of yours: 1 beside you, 2 asleep in the back, 3 wide awake in the back
 void setRiders(int driver, int beside);   // which sisters are in the car you're in (-1: nobody)
 void updateDoors(float dt); void drawDoors(const Car &c);
 void addDent(Car &c, float wx, float wz, float hit);   // world point of the blow, closing speed

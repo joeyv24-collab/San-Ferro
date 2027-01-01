@@ -656,7 +656,8 @@ void update(float dt) {
             } else {
                 // hanging out: drift back to the post, look around
                 float dx = p.postX - p.x, dz = p.postZ - p.z, l = sqrtf(dx * dx + dz * dz);
-                if (l > 1.5f) { p.speed = 2.2f; move(p, dx / l * p.speed, dz / l * p.speed, dt, true); }
+                if (l > (p.ev == 2 && p.goSp > 0 ? 2.1f : 1.5f)) { p.speed = p.ev == 2 && p.goSp > 0 ? p.goSp : 2.2f; move(p, dx / l * p.speed, dz / l * p.speed, dt, true); }   /* goSp: he's been sent to do something there */
+                else if (p.ev == 2 && p.goSp > 0) { p.speed = 0; p.h = wrapAngle(p.h + wrapAngle(atan2f(dx, dz) - p.h) * clampf(8 * dt, 0, 1)); }
                 else { p.speed = 0; if (p.stateT <= 0) { p.h = wrapAngle(p.h + (rnd() - 0.5f) * 2); p.stateT = 2 + rnd() * 3; }
                     if (!playerInCar && dp < 14 && dp < sneak::noise() * 1.15f) { p.h = wrapAngle(p.h + wrapAngle(atan2f(dxp, dzp) - p.h) * clampf(5 * dt, 0, 1)); p.stateT = 2.4f; } }   // he heard that
                 if (dp > 60) p.alert = false;

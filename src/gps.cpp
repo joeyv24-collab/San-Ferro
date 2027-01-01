@@ -59,6 +59,18 @@ static const Field &fieldFrom(int node) {
     gpsRuns++; return *o;
 }
 // world points from you to the pin. h: which way you're pointing, if turning round would be a nuisance
+// On the water there's no such thing as a street. A coarse chart of the bay, filled in from wherever you're headed, and then corners cut wherever there's open water
+static bool open_(float x, float z) { return world::isWater(x, z); }
+void sail(float px, float pz, float gx, float gz, std::vector<V3> &out) {
+    enum { G = 32, N = world::SIZE / G }; static std::vector<uint8_t> wet; static std::vector<float> far_; static float ax = 1e9f, az = 1e9f;
+    if (wet.empty()) { wet.resize(N * N); for (int j = 0; j < N; j++) for (int i = 0; i < N; i++) { const float x = i * G + 16.f, z = j * G + 16.f; wet[j * N + i] = open_(x, z) && open_(x - 12, z) && open_(x + 12, z) && open_(x, z - 12) && open_(x, z + 12); } }
+    auto near_ = [&](float x, float z) { int b = -1; float bd = 1e18f; const int ci = (int)(x / G), cj = (int)(z / G); for (int j = cj - 4; j <= cj + 4; j++) for (int i = ci - 4; i <= ci + 4; i++) { if (i < 0 || j < 0 || i >= N || j >= N || !wet[j * N + i]) continue; const float d = (i * G + 16.f - x) * (i * G + 16.f - x) + (j * G + 16.f - z) * (j * G + 16.f - z); if (d < bd) { bd = d; b = j * N + i; } } return b; };
+    static std::vector<V3> kept; static float kx = 1e9f, kz = 1e9f, kgx = 0, kgz = 0; if (kept.size() > 1 && fabsf(kx - px) + fabsf(kz - pz) < 14 && fabsf(kgx - gx) + fabsf(kgz - gz) < 4) { out = kept; out[0] = {px, 0, pz}; return; } struct Keep { std::vector<V3> &o; ~Keep() { kept = o; } } keep{out}; kx = px; kz = pz; kgx = gx; kgz = gz;   // worked out every fourteen metres, not every frame
+    out.clear(); out.push_back({px, 0, pz}); const int g = near_(gx, gz), s = near_(px, pz); if (g < 0 || s < 0) { out.push_back({gx, 0, gz}); return; }
+    if (fabsf(ax - gx) + fabsf(az - gz) > 30) { ax = gx; az = gz; far_.assign(N * N, 1e9f); std::vector<int> q, w; far_[g] = 0; q.push_back(g); while (!q.empty()) { w.clear(); for (int c : q) for (int k = 0; k < 9; k++) { const int di = k % 3 - 1, dj = k / 3 - 1, i = c % N + di, j = c / N + dj; if ((!di && !dj) || i < 0 || j < 0 || i >= N || j >= N || !wet[j * N + i]) continue; const float d = far_[c] + (di && dj ? 1.414f : 1.f); if (d < far_[j * N + i] - 0.01f) { far_[j * N + i] = d; w.push_back(j * N + i); } } q.swap(w); } }
+    std::vector<V3> p; int c = s; for (int n = 0; n < 600 && c != g; n++) { int b = -1; float bd = far_[c]; for (int k = 0; k < 9; k++) { const int i = c % N + k % 3 - 1, j = c / N + k / 3 - 1; if (i < 0 || j < 0 || i >= N || j >= N) continue; if (far_[j * N + i] < bd) { bd = far_[j * N + i]; b = j * N + i; } } if (b < 0) break; c = b; p.push_back({(c % N) * G + 16.f, 0, (c / N) * G + 16.f}); } p.push_back({gx, 0, gz});
+    V3 at = out[0]; for (size_t i = 0; i < p.size();) { size_t j = i; for (size_t k = i + 1; k < p.size() && k < i + 40; k++) { const float dx = p[k].x - at.x, dz = p[k].z - at.z, l = sqrtf(dx * dx + dz * dz); bool ok = true; for (float q = 10; q < l && ok; q += 10) ok = open_(at.x + dx * q / l + dz / l * 9, at.z + dz * q / l - dx / l * 9) && open_(at.x + dx * q / l - dz / l * 9, at.z + dz * q / l + dx / l * 9); if (ok) j = k; } at = p[j]; out.push_back(at); i = j + 1; }
+}
 void line(float px, float pz, float gx, float gz, std::vector<V3> &out, float h) {
     if (pt.empty()) build();
     out.clear(); out.push_back({px, 0, pz});

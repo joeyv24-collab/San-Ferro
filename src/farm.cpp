@@ -100,7 +100,9 @@ static void bringIn(Front &f, float s) {
 }
 int crewCrop(int i) { if (i < 0 || i >= NF) return 0; Front &f = F[i]; int n = std::max(3, most(f) * 3 / 4); made += n; replant(f); return n; }   // one of the girls did it
 void release(int i) { if (i >= 0 && i < NF) F[i].by = -1; }
+static float cook_ = -1;
 static void finish(float s) {   // a stick game's over
+    if (job == 3) { cook_ = clampf(s, 0, 1); mode = M_OFF; return; }   /* not ours: somebody else's batch */
     Front &f = F[at_]; s = clampf(s, 0, 1);
     if (job == 0) beginBatch(f, s); else if (job == 1) bringIn(f, s);
     else { f.tended = true; f.qual = clampf(f.qual + 0.1f + 0.2f * s, 0, 1); mode = M_ROOM; fill(); say(s > 0.7f ? "\"Look at that. Good as new.\"" : "\"It'll live. Probably.\""); }
@@ -129,6 +131,10 @@ static void choose() {
     }
     fill(); cur = std::max(0, std::min(cur, (int)rows.size() - 1)); settle();
 }
+static int labAt(float x, float z) { int b = -1; float bd = 1e18f; for (int i = 0; i < NF; i++) if (F[i].ok && F[i].kind == LAB) { const float d = dist(x, z, F[i].x, F[i].z); if (d < bd) { bd = d; b = i; } } return b; }
+bool labNear(float x, float z, float &ox, float &oz) { const int i = labAt(x, z); if (i < 0) return false; ox = F[i].x; oz = F[i].z; return true; }
+float cooked() { return cook_; }
+void cook(float x, float z) { const int i = labAt(x, z); if (i < 0) { cook_ = 1; return; } at_ = i; cook_ = -1; job = 3; cur = 0; inT = T = sayT = 0; fill(); play(M_DIAL); audio::ui(1); }
 static void open(int i) { at_ = i; mode = M_ROOM; cur = 0; inT = 0; T = 0; sayT = 0; fill(); settle(); audio::ui(1); }
 
 // where a point of the panel's little 3D scene lands on screen
@@ -314,7 +320,7 @@ void init() {
         F[i].x = x; F[i].z = z; F[i].h = h; F[i].ok = true;
     }
 }
-static int here() { for (int i = 0; i < NF; i++) if (F[i].ok && act::near(F[i].x, F[i].z, 2.6f)) return i; return -1; }
+static int here() { if (story::active() || !story::open(story::U_LAB)) return -1; for (int i = 0; i < NF; i++) if (F[i].ok && act::near(F[i].x, F[i].z, 2.6f)) return i; return -1; }
 bool update(float dt, const Input &in, bool busy) {
     float now = gm(); char b[80];
     for (int i = 0; i < NF; i++) {
@@ -346,7 +352,7 @@ void drawWorld(float t) {
         if (f.owned && (f.stage == READY || f.stock || raid == i)) act::column(f.x, f.z, 0.9f, 8, c, 150);
     }
 }
-void blips(BlipFn fn) { for (auto &f : F) if (f.ok) act::blipName = f.name, fn(f.x, f.z, !f.owned ? mk(MK_DEAL) : f.stage == READY || f.stock ? mk(MK_YOURS) : mkOff(MK_YOURS), mi(f.kind == WEED ? MI_LEAF : MI_FLASK)); }
+void blips(BlipFn fn) { if (story::open(story::U_LAB)) for (auto &f : F) if (f.ok) act::blipName = f.name, fn(f.x, f.z, !f.owned ? mk(MK_DEAL) : f.stage == READY || f.stock ? mk(MK_YOURS) : mkOff(MK_YOURS), mi(f.kind == WEED ? MI_LEAF : MI_FLASK)); }
 int markers(float *xz, RGB *col, int max) { if (raid < 0 || max < 1) return 0; xz[0] = F[raid].x; xz[1] = F[raid].z; col[0] = rgb(255, 70, 60); return 1; }
 void hud() {
     if (raid < 0) return; char b[72]; const float left = std::max(0.f, raidEnd - gm()); const RGB rc = rgb(255, 96, 80); int n = 0; for (auto &p : peds::list) if (p.post == -4 && p.state != PED_DEAD) n++;

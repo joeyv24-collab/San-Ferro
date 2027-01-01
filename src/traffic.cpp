@@ -758,7 +758,7 @@ void update(float dt) {
                 in = dx * dx + dz * dz < 40 * 40 ? steerTo(c, c.goX, c.goZ, sp, dt) : laneDrive(c, dt, true, c.goX, c.goZ, sp);
             }
             else if (c.ai == AI_ROUTE) in = routeDrive(c, dt);
-            else if (c.ai == AI_CABLE) continue;
+            else if (c.ai == AI_CABLE || c.ai == AI_STORY) continue;
             updateCar(c, in, dt);
         } else if (moving) updateCar(c, in, dt);
     }

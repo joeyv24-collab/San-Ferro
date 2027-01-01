@@ -69,7 +69,7 @@ static void drawMap() {
       drawArrays(q, 6); glDisable(GL_TEXTURE_2D); }
     static VtxVec B; B.clear(); float sx, sy;
     if (waypoint) {   // the way there
-        static std::vector<V3> path; gps::line(P.x, P.z, wpX, wpZ, path);
+        static std::vector<V3> path; if (P.car >= 0 && isBoat(cars[P.car].type)) gps::sail(P.x, P.z, wpX, wpZ, path); else gps::line(P.x, P.z, wpX, wpZ, path);
         for (int pass = 0; pass < 2; pass++) for (size_t i = 0; i + 1 < path.size(); i++) {
             float x0, y0, x1, y1; at(path[i].x, path[i].z, x0, y0); at(path[i + 1].x, path[i + 1].z, x1, y1); float dx = x1 - x0, dy = y1 - y0, t0 = 0, t1 = 1; bool ok = true;
             auto clip = [&](float p, float q) { if (fabsf(p) < 1e-5f) { if (q < 0) ok = false; return; } float r = q / p; if (p < 0) t0 = std::max(t0, r); else t1 = std::min(t1, r); };

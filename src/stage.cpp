@@ -66,7 +66,7 @@ bool spot(float &x, float &z) { for (auto &s : town::sites()) if (s.kind == town
 static void begin() { phase = PLAY; phT = 0; left = SONG; bal = vel = gust = 0; gustT = 1.5f; move = DOING_NOTHING; mult = 1; h = 0; floor_ = kept = falls = bows = tricks = seenC = 0; last3[0] = last3[1] = last3[2] = -1; bills.clear(); for (auto &w : want) w = {-1, 0, 1, 0, 1.2f + rnd() * 5}; crowd = 0.35f; say("KEEP HER UP WITH THE LEFT STICK"); sayT = 3.6f; audio::arena(0); }
 void open(int need) { on = true; need_ = need; phase = PICK; T = phT = 0; res = 0; hold = 0; move = DOING_NOTHING; h = 0; bal = 0; cur = IDLE; for (int i = 0; i < 5; i++) { tail[i][0] = 8; tail[i][1] = 58 - i * 6; tv[i][0] = tv[i][1] = 0; } if (ACTS[costume].need > best_ || need) costume = 0; thin = !need && lastDay == day; P.speed = 0; audio::club(1); plat_log("val's on"); }
 static void shut() { on = false; audio::club(0); audio::ui(2); }
-static int cut(int k) { return kept * (k == 0 ? 20 : k == 1 ? 15 : 10) / 100; }   // house fee, pole fee, air fee
+static int cut(int k) { if (story::noFees()) return 0; return kept * (k == 0 ? 20 : k == 1 ? 15 : 10) / 100; }   // house fee, pole fee, air fee
 static int hers() { return kept - cut(0) - cut(1) - cut(2); }
 static void curtain() {   // the song's over
     phase = OVER; phT = 0; if (move != FALL) { kept += floor_; floor_ = 0; } left = 0; const bool made = kept >= need_; best_ = std::max(best_, kept); lastDay = day; if (need_) { res = made ? 1 : 2; } else { ledger::tag(ledger::JOBS); wallet::earn(hers()); } if (made) audio::win(kept > 600 ? 1 : 0); audio::arena(made ? 0 : 1);

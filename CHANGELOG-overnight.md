@@ -480,3 +480,17 @@ Everything in the city that scored 8 or lower got another go.
 375. **Traffic** keeps its distance from the bumper in front, lets whoever gets to a crossing first go first, and waits for oncoming cars before turning across them. Less than half the bumps.
 376. **Cops and gang cars** slow for corners, go round people instead of through them, spread out round you instead of piling into each other, and don't get lost when they come off the pavement onto a side street.
 377. The girls stop for people crossing when they're driving normally.
+
+## Chapters two and three
+
+378. **The rest of the story's in.** Sixteen new missions, 21 new scenes, and an ending. Chapter two's called PAID and chapter three's called OWED, and they were written in one go.
+379. **New people:** Sonny Pew, Deacon, Detective Ortiz, Sage, Clay Holloway and Linda, all drawn for the scenes and standing about in the city with work for you. Doug's had six more jobs.
+380. **New things to drive and do:** a getaway truck with a stove on the back, a flamingo raft on a rope, a prison van you jump out of, a sound truck that moves cars with the bass, and nine thousand gallons of something in a tanker.
+381. **Homeli tower:** seven floors, somebody you know on every one of them, and one where you're the cat.
+382. **The price** of the building is on the mission passed screen, and from ENCORE on it falls.
+383. **The parking lot.** Once they're living in it there's a stove, string lights and four chairs across from home.
+384. **Favors:** Ortiz sells one at a time at the station. The Saints, Spray & Pray, Val's stage and a morning's rent all change once you've done the job that earns it.
+385. **STORY on the phone** has all three chapters. Left and right turn the page.
+386. **STORY OPENS IT** covers the whole city now, not just what chapter one teaches.
+387. A jump across town could leave you looking at the loading wipe for good if the place you landed was too far from where you left. Fixed.
+388. The radio, the armored trucks and the turf signs keep quiet while you're on a job.

@@ -2,6 +2,7 @@
 // Get in the right vehicle and press SELECT to start or quit. Each job levels up;
 // hitting the gold mark unlocks a permanent perk.
 #include "game.h"
+#include "act.h"
 #include "hud.h"
 #include "mapicons.h"
 #include "world.h"
@@ -442,7 +443,7 @@ static void begin(int j, Car &c) {
 }
 const char *prompt() {
     static char b[64];
-    if (P.car < 0 || P.passenger) return 0;
+    if (P.car < 0 || P.passenger || story::active()) return 0;
     int j = jobFor(cars[P.car]);
     if (j < 0 || kind >= 0) return 0;
     if (j == J_VIG && !cars[P.car].cop) return 0;
@@ -455,7 +456,9 @@ bool update(const Input &in, float dt, float camYaw) {
     if (P.car >= 0) {
         Car &c = cars[P.car];
         int j = jobFor(c);
+        if ((in.pressed & B_SELECT) && story::active()) { story::horn(); return true; }
         if ((in.pressed & B_SELECT) && j >= 0 && !P.passenger && !story::open(story::U_JOBS)) { showPopup("NOBODY'S HIRING. AUNTIE MO MIGHT BE"); return true; }
+        if ((in.pressed & B_SELECT) && j == J_VIG && !P.passenger && !story::open(story::U_COP)) { showPopup("THE RADIO WANTS A BADGE NUMBER. DETECTIVE ORTIZ HAS ONE"); return true; }
         if ((in.pressed & B_SELECT) && j >= 0 && !P.passenger) {
             used = true;
             if (kind >= 0) end("QUIT");

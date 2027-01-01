@@ -171,12 +171,12 @@ void update(const Input &in) {
         Car &c = cars[P.car];
         if (ok) {
             if (cur == 0) {   // respray + repair; clears the wanted level if nobody saw you drive in
-                if (wallet::total() < 100) { say("NOT ENOUGH MONEY"); break; }
+                const int PAINT = story::halfPrice() ? 50 : 100; if (wallet::total() < PAINT) { say("NOT ENOUGH MONEY"); break; }
                 if (police::stars() > 0 && police::copSees(P.x, P.z, 70)) { say("COPS ARE WATCHING - LOSE THEM"); break; }
-                ledger::tag(ledger::CARS); wallet::pay(100); police::forgetCar(c.id); c.color = (c.color + 3 + rand() % 6) % 10; c.health = 100; fixDents(c); c.burnT = 0; c.gunT = 0; c.flat = false;
+                ledger::tag(ledger::CARS); wallet::pay(PAINT); police::forgetCar(c.id); c.color = (c.color + 3 + rand() % 6) % 10; c.health = 100; fixDents(c); c.burnT = 0; c.gunT = 0; c.flat = false;
                 if (c.personal >= 0) prop::pvs[c.personal].color = c.color;
                 if (police::stars() > 0) { police::clearUnseen(); minutes += 180; if (minutes >= 1440) { minutes -= 1440; day++; } showPopup("NEW PAINT, NO HEAT"); }
-                else { audio::spray(); showPopup("RESPRAYED & REPAIRED -$100"); }
+                else { audio::spray(); showPopup(PAINT < 100 ? "RESPRAYED & REPAIRED -$50. GRAN SAYS HELLO" : "RESPRAYED & REPAIRED -$100"); }
                 close();
             } else if (cur == 1) {   // register
                 if (c.personal >= 0) { say("ALREADY YOURS"); break; }

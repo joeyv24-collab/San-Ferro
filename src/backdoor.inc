@@ -31,6 +31,7 @@ static void dayDream(Npc &n, float dt) {
 }
 static void heard(Npc &n, float x, float z, bool loud) { if (!awake(n)) return; n.phone = false; if (loud && n.role != R_CUSTOMER) { if (n.chkT <= 0 || dist(n.cx, n.cz, x, z) > 2) { n.chkT = 8; n.cx = x; n.cz = z; } } else { n.lookT = 1.7f; n.lookH = atan2f(x - n.x, z - n.z); n.nextLook = 3; } }
 static void noticed(Npc &n) {
+    if (lulled) { n.susp = 0; return; }   // Val's got a way of looking like she works there
     static const char *C[] = {"\"HEY! STAFF ONLY!\"", "\"WHO LET YOU BACK HERE?\"", "\"THAT IS NOT THE RESTROOM!\""}, *W[] = {"\"IS SHE ALLOWED BACK THERE?\"", "\"OH MY GOD, SHE'S ROBBING THE PLACE\""}; n.susp = 1;
     startRobbery(n.role == R_CUSTOMER ? W[rand() % 2] : C[rand() % 3]); stallT = 0.2f; if (n.role == R_CUSTOMER) { n.state = N_FLEE; n.t = 0; }
 }

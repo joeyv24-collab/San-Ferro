@@ -396,6 +396,8 @@ void hud(float dt) {
 }
 bool debug(const char *s) {   // test harness: town N = stand in front of place N; townk KIND VAR; townhit = run over the nearest heap; townfly = scare the birds
     if (!strcmp(s, "townhit")) { Heap *b = 0; float bd = 1e9f; for (auto &h : heaps) { float d = dist(S[h.site].x, S[h.site].z, P.x, P.z); if (d < bd) { bd = d; b = &h; } } if (b) { Car c; c.vx = 16; c.vz = -3; scatter(*b, c); } return true; }
+    if (!strcmp(s, "sitelist")) { for (auto &q : S) printf("SITE %d.%d %s %.0f %.0f y %.1f dir %d half %.0f %.0f %s\n", q.kind, q.var, q.name, q.x, q.z, q.y, q.dir, q.hw, q.hd, world::districtName(world::districtAt(q.x, q.z))); fflush(stdout); return true; }
+    { float cx, cz; if (sscanf(s, "cellmap %f %f", &cx, &cz) == 2) { for (int j = -24; j <= 24; j++) { char l[100]; int k = 0; for (int i = -40; i <= 40; i++) l[k++] = i == 0 && j == 0 ? '@' : "~.,#%b=-+:"[world::cellAt(cx + i * 8, cz + j * 8)]; l[k] = 0; printf("MAP %5.0f %s %.0f\n", cz + j * 8, l, world::height(cx, cz + j * 8)); } fflush(stdout); return true; } }
     if (!strcmp(s, "townfly")) { for (auto &f : flock) f.fly = 9; return true; }
     int n = 0, v = 0; bool k = sscanf(s, "townk %d %d", &n, &v) == 2; if (!k && sscanf(s, "town %d", &n) != 1) return false;
     sites(); for (size_t i = 0; i < S.size(); i++) if (k ? S[i].kind == n && S[i].var == v : (int)i == n) { V3 p = local(S[i], 0, S[i].hd + (S[i].hw < 6 ? 1.6f : 4.f)); debugTeleport(p.x, p.z); return true; }

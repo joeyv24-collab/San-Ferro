@@ -167,6 +167,8 @@ static void spawnGuards(int i) {
     h.spawned = true;
 }
 
+void bare(int i, bool on) { if (i < 0 || i >= (int)hides.size()) return; Hideout &h = hides[i]; restock(h); h.readyAt = on ? gameMin() + 9e5f : 0; if (on) { h.items.clear(); h.spawned = h.codeKnown = true; } }   // nothing in it: somebody else is using the room
+void staged(int i) { if (i < 0 || i >= (int)hides.size()) return; Hideout &h = hides[i]; restock(h); h.readyAt = 0; h.spawned = h.codeKnown = h.found = true; }
 // ---------------------------------------------------------------- turf wars + attacks
 static int warD = -1, warGang = -1, wave = 0; static float warX, warZ, waveT = 0;
 static int attackD = -1, attackGang = -1; static float attackDeadline = 0; static bool attackLive = false;
@@ -205,6 +207,7 @@ void onKill(const Ped &p) {
     int d = world::districtAt(p.x, p.z);
     if (d < 0 || d >= MAXD || own[d] != p.gang || dist(p.x, p.z, P.x, P.z) > 80) return;
     if (attackLive && d == attackD) return;
+    if (!story::open(story::U_TURF)) return;
     warKills[d]++;
     if (warKills[d] == 5) showPopup("THEY'RE NOT HAPPY. KEEP THIS UP AND IT'S WAR");
     if (warKills[d] >= 8) { warD = d; warGang = p.gang; wave = 0; warX = P.x; warZ = P.z; waveT = 3; }
@@ -216,6 +219,7 @@ void provoke(int g) { if (pit::on()) return; if (g >= 0 && g < NGANGS) heat[g] =
 bool hostile(int g, float x, float z) {
     if (g < 0 || g >= NGANGS) return false;
     if (g == warGang || (attackLive && g == attackGang)) return true;
+    if (g == 1 && story::saints()) return false;   // they came to his gig. So did you
     int d = world::districtAt(x, z);
     return heat[g] > 0.5f && d >= 0 && d < MAXD && own[d] == g;
 }
@@ -253,7 +257,7 @@ static int holdHide = -1, holdItem = -1; static float holdT = 0, drillProg = 0, 
 bool drilling() { return holdHide >= 0 && drillAng > -99; }
 static int nearItem(int &hi) {
     for (int i = 0; i < (int)hides.size(); i++) {
-        Hideout &h = hides[i]; if (!ready(h) || P.car >= 0) continue;
+        Hideout &h = hides[i]; if (!ready(h) || P.car >= 0 || !story::open(story::U_DEN)) continue;
         if (!inRoom(h, P.x, P.z, 0.5f)) continue;
         for (int k = 0; k < (int)h.items.size(); k++) {
             Item &it = h.items[k]; if (it.taken) continue;
@@ -297,7 +301,7 @@ static void cleared(Hideout &h) {
 }
 
 // GRAB LOOT in a hideout: she does the crates and the table. The safe needs the code, or somebody with patience
-static Hideout *youreIn() { if (P.car < 0) for (auto &h : hides) if (ready(h) && inRoom(h, P.x, P.z, 1.5f)) return &h; return 0; }
+static Hideout *youreIn() { if (P.car < 0 && story::open(story::U_DEN)) for (auto &h : hides) if (ready(h) && inRoom(h, P.x, P.z, 1.5f)) return &h; return 0; }
 bool crewLootSpot(float x, float z, float &lx, float &lz, int &kind, int &idx, int taken) {
     Hideout *h = youreIn(); if (!h) return false; float bd = 1e9f; bool any = false;
     for (int k = 0; k < (int)h->items.size(); k++) { const Item &it = h->items[k]; if (it.taken || (it.kind == 0 && !h->codeKnown) || (holdItem == k && holdHide == (int)(h - &hides[0]))) continue; const V3 p = h->L.at(it.lx, it.lz); const float d = dist(x, z, p.x, p.z) + ((int)(h - &hides[0]) * 64 + k == taken ? 200 : 0); if (d < bd) { bd = d; lx = p.x; lz = p.z; kind = 10 + it.kind; idx = (int)(h - &hides[0]) * 64 + k; any = true; } }
@@ -392,7 +396,7 @@ bool update(float dt, const Input &in) {
         Hideout &h = hides[i];
         float d = dist(P.x, P.z, h.L.x, h.L.z);
         if (!h.found && d < 90) { h.found = true; char b[72]; snprintf(b, sizeof b, "ROBBERY OPPORTUNITY: %s", h.name); showPopup(b); }
-        if (!ready(h)) continue;
+        if (!ready(h) || !story::open(story::U_DEN)) continue;
         { bool all = true; for (auto &q : h.items) if (!q.taken) all = false; if (all) restock(h); }   // cooldown over: back in business
         if (!h.spawned && d < 95 && d > 25) spawnGuards(i);
         if (h.spawned && d > 160) { h.spawned = false; h.alerted = false; }   // they go back to normal when you leave
@@ -481,13 +485,13 @@ void hud() {
     }
     // whose turf: a small tag under the district banner when it changes hands
     const int d = districtHere(); static int was = -2; static float t = 0, in_ = 0; const bool cross = d >= 0 && d < MAXD && own[d] < NGANGS && heat[own[d]] > 0.5f; if (d != was) { was = d; t = 5; }
-    const bool up = d >= 0 && d < MAXD && P.car < 0 && !bannerUp() && (t > 0 || cross); if (!bannerUp() && t > 0) t -= 1 / 30.f; in_ = clampf(in_ + (up ? 1 : -1) / 6.f, 0, 1);   // when you walk into it, and for as long as they're looking for you
+    const bool up = d >= 0 && d < MAXD && P.car < 0 && !story::upHigh() && !bannerUp() && (t > 0 || cross); if (!bannerUp() && t > 0) t -= 1 / 30.f; in_ = clampf(in_ + (up ? 1 : -1) / 6.f, 0, 1);   // when you walk into it, and for as long as they're looking for you
     if (in_ > 0.01f && d >= 0 && d < MAXD) {
         snprintf(b, sizeof b, cross ? "%s TURF. THEY KNOW YOU" : "%s TURF", own[d] == CREW_TURF ? "YOUR" : NAMES[own[d]]); const float w = textWidth(b, 1.6f) + 26, x = SCREEN_W - w * hud::easeOut(in_), y = 288; hud::slant2D(x - 3, y - 3, w + 20, 30, 7, hud::INK, 255); hud::slant2D(x, y, w + 14, 24, 6, rgb(43, 35, 31), 255); hud::slant2D(x, y, 8, 24, 6, COLS[own[d]], 255); text2D(x + 16, y + 6, b, 1.6f, cross ? rgb(255, 120, 100) : rgb(236, 226, 206), 255, 0, false);
     }
 }
 void blips(BlipFn f) {
-    for (auto &h : hides) if (h.found) act::blipName = h.name, f(h.L.x, h.L.z, ready(h) ? mk(MK_TROUBLE) : mkOff(MK_TROUBLE), mi(MI_SKULL));
+    if (story::open(story::U_DEN)) for (auto &h : hides) if (h.found) act::blipName = h.name, f(h.L.x, h.L.z, ready(h) ? mk(MK_TROUBLE) : mkOff(MK_TROUBLE), mi(MI_SKULL));
     if (attackD >= 0) act::blipName = "TURF UNDER ATTACK", f(world::DISTRICTS[attackD].sx, world::DISTRICTS[attackD].sz, mk(MK_TROUBLE), mi(MI_ALERT));
 }
 void mapInfo(int d, RGB &c, const char *&n) { c = COLS[owner(d)]; n = NAMES[owner(d)]; }

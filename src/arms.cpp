@@ -80,7 +80,7 @@ bool mate(Player &p, int w, Mate &m, float dt, bool go) {
     const Blade *b = blade(w); if (!b) return false; m.chain -= dt; bool hit = false;
     if (m.on) {
         m.t += dt; const Swing &q = b->s[m.step % b->n]; if (!m.hit && m.t >= q.t0 + (q.t1 - q.t0) * 0.45f) {
-            m.hit = true; const bool whole = fabsf(q.to - q.from) > 300, big = m.step == 2; peds::Blow k; k.reach = b->reach + 0.3f; k.arc = whole ? 7.f : (fabsf(q.to - q.from) * 0.5f + 12) * DEG; k.dmg = b->dmg * 0.8f; k.fling = b->fling; k.up = b->up; k.side = q.to > q.from ? 1.f : -1.f; k.sharp = b->sharp; k.heavy = b->heavy || big; k.id = ++swingId;
+            m.hit = true; const bool whole = fabsf(q.to - q.from) > 300, big = m.step == 2; peds::Blow k; k.reach = b->reach + 0.3f; k.arc = whole ? 7.f : (fabsf(q.to - q.from) * 0.5f + 12) * DEG; k.dmg = b->dmg * (story::upHigh() ? 0.24f : 0.8f); /* it's your big finish, not theirs */ k.fling = b->fling; k.up = b->up; k.side = q.to > q.from ? 1.f : -1.f; k.sharp = b->sharp; k.heavy = b->heavy || big; k.id = ++swingId;
             const peds::Hurt h = peds::hack(p.x, p.z, p.h, k); if (h.n) { audio::blade(h.blocked ? 2 : b->hit, p.x, p.z, 1.05f); hit = true; }
         }
         if (m.t >= q.len) m.on = false;

@@ -7,11 +7,11 @@
 #include "platform.h"
 
 namespace comic {
-enum { NEATO, NYX, THIRD, RICHIE, STRANGER, VAL, MO, DOUG, GROOM, BARRY, GRAN, LIONEL, KIRBY, CAP = -1, END = -9 };   // CAP: a caption box in the corner of the frame. STRANGER is Val before anybody's asked her name
+enum { NEATO, NYX, THIRD, RICHIE, STRANGER, VAL, MO, DOUG, GROOM, BARRY, GRAN, LIONEL, KIRBY, SONNY, DEACON, ORTIZ, SAGE, CLAY, LINDA, CAP = -1, END = -9 };   // CAP: a caption box in the corner of the frame. STRANGER is Val before anybody's asked her name
 enum { FULL, LEFT, RIGHT };
 enum { BURST = 1, ALARM = 2, TITLE = 4 };
-enum { NEATO_A, NEATO_B, NYX_A, NYX_B, RICHIE_A, RICHIE_B, VAL_S, VAL_A, MO_A, MO_B, DOUG_A, GROOM_A, BARRY_A, GRAN_A, LIONEL_A, LIONEL_B, CAT_A, CAT_B, CAT_C, NPIC };   // A: how they usually are. B: when it all goes wrong
-static const char *PIC[NPIC] = {"neato_a", "neato_b", "nyx_a", "nyx_b", "richie_a", "richie_b", "valshoe", "val", "mo_a", "mo_b", "doug", "groom", "barry", "gran", "lionel_a", "lionel_b", "kirby_a", "kirby_b", "kirby_c"}; static const int WHO[NPIC] = {NEATO, NEATO, NYX, NYX, RICHIE, RICHIE, VAL, VAL, MO, MO, DOUG, GROOM, BARRY, GRAN, LIONEL, LIONEL, KIRBY, KIRBY, KIRBY};   // Val's an outline till her model's done
+enum { NEATO_A, NEATO_B, NYX_A, NYX_B, RICHIE_A, RICHIE_B, VAL_S, VAL_A, MO_A, MO_B, DOUG_A, GROOM_A, BARRY_A, GRAN_A, LIONEL_A, LIONEL_B, CAT_A, CAT_B, CAT_C, SONNY_A, SONNY_B, DEACON_A, DEACON_B, ORTIZ_A, ORTIZ_B, SAGE_A, SAGE_B, CLAY_A, CLAY_B, LINDA_A, RICHIE_C, NPIC };   // A: how they usually are. B: when it all goes wrong
+static const char *PIC[NPIC] = {"neato_a", "neato_b", "nyx_a", "nyx_b", "richie_a", "richie_b", "valshoe", "val", "mo_a", "mo_b", "doug", "groom", "barry", "gran", "lionel_a", "lionel_b", "kirby_a", "kirby_b", "kirby_c", "sonny_a", "sonny_b", "deacon_a", "deacon_b", "ortiz_a", "ortiz_b", "sage_a", "sage_b", "clay_a", "clay_b", "linda", "richie_c"}; static const int WHO[NPIC] = {NEATO, NEATO, NYX, NYX, RICHIE, RICHIE, VAL, VAL, MO, MO, DOUG, GROOM, BARRY, GRAN, LIONEL, LIONEL, KIRBY, KIRBY, KIRBY, SONNY, SONNY, DEACON, DEACON, ORTIZ, ORTIZ, SAGE, SAGE, CLAY, CLAY, LINDA, RICHIE};   // Val's an outline till her model's done
 struct Cast { int pic, x, y; bool flip; };   // x: middle, y: top, in drawn pixels (the screen is 240 x 136). pic -1 ends the list
 struct Panel { int page, lay; const char *room; int pan; const char *front; int fx; Cast a[4]; };   // pan: how far along the room we're looking. front: what stands before them
 struct Line { int panel, who; const char *text; };
@@ -284,17 +284,18 @@ static const Line L13[] = {
     {5, NEATO, "We're buying the building."},
     {6, CAP, "Across town, Richie crosses three names off a list."},
     {6, RICHIE, "Those girls are gonna go far. I hope it's not before I'm finished."}, {0, END, 0}};
-static const Scene SC[] = {{P0, L0}, {P1, L1}, {P2, L2}, {P3, L3}, {P4, L4}, {P5, L5}, {P6, L6}, {P7, L7}, {P8, L8}, {P9, L9}, {P10, L10}, {P11, L11}, {P12, L12}, {P13, L13}}; static const int NSC = sizeof SC / sizeof SC[0];
+#include "comic2.inc"
+static const Scene SC[] = {{P0, L0}, {P1, L1}, {P2, L2}, {P3, L3}, {P4, L4}, {P5, L5}, {P6, L6}, {P7, L7}, {P8, L8}, {P9, L9}, {P10, L10}, {P11, L11}, {P12, L12}, {P13, L13}, SC23}; static const int NSC = sizeof SC / sizeof SC[0];
 
 static uint32_t seen_ = 0; static int cur = -1, li = 0, page = -1; static float lt = 0, T = 0, pt[16] = {0}, closing = 0; static bool shown[16] = {false}; static void (*after)() = 0; static bool autoOn = true; static char cap[96] = "";
-bool active() { return cur >= 0; } bool seen(int s) { return seen_ >> s & 1; } void autoStart(bool on) { autoOn = on; }
+bool active() { return cur >= 0; } bool seen(int s) { return s < 31 && (seen_ >> s & 1); }   /* only the first few ever need remembering: the story keeps its own place */ void autoStart(bool on) { autoOn = on; }
 static const Line &ln() { return SC[cur].l[li]; } static const Panel &pn(int i) { return SC[cur].p[i]; }
 static void step() {   // put the current line's frame on the page
     const Line &l = ln(); lt = 0; int p = l.panel; if (pn(p).page != page) { page = pn(p).page; for (int i = 0; i < 16; i++) shown[i] = false; cap[0] = 0; }
     if (!shown[p]) { shown[p] = true; pt[p] = 0; audio::ui(1); if (pn(p).fx & BURST) audio::ui(2); } if (l.who == CAP) snprintf(cap, sizeof cap, "%s", l.text);
     const char *q = pn(p).room; audio::club(!strcmp(q, "bar") || !strcmp(q, "booth") || !strcmp(q, "stage") ? 2 : !strcmp(q, "street") ? 3 : 0);   // you can hear the Pelican from the street. You can hear it from most streets
 }
-void play(int s, void (*fn)()) { cur = s; li = 0; page = -1; T = closing = 0; after = fn; seen_ |= 1u << s; step(); plat_log("cutscene %d", s); }
+void play(int s, void (*fn)()) { cur = s; li = 0; page = -1; T = closing = 0; after = fn; if (s < 31) seen_ |= 1u << s; step(); plat_log("cutscene %d", s); }
 bool opening() { if (!autoOn || seen(0) || active()) return false; seen_ |= 1; return true; }   // nobody's seen the first scene yet: it's a new game
 bool once(int s, void (*fn)()) { if (!autoOn || seen(s) || active()) return false; play(s, fn); return true; }
 static void finish() { cur = -1; audio::club(0); void (*f)() = after; after = 0; if (f) f(); }
@@ -352,8 +353,8 @@ static void panel(int i, bool now) {
         for (int s = 0; s < 2; s++) { float a = F[s ? 1 : 0][0], b = F[s ? 2 : 3][0]; if (a == b) { rect2D((s ? a + o - w : a - o) * U, y0 * U, w * U, (y1 - y0) * U, c); continue; } for (float y = y0; y < y1; y++) { float x = floorf(a + (b - a) * clampf((y + 0.5f - F[0][1]) / (F[2][1] - F[0][1]), 0, 1)); rect2D((s ? x + o - w : x - o) * U, y * U, w * U, U, c); } } };
     E(2, 1, rgb(0, 0, 0)); E(1, 2, k < 1 ? rgb(255, 255, 255) : now ? rgb(255, 246, 226) : rgb(140, 128, 140)); end2D();
 }
-static RGB color(int w) { static const RGB C[] = {rgb(96, 206, 180), rgb(214, 206, 214), rgb(206, 176, 255), rgb(196, 140, 226), rgb(255, 170, 70), rgb(255, 120, 164), rgb(160, 176, 206), rgb(226, 140, 92), rgb(150, 176, 226), rgb(226, 196, 150)}; return w < RICHIE ? crew::color(w) : C[w - RICHIE]; }
-static const char *who(int w) { static const char *N[] = {"RICHIE", "THE NEW GIRL", "VAL", "AUNTIE MO", "DOUG", "THE GROOM", "BARRY", "GRAN", "LIONEL", "KIRBY"}; return w < RICHIE ? crew::name(w) : N[w - RICHIE]; }
+static RGB color(int w) { static const RGB C[] = {rgb(96, 206, 180), rgb(214, 206, 214), rgb(206, 176, 255), rgb(196, 140, 226), rgb(255, 170, 70), rgb(255, 120, 164), rgb(160, 176, 206), rgb(226, 140, 92), rgb(150, 176, 226), rgb(226, 196, 150), rgb(255, 150, 60), rgb(190, 160, 250), rgb(226, 196, 120), rgb(130, 220, 206), rgb(250, 236, 206), rgb(246, 130, 176)}; return w < RICHIE ? crew::color(w) : C[w - RICHIE]; }
+static const char *who(int w) { static const char *N[] = {"RICHIE", "THE NEW GIRL", "VAL", "AUNTIE MO", "DOUG", "THE GROOM", "BARRY", "GRAN", "LIONEL", "KIRBY", "SONNY", "DEACON", "ORTIZ", "SAGE", cur == 22 && li < 15 ? "THE MAN WITH NO SHOES" : cur == 32 ? "A MAN WITH NO SHOES" : "CLAY", "LINDA"}; return w < RICHIE ? crew::name(w) : N[w - RICHIE]; }
 void portrait(const char *n, float x, float y, float w, float h, float k) {   // somebody in a picture frame, from the top of their head down: for the phone. Between begin2D and end2D
     readArt(); const Pix *q = pix(n); if (!q) return; const float vw = w / k, vh = std::min(h / k, (float)q->h), u0 = std::max(0.f, (q->w - vw) / 2), dw = std::min(vw, (float)q->w), dx = x + std::max(0.f, (vw - q->w) / 2) * k, y0 = y + h - vh * k;
     const float a = u0 / 256, b = (u0 + dw) / 256, d = vh / 128; Vtx v[6]; const float X[4] = {dx, dx + dw * k, dx + dw * k, dx}, Y[4] = {y0, y0, y0 + vh * k, y0 + vh * k}, U_[4] = {a, b, b, a}, V_[4] = {0, 0, d, d}; int m = 0; for (int i : {0, 1, 2, 0, 2, 3}) v[m++] = {X[i], Y[i], 0, U_[i], V_[i], 255, 255, 255, 255};

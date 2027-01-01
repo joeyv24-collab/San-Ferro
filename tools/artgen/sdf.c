@@ -135,7 +135,8 @@ static void groom(V p) {   // getting married on Saturday, if anybody finds his 
     V S[2] = {v(-.245f, 1.225f, .01f), v(.245f, 1.225f, .01f)}, E[2] = {v(-.385f, 1.180f, .06f), v(.365f, 1.030f, .03f)}, W[2] = {v(-.360f, 1.420f, .13f), v(.270f, .890f, .14f)}, D[2] = {v(.1f, 1, .1f), v(-.8f, -.1f, .3f)}, U[2] = {v(-.3f, 0, 1), v(.2f, .3f, 1)}; int K[2] = {0, 0}; arms(p, S, E, W, D, U, K, .072f, .046f, .10f, 1.3f);
     put(cap(p, v(-.335f, 1.440f, .235f), v(-.325f, 1.600f, .235f), .040f, .056f), ORANGE); put(torus(p, v(-.325f, 1.622f, .235f), .056f, .010f, 1.45f), WHITE);
 }
-static float map(V p, int who) { best = 1e9f; bm = -1; if (who < 2) richie(p, who); else if (who == 2 || who == 11 || who == 12) { shoe = who == 2 ? 0 : who - 10; newgirl(p); } else if (who < 5) auntie(p, who - 3); else if (who == 5) clerk(p); else if (who == 6) gran(p); else if (who < 9) lionel(p, who - 7); else if (who == 9) barry(p); else groom(p); return best; }
+#include "sdf5.inc"
+static float map(V p, int who) { best = 1e9f; bm = -1; if (who < 2) richie(p, who); else if (who == 2 || who == 11 || who == 12) { shoe = who == 2 ? 0 : who - 10; newgirl(p); } else if (who < 5) auntie(p, who - 3); else if (who == 5) clerk(p); else if (who == 6) gran(p); else if (who < 9) lionel(p, who - 7); else if (who == 9) barry(p); else if (who < 13) groom(p); else if (who < 15) sonny(p, who - 13); else if (who < 17) deacon(p, who - 15); else if (who < 19) ortiz(p, who - 17); else if (who < 21) sage(p, who - 19); else if (who < 23) clay(p, who - 21); else linda(p); return best; }
 void sculpt(int who, float yaw, float cx, float cy, float ppu, int W, int H, const float *L, int *mat, float *nb, float *zb, uint8_t *lit, float *loc) {
     float s = sinf(yaw), c = cosf(yaw); V l = nrm(v(L[0], L[1], L[2]));
 #define TO(q) v((q).x * c - (q).z * s, (q).y, (q).x * s + (q).z * c)

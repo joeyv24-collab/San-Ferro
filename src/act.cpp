@@ -31,6 +31,10 @@ void column(float x, float z, float w, float h, RGB c, uint8_t a) {
                 {x-ox,y,z-oz,0,0,c.r,c.g,c.b,a},{x+ox,yt,z+oz,0,0,c.r,c.g,c.b,t},{x-ox,yt,z-oz,0,0,c.r,c.g,c.b,t}};
     beam.insert(beam.end(), q, q + 6);
 }
+void cone(float x, float z, float y, float h, float wide, float range, RGB c, uint8_t a) {
+    const int N = 12; V3 p[N + 1]; for (int k = 0; k <= N; k++) { const float q = h - wide + 2 * wide * k / N; float r = 0.8f; for (; r < range; r += 0.9f) if (world::blocksShot(x + sinf(q) * r, z + cosf(q) * r, y + 1.5f)) break; p[k] = {x + sinf(q) * r, 0, z + cosf(q) * r}; p[k].y = std::max(y, world::height(p[k].x, p[k].z)) + 0.2f; }
+    for (int k = 0; k < N; k++) { const Vtx v[3] = {{x, y + 0.2f, z, 0, 0, c.r, c.g, c.b, a}, {p[k].x, p[k].y, p[k].z, 0, 0, c.r, c.g, c.b, (uint8_t)(a / 3)}, {p[k + 1].x, p[k + 1].y, p[k + 1].z, 0, 0, c.r, c.g, c.b, (uint8_t)(a / 3)}}; beam.insert(beam.end(), v, v + 3); }
+}
 void flushMarkers() {
     if (!mb.v.empty()) drawArrays(mb.v.data(), (int)mb.v.size());
     glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE); glDepthMask(GL_FALSE);

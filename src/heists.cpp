@@ -84,7 +84,7 @@ static void spawning(float dt) {
     // the armoured truck: sent for real when you're near a bank that's due a delivery (rob.cpp owns the schedule)
     if ((moneyT -= dt) <= 0) {
         moneyT = 2;
-        if (countKind(K_MONEY) == 0) {
+        if (countKind(K_MONEY) == 0 && !story::active() && story::open(story::U_BANK)) {
             Car probe;
             if (traffic::laneSpawn(150, 250, probe)) {
                 int b = rob::deliveryDue(P.x, P.z, 650, 14);
@@ -100,7 +100,7 @@ static void spawning(float dt) {
     // a gang's supply van making a drop at one of their stash houses near you
     if ((gangT -= dt) <= 0) {
         gangT = 70 + rnd() * 60;
-        if (countKind(K_GANG) == 0 && !story::active()) {   // not while somebody's got you on a job
+        if (countKind(K_GANG) == 0 && !story::active() && story::open(story::U_GUNS)) {   // not while somebody's got you on a job
             int pick = -1, seen = 0;
             for (int i = 0; i < gangs::hideoutCount(); i++) {
                 const rob::Layout &L = gangs::hideout(i);
@@ -117,6 +117,9 @@ static void spawning(float dt) {
     }
 }
 
+uint32_t orderTruck() { for (auto &r : runs) if (r.kind == K_AMMU && r.state == S_DRIVE) if (Car *c = carById(r.car)) { c->job = 0; r.cargo = false; r.state = S_DONE; } return spawnVan(K_AMMU, -1, -1, 0, 0) ? runs.back().car : 0; }   // the story wants one now
+int truckState(uint32_t id) { Run *r = runFor(id); return !r ? -1 : r->state == S_JACKED ? 1 : r->state == S_DONE ? 2 : 0; }   // out there, yours, emptied
+bool lockup(float x, float z, float &ox, float &oz) { const int l = nearestLock(x, z); if (l < 0) return false; ox = locks[l].x; oz = locks[l].z; return true; }
 // ---------------------------------------------------------------- the crack-it-open minigame (modal)
 static struct { bool on = false; uint32_t car = 0; int kind = 0, phase = 0, pick = 1, tries = 0, stash = -1; float prog = 0, seam = 0, cursor = 0, torch = 0, msgT = 0, swing = 0; bool lit = false, missed = false; char msg[48] = ""; } mg;
 bool active() { return mg.on; }
@@ -313,7 +316,7 @@ bool update(float dt, const Input &in) {
         float d = dist(P.x, P.z, c->x, c->z);
         // anyone who takes it (you) - enterCar calls onCarjack; a van you jacked and left stays put
         if (r.state == S_DRIVE && r.kind != K_AMMU) {
-            if (!r.seenMsg && d < 120) {
+            if (!r.seenMsg && d < 120 && !story::active()) {
                 r.seenMsg = true;
                 char b[112];
                 if (r.kind == K_GANG) snprintf(b, sizeof b, "%s ON A DROP - TAIL IT, DON'T GET CLOSE", runName(r));
@@ -374,6 +377,7 @@ const char *prompt() {
     return 0;
 }
 void hud() {
+    if (story::active()) return;   // one job at a time
     // tail meter: the nearest run you're following
     Run *best = 0; float bd = 1e9f;
     for (auto &r : runs) if (r.state == S_DRIVE && r.kind != K_AMMU && r.tailing) if (Car *c = carById(r.car)) { float d = dist(P.x, P.z, c->x, c->z); if (d < bd) { bd = d; best = &r; } }
@@ -448,6 +452,7 @@ bool debug(const char *s) {
         } else spawnVan(K_AMMU, -1, -1, 0, 0);
         return true;
     }
+    if (!strcmp(s, "vancrack")) { for (auto &r : runs) if (r.state == S_JACKED && r.cargo) { mg.on = true; mg.car = r.car; mg.kind = r.kind; finishCrack(true); } return true; }
     if (!strcmp(s, "vaninfo")) {
         for (auto &r : runs) { Car *c = carById(r.car); printf("VAN kind %d state %d d %.0f goal %.0f sus %.2f tail %d cargo %d mode %d age %.0f\n", r.kind, r.state, c ? dist(P.x, P.z, c->x, c->z) : -1.f, c ? dist(c->x, c->z, c->goX, c->goZ) : -1.f, r.sus, r.tailing, r.cargo, c ? c->goMode : -1, r.age); }
         return true;

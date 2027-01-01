@@ -39,7 +39,7 @@ RGB carColor(const Car &c) {
     if (c.type == CAR_CABBIE) return rgb(242, 196, 36);
     if (c.type == CAR_CRUISER) return rgb(235, 235, 235);
     if (c.cop && c.type == CAR_MULE) return c.unit == 3 ? rgb(84, 96, 58) : rgb(28, 30, 36);   // army olive / NOOSE black
-    if (c.type == CAR_ENGINE) return rgb(205, 35, 30);
+    if (c.type == CAR_ENGINE) return c.color == 11 ? rgb(146, 110, 62) : rgb(205, 35, 30);   // 11: the other kind of tanker
     if (c.type == CAR_AMBULANCE) return rgb(240, 240, 236);
     if (c.color == 10) return rgb(255, 198, 40);   // four gallons of the real thing
     return PALETTE[c.color % 10];
@@ -825,7 +825,7 @@ static void drawRiders(const Car &c) {
     if (mine) {   // yours nod along to whatever's on, and whoever's driving leans over to change it
         auto nod = [&](float ph) { const float b = sinf(grooveT + ph); return groove * (0.075f * b * fabsf(b) - 0.03f); };
         if (riders[0] >= 0) seated(m, q, x, s_hair[riders[0] & 3], SL[riders[0] % 3], true, lat - 0.30f * smooth(dialK) * x, nod(0)); if (riders[1] >= 0) seated(m, q, -x, s_hair[riders[1] & 3], SL[riders[1] % 3], false, lat, nod(0.9f));
-        if (s_guest == 1 && riders[1] < 0) seated(m, q, -x, s_gHair, s_gTop, false, lat, nod(0.9f)); if (s_guest == 2) seated(m, q, -x * 0.5f, s_gHair, s_gTop, false, lat * 1.8f, -0.20f + 0.02f * sinf(grooveT * 0.5f), true);
+        if (s_guest == 1 && riders[1] < 0) seated(m, q, -x, s_gHair, s_gTop, false, lat, nod(0.9f)); if (s_guest == 2) seated(m, q, -x * 0.5f, s_gHair, s_gTop, false, lat * 1.8f, -0.20f + 0.02f * sinf(grooveT * 0.5f), true); if (s_guest == 3) seated(m, q, -x * 0.7f, s_gHair, s_gTop, false, lat, -0.05f, true);
         if (s_cat) seatedCat(m, q, lat);
         drawArm(c, q, SL[std::max<int>(0, riders[P.passenger && riders[1] >= 0 ? 1 : 0]) % 3]);
     }

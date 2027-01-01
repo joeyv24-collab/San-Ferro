@@ -131,6 +131,10 @@ void joinFromHome(int i, float x, float z) {
     m.p = Player(); m.p.x = x + 1.2f * (i - 1); m.p.z = z + 1.0f; m.p.y = world::height(m.p.x, m.p.z); m.p.health = 100;
     m.inWorld = true; m.inCar = false; m.driving = false; m.mode = M_FOLLOW; m.downT = 0;
 }
+void seat(int i) { if (i == me() || P.car < 0) return; Member &m = M[i]; if (!m.inWorld) joinFromHome(i, P.x, P.z); m.mode = M_FOLLOW; m.downT = 0; m.driving = false; m.inCar = true; m.carId = cars[P.car].id; }   // straight into the car you're driving
+void away(int i) { if (i == me()) return; Member &m = M[i]; if (m.driving) if (Car *c = carById(m.carId)) { c->ai = AI_NONE; c->hasDriver = false; } m.driving = m.inCar = false; m.inWorld = false; m.mode = M_FOLLOW; }   // somewhere else entirely
+void hold(bool on) { for (int i = 0; i < econ::CREW; i++) if (partner(i) && !M[i].inCar) { Member &m = M[i]; if (on) { m.mode = M_WAIT; m.waitX = m.p.x; m.waitZ = m.p.z; } else if (m.mode == M_WAIT) m.mode = M_FOLLOW; } }
+void gather(float x, float z) { for (int i = 0; i < econ::CREW; i++) if (partner(i)) { Member &m = M[i]; m.inCar = m.driving = false; m.mode = M_FOLLOW; m.downT = 0; m.p.x = x + 1.3f * (i - 1); m.p.z = z + 1.2f; m.p.y = world::height(m.p.x, m.p.z); if (m.p.health < 40) m.p.health = 60; } }
 void homeSwap(int t) {
     int o = me(); if (t == o || t < 0 || t >= econ::CREW) return;
     M[o].p = P; M[o].inv = weapons::inv; M[o].inWorld = false; M[o].inCar = false;
@@ -264,7 +268,7 @@ static void partnerFire(Member &m, float tx, float tz, float dt) {
         if (P.car < 0 && along > 0 && along < tdist && side < 1.3f) { m.sideT = 0.6f; m.side = (dx * fz - dz * fx) > 0 ? -1.f : 1.f; return; }
     }
     weapons::fire(w, m.p.x, m.p.z, m.p.y + 2.1f, h, weapons::BY_PLAYER, 0, 0.06f);
-    m.fireT = w == weapons::W_SMG || w == weapons::W_RIFLE || w == weapons::W_MINIGUN ? 0.25f : w == weapons::W_SHOTGUN || w == weapons::W_MAGNUM ? 1.0f : 0.55f;
+    m.fireT = w == weapons::W_SMG || w == weapons::W_RIFLE || w == weapons::W_MINIGUN ? 0.25f : w == weapons::W_SHOTGUN || w == weapons::W_MAGNUM ? 1.0f : 0.55f; if (story::upHigh()) m.fireT *= 2.4f;
 }
 static bool threatAt(float x, float z, float r, float &hx, float &hz) {
     if (rob::hostileNear(x, z, r, hx, hz)) return true;

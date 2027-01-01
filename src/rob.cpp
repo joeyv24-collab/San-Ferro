@@ -223,9 +223,10 @@ static bool inRoom(const Store &s, float x, float z, float pad = 0) {
     return x > x0 - pad && x < x1 + pad && z > z0 - pad && z < z1 + pad;
 }
 static int slotOf(int hr) { return day * 24 + hr; }
+bool vaultKey = false, lulled = false;   // Closing Costs: the manager's lent somebody his keys, and the guards are looking at her
 static bool vaultOpenNow(const Store &s) {
     if (s.L.type != BANK) return false;
-    if (s.truckHere) return true;
+    if (s.truckHere || vaultKey) return true;
     int hr = (int)(minutes / 60);
     if (s.claimedSlot == slotOf(hr) || s.skipSlot == slotOf(hr)) return false;   // a real truck is on its way (or was stopped)
     // the armoured truck delivers every four hours from truckHour; the vault stays open for 50 minutes
@@ -256,7 +257,7 @@ static void spawnPeople(int si) {
     case PAWN: add(R_CLERK, 0, -7.2f, 0); break;
     case JEWEL: add(R_CLERK, 0, -8.8f, 0); break;
     case BANK:
-        for (int i = -1; i <= 1; i++) { int k = add(R_TELLER, i * 5.0f - 0.5f, -9.2f, 0); npcs[k].drawer = i + 1; }
+        for (int i = -1; i <= 1; i++) { int k = add(R_TELLER, i * 5.0f - 0.5f, -9.2f, 0); npcs[k].drawer = i + 1; if (i == 0 && vaultKey + lulled) npcs[k].look = cast::DOUG; }
         add(R_GUARD, -hw + 2.0f, -1.6f, PI * 0.5f); add(R_GUARD, hw - 2.0f, -1.6f, -PI * 0.5f);
         break;
     }
@@ -269,7 +270,7 @@ static void spawnPeople(int si) {
 bool active() { return robbing; }
 bool hostageHeld() { return hostage >= 0 && hostage < (int)npcs.size() && npcs[hostage].state == N_HOSTAGE; }
 bool consumedTriangle() { return triUsed; }
-int shoutJob() { if (P.car >= 0 || act < 0 || hostageHeld() || (!robbing && npcs.empty()) || !(robbing || (inRoom(stores[act], P.x, P.z) && !P.crouch))) return 0; return robbing ? 2 : armed() && story::open(story::U_ROB) ? 1 : 3; }   // what L would do right now: start it, get them down, just yell
+int shoutJob() { if (P.car >= 0 || (lulled && !robbing && !armed()) || act < 0 || hostageHeld() || (!robbing && npcs.empty()) || !(robbing || (inRoom(stores[act], P.x, P.z) && !P.crouch))) return 0; return robbing ? 2 : armed() && story::open(story::U_ROB) ? 1 : 3; }   // what L would do right now: start it, get them down, just yell
 bool canShout() { return shoutCool <= 0; }
 float shoutAge(const char *&t) { t = shoutTxt; return sayT > 0 ? 2.2f - sayT : 9.f; }
 void toggleMask() {   // D-PAD UP held, or from the weapons page
@@ -316,7 +317,7 @@ static void arrive() {
     }
 }
 static void startRobbery(const char *line) {
-    if (robbing || act < 0) return; if (!story::open(story::U_ROB)) { static float said = -99; if (now() - said > 5 || now() < said) showPopup("NOT YET. VAL'S GOT A JOB FOR YOU FIRST"); said = now(); return; }
+    if (robbing || act < 0) return; if (!story::open(story::U_ROB)) { static float said = -99; if (now() - said > 5 || now() < said) showPopup("NOT YET. VAL'S GOT A JOB FOR YOU FIRST"); said = now(); return; } if (stores[act].L.type == BANK && !story::open(story::U_BANK)) { static float said = -99; if (now() - said > 5 || now() < said) showPopup("NOT A BANK. NOT YET"); said = now(); return; }
     quietJob = false; robbing = true; maskedRobbery = maskOn; incognitoUsed = false;
     Store &s = stores[act];
     if (!maskOn) sawFace = true;
@@ -450,6 +451,7 @@ static void updateNpcs(float dt) {
             }
         } break;
         case R_GUARD: {
+            if (lulled && n.state == N_IDLE) { n.noticeT = 0; n.h = wrapAngle(n.h + wrapAngle(n.baseH + PI - n.h) * clampf(3 * dt, 0, 1)); break; }   // thinking about how she walked
             if (n.state == N_FIGHT) { npcFire(n, weapons::W_PISTOL, 0.8f); if (!report) beginReport("THE GUARD RADIOED IT IN"); break; }
             if (n.state == N_HANDSUP) break;
             if (aimedAt(n, 12, 0.45f) || (n.noticeT > 0 && crew::armedPartnerNear(n.x, n.z, 6))) { n.state = N_HANDSUP; showPopup("GUARD DISARMED"); break; }
@@ -541,6 +543,7 @@ static void finishRobbery() {
     stores[act].closedUntil = now() + 1440; stores[act].hits++;
     robbing = false; robbed++;
 }
+void wrap() { finishRobbery(); cancel(); }   // they're out, and somebody else has got the wheel
 // ---------------------------------------------------------------- fences
 static int fenceAt = -1;
 static float fenceRate(int fi, int kind) {   // kind 0 marked bills, 1 electronics, 2 jewelry (street product is for dealers)
@@ -646,7 +649,7 @@ void update(float dt, const Input &in0) {
         V3 vin = L.at(7.25f, -15.5f);
         if (open && vaultAlarmT < 0 && dist(P.x, P.z, vin.x, vin.z) < 2.2f) {
             vaultAlarmT = 0; if (!robbing) startRobbery("HIT THE VAULT!");
-            report = 0; beginReport("VAULT ALARM! 30 SECONDS"); reportStars = 4; etaT = 30;
+            report = 0; beginReport(vaultKey ? "VAULT ALARM! ONE MINUTE" : "VAULT ALARM! 30 SECONDS"); reportStars = vaultKey ? 3 : 4; etaT = vaultKey ? 60 : 30;
         }
     }
     // police ETA
@@ -846,11 +849,12 @@ bool hostileNear(float x, float z, float r, float &hx, float &hz) {
 }
 void look(Look &o) {
     memset(&o, 0, sizeof o); o.type = -1; o.armed = armed(); o.robbing = robbing; o.hostage = hostageHeld(); o.clean = cleanJobs; o.clicks = crackStep; o.cracking = cracking; o.picking = picking; o.till = regState; if (act < 0) return;
-    const Store &s = stores[act]; o.near = true; o.type = s.L.type; o.inside = P.car < 0 && inRoom(s, P.x, P.z); o.safeOpen = s.safeOpen; o.alarmOff = s.alarmOff; o.tapes = s.tapeGone; o.backOpen = s.backOpen; for (int k = 0; k < 3; k++) o.drawers += s.drawerTaken[k]; V3 p; o.atSafe = o.inside && !s.safeOpen && point(PT_SAFE, 0, p) && dist(P.x, P.z, p.x, p.z) < 2.2f;
+    const Store &s = stores[act]; o.near = true; o.type = s.L.type; o.inside = P.car < 0 && inRoom(s, P.x, P.z); o.safeOpen = s.safeOpen; o.alarmOff = s.alarmOff; o.tapes = s.tapeGone; o.backOpen = s.backOpen; for (int k = 0; k < 3; k++) { o.drawers += s.drawerTaken[k]; o.trolleys += s.trolleyTaken[k]; } V3 p; o.atSafe = o.inside && !s.safeOpen && point(PT_SAFE, 0, p) && dist(P.x, P.z, p.x, p.z) < 2.2f;
 }
 bool doug = false; bool clerkDead() { return act >= 0 && !npcs.empty() && npcs[0].role == R_CLERK && npcs[0].state == N_DEAD; }
 void fresh(int i) { if (i < 0 || i >= (int)stores.size()) return; Store &s = stores[i]; s.closedUntil = -1; s.safeOpen = s.alarmOff = s.tapeGone = false; s.camAlive = true; if (act == i) { act = -1; npcs.clear(); } }   // morning again
 bool fenceSpot(int i, float &x, float &z) { if (i < 0 || i >= (int)fences.size()) return false; x = fences[i].x; z = fences[i].z; return true; }
+void stageBank(int i) { if (i < 0 || i >= (int)stores.size()) return; lulled = true; vaultKey = false; fresh(i); Store &s = stores[i]; for (bool &b : s.drawerTaken) b = false; for (bool &b : s.trolleyTaken) b = false; }
 bool openNow(int i) { return i >= 0 && i < (int)stores.size() && now() >= stores[i].closedUntil; }
 bool point(int what, int n, V3 &p) {
     if (act < 0) return false; const Store &s = stores[act]; const Layout &L = s.L; const float hw = L.w / 2; auto one = [&](V3 q, float up) { if (n) return false; p = q; p.y = L.floorY + up; return true; };
@@ -980,7 +984,7 @@ void drawWorld(float tm) {
         if (n.state == N_GONE) continue;
         float lie = n.state == N_DEAD || n.state == N_KO ? 1.f : 0.f;
         bool up = n.state == N_HANDSUP || n.state == N_HOSTAGE || (n.state == N_DOWN && n.role != R_CUSTOMER);
-        uint32_t look = n.role == R_GUARD ? 0xC0FFEEu : n.role == R_TELLER ? (n.look | 1u) : n.look;
+        uint32_t look = n.role == R_GUARD ? 0xC0FFEEu : n.role == R_TELLER && (n.look & ~31u) != cast::CAST ? (n.look | 1u) : n.look;
         const int kind = n.role == R_GUARD ? cast::COP : n.role == R_TELLER ? cast::BANKER : n.role == R_CLERK ? (stores[act].L.type == JEWEL ? cast::BANKER : cast::CLERK) : cast::CIV;
         const int doing = n.state == N_DOWN && n.role == R_CUSTOMER ? cast::C_COWER : n.state == N_CALL ? cast::C_PHONE : n.state == N_FIGHT ? cast::C_GUARD : -1;
         peds::drawFixture(n.x, n.z, n.h, look, lie, up && doing != cast::C_COWER, kind, doing);

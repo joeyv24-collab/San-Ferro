@@ -3,7 +3,18 @@
 A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
 *GTA: Chinatown Wars*, set in San Ferro, a fictional San Francisco.
 
-## Chapter one (this version)
+## The whole story (this version)
+
+All 24 missions, start to finish. START, then R for **STORY**: left and right change chapter.
+
+- **Chapter 2, PAID:** Family Business (Sonny's gun truck), Noise Complaint and One Star (Deacon), Officer Material (Ortiz), Good Energy and Silent Retreat (Sage), Prime Cut and Closing Costs (Richie).
+- **Chapter 3, OWED:** Couch Surfing (Mo), Recognizable (Ortiz), Open House (Lionel), Encore (Deacon), Something in the Water (Gran and Sage), Tips Welcome (Val), Graduation and Last Call (everybody).
+- **SELECT is the odd button out** on some of them: the siren, Mo's soup, Deacon's bass. The card in the corner always says.
+- **Die on a floor of Homeli tower** and you start again on that floor.
+- **What people do for you afterwards:** Mo's stove in the parking lot fixes you up. Ortiz sells favors at the station ($2,500: next time you're busted you keep everything). The Saints leave you alone. Spray & Pray is half price. Val keeps everything she makes. At the very end the whole street pays you rent every morning.
+- **STORY OPENS IT** now locks guns online, vans, turf wars, hideouts, police work, farms and labs, boats, the Moo Palace and banks until somebody's shown you how. ALL OPEN is still how it starts.
+
+## Chapter one
 
 - **All eight missions of chapter one are in,** with a new opening. Start a new game to see it from the top, or find them on the phone: START, then R for **STORY**. An old save keeps what it's done, and Richie, Mo and Lionel have work for it.
 - **The people:** Richie (R) and Val (V) are at the Pink Pelican, Val's on the pier after that. Auntie Mo (M) is at Lucky Bowl, Gran (G) at Ferro Towing, Lionel (L) by the pier. Somebody texts you when there's a new one.
@@ -629,7 +640,9 @@ The game picks the mesh per crew slot in `selectModel()` in `main.cpp`.
 3. ✅ Safehouses with the stash, buying property, garages, Spray & Pray registration
 4. ✅ Taxi, vigilante, firefighter, paramedic jobs with gold perks; robberies with dirty cash
 5. ✅ Three-person crew: GTA 6-style partner menu (meet up, you drive, split up, distract law, pull over, speed up), L to talk, getaway driver, bag handoff, partner AI that reacts to the situation (Nyx's models still to come)
-6. Missions, after a full feature breakdown of Chinatown Wars and GTA 6
+6. ✅ Missions: all three chapters, 24 of them
+7. Bug hunt and polish pass over the whole game, story unlocks on. Final build by January 10
+   - **RIDE ME, a rideshare app on the phone** (instead of a cab app: you can already flag down or phone a cab with △). Pick where you're going, pick a ride from cheap and awful to silly and expensive, and watch the car come to you on the map. Somebody's own car and their own problems: every driver has a name, a star rating and something they want to talk about. Surge pricing when it rains or the cops are about. You rate them, they rate you, and a bad enough rating means nobody will pick you up
 
 ## Code map
 
@@ -641,6 +654,8 @@ The game picks the mesh per crew slot in `selectModel()` in `main.cpp`.
 | `src/stage.cpp`, `src/stageart.inc` | Val's stage: the act, and how it all looks |
 | `src/homelife.inc`, `src/whereabouts.inc` | What the girls do at home, and where they are when they're not there |
 | `src/story.cpp` | the missions: one table of steps each, the bosses' letters, passed / failed, the STORY page, what the story opens |
+| `src/story2.inc`, `src/story3.inc` | chapters two and three: a table of steps and the moving parts for each job |
+| `src/lines2.inc`, `src/comic2.inc`, `src/rows2.inc` | what they say on the job, the scenes, and the phone's list |
 | `src/comic.cpp` | the scenes between them, two tables each |
 | `src/world.cpp` | San Ferro: coastline, hills, districts, roads, buildings, streaming, collision |
 | `src/vehicle.cpp` | car models and arcade physics |

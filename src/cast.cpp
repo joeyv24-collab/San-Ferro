@@ -94,6 +94,16 @@ static const Part CAST_[] = {
     {0, 1.00f, 1.04f, C_STAGGER, C_IDLEM, {"b_smart.M", "t_suit.M", "h_bandana.M"},                             {0xF2B08C, 0x4A3024, 0x5F6E88, 0xF4F0E4, 0x4A566C, 0x2A2024, 0xE8473A, 0xE8473A}},   // Barry
     {0, 1.06f, 1.06f, C_WALKS, C_IDLEM,   {"b_slim.M", "t_tee.M", "h_visor.M", "x_sunnies.M", "x_chain.M"},     {0xF6CDA4, 0xE2B95E, 0xF478B0, 0xF4F0E4, 0xF4F0E4, 0xF4F2EC, 0xF7C52E, 0xF7C52E}},   // the groom, crowned
     {2, 1.02f, 1.04f, C_WALKS, C_IDLEM,   {"b_shorts.B", "t_tee.B", "h_capback.M", "x_sunnies.M"},              {0xEDB98C, 0x4A3024, 0x3FC4D8, 0xF4F0E4, 0xF4F0E4, 0xF4F2EC, 0xF478B0, 0xF478B0}},   // and the best man
+    {0, 1.00f, 1.04f, C_WALKM, C_IDLEM,   {"b_jeans.M", "t_hiviz.M", "h_cap.M"},                                {0xE2A578, 0x8A7C74, 0xEE6A14, 0xB84A3A, 0x4A5A78, 0x4A3428, 0xEE6A14, 0xF4F0E4}},   // Sonny Pew
+    {0, 1.10f, 0.94f, C_WALKS, C_IDLEM,   {"b_smart.M", "t_coat.M", "h_phones.M"},                              {0xF0D2C0, 0xECE6EE, 0x2C2836, 0xF4F0E4, 0x242030, 0x14121A, 0xFF7A20, 0xFF7A20}},   // Deacon
+    {1, 0.96f, 1.08f, C_WALKF, C_IDLEHIP, {"b_boots.F", "t_blazer.F", "h_bob.M", "x_coffee.F"},                 {0xD09A68, 0x8E8692, 0xB48A50, 0xF4F0E4, 0x3A3440, 0x2A2024, 0xF7C52E, 0xF4F0E4}},   // Ortiz
+    {1, 1.06f, 0.94f, C_WALKF, C_IDLEF,   {"b_gown.F", "t_gown.F", "h_wavy.M"},                                 {0xF8CCA6, 0xE08A40, 0xA8DCD0, 0xF7D860, 0x8CC8C0, 0xE8B890, 0xF7D860, 0x54C8DC}},   // Sage
+    {0, 1.08f, 0.98f, C_WALKS, C_IDLEM,   {"b_sandals.M", "t_long.M", "h_quiff.M"},                             {0xFFCAA0, 0xC89048, 0xF6ECD8, 0xFFFCF0, 0xD8C8B4, 0xFFCAA0, 0xEE6A1C, 0xF6ECD8}},   // Clay. They're not sandals
+    {3, 1.06f, 1.16f, C_WALKH, C_IDLEHIP, {"b_long.G", "t_blouse.G", "h_bigcurls.M"},                           {0xFFB894, 0xECC668, 0xE880A4, 0xF4F0E4, 0xBC4C80, 0xF4F0E4, 0x84DCC8, 0xF4F0E4}},   // Linda
+    {0, 1.08f, 0.90f, C_WALKM, C_IDLEM,   {"b_jeans.M", "t_tee.M", "h_cap.M"},                                  {0xFFC8A0, 0x8E5028, 0x36A09A, 0xF4F0E4, 0x50688E, 0xF4F0E4, 0xEE6A1C, 0xF4F0E4}},   // Doug, whatever he's doing this week
+    {0, 1.02f, 1.00f, C_WALKS, C_GUARD,   {"b_smart.M", "t_tee.M", "h_capback.M", "x_sunnies.M"},               {0xEDB98C, 0x3A2A22, 0xFF6A1E, 0xF4F0E4, 0xF4F0E4, 0xF4F2EC, 0xFF6A1E, 0xF4F0E4}},   // the Graduation Team
+    {0, 1.00f, 1.10f, C_WALKO, C_IDLEO,   {"b_smart.M", "t_robe.M", "h_bald.M", "x_cane.M"},                    {0xF2C8A8, 0xF4F0E4, 0x7A3A9C, 0xF7D860, 0x4A2060, 0x2A2024, 0xF7D860, 0xF7D860}},   // the bishop
+    {1, 0.90f, 1.10f, C_WALKO, C_IDLEO,   {"b_long.F", "t_cardi.F", "h_perm.M", "x_glasses.M"},                 {0xF0D2C0, 0xF4F0F8, 0xF478B0, 0xF4F0E4, 0x6A5A8A, 0x4A3A44, 0xF7D860, 0xF4F0E4}},   // DeaconsMom61
 };
 static void dressAs(Who &w, int i) {
     const Part &q = CAST_[i % (int)(sizeof CAST_ / sizeof *CAST_)]; w.recipe = 0; w.body = q.body; w.walk = q.walk; w.idle = q.idle; w.flags = 0; w.fem = q.body == 1 || q.body == 3; w.tall = q.tall; w.wide = q.wide; w.n = 0; w.handR = w.handL = w.cup = w.stick = w.bagR = false;

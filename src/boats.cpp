@@ -65,7 +65,11 @@ void update(float dt) {
         if (dist(c.x, c.z, P.x, P.z) > 450) removeCar(i);
     }
 }
-void blips(BlipFn f) { for (auto &m : marinas) act::blipName = m.name, f(m.x, m.z, mk(MK_FUN), mi(MI_ANCHOR)); }
+bool dock(int i, float &x, float &z, float &h, float &lx, float &lz) {
+    if (i < 0 || i >= (int)marinas.size()) return false; const Marina &m = marinas[i]; x = m.x; z = m.z; h = m.h; lx = x; lz = z; const float rx = cosf(h), rz = -sinf(h);
+    for (int k = 1; k < 5; k++) for (int s = -1; s <= 1; s += 2) { const float a = x + rx * s * 3.5f * k, b = z + rz * s * 3.5f * k; if (!world::isWater(a, b)) { lx = a + rx * s * 1.5f; lz = b + rz * s * 1.5f; return true; } } return true;
+}
+void blips(BlipFn f) { if (story::open(story::U_BOAT)) for (auto &m : marinas) act::blipName = m.name, f(m.x, m.z, mk(MK_FUN), mi(MI_ANCHOR)); }
 bool debug(const char *s) {
     if (!strcmp(s, "goto marina")) { if (!marinas.empty()) { Marina &m = marinas[0]; float lx = m.x, lz = m.z; float rx = cosf(m.h), rz = -sinf(m.h);
         for (int k = 1; k < 4; k++) { float x = m.x - rx * 4.f * k, z = m.z - rz * 4.f * k; if (!world::isWater(x, z)) { lx = x; lz = z; break; } x = m.x + rx * 4.f * k; z = m.z + rz * 4.f * k; if (!world::isWater(x, z)) { lx = x; lz = z; break; } }

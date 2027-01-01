@@ -29,7 +29,7 @@ static void drawSight(float tm) {   // where they're looking, on the floor, stop
     glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(GL_FALSE); drawArrays(v.data(), (int)v.size()); glDepthMask(GL_TRUE); glDisable(GL_BLEND); drawArrays(m.v.data(), (int)m.v.size());
 }
 static void drawStealthHUD() {
-    if (!sneaky() || sneak::busy()) return; const Store &s = stores[act]; float top = 0; for (auto &n : npcs) if (awake(n)) top = std::max(top, n.susp);
+    if (!sneaky() || lulled || sneak::busy()) return; const Store &s = stores[act]; float top = 0; for (auto &n : npcs) if (awake(n)) top = std::max(top, n.susp);
     const float w = 316, x = SCREEN_W / 2 - w / 2, y = 14; hud::panel2D(x, y, w, 58, 8, rgb(38, 30, 34), 226);
     RGB c = top > 0.6f ? rgb(255, 80, 60) : top > 0.15f ? rgb(255, 184, 60) : rgb(110, 226, 140); float ex = x + 32, ey = y + 20, o = 3 + 6 * clampf(top * 1.6f + 0.25f, 0, 1);   // an eye that opens
     hud::quad2D(ex - 17, ey, ex, ey - o - 1, ex + 17, ey, ex, ey + o + 1, c, 255); circle2D(ex, ey, std::min(o, 5.5f), rgb(24, 20, 28), 255, 14);
