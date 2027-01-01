@@ -114,6 +114,7 @@ def clip_list():
     C['Balance'] = loop((0, bl), (0.35, up(bl, ch=(4, 4, 13), hL=(0.52, 0.24, 0.05), hR=(0.52, -0.20, 0.05))), (0.8, up(bl, ch=(-3, 0, -10), hL=(0.52, -0.20, 0.05), hR=(0.50, 0.26, 0.05))), (1.1, up(bl, ch=(0, 12, 6))), (1.5, bl))
     sa = up(RELAX, hd=(0, 4, 0), ch=(0, -3, 0), hR=(-0.02, 0.27, 0.20), eR=(1, -0.1, 0.1))
     C['Salute'] = one((0, RELAX), (0.20, sa), (0.75, sa), (1.0, RELAX))
+    C.update(clips.punched())
     return C
 
 def skeleton(J):

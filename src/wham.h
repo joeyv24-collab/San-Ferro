@@ -2,7 +2,7 @@
 // What a hit feels like: the flash where it lands, the world catching its breath, dust where somebody comes down. wham.cpp
 #include "game.h"
 namespace wham {
-enum { YOURS, THEIRS, BIG, METAL, TAP, TAPPED };   // the last two: a fist, yours or theirs. Small, and gone before you've looked at it
+enum { YOURS, THEIRS, BIG, METAL };   // bullets, bumpers and explosions. Not fists: how somebody takes a punch says it better than a flash does (peds.cpp, take)
 void hit(V3 p, float dx, float dz, float size, int kind = YOURS);   // it landed here, going that way
 void land(V3 p, float k);                                           // somebody, or something, comes down here
 void landSoon(float x, float z, float k, float in);

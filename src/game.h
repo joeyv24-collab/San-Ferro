@@ -81,7 +81,8 @@ struct Ped {
     float big = 1; uint8_t foe = 0; float shieldT = 0, hurlT = 0, roofY = 0;   // 1 a runner with a bat, 2 behind a shield (shieldT: it's down for that long), 3 up on a roof with a crate of bottles
     uint8_t ev = 0;     // 1: the purse snatcher (events.cpp): never stops running from you
     float hs = 1e9f;    // drawn heading: eases toward h so snap turns read as a turn
-    float downT = 0, punchT = 9, air = 0, headTurn = 0; uint8_t fall = 0, punchN = 0;   // how long they've been down, which way they went (0 back, 1 front, 2 shot), last swing
+    float downT = 0, punchT = 9, air = 0, headTurn = 0; uint8_t fall = 0, punchN = 0;   // how long they've been down, which way they went (0 back, 1 front, 2 shot; and from a punch: 3 spun round, 4 off their feet, 5 stood there a second first), last swing
+    float takeT = 9; uint8_t take = 0; bool snap = false;   // the punch they're taking: how long ago, which clip, and it's only just landed
     float stunT = 0, windT = 0, kx = 0, kz = 0; uint8_t daze = 0; bool flung = false, paid = false;   // fists (peds.cpp): seeing stars, winding one up, being shoved, how many they've taken, sent flying by you
     int was = 0; float heldT = 0, bargeT = 0, outT = 0, outS = 1; bool back = false, sleepy = false; uint32_t outCar = 0;   // moves.cpp: by the neck and for how long, being walked backwards, asleep; knocked aside; climbing out of a car
     uint16_t sc = 0; int8_t full = -1, upc = -1; uint8_t hands = 0; bool medic = false; float clipT = 0, goX = 0, goZ = 0, goSp = 0, wantH = 1e9f, lift = 0, inT = 0;   // beat.cpp: whose play they're in, what they're doing in it, what's in their hands, where they're off to, lying on something, getting into a car
@@ -109,7 +110,7 @@ bool unarmedFighterAt(float x, float z);
 bool subdue(float x, float z);             // a partner floors a civilian brawler (no crime)   // a civilian swinging at you (for the crew)
 enum { HIT_NONE, HIT_JAB, HIT_FLOOR, HIT_COUNTER };
 int punch(float x, float z, float h, int kind);   // 0/1 a jab, 2 the big one, 3 at a run. Returns HIT_*
-int standing(float x, float z, float r);    // how many round here still mean it
+void forceFall(int how); int standing(float x, float z, float r);    // how many round here still mean it
 int punchTarget(float x, float z, float h, bool steer, float reach);   // who you'd mean, or -1
 struct Blow { float reach, arc, dmg, fling, up, side; bool sharp, heavy; int id; };   // half the sweep; what it does; which way the edge was going (+ her left); id: nobody gets the same swing twice
 struct Hurt { int n = 0, dead = 0, floored = 0, blocked = 0; }; Hurt hack(float x, float z, float h, const Blow &b); bool blocks(const Ped &p, float dx, float dz); void burn(float x, float z, float r, float secs, int by);

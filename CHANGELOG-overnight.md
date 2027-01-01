@@ -533,3 +533,7 @@ Everything in the city that scored 8 or lower got another go.
 422. Knocking somebody out inside a store finally feels like you hit him.
 423. The button press that finishes a job can't also open the next door along. Signing the deed outside the Pelican could put you in the office on top of the ending.
 424. Punches toned down: a small spark the size of a fist that is gone in a tenth of a second, nothing flying off it, nobody lighting up white, and one tooth at most. Same for bats and for getting hit yourself. Crashes, explosions and money are as they were.
+425. **No sparks on punches.** How they take it does the work now. Nothing flashes and no teeth come out, for fists, bats or golf clubs.
+426. **Getting hit has a whole-body animation, and the game holds still on the moment it lands.** A jab snaps the head back and opens the chest; a right hand whips them round over their own feet; one in the stomach folds them in half; one from behind sends them stumbling forward. Two down, one to go and they stand there woozy with their guard round their knees.
+427. **Four ways to go down instead of one.** Spun round on to their face, knocked clean off their feet, straight back, or nobody home: they stand there swaying for a second and go over like a tree.
+428. The girls take punches the same way, and a bat puts them on their back properly.

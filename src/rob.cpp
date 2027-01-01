@@ -512,7 +512,7 @@ void punchAt(float x, float z, float h) {
         if (n.state == N_DEAD || n.state == N_GONE || n.state == N_HOSTAGE || n.state == N_KO) continue;
         if (dist(n.x, n.z, tx, tz) < 1.1f) {
             bool wasCalling = n.state == N_CALL;
-            n.state = N_KO; n.t = 0; { const float hx = sinf(h), hz = cosf(h); const V3 at = {n.x - hx * 0.3f, world::height(n.x, n.z) + 2.5f, n.z - hz * 0.3f}; wham::hit(at, hx, hz, 0.46f, wham::TAP); wham::bits(at, hx, hz, 1, 0); wham::kick(hx, hz, 0.7f); wham::landSoon(n.x + hx * 0.6f, n.z + hz * 0.6f, 0.7f, 0.42f); hitPause(0.11f); shakeCamera(0.18f); audio::strike(peds::HIT_FLOOR, 2, n.x, n.z); }
+            n.state = N_KO; n.t = 0; { const float hx = sinf(h), hz = cosf(h); wham::kick(hx, hz, 0.7f); wham::landSoon(n.x + hx * 0.6f, n.z + hz * 0.6f, 0.7f, 0.42f); hitPause(0.11f); shakeCamera(0.18f); audio::strike(peds::HIT_FLOOR, 2, n.x, n.z); }
             showPopup(wasCalling ? "PHONE SMASHED - CALL CUT OFF" : "KNOCKED OUT");
             if (n.role == R_CLERK && regState == 0) regState = 3;
             if (!robbing && inRoom(s, P.x, P.z, 1)) startRobbery("THIS IS A ROBBERY!");

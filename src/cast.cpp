@@ -20,9 +20,10 @@ struct Recipe { char name[12]; int weight, body, flags; bool match; float t0, t1
 static const char *CN[NCLIP] = {"WalkM", "WalkF", "WalkS", "WalkH", "WalkO", "WalkD", "Jog", "Run", "Panic", "IdleM", "IdleF", "IdleO", "IdleHip", "IdlePhoto", "Phone", "Text", "TalkA", "TalkB", "Listen", "Laugh", "Brolly", "Carry", "Hold", "Tuck",
     "Cower", "HandsUp", "Duck", "Dance", "Wave", "Sit", "Pistol", "Guard", "PunchL", "PunchR", "HitF", "HitB", "FallB", "FallF", "GetUpB", "GetUpF", "Death", "Crouch",
     "StepTurn", "JogStop", "CarIn", "CarOut", "CarInR", "CarOutR", "Held", "Grabbed", "Limp", "Stagger", "BatHold", "BatA", "Throw", "Shield", "Bash",
-    "Kneel", "Cpr", "Zap", "Lie", "Jolt", "LieThumb", "Daze", "Write", "Sip", "Cuffed", "Huff", "Push", "Lean", "Kick", "Flex", "Balance", "Salute"};
+    "Kneel", "Cpr", "Zap", "Lie", "Jolt", "LieThumb", "Daze", "Write", "Sip", "Cuffed", "Huff", "Push", "Lean", "Kick", "Flex", "Balance", "Salute",
+    "HitL", "HitR", "HitGut", "HitBk", "Woozy", "FallK", "FallSpin", "Timber"};
 static int parent[NB]; static float upper[NB]; static V3 J[4][NB]; static std::vector<Piece> pieces; static std::vector<Recipe> rec; static ClipD clip[NCLIP]; static int totalW = 0; static bool ok = false;
-static const float LEG = 0.817f;
+const float LEG = 0.817f;
 static int findPiece(const char *n) { for (size_t i = 0; i < pieces.size(); i++) if (!strcmp(pieces[i].name, n)) return (int)i; return -1; }
 static int pPhone[4], pPistol, pSmg;
 bool ready() { return ok; }
@@ -230,7 +231,7 @@ void add(const Who &w, const Act &a, Memo *m, bool detail, float ink) {
     if (a.hit >= 0 && a.hitW > 0) { Pose q; at(q, a.hit, a.hitT); mix(p, q, a.hitW, M_UPPER); }
     // ---- one thing flows into the next (Carry, model.h): what's left of the last movement swings on over the new one
     if (m) {
-        const int up_ = a.up; if (!m->has) { m->has = true; m->carry.left = 0; m->last = m->prev = p; } else if ((want != m->clip || up_ != m->upWas) && !a.freeze) m->carry.start(NB, m->last.q, m->last.o, m->prev.q, m->prev.o, m->dt0, p.q, p.o, want == C_PUNCHL || want == C_PUNCHR || want == C_HITF || want == C_HITB ? 0.07f : 0.15f);
+        const int up_ = a.up; if (a.snap) { m->has = true; m->carry.left = 0; m->last = m->prev = p; } else if (!m->has) { m->has = true; m->carry.left = 0; m->last = m->prev = p; } else if ((want != m->clip || up_ != m->upWas) && !a.freeze) m->carry.start(NB, m->last.q, m->last.o, m->prev.q, m->prev.o, m->dt0, p.q, p.o, want == C_PUNCHL || want == C_PUNCHR || want == C_HITF || want == C_HITB ? 0.07f : 0.15f);
         m->clip = want; m->upWas = up_; m->carry.apply(NB, p.q, p.o, a.dt); if (a.dt > 1e-4f) { m->prev = m->last; m->last = p; m->dt0 = a.dt; }
         if (fabsf(m->roll) + fabsf(m->tilt) > 0.004f) {   // into the corner, off the line
             static const float K[NB] = {0.55f, 1.2f, 0.4f, 1.2f, 1.2f, 1.2f, 1.2f, 1.2f, 1.2f, 0.55f, 0.55f, 0.55f, 0.55f, 0.55f, 0.55f}; const V3 h0 = J[w.body][HIPS]; Quat q[3]; for (int i = 0; i < 3; i++) { const float k = i == 0 ? 0.55f : i == 1 ? 1.2f : 0.4f; q[i] = qexp({m->tilt * k, 0, -m->roll * k}); }

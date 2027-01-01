@@ -14,7 +14,7 @@ struct Soon { float x, z, k, t; };
 struct Star { V3 p; float s, a; };
 static std::vector<Burst> bursts; static std::vector<Soon> soons; static std::vector<Star> stars;
 static float kx = 0, kz = 0, slowT = 0, slowL = 1, zoom = 0, streakT = 0, rest = 0; static int streak = 0, nHits = 0, nSlow = 0, nLand = 0, nCrash = 0; static uint32_t seed = 1;
-static const float LIFE = 0.17f; static float lasts(int k) { return k >= TAP ? 0.10f : k == BIG ? LIFE * 1.35f : LIFE; }
+static const float LIFE = 0.17f; static float lasts(int k) { return k == BIG ? LIFE * 1.35f : LIFE; }
 static float rnd() { return (rand() & 1023) / 1023.f; }
 static float R(uint32_t s, int i) { return (hash32(s * 31u + (uint32_t)i) & 1023) / 1023.f; }
 
@@ -116,12 +116,12 @@ static void cloud(V3 r, V3 u) {   // back to front by layer: the line, the smoke
 void draw(V3 r, V3 u) {
     v.clear(); const V3 f = cross(r, u); cloud(r, u);
     for (auto &b : bursts) {
-        const float L = lasts(b.kind), t = b.t / L, pop = t < 0.16f ? 0.72f + 1.75f * t : 1, go = t > 0.5f ? 1 - smooth((t - 0.5f) / 0.5f) : 1, S = b.size * pop * (0.25f + 0.75f * go), ink = b.kind >= TAP ? 0.05f : 0.085f + 0.02f * b.size;
-        const RGB hot = b.kind == THEIRS || b.kind == TAPPED ? rgb(255, 66, 52) : b.kind == METAL ? rgb(255, 170, 60) : rgb(255, 196, 40), core = b.kind == THEIRS || b.kind == TAPPED ? rgb(255, 214, 190) : rgb(255, 252, 232), K = rgb(20, 12, 28); const V3 c = b.p - f * 0.0f;
-        const float ya = atan2f(b.dx, b.dz); const int n = b.kind >= TAP ? 0 : b.kind == BIG ? 9 : b.size > 1.1f ? 7 : 5;   // what flies off it, the way it was going
+        const float L = lasts(b.kind), t = b.t / L, pop = t < 0.16f ? 0.72f + 1.75f * t : 1, go = t > 0.5f ? 1 - smooth((t - 0.5f) / 0.5f) : 1, S = b.size * pop * (0.25f + 0.75f * go), ink = 0.085f + 0.02f * b.size;
+        const RGB hot = b.kind == THEIRS ? rgb(255, 66, 52) : b.kind == METAL ? rgb(255, 170, 60) : rgb(255, 196, 40), core = b.kind == THEIRS ? rgb(255, 214, 190) : rgb(255, 252, 232), K = rgb(20, 12, 28); const V3 c = b.p - f * 0.0f;
+        const float ya = atan2f(b.dx, b.dz); const int n = b.kind == BIG ? 9 : b.size > 1.1f ? 7 : 5;   // what flies off it, the way it was going
         for (int i = 0; i < n; i++) { const float a = ya + (n > 1 ? (i / (n - 1.f) - 0.5f) : 0) * (b.kind == BIG ? 4.4f : 2.3f) + (R(b.s, 40 + i) - 0.5f) * 0.3f, far = b.size * (1.5f + 1.2f * R(b.s, 60 + i)), h0 = far * (0.45f + 0.55f * smooth(std::min(1.f, t * 2.2f))), ln = b.size * (0.95f - 0.8f * t); if (ln < 0.08f) continue;
             const V3 d = {sinf(a), 0.10f, cosf(a)}, A = c + d * std::max(0.f, h0 - ln), B = c + d * h0; V3 s = norm(cross(d, f)); const float w = 0.085f * b.size * (1 - 0.6f * t) + 0.03f; const V3 e = d * (ink * 2.2f); tri(A - e, B + s * (w + ink) + e * 0.4f, B - s * (w + ink) + e * 0.4f, K, 255); tri(B + s * (w + ink) + e * 0.4f, B + e * 1.3f, B - s * (w + ink) + e * 0.4f, K, 255); tri(A, B + s * w, B - s * w, t < 0.4f ? core : hot, 255); tri(B + s * w, B + e * 0.5f, B - s * w, t < 0.4f ? core : hot, 255); }
-        if (go < 0.06f) continue; const int N = b.kind == BIG ? 11 : b.kind >= TAP ? 6 : 8; const float sp = R(b.s, 9) * 3;
+        if (go < 0.06f) continue; const int N = b.kind == BIG ? 11 : 8; const float sp = R(b.s, 9) * 3;
         spiky(c, r, u, N, S, S * 0.52f, sp, b.s, ink, K, 255); spiky(c, r, u, N, S, S * 0.52f, sp, b.s, 0, hot, 255); spiky(c, r, u, N, S * 0.66f, S * 0.36f, sp, b.s, 0, core, 255);
     }
     for (auto &s : stars) { spiky(s.p, r, u, 5, s.s, s.s * 0.42f, s.a, 7, 0.055f, rgb(20, 12, 28), 255); spiky(s.p, r, u, 5, s.s, s.s * 0.42f, s.a, 7, 0, rgb(255, 224, 70), 255); }
@@ -129,6 +129,7 @@ void draw(V3 r, V3 u) {
 }
 bool debug(const char *s) {
     if (!strcmp(s, "whamstat")) { printf("WHAM hits %d lands %d slow %d crashes %d rate %.2f streak %d\n", nHits, nLand, nSlow, nCrash, rate(), streak); return true; }
+    int h; if (sscanf(s, "fallas %d", &h) == 1) { peds::forceFall(h); return true; }
     float a, b; if (sscanf(s, "wham %f %f", &a, &b) == 2) { hit({P.x + sinf(P.h) * 2, P.y + 2, P.z + cosf(P.h) * 2}, sinf(P.h), cosf(P.h), b, (int)a); return true; }
     return false;
 }

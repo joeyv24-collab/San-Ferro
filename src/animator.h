@@ -8,16 +8,17 @@ namespace clip {
 enum { IDLE, WALK, JOG, RUN, AIMF, AIMB, AIML, AIMR, RUNSTART, RUNSTOP, PISTOL, SMG, SHOTGUN, PISTOLFIRE, SMGFIRE, SHOTGUNFIRE, DRAW, HOLSTER, GUARD,
        PUNCHL, PUNCHR, PUNCHX, HITF, HITB, FALLB, FALLF, GETUPB, GETUPF, DEATH, CARIN, CAROUT, CARJACK, CARINR, CAROUTR, CARJACKR, SURPRISED, ROLL, CROUCH, SNEAK, PICK, JIM, SMASH, CHOKE,
        JOGSTOP, PIVOT, STEPTURN, WINDED, GRAB, HOLD, HOLDGUN, SHOVE, FRISK, BARGE, SLIDE, PICKUP, WHISTLE, HAIL, SLEEPER, MASKON, MASKOFF, RELOADP, RELOADM, RELOADS, GUNOUT, SHOUT, JAM, SHAKEOFF, DROPBAG,
-       KATHOLD, KATA, KATB, KATC, KATCARRY, BATCARRY, KATDRAW, BATHOLD, BATA, BATB, BATC, CHOPA, CHOPB, GOLF, SAWHOLD, SAWGO, RIFLE, MAGNUM, MINI, ROCKET, RIFLEFIRE, MAGNUMFIRE, MINIFIRE, ROCKETFIRE, RELOADV, RELOADX, THROWHOLD, THROW, HELPUP, SEND, BECKON, COUNT };
+       KATHOLD, KATA, KATB, KATC, KATCARRY, BATCARRY, KATDRAW, BATHOLD, BATA, BATB, BATC, CHOPA, CHOPB, GOLF, SAWHOLD, SAWGO, RIFLE, MAGNUM, MINI, ROCKET, RIFLEFIRE, MAGNUMFIRE, MINIFIRE, ROCKETFIRE, RELOADV, RELOADX, THROWHOLD, THROW, HELPUP, SEND, BECKON, HITL, HITR, HITGUT, HITBK, FALLK, COUNT };
 static const char *NAME[COUNT] = {"Idle", "Walk", "Jog", "Run", "AimF", "AimB", "AimL", "AimR", "RunStart", "RunStop", "Pistol", "Smg", "Shotgun", "PistolFire", "SmgFire",
        "ShotgunFire", "Draw", "Holster", "Guard", "PunchL", "PunchR", "PunchX", "HitF", "HitB", "FallB", "FallF", "GetUpB", "GetUpF", "Death", "CarIn", "CarOut", "CarJack",
        "CarInR", "CarOutR", "CarJackR", "Surprised", "Roll", "Crouch", "Sneak", "Pick", "Jim", "Smash", "Choke", "JogStop", "Pivot", "StepTurn", "Winded", "Grab", "Hold", "HoldGun", "Shove", "Frisk", "Barge", "Slide", "Pickup", "Whistle", "Hail", "Sleeper", "MaskOn", "MaskOff", "ReloadP", "ReloadM", "ReloadS", "GunOut", "Shout", "Jam", "ShakeOff", "DropBag",
-       "KatHold", "KatA", "KatB", "KatC", "KatCarry", "BatCarry", "KatDraw", "BatHold", "BatA", "BatB", "BatC", "ChopA", "ChopB", "Golf", "SawHold", "SawGo", "Rifle", "Magnum", "Mini", "Rocket", "RifleFire", "MagnumFire", "MiniFire", "RocketFire", "ReloadV", "ReloadX", "ThrowHold", "Throw", "HelpUp", "Send", "Beckon"};
+       "KatHold", "KatA", "KatB", "KatC", "KatCarry", "BatCarry", "KatDraw", "BatHold", "BatA", "BatB", "BatC", "ChopA", "ChopB", "Golf", "SawHold", "SawGo", "Rifle", "Magnum", "Mini", "Rocket", "RifleFire", "MagnumFire", "MiniFire", "RocketFire", "ReloadV", "ReloadX", "ThrowHold", "Throw", "HelpUp", "Send", "Beckon", "HitL", "HitR", "HitGut", "HitBk", "FallK"};
 static int id[COUNT];
 static void init(const Model &m) { for (int i = 0; i < COUNT; i++) id[i] = m.find(NAME[i]); }
 // how each gun is held, fired and filled. In the order of weapons::W_*
 static const uint8_t HOLDW[weapons::NW] = {PISTOL, PISTOL, SMG, SHOTGUN, MAGNUM, RIFLE, MINI, ROCKET, MINI, THROWHOLD, THROWHOLD}, FIREW[weapons::NW] = {PISTOLFIRE, PISTOLFIRE, SMGFIRE, SHOTGUNFIRE, MAGNUMFIRE, RIFLEFIRE, MINIFIRE, ROCKETFIRE, MINI, THROWHOLD, THROWHOLD}, FILLW[weapons::NW] = {RELOADP, RELOADP, RELOADM, RELOADS, RELOADV, RELOADM, RELOADP, RELOADX, RELOADP};
 static inline bool swing(int c) { return (c >= KATA && c <= KATC) || (c >= BATA && c <= GOLF); }
+static inline bool took(int c) { return c == HITF || c == HITB || (c >= HITL && c <= HITBK); }   // a punch
 static inline bool twoHands(int c) { return c == KATHOLD || c == BATHOLD || (c >= KATA && c <= KATC) || (c >= BATA && c <= BATC) || c == GOLF; }
 }
 
@@ -87,15 +88,15 @@ struct Animator {
         if (in.hitN != lastHit) {
             lastHit = in.hitN; hurtT = 0;
             if (!lost || in.stagger) {
-                int c = fabsf(wrapAngle(in.hitDir)) < PI / 2 ? HITF : HITB;
-                if (in.speed > 1.f || in.aiming) { part = c; partT = 0; } else if (full < 0 || full == HITF || full == HITB) play(c, 1.f, 0.04f);
+                static const int FRONT[4] = {HITL, HITR, HITGUT, HITR}; const int c = fabsf(wrapAngle(in.hitDir)) < PI * 0.6f ? FRONT[in.hitN & 3] : HITBK;
+                if (in.speed > 1.f || in.aiming) { part = c; partT = 0; cross(0.05f); } else if (full < 0 || took(full) || full == PUNCHL || full == PUNCHR || full == PUNCHX) { play(c, 1.f, 0); carry.left = 0; }   // straight in: it opens on the moment it lands
             }
         }
         bool floored = in.dead || (in.down && !in.stagger);
         if (floored && !lying) {
             lying = true;
             if (in.dead) play(DEATH, 1.f, 0.06f), onBack = false;
-            else { onBack = fabsf(wrapAngle(in.hitDir)) < PI / 2; play(onBack ? FALLB : FALLF, 1.25f, 0.06f); }
+            else { onBack = fabsf(wrapAngle(in.hitDir)) < PI / 2; play(onBack ? FALLK : FALLF, 1.15f, onBack ? 0 : 0.06f); if (onBack) carry.left = 0; }
         } else if (lying && !in.dead && (!floored || in.downLeft < 0.55f) && full != GETUPB && full != GETUPF) play(onBack ? GETUPB : GETUPF, 1.45f, 0.10f);
         if (lying && !floored && (full == GETUPB || full == GETUPF)) {
             float L = M.len(id[full]);
@@ -184,11 +185,11 @@ struct Animator {
         // ---- whole-body clips
         if (part >= 0) {
             float L = M.len(id[part]); partT += dt; if (part == GUNOUT && partT > 0.11f && partT < 0.80f) gunShow = 1;
-            if (partT < L) { BonePose d; M.sample(d, id[part], partT); M.mix(p, d, swing(part) || part == THROW ? smooth((L - partT) / 0.20f) : part == HITF || part == HITB ? (1 - smooth(partT / L)) * 0.85f : smooth(partT / 0.07f) * smooth((L - partT) / std::min(0.22f, L * 0.4f)), true); } else part = -1;
+            if (partT < L) { BonePose d; M.sample(d, id[part], partT); M.mix(p, d, swing(part) || part == THROW ? smooth((L - partT) / 0.20f) : took(part) ? (1 - smooth(partT / L)) * 0.85f : smooth(partT / 0.07f) * smooth((L - partT) / std::min(0.22f, L * 0.4f)), true); } else part = -1;
         }
         if (full >= 0) {
             fullT += dt * fullRate; int a = id[full]; float L = M.len(a);
-            bool hold = lying || floored; bool roll = full == ROLL || full == SLIDE || full == GRAB || full == SHOVE || full == FRISK || full == SLEEPER, run = full == RUNSTOP || full == HITF || full == HITB || full == PUNCHL || full == PUNCHR || full == PUNCHX || (swing(full) && fullT > 0.22f), stop = full == JOGSTOP && in.speed > 2.6f;
+            bool hold = lying || floored; bool roll = full == ROLL || full == SLIDE || full == GRAB || full == SHOVE || full == FRISK || full == SLEEPER, run = full == RUNSTOP || took(full) || full == PUNCHL || full == PUNCHR || full == PUNCHX || (swing(full) && fullT > 0.22f), stop = full == JOGSTOP && in.speed > 2.6f;
             if (!hold && (fullT >= L || (run && in.speed > 1.5f && fullT > L * 0.5f) || stop || (in.aiming && !roll && fullT > 0.1f) || in.extra >= 0 || in.busted)) { if (full == RUNSTART || full == PIVOT || full == SLIDE) phase = 0.04f; else if (full == ROLL) phase = 0.0f; cross(full == RUNSTART || full == PIVOT ? 0.08f : 0.13f); full = -1; }
             else M.sample(p, a, fullT);
             if (hold || (roll && !(in.blade && full == ROLL))) gunShow = 0;

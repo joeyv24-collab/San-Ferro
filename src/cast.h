@@ -9,7 +9,8 @@ struct Pose { Quat q[NB]; V3 o[NB]; };
 enum Clip { C_WALKM, C_WALKF, C_WALKS, C_WALKH, C_WALKO, C_WALKD, C_JOG, C_RUN, C_PANIC, C_IDLEM, C_IDLEF, C_IDLEO, C_IDLEHIP, C_IDLEPHOTO, C_PHONE, C_TEXT, C_TALKA, C_TALKB, C_LISTEN, C_LAUGH, C_BROLLY, C_CARRY, C_HOLD, C_TUCK,
             C_COWER, C_HANDSUP, C_DUCK, C_DANCE, C_WAVE, C_SIT, C_PISTOL, C_GUARD, C_PUNCHL, C_PUNCHR, C_HITF, C_HITB, C_FALLB, C_FALLF, C_GETUPB, C_GETUPF, C_DEATH, C_CROUCH,
             C_STEPTURN, C_JOGSTOP, C_CARIN, C_CAROUT, C_CARINR, C_CAROUTR, C_HELD, C_GRABBED, C_LIMP, C_STAGGER, C_BATHOLD, C_BATSW, C_HURL, C_SHIELD, C_BASH,
-            C_KNEEL, C_CPR, C_ZAP, C_LIE, C_JOLT, C_LIETHUMB, C_DAZE, C_WRITE, C_SIP, C_CUFFED, C_HUFF, C_PUSH, C_LEAN, C_KICK, C_FLEX, C_BALANCE, C_SALUTE, NCLIP };
+            C_KNEEL, C_CPR, C_ZAP, C_LIE, C_JOLT, C_LIETHUMB, C_DAZE, C_WRITE, C_SIP, C_CUFFED, C_HUFF, C_PUSH, C_LEAN, C_KICK, C_FLEX, C_BALANCE, C_SALUTE,
+            C_HITL, C_HITR, C_HITGUT, C_HITBK, C_WOOZY, C_FALLK, C_FALLSPIN, C_TIMBER, NCLIP };   // taking a punch, and not getting over it
 enum Kind { CIV, COP, SWAT, FIB, ARMY, GANG, CLERK, BANKER, MEDIC };
 enum Mask { M_ALL, M_UPPER, M_ARMR, M_ARML, M_ARMS };
 struct Memo { Pose last, prev; Carry<NB> carry; float dt0 = 0, ph = 0, upW = 0, t = 0, sp = 0, h = 0, yaw = 0, roll = 0, tilt = 0, ranT = 0, stopT = 9, stepW = 0; int clip = -1, up = -1, upWas = -1; bool has = false; };   // what somebody was just doing, so the next thing flows out of it
@@ -23,12 +24,12 @@ struct Act {   // what they're doing this frame
     int up = -1; Mask mask = M_UPPER; float upT = 0, upW = 1;                     // something the arms are doing meanwhile
     int hit = -1; float hitT = 0, hitW = 0;
     float look = 0, nod = 0, hunch = 0, tumble = 0;                               // head turn, chin down, shoulders up round the ears, end over end
-    bool panic = false, back = false, hot = false; int gun = 0; bool phone = false, brolly = false; uint32_t seed = 0;   // back: walking backwards
+    bool panic = false, back = false, hot = false, snap = false; int gun = 0; bool phone = false, brolly = false; uint32_t seed = 0;   // back: walking backwards. snap: be in this pose now, don't flow into it
 };
 enum : uint32_t { CAST = 0xCA5700u, RICHIE = CAST, VAL, MO, GRAN, LIONEL, BARRY, GROOM, BESTMAN, SONNY, DEACON, ORTIZ, SAGE, CLAY, LINDA, DOUG, TEAM, BISHOP, MOM };   // looks that belong to somebody
 bool load();
 bool ready();
-float len(int clip);
+float len(int clip); extern const float LEG;
 const Who &who(uint32_t look, int kind = CIV, int gang = -1);
 void begin();
 void add(const Who &w, const Act &a, Memo *m, bool detail, float ink);   // ink: outline width in model units, 0 = none
