@@ -9,20 +9,13 @@ jobs:
         with: { fetch-depth: 0 }
       - name: run
         run: |
-          sudo apt-get update -qq; sudo apt-get install -y -qq g++ libx11-dev libgl1-mesa-dev xvfb gdb debuginfod > /dev/null
+          set +e
+          sudo apt-get update -qq; sudo apt-get install -y -qq g++ libx11-dev libgl1-mesa-dev xvfb gdb ubuntu-dbgsym-keyring > /dev/null
+          echo "deb http://ddebs.ubuntu.com $(lsb_release -cs) main universe
+          deb http://ddebs.ubuntu.com $(lsb_release -cs)-updates main universe" | sudo tee /etc/apt/sources.list.d/ddebs.list > /dev/null
+          sudo apt-get update -qq 2>&1 | tail -2; sudo apt-get install -y -qq mesa-libgallium-dbgsym 2>&1 | tail -2; sudo apt-get install -y -qq libc6-dbg 2>&1 | tail -1
           cp -r hunt /tmp/hunt; [ "${{ matrix.rev }}" = crash-hunt ] || git checkout -q ${{ matrix.rev }}; git log --oneline -1
-          sed -i 's/-O2/-O2 -g/' Makefile.linux; make -f Makefile.linux 2>&1 | grep -i "error" || true
-          export DEBUGINFOD_URLS="https://debuginfod.ubuntu.com"
-          one() { for i in 1 2 3 4 5 6 7; do SF_LOG=1 SF_SAVE=s_$1_$2_$i.sav SF_SCRIPT=/tmp/hunt/$1.txt timeout 400 xvfb-run -a -s "-screen 0 960x544x24" stdbuf -oL gdb -q -batch -ex "set debuginfod enabled on" -ex run -ex "bt 45" ./san-ferro-desktop > l_$1_$2_$i.log 2>&1; grep -aq "exited normally" l_$1_$2_$i.log && echo "$1 $2 $i fine" || { echo "$1 $2 $i CRASHED"; grep -an -B6 "malloc(" l_$1_$2_$i.log | cut -c1-200; sed -n '/received signal/,$p' l_$1_$2_$i.log | cut -c1-330 | head -70; }; done; }
+          sed -i 's/-O2/-O2 -g/' Makefile.linux; make -f Makefile.linux 2>&1 | grep -i "error:"
+          one() { for i in 1 2 3 4 5 6 7 8; do SF_LOG=1 SF_SAVE=s_$1_$2_$i.sav SF_SCRIPT=/tmp/hunt/$1.txt timeout 400 xvfb-run -a -s "-screen 0 960x544x24" stdbuf -oL gdb -q -batch -ex "set debuginfod enabled off" -ex run -ex "bt 45" ./san-ferro-desktop > l_$1_$2_$i.log 2>&1; r=$?; if grep -aq "exited normally" l_$1_$2_$i.log; then echo "$1 $2 $i fine"; else echo "$1 $2 $i CRASHED ($r)"; grep -an -B6 "malloc(" l_$1_$2_$i.log | cut -c1-200; sed -n '/received signal/,$p' l_$1_$2_$i.log | cut -c1-330 | head -60; fi; done; }
           one walkc a & one walkc b & one walkc c & one walkc d & wait
-  grind:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: run
-        run: |
-          sudo apt-get update -qq; sudo apt-get install -y -qq g++ libx11-dev libgl1-mesa-dev xvfb valgrind debuginfod libc6-dbg > /dev/null
-          sed -i 's/-O2/-O2 -g/' Makefile.linux; make -f Makefile.linux 2>&1 | grep -i "error" || true
-          export DEBUGINFOD_URLS="https://debuginfod.ubuntu.com"
-          SF_LOG=1 SF_SAVE=v.sav SF_SCRIPT=hunt/v1.txt timeout 1700 xvfb-run -a -s "-screen 0 960x544x24" valgrind --undef-value-errors=no --num-callers=22 --log-file=vg.out ./san-ferro-desktop > vg.log 2>&1 || echo "exit $?"
-          tail -4 vg.log | cut -c1-200; grep -c "Invalid" vg.out || true; head -260 vg.out | cut -c1-260; tail -3 vg.out
+          exit 0
