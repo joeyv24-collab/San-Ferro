@@ -1,0 +1,8 @@
+0 time 13
+2 tp 2700 1300
+3 goods 5 40
+4 car 3
+5 enter
+6 stowbag
+7 wanted 1
+1300 quit

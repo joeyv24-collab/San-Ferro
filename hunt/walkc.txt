@@ -1,0 +1,255 @@
+0 time 13
+1 weather 0
+1 tut
+2 nokirby
+3 storydone ffff
+5 mission 16
+45 storystep 1
+70 hold circle
+72 release circle
+87 nocops
+90 storystep 2
+115 hold circle
+117 release circle
+132 nocops
+135 storystep 3
+160 hold circle
+162 release circle
+177 nocops
+180 storystep 4
+205 hold circle
+207 release circle
+222 nocops
+225 storystep 5
+250 hold circle
+252 release circle
+267 nocops
+270 storystep 6
+295 hold circle
+297 release circle
+312 nocops
+315 storystep 7
+340 hold circle
+342 release circle
+357 nocops
+360 storystat
+455 hold cross
+457 release cross
+467 hold circle
+469 release circle
+479 hold circle
+481 release circle
+499 mission 17
+539 storystep 1
+564 hold circle
+566 release circle
+581 nocops
+584 storystep 2
+609 hold circle
+611 release circle
+626 nocops
+629 storystep 3
+654 hold circle
+656 release circle
+671 nocops
+674 storystep 4
+699 hold circle
+701 release circle
+716 nocops
+719 storystep 5
+744 hold circle
+746 release circle
+761 nocops
+764 storystep 6
+789 hold circle
+791 release circle
+806 nocops
+809 storystat
+904 hold cross
+906 release cross
+916 hold circle
+918 release circle
+928 hold circle
+930 release circle
+948 mission 18
+988 storystep 1
+1013 hold circle
+1015 release circle
+1030 nocops
+1033 storystep 2
+1058 hold circle
+1060 release circle
+1075 nocops
+1078 storystep 3
+1103 hold circle
+1105 release circle
+1120 nocops
+1123 storystep 4
+1148 hold circle
+1150 release circle
+1165 nocops
+1168 storystep 5
+1193 hold circle
+1195 release circle
+1210 nocops
+1213 storystat
+1308 hold cross
+1310 release cross
+1320 hold circle
+1322 release circle
+1332 hold circle
+1334 release circle
+1352 mission 19
+1392 storystep 1
+1417 hold circle
+1419 release circle
+1434 nocops
+1437 storystep 2
+1462 hold circle
+1464 release circle
+1479 nocops
+1482 storystep 3
+1507 hold circle
+1509 release circle
+1524 nocops
+1527 storystep 4
+1552 hold circle
+1554 release circle
+1569 nocops
+1572 storystat
+1667 hold cross
+1669 release cross
+1679 hold circle
+1681 release circle
+1691 hold circle
+1693 release circle
+1711 mission 20
+1751 storystep 1
+1776 hold circle
+1778 release circle
+1793 nocops
+1796 storystep 2
+1821 hold circle
+1823 release circle
+1838 nocops
+1841 storystep 3
+1866 hold circle
+1868 release circle
+1883 nocops
+1886 storystep 4
+1911 hold circle
+1913 release circle
+1928 nocops
+1931 storystep 5
+1956 hold circle
+1958 release circle
+1973 nocops
+1976 storystat
+2071 hold cross
+2073 release cross
+2083 hold circle
+2085 release circle
+2095 hold circle
+2097 release circle
+2115 mission 21
+2155 storystep 1
+2180 hold circle
+2182 release circle
+2197 nocops
+2200 storystep 2
+2225 hold circle
+2227 release circle
+2242 nocops
+2245 storystep 3
+2270 hold circle
+2272 release circle
+2287 nocops
+2290 storystep 4
+2315 hold circle
+2317 release circle
+2332 nocops
+2335 storystep 5
+2360 hold circle
+2362 release circle
+2377 nocops
+2380 storystat
+2475 hold cross
+2477 release cross
+2487 hold circle
+2489 release circle
+2499 hold circle
+2501 release circle
+2519 mission 22
+2559 storystep 1
+2584 hold circle
+2586 release circle
+2601 nocops
+2604 storystep 2
+2629 hold circle
+2631 release circle
+2646 nocops
+2649 storystep 3
+2674 hold circle
+2676 release circle
+2691 nocops
+2694 storystep 4
+2719 hold circle
+2721 release circle
+2736 nocops
+2739 storystep 5
+2764 hold circle
+2766 release circle
+2781 nocops
+2784 storystep 6
+2809 hold circle
+2811 release circle
+2826 nocops
+2829 storystep 7
+2854 hold circle
+2856 release circle
+2871 nocops
+2874 storystep 8
+2899 hold circle
+2901 release circle
+2916 nocops
+2919 storystep 9
+2944 hold circle
+2946 release circle
+2961 nocops
+2964 storystat
+3059 hold cross
+3061 release cross
+3071 hold circle
+3073 release circle
+3083 hold circle
+3085 release circle
+3103 mission 23
+3143 storystep 1
+3168 hold circle
+3170 release circle
+3185 nocops
+3188 storystep 2
+3213 hold circle
+3215 release circle
+3230 nocops
+3233 storystep 3
+3258 hold circle
+3260 release circle
+3275 nocops
+3278 storystep 4
+3303 hold circle
+3305 release circle
+3320 nocops
+3323 storystep 5
+3348 hold circle
+3350 release circle
+3365 nocops
+3368 storystat
+3463 hold cross
+3465 release cross
+3475 hold circle
+3477 release circle
+3487 hold circle
+3489 release circle
+3507 storystat
+3508 quit
