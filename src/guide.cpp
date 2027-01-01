@@ -133,9 +133,10 @@ static void key(int k, float cx, float cy, float sz, uint8_t a) {
     const int g = hud::glyphMap[k]; hud::buttonGlyph(cx - hud::buttonGlyph(0, 0, g, sz, a, false) / 2, cy, g, sz, a);
 }
 // the card itself, for whoever's teaching (missions borrow it). k of n; state 0 do this, 1 nice, 2 that's the lot
+float cardLow = 0;   // how far down the card came this frame: whoever draws round the edge of the screen keeps off it
 void card(const char *name, RGB c, int glyph, const char *t, int k, int n, int state, float slide, float skip, const char *foot) {
     char w[5][64]; const float sz = 1.62f, W = 304; const int nl = wrap(t, sz, W - 58, w, 5); static float h_ = 80; const float h = std::max(66.f, 40 + nl * 16.f); h_ = lerpf(h_, h, 0.35f); const float x = 20 - 340 * (1 - hud::easeOut(slide)), y = 138; const RGB good = rgb(96, 224, 128), col = state ? good : c, ink = rgb(29, 23, 21);
-    hud::panel2D(x, y, W, h_, 6, rgb(43, 35, 31), 236); hud::slant2D(x + 4, y, W + 2, 22, 2, col, 255); text2D(x + 12, y + 5, name, 1.85f, ink, 255, 0.1f, false); char b[24]; snprintf(b, sizeof b, "%d/%d", std::min(n, k + 1), n); text2D(x + W - textWidth(b, 1.7f) - 4, y + 6, b, 1.7f, ink, 255, 0, false);
+    if (slide > 0.3f) cardLow = y + h_; hud::panel2D(x, y, W, h_, 6, rgb(43, 35, 31), 236); hud::slant2D(x + 4, y, W + 2, 22, 2, col, 255); text2D(x + 12, y + 5, name, 1.85f, ink, 255, 0.1f, false); char b[24]; snprintf(b, sizeof b, "%d/%d", std::min(n, k + 1), n); text2D(x + W - textWidth(b, 1.7f) - 4, y + 6, b, 1.7f, ink, 255, 0, false);
     if (state) { const char *q = state == 2 ? "THAT'S IT" : "NICE"; hud::comicText(x + W / 2 - textWidth(q, 3.4f) / 2, y + 30, q, 3.4f, good, 255, 0.15f, false); return; }
     key(glyph, x + 27, y + 30 + nl * 8, 2.6f, 255); for (int i = 0; i < nl; i++) text2D(x + 52, y + 30 + i * 16, w[i], sz, rgb(255, 255, 255), 255, 0, false);
     if (skip > 0) rect2D(x + 2, y + h_ - 3, (W - 4) * clampf(skip, 0, 1), 3, col); else if (foot) text2D(x + W - textWidth(foot, 1.05f) - 2, y + h_ + 5, foot, 1.05f, rgb(235, 222, 200), 190, 0);

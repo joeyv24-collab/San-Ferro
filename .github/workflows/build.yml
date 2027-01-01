@@ -53,6 +53,8 @@ jobs:
     # builds the Linux test harness and drives it headless, so engine bugs
     # show up here even before you install on the Vita
     runs-on: ubuntu-latest
+    env:
+      GLIBC_TUNABLES: glibc.malloc.tcache_count=0   # changelog, 389: the software graphics driver on these machines falls over now and then with the C library's small-block cache on, old versions of the game included
     steps:
       - uses: actions/checkout@v4
       - name: Build & run headless

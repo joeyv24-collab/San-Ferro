@@ -42,7 +42,7 @@ static Ped *pick(float r) {
 static bool fits(const Car &c) { return !c.wrecked && !isBoat(c.type) && c.type != CAR_TRAM && c.health > 25 && c.burnT <= 0; }
 static void bySide(const Car &c, float s, float &x, float &z) { const float o = s * (CAR_TYPES[c.type].wid / 2 + 1.0f); x = c.x + cosf(c.h) * o - sinf(c.h) * 0.4f; z = c.z - sinf(c.h) * o - cosf(c.h) * 0.4f; }
 static bool calm() { if (police::stars() > 0 || pit::on()) return false; for (auto &p : peds::list) if (foul(p) && hypotf(p.x - P.x, p.z - P.z) < 24) return false; return true; }
-static bool bolted = false; static void bolt() { K.st = BOLT; K.t = 0; K.sp = 14; K.h = atan2f(K.x - P.x, K.z - P.z); if (!bolted || rnd() < 0.3f) showPopup("KIRBY'LL CATCH YOU UP"); bolted = true; audio::cat(1, K.x, K.z); }
+static bool bolted = false; static float saidAgo = 0; static void bolt() { K.st = BOLT; K.t = 0; K.sp = 14; K.h = atan2f(K.x - P.x, K.z - P.z); if (!bolted || (saidAgo > 240 && rnd() < 0.3f)) { showPopup("KIRBY'LL CATCH YOU UP"); saidAgo = 0; } bolted = true; audio::cat(1, K.x, K.z); }
 static void heelSpot(float &x, float &z) { x = P.x - sinf(P.h) * 1.7f + cosf(P.h) * 1.5f; z = P.z - cosf(P.h) * 1.7f - sinf(P.h) * 1.5f; }
 static bool aim(float &x, float &y, float &z) {
     if (K.mode == AT_PED) { Ped *p = who(K.key); if (!p) return false; x = p->x; z = p->z; y = p->y + 1.0f; return true; } if (K.mode == AT_SEAT) { Car *c = carById(K.car); if (!c || c->wrecked) return false; x = c->x; z = c->z; y = c->y + 0.55f; return true; }
@@ -72,7 +72,7 @@ static void presents(float dt) {
     if (P.car >= 0 || police::stars() > 0 || pit::on() || rob::active()) return; if ((K.gift -= dt) > 0) return; K.gift = 260 + rnd() * 200; const float x = K.x + sinf(K.h) * 0.8f, z = K.z + cosf(K.h) * 0.8f; const int k = rand() % 4;
     if (k == 0) { wallet::dropCash(x, z, 40 + rand() % 90); showPopup("KIRBY BROUGHT YOU A PIGEON. IT HAD MONEY ON IT"); } else if (k == 1) { weapons::spawnPickup(x, z, weapons::W_PISTOL, 24, 0); showPopup("KIRBY FOUND THIS. DON'T ASK WHO SHE FOUND IT ON"); } else if (k == 2) { weapons::spawnPickup(x, z, weapons::PICK_HEALTH, 1, 0); showPopup("KIRBY THINKS YOU LOOK TIRED"); } else { weapons::spawnPickup(x, z, weapons::W_GRENADE, 2, 0); showPopup("KIRBY'S BROUGHT YOU SOMETHING. DON'T PULL ON IT"); } audio::cat(3, x, z);
 }
-void update(float dt) {
+void update(float dt) { saidAgo += dt;
     if (dt <= 0) return; if (lifeCd > 0) lifeCd -= dt; for (size_t i = 0; i < claws.size();) if ((claws[i].t += dt) > 0.26f) claws.erase(claws.begin() + i); else i++; for (size_t i = 0; i < hearts.size();) if ((hearts[i].t += dt) > 1.3f) hearts.erase(hearts.begin() + i); else i++; for (size_t i = 0; i < trail.size();) if ((trail[i].t += dt) > 0.30f) trail.erase(trail.begin() + i); else i++;
     setCat(false); if (story::asCat()) { K.out = true; K.small = false; K.st = HEEL; K.prey = 0; K.petT = K.zoom = 0; K.x = P.x; K.z = P.z; K.y = P.y; K.h = P.h; K.sp = P.speed; K.still = K.sp < 0.1f ? K.still + dt : 0; K.ph += dt * gait(K.sp); return; }   // it's her go
     if (frozen) return; if (!story::open(story::U_CAT)) { K.out = false; return; } if (!playing() || rob::inActiveRoom(P.x, P.z) || home::active() || cellIsWater()) { K.out = false; return; }

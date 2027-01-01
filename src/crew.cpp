@@ -1058,7 +1058,7 @@ bool stripUp = false;
 // ---- over the street: what she's just agreed to, who's off the edge and which way, who's on the floor and for how long, who's got it coming
 static void pie(float x, float y, float r, float k, RGB c, uint8_t a) { const int N = 28; for (int i = 0; i < N; i++) { const float f = i / (float)N; if (f >= k) break; const float a0 = -PI / 2 + f * 2 * PI, a1 = -PI / 2 + std::min(k, (i + 1) / (float)N) * 2 * PI; hud::quad2D(x + cosf(a0) * r, y + sinf(a0) * r, x + cosf(a1) * r, y + sinf(a1) * r, x + cosf(a1) * (r - 5), y + sinf(a1) * (r - 5), x + cosf(a0) * (r - 5), y + sinf(a0) * (r - 5), c, a); } }
 static void drawMarks() {
-    const float t = fmodf(minutes * 2.0f, 1000.f); float sx, sy;
+    const float t = fmodf(minutes * 2.0f, 1000.f), under = std::max(215.f, guide::cardLow > 0 ? guide::cardLow + 24 : 0.f); guide::cardLow = 0; float sx, sy;
     if (Ped *q = marked()) if (markOrder && screenAt({q->x, q->y + 4.6f, q->z}, sx, sy)) {   // him
         const float b = 3 * sinf(minutes * 9), y = sy - 6 + b; hud::quad2D(sx - 15, y - 16, sx + 15, y - 16, sx + 1, y + 5, sx - 1, y + 5, hud::INK, 255); hud::quad2D(sx - 10, y - 13, sx + 10, y - 13, sx + 0.5f, y + 0.5f, sx - 0.5f, y + 0.5f, rgb(255, 78, 62), 255); }
     for (int i = 0; i < econ::CREW; i++) {
@@ -1072,8 +1072,8 @@ static void drawMarks() {
         if (on || (d < 16 && m.downT <= 0) || (m.downT <= 0 && d > 260)) continue;
         // off the edge: her letter, pushed up against the side she's on
         const float cy = cameraYaw(), dx = wx - P.x, dz = wz - P.z, u = -dx * cosf(cy) + dz * sinf(cy), v = -(dx * sinf(cy) + dz * cosf(cy)), l = sqrtf(u * u + v * v) + 1e-3f, ux = u / l, uy = v / l; float k = std::min(438.f / std::max(0.05f, fabsf(ux)), (uy < 0 ? 186.f : 196.f) / std::max(0.05f, fabsf(uy))), x = 480 + ux * k, y = 262 + uy * k;
-        if (x < 262 && y > 340) { if (ux * ux > uy * uy * 2) y = 340; else x = 262; } if (x > 640 && y < 150) y = 150; if (x < 330 && y < 215) y = 215;   // not over the map, the money or the bars
-        static float px[econ::CREW], py[econ::CREW]; px[i] = x; py[i] = y; for (int k = 0; k < i; k++) if (k != me() && M[k].inWorld && hypotf(px[k] - x, py[k] - y) < 34) { if (fabsf(uy) * 438 > fabsf(ux) * 190) x += x < 480 ? 36 : -36; else y += y < 262 ? 36 : -36; px[i] = x; py[i] = y; }   // both that way: side by side
+        if (x < 262 && y > 290) { if (ux * ux > uy * uy * 2) y = 290; else x = 262; } if (x > 640 && y < 150) y = 150; if (x < (under > 216 ? 352 : 330) && y < under) y = under;   // not over the map, the money or the bars
+        static float px[econ::CREW], py[econ::CREW]; px[i] = x; py[i] = y; for (int k = 0; k < i; k++) if (k != me() && M[k].inWorld && hypotf(px[k] - x, py[k] - y) < 34) { if (fabsf(uy) * 438 > fabsf(ux) * 190) x += x < 480 ? 36 : -36; else y += y < 262 ? 44 : -44; if (x < (under > 216 ? 352 : 330) && y < under) { y = under; if (hypotf(px[k] - x, py[k] - y) < 34) x += 38; } px[i] = x; py[i] = y; }   // both that way: side by side
         const bool dn = m.downT > 0; const float s = dn ? 1.15f + 0.12f * sinf(minutes * 14) : 1; const RGB c0 = dn ? rgb(255, 78, 62) : m.col; hud::quad2D(x + ux * 26 * s, y + uy * 26 * s, x + ux * 9 - uy * 13 * s, y + uy * 9 + ux * 13 * s, x, y, x + ux * 9 + uy * 13 * s, y + uy * 9 - ux * 13 * s, hud::INK, 255); hud::quad2D(x + ux * 21 * s, y + uy * 21 * s, x + ux * 8 - uy * 9 * s, y + uy * 8 + ux * 9 * s, x, y, x + ux * 8 + uy * 9 * s, y + uy * 8 - ux * 9 * s, c0, 255);
         circle2D(x, y, 15 * s, hud::INK, 255, 22); circle2D(x, y, 12.5f * s, c0, 255, 22); text2D(x - textWidth(ini, 2.1f) / 2 + 1, y - 7, ini, 2.1f, rgb(255, 255, 255), 255, 0, false);
         char b[12]; if (dn) snprintf(b, sizeof b, "%d", (int)m.downT + 1); else snprintf(b, sizeof b, "%dM", (int)(d * 0.5f)); if (dn || d > 30) text2D(x - textWidth(b, 1.5f) / 2, y + (uy > 0.5f ? -32 : 20), b, 1.5f, dn ? rgb(255, 120, 100) : rgb(255, 255, 255));

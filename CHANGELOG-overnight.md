@@ -494,3 +494,6 @@ Everything in the city that scored 8 or lower got another go.
 386. **STORY OPENS IT** covers the whole city now, not just what chapter one teaches.
 387. A jump across town could leave you looking at the loading wipe for good if the place you landed was too far from where you left. Fixed.
 388. The radio, the armored trucks and the turf signs keep quiet while you're on a job.
+389. **The test machines, not the game.** GitHub's test computer fell over at random while handing a city block to its graphics driver. The version from before chapters two and three does it there too, it still does it with every thread of ours switched off, and the memory checkers find nothing wrong in the game. With one of the C library's shortcuts off on that machine it stopped (72 runs, none down; about one in ten before). Nothing changes on the Vita.
+390. The arrows at the edge of the screen for whoever you've left behind keep off the mission card and the street name over the map.
+391. KIRBY'LL CATCH YOU UP comes up less.

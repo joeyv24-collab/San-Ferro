@@ -486,7 +486,7 @@ namespace crew { void debugSwap(int t); }
 namespace story { bool onMap(int icon); enum { U_ROB, U_DEAL, U_STAGE, U_JOBS, U_RACE, U_SNEAK, U_CAT, U_SPRAY, U_GUNS, U_TURF, U_DEN, U_COP, U_LAB, U_BOAT, U_PIT, U_BANK }; bool open(int what); void sold(int n); bool lawless(); bool asCat(); bool upHigh(); void backdrop(); bool saints(); bool halfPrice(); bool noFees(); bool favor(); void carSold(uint32_t id); bool lesson(); bool harness(); }   // has the story got that far yet? and: that much not-oregano just went
 namespace controls { void apply(Input &in, float dt); uint32_t phys(uint32_t job); const char *label(uint32_t job, bool driving); bool sprintToggles(); void glyphs(bool game); }
 namespace guide {   // HOW TO: every racket in town, a step at a time (guide.cpp)
-extern uint32_t done, offered; int count(); bool on(); void start(int lesson); void watch(); void card(const char *name, RGB c, int key, const char *t, int k, int n, int state, float slide, float skip, const char *foot); void arrow(V3 p, RGB c, float t); void update(const Input &in, float dt); void draw(); bool menu(const Input &in); void drawPage(); bool debug(const char *s);
+extern uint32_t done, offered; int count(); bool on(); void start(int lesson); void watch(); extern float cardLow; void card(const char *name, RGB c, int key, const char *t, int k, int n, int state, float slide, float skip, const char *foot); void arrow(V3 p, RGB c, float t); void update(const Input &in, float dt); void draw(); bool menu(const Input &in); void drawPage(); bool debug(const char *s);
 }
 namespace flow { float boost(const Car &c); bool active(); }
 namespace tutorial { bool cardUp(); extern unsigned mask; bool finished(); void update(const Input &in, float dt); void draw(); }
