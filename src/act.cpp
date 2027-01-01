@@ -146,7 +146,7 @@ bool update(float dt, const Input &in) {
     updateStamina(dt); hundredTick(dt);
     cable::update(dt);
     flow::update(dt, in);
-    bool used = false; { bool busy = jobs::active() || rob::active() || extras::busy() || cable::riding() || heists::active(); used = story::update(dt, in, busy || events::active()); events::update(dt, busy || story::active()); }
+    bool used = false; { bool busy = jobs::active() || rob::active() || extras::busy() || cable::riding() || heists::active(); const bool was = story::active(); used = story::update(dt, in, busy || events::active()); if (was && !story::active()) used = true; /* the press that finishes a job doesn't open the next door along */ events::update(dt, busy || story::active()); }
     boats::update(dt); club::update(dt); errands::update(dt); web::update(dt); kirby::update(dt); beat::update(dt);
     if (!used && (in.pressed & B_TRIANGLE) && P.car < 0 && P.downT <= 0) {
         if (beat::tri()) used = true;

@@ -531,3 +531,4 @@ Everything in the city that scored 8 or lower got another go.
 420. **Explosions are drawn.** One big cloud with an ink line round it that burns down to smoke, and wheels, doors and a bumper that come off, bounce down the road and stay there.
 421. Getting in and out of a car: her shadow goes in with her instead of waiting in the street, she doesn't flicker on the roof on the way out, and the car dips when she sits down.
 422. Knocking somebody out inside a store finally feels like you hit him.
+423. The button press that finishes a job can't also open the next door along. Signing the deed outside the Pelican could put you in the office on top of the ending.
