@@ -311,6 +311,8 @@ bool crewTake(int, int idx, std::vector<Bag> &bags, char *what, int n) {
     const int hi = idx / 64, k = idx % 64; if (hi < 0 || hi >= (int)hides.size() || k >= (int)hides[hi].items.size() || hides[hi].items[k].taken) return false;
     if (!bagItem(hides[hi], hides[hi].items[k], bags, what, n)) return false; cleared(hides[hi]); return true;
 }
+bool den(float x, float z, float r, V3 &p) { if (!story::open(story::U_DEN)) return false; bool any = false; for (auto &h : hides) if (!h.found && ready(h)) { const float d = act::dist(h.L.x, h.L.z, x, z); if (d < r) { r = d; p = {h.L.x, h.L.floorY + 2.6f, h.L.z}; any = true; } } return any; }
+bool safeAt(V3 &p) { Hideout *h = youreIn(); if (h) for (auto &it : h->items) if (!it.taken && it.kind == 0) { p = h->L.at(it.lx, it.lz, 2.0f); return true; } return false; }
 bool safeLeft() { Hideout *h = youreIn(); if (h) for (auto &it : h->items) if (!it.taken && it.kind == 0) return true; return false; }
 
 // ---------------------------------------------------------------- update

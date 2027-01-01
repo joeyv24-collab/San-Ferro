@@ -456,6 +456,12 @@ int markers(float *xz, RGB *col, int max) {
     }
     return n;
 }
+// the nearest thing like that within r that you haven't had: 0 a dumpster, 1 a package, 2 a ramp, 3 a race, 4 a rampage
+bool find(int what, float r, V3 &p) {
+    bool any = false; auto see = [&](float x, float z, float up) { const float d = dist(x, z, P.x, P.z); if (d < r) { r = d; p = {x, world::height(x, z) + up, z}; any = true; } };
+    if (what == 0) { for (auto &d : dumps) if (d.day != day) see(d.x, d.z, 2.4f); } else if (what == 1) { for (size_t i = 0; i < pkgs.size(); i++) if (!(pkgGot >> i & 1)) see(pkgs[i].x, pkgs[i].z, 1.6f); } else if (what == 2) { for (auto &q : ramps) if (!q.done) see(q.x, q.z, 3.4f); }
+    else if (what == 3) { if (raceOn < 0) for (auto &q : races) if (!q.won) see(q.x, q.z, 3); } else if (rampActive < 0) for (auto &q : rampages) if (!q.done) see(q.x, q.z, 2.4f); return any;
+}
 // places the town builder leaves alone
 void spots(BlipFn f) { RGB c = rgb(0, 0, 0); for (auto &d : dumps) f(d.x, d.z, c, ""); for (auto &p : pkgs) f(p.x, p.z, c, ""); for (auto &r : rampages) f(r.x, r.z, c, ""); for (auto &r : races) f(r.x, r.z, c, ""); }
 void blips(BlipFn f) {

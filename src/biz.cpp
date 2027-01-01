@@ -62,14 +62,15 @@ void applyLook(int who) { if (who >= 0 && who < econ::CREW) dress(who, 0, look[w
 
 // ---------------------------------------------------------------- hats + glasses
 // Swapping them is the fastest way to stop matching what the cops have on you (police.cpp reads lookKey).
-enum { H_NONE, H_CAP, H_BEANIE, H_BUCKET, H_COWBOY, H_TOP, H_CROWN };
+enum { H_NONE, H_CAP, H_BEANIE, H_BUCKET, H_COWBOY, H_TOP, H_CROWN, H_BOSS };
 enum { G_NONE, G_SHADES, G_AVIATOR, G_NERD, G_STAR, G_VISOR, G_3D };
 struct Acc { const char *name; int shape; RGB c, c2; int price; };
 static const Acc HATS[] = {{"NO HAT", H_NONE, {0, 0, 0}, {0, 0, 0}, 0}, {"BALL CAP", H_CAP, {210, 40, 50}, {240, 240, 240}, 60},
     {"BEANIE", H_BEANIE, {40, 50, 110}, {230, 230, 230}, 45}, {"BUCKET HAT", H_BUCKET, {190, 170, 120}, {150, 130, 90}, 80},
     {"TRUCKER CAP", H_CAP, {240, 240, 240}, {60, 160, 80}, 55}, {"COWBOY HAT", H_COWBOY, {130, 80, 40}, {40, 26, 16}, 150},
     {"TOP HAT", H_TOP, {28, 26, 32}, {200, 40, 50}, 220}, {"FISHERMAN", H_BUCKET, {250, 210, 40}, {200, 160, 20}, 70},
-    {"GOLD CROWN", H_CROWN, {255, 205, 50}, {220, 40, 60}, 900}};
+    {"GOLD CROWN", H_CROWN, {255, 205, 50}, {220, 40, 60}, 900},
+    {"THE MANAGEMENT", H_BOSS, {126, 52, 176}, {246, 190, 64}, 4000}};   // Big Teddy's, and the fur that goes with it. The story gives you it
 static const Acc SPECS[] = {{"NO GLASSES", G_NONE, {0, 0, 0}, {0, 0, 0}, 0}, {"SHADES", G_SHADES, {20, 20, 24}, {20, 20, 24}, 40},
     {"AVIATORS", G_AVIATOR, {230, 190, 60}, {70, 50, 40}, 120}, {"NERD SPECS", G_NERD, {20, 18, 22}, {190, 230, 255}, 60},
     {"STAR SHADES", G_STAR, {255, 90, 190}, {60, 20, 60}, 90}, {"SKI VISOR", G_VISOR, {240, 240, 240}, {60, 220, 255}, 150},
@@ -77,6 +78,7 @@ static const Acc SPECS[] = {{"NO GLASSES", G_NONE, {0, 0, 0}, {0, 0, 0}, 0}, {"S
 static const int NHT = sizeof HATS / sizeof HATS[0], NGL = sizeof SPECS / sizeof SPECS[0];
 static uint8_t acc[econ::CREW][2];             // hat, glasses per crew member
 static uint16_t accOwned[2] = {1, 1};
+void gift() { const bool had = accOwned[0] >> (NHT - 1) & 1; accOwned[0] |= 1 << (NHT - 1); acc[0][0] = NHT - 1; if (had) return; audio::item(); showPopup("NEW HAT: THE MANAGEMENT. SQUARE, THEN OUTFIT, TO CHANGE IT"); } bool furs(int who) { return who >= 0 && who < econ::CREW && HATS[acc[who][0] % NHT].shape == H_BOSS; }   // off the walk, home with Neato
 int hat(int who) { return who >= 0 && who < econ::CREW ? acc[who][0] : 0; }
 int glasses(int who) { return who >= 0 && who < econ::CREW ? acc[who][1] : 0; }
 uint32_t lookKey(int who) {
@@ -313,6 +315,8 @@ void drawWorld(float t) {
         }
     }
 }
+bool forSale(float r, V3 &p, int &price) { bool any = false; for (auto &b : list) if (b.ok && !b.owned) { const float d = act::dist(b.x, b.z, P.x, P.z); if (d < r) { r = d; p = {b.x, world::height(b.x, b.z) + 3, b.z}; price = b.price; any = true; } } return any; }
+int hatsOwned() { int n = 0; for (int i = 1; i < NHT; i++) n += accOwned[0] >> i & 1; for (int i = 1; i < NGL; i++) n += accOwned[1] >> i & 1; return n; }
 void blips(BlipFn f) {
     for (auto &b : list) if (b.ok) act::blipName = b.name, f(b.x, b.z, mk(b.owned ? MK_YOURS : MK_SPEND), mi(MI_STORE));
     for (auto &s : shops) if (s.ok) act::blipName = s.name, f(s.x, s.z, mk(MK_SPEND), mi(s.kind == 2 ? MI_GUN : s.kind ? MI_SCISSORS : MI_SHIRT));

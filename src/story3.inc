@@ -275,7 +275,7 @@ static int flat_i = -1, gotTo = 0; static float beatT = 0, mercy = 0; static int
 static const int FALLS[8] = {900000, 540000, 288000, 96000, 21000, 3400, 260, 11}; static const char *FLOOR[7] = {"LOBBY", "9: SECURITY", "17: SYNERGY", "24: WELLNESS", "31: THE CANTEEN", "38: LEGAL", "THE TOP FLOOR"};
 static const rob::Layout &R_() { return gangs::hideout(flat_i); }
 static Spot inFlat(float a, float b) { const V3 p = R_().at(a, b); return {p.x, p.z, R_().h, true}; }
-static int fl() { return cur == GRADU && step >= 1 && step <= 8 ? std::min(6, step - 1) : -1; }
+static int fl() { return cur == GRADU && !walkin::on() && step >= 1 && step <= 8 ? std::min(6, step - 1) : -1; }
 bool upHigh() { return fl() >= 0 && playing(); }
 bool asCat() { return cur == GRADU && step == 6; }
 static void floorIn(int f) {
@@ -350,7 +350,7 @@ static void grdOver() { audio::club(0); if (flat_i >= 0) gangs::bare(flat_i, fal
 template <int F> static void up_() { floorIn(F); }
 static const Step S_GRD[] = {
     {"GET TO HOMELI TOWER", "ACROSS THE STREET. EVERYBODY'S ALREADY THERE", BDOT, [] { return dist(P.x, P.z, tower_.x, tower_.z) < 9 && (P.car < 0 || stopped()); }, tTower, -1, 0, false},
-    {"SIGN IN", "GREEN LIGHT MEANS THE ELEVATOR'S OPEN", BDOT, upstairs, tLift, -1, up_<0>, false},
+    {"SIGN IN", "GREEN LIGHT MEANS THE ELEVATOR'S OPEN", BDOT, upstairs, tLift, -1, [] { walkin::start({"HERE ABOUT THE RENT", {"GOT OFF THE BUS", "TURNED IT OVER", "WALKING LIKE THEY'RE SORRY"}}, tower_.x, tower_.z + 3, up_<0>); }, false},
     {"CLEAR THE FLOOR", "SONNY'S BROUGHT A FEW THINGS. RIGHT STICK POINTS, R SHOOTS", hud::BG_R, upstairs, tLift, -2, up_<1>, false},
     {"CLEAR THE FLOOR", "WHEN THE BASS DROPS, THEY DROP. HIT THEM THEN", hud::BG_R, upstairs, tLift, -2, up_<2>, false},
     {"WALK RIGHT THROUGH", "SAGE HAS SEEN TO THEM. TRY NOT TO BREATHE", BLS, upstairs, tLift, -1, up_<3>, false},

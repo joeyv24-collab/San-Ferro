@@ -1,5 +1,6 @@
 // Buttons the player can move around. The game always asks for a job ("the sprint button"); this file decides which real
 // button does that job, separately on foot and at the wheel. Menus always use the real buttons.
+#include "spot.h"
 #include "act.h"
 #include "hud.h"
 #include "audio.h"
@@ -42,9 +43,9 @@ bool menu(const Input &in) {
         }
         return true;
     }
-    if (p & B_UP) row = (row + 8) % 9; if (p & B_DOWN) row = (row + 1) % 9; if (p & (B_LEFT | B_RIGHT)) col ^= 1;
+    if (p & B_UP) row = (row + 9) % 10; if (p & B_DOWN) row = (row + 1) % 10; if (p & (B_LEFT | B_RIGHT)) col ^= 1;
     if (row == 7 && (p & B_CROSS)) { audio::setVolume(col, audio::volume(col) + 1); audio::ui(1); return true; }
-    if (p & B_CROSS) { if (row < 6) { waiting = true; blink = 0; } else if (row == 6 && !col) toggleSprint = !toggleSprint; else if (row == 8 && !col) wayArrows = !wayArrows; else if (row == 6) { const bool was = saves::vitas(); saves::useVitas(!was); if (saves::vitas() == was) showPopup("NO SUCH THING HERE"); } else { reset(); showPopup("CONTROLS RESET"); } return true; }
+    if (p & B_CROSS) { if (row < 6) { waiting = true; blink = 0; } else if (row == 6 && !col) toggleSprint = !toggleSprint; else if (row == 8 && !col) wayArrows = !wayArrows; else if (row == 9 && !col) spot::tips = !spot::tips; else if (row == 8) spot::chats = !spot::chats; else if (row == 6) { const bool was = saves::vitas(); saves::useVitas(!was); if (saves::vitas() == was) showPopup("NO SUCH THING HERE"); } else { reset(); showPopup("CONTROLS RESET"); } return true; }
     return (p & (B_UP | B_DOWN | B_LEFT | B_RIGHT)) != 0;
 }
 void leave() { waiting = false; }
@@ -52,8 +53,8 @@ void drawPage() {
     const RGB HI = hud::ORANGE, DIM = rgb(178, 163, 139), INK = rgb(236, 216, 184);
     for (int c = 0; c < 2; c++) {
         float x = c ? 496 : 44, w = 420; hud::frame2D(c ? 486 : 34, 84, 440, 294, 255); text2D(x + 44, 97, c ? "DRIVING" : "ON FOOT", 2.0f, HI, 255, 0, false);
-        for (int i = 0; i < 9; i++) {
-            float y = 122 + i * 27.6f; bool sel = c == col && i == row; RGB t = sel ? rgb(255, 255, 255) : INK;
+        for (int i = 0; i < 10; i++) {
+            float y = 120 + i * 25.4f; bool sel = c == col && i == row; RGB t = sel ? rgb(255, 255, 255) : INK;
             if (sel) { hud::slant2D(x, y - 4, w, 29, 7, hud::INK, 255); hud::slant2D(x + 2, y - 2, w - 4, 25, 7, rgb(196, 74, 24), 255); }
             if (i < 6) {
                 text2D(x + 16, y + 3, JOB[c][i], 2.1f, t, 255, 0, false);
@@ -61,6 +62,7 @@ void drawPage() {
                 else { int k = map_[c][i], g = GLYPH[k]; float gw = hud::buttonGlyph(0, 0, g, 2.4f, 255, false); hud::buttonGlyph(x + w - 46 - gw / 2, y + 11, g, 2.4f, 255); }
             } else if (i == 7) { text2D(x + 16, y + 3, c ? "RADIO VOLUME" : "SOUND VOLUME", 2.1f, t, 255, 0, false); const int v = audio::volume(c); for (int k = 0; k < 10; k++) rect2D(x + w - 162 + k * 14, y + 17 - k * 1.1f, 10, 5 + k * 1.1f, k < v ? sel ? rgb(255, 220, 90) : hud::ORANGE : rgb(78, 66, 58), 255); if (!v) text2D(x + w - 202, y + 4, "OFF", 1.8f, t, 255, 0, false);   // X turns it up, and past ten it comes back round to nothing
             } else if (i == 8 && !c) { text2D(x + 16, y + 3, "ARROWS ON THE GROUND", 2.1f, t, 255, 0, false); const char *s = wayArrows ? "ON" : "OFF"; text2D(x + w - 20 - textWidth(s, 2.f), y + 4, s, 2.f, sel ? rgb(255, 220, 90) : rgb(120, 230, 140), 255, 0, false);
+            } else if ((i == 9 && !c) || (i == 8 && c)) { text2D(x + 16, y + 3, c ? "THE GIRLS CHAT ON THE WAY" : "THE GIRLS POINT THINGS OUT", 2.1f, t, 255, 0, false); const char *s = (c ? spot::chats : spot::tips) ? "ON" : "OFF"; text2D(x + w - 20 - textWidth(s, 2.f), y + 4, s, 2.f, sel ? rgb(255, 220, 90) : rgb(120, 230, 140), 255, 0, false);
             } else if (i == 6 && c) { text2D(x + 16, y + 3, "SAVE MENU", 2.1f, t, 255, 0, false); const char *s = saves::vitas() ? "THE VITA'S" : "BUILT IN"; text2D(x + w - 20 - textWidth(s, 2.f), y + 4, s, 2.f, sel ? rgb(255, 220, 90) : rgb(120, 230, 140), 255, 0, false);
             } else if (c == 0) { text2D(x + 16, y + 3, "SPRINT STYLE", 2.1f, t, 255, 0, false); const char *s = toggleSprint ? "TAP TO RUN" : "HOLD TO RUN"; text2D(x + w - 20 - textWidth(s, 2.f), y + 4, s, 2.f, sel ? rgb(255, 220, 90) : rgb(120, 230, 140), 255, 0, false); }
             else text2D(x + 16, y + 3, "RESET EVERYTHING", 2.1f, t, 255, 0, false);
@@ -69,7 +71,7 @@ void drawPage() {
     // the ones that stay put
     hud::frame2D(34, 392, 892, 88, 255); static const struct { const char *k, *t; bool girls; } FIX[] = {{"SQUARE TWICE", "SWORD, OR GUN", false}, {"R STICK", "AIM", false}, {"SELECT", "WORK, IN A WORK VAN", false}, {"D-PAD LEFT", "BEHIND YOU. HOLD: LOOK", false}, {"D-PAD UP", "HOLD: MASK", false}, {"D-PAD DOWN", "RADIO. HOLD: DROP A BAG", false}, {"D-PAD RIGHT", "THE GIRLS", true}, {"RIGHT TWICE", "THE OBVIOUS ORDER", true}, {"L + RIGHT", "SEND THEM", true}};
     for (int i = 0; i < 9; i++) { const float x = 58 + (i % 3) * 288, y = 406 + (i / 3) * 22, kw = textWidth(FIX[i].k, 1.25f) + 14; rect2D(x, y - 2, kw, 16, FIX[i].girls ? hud::ORANGE : rgb(235, 216, 184), 255); text2D(x + 7, y + 1.5f, FIX[i].k, 1.25f, rgb(29, 23, 21), 255, 0, false); const float s = std::min(1.55f, (282 - kw) / textWidth(FIX[i].t, 1)); text2D(x + kw + 8, y + 1, FIX[i].t, s, INK, 255, 0, false); }
-    hud::drawPrompt(936, 514, waiting ? "START: NEVER MIND" : row == 7 ? "X: LOUDER" : row == 8 && col ? "X: PUT THEM ALL BACK" : row >= 6 ? "X: SWITCH" : "X: MOVE IT TO ANOTHER BUTTON", 1.8f, 255, 2, DIM, false);
+    hud::drawPrompt(936, 514, waiting ? "START: NEVER MIND" : row == 7 ? "X: LOUDER" : row == 9 && col ? "X: PUT THEM ALL BACK" : row >= 6 ? "X: SWITCH" : "X: MOVE IT TO ANOTHER BUTTON", 1.8f, 255, 2, DIM, false);
 }
 void save(ByteW &w) { w.put(map_); w.put((uint8_t)toggleSprint); w.put((uint8_t)audio::volume(0)); w.put((uint8_t)audio::volume(1)); w.put((uint8_t)(wayArrows ? 2 : 0)); }
 void load(ByteR &r) {

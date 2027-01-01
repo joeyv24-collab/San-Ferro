@@ -437,9 +437,15 @@ void getawayTarget(float &x, float &z) {
     for (auto &h : prop::houses) if (h.owned) { float d = dist(h.x, h.z, P.x, P.z); if (d < bd && d > 60) { bd = d; x = h.x; z = h.z; } }
     float rx, rz; if (world::nearestCell(x, z, world::C_ROAD, 40, rx, rz)) { x = rx; z = rz; }
 }
+static float marchT[econ::CREW] = {};   // walkin.cpp's got her
+void march(int i, float x, float z, float h, float sp) {
+    if (i == me() || i < 0 || i >= econ::CREW) return; if (!M[i].inWorld) joinFromHome(i, x, z); Member &m = M[i]; if (m.driving) if (Car *c = carById(m.carId)) { c->ai = AI_NONE; c->hasDriver = false; } hangOff(i); m.driving = m.inCar = false; m.mode = M_FOLLOW; m.downT = m.aimT = 0;
+    Player &p = m.p; p.x = x; p.z = z; p.y = world::height(x, z); p.h = h; p.speed = sp; p.walkW = 1; p.emo = -1; p.pose = -1; p.crouch = false; marchT[i] = 0.2f;
+}
 static void updatePartner(int i, float dt) {
     Member &m = M[i];
     Player &p = m.p;
+    if (marchT[i] > 0) { marchT[i] -= dt; p.idleT += dt; p.animT += dt * (0.6f + p.speed * 0.32f); return; }
     p.idleT += dt; if (m.aimT > 0) m.aimT -= dt;
     if (p.emo >= 0 && ((p.emoT += dt) > emoteLen(p.emo) || p.speed > 0.4f || m.aimT > 0 || m.downT > 0 || m.inCar)) p.emo = -1;
     if (!m.inCar && m.downT <= 0) {   // not a mannequin: gets her breath back, has a laugh when it's over, gets bored
@@ -963,6 +969,10 @@ static bool update_(float dt, const Input &in, bool squareFree) {
     static int dbg; if (getenv("SF_CREWLOG") && ++dbg % 30 == 0) for (int i = 0; i < econ::CREW; i++) if (partner(i)) printf("CREW %s %.0f %.0f mode %d car %d down %.0f  P %.0f %.0f\n", M[i].name, M[i].p.x, M[i].p.z, M[i].mode, M[i].inCar, M[i].downT, P.x, P.z);
     return used;
 }
+int nearestTo(float x, float z, float r) { int b = -1; for (int i = 0; i < econ::CREW; i++) if (partner(i) && !M[i].hang && M[i].downT <= 0) { const float d = inYourCar(i) ? 0.1f * i : dist(M[i].p.x, M[i].p.z, x, z); if (d < r && !(M[i].inCar && !inYourCar(i))) { r = d; b = i; } } return b; }
+void pointAt(int i, float x, float z) { if (!partner(i) || M[i].inCar || M[i].mode != M_FOLLOW || M[i].p.speed > 2.5f || M[i].calmT < 2 || M[i].downT > 0) return; M[i].p.h = atan2f(x - M[i].p.x, z - M[i].p.z); bodyClip(M[i].p, "Send"); }   // over there
+bool inYourCar(int i) { return partner(i) && M[i].inCar && P.car >= 0 && M[i].carId == cars[P.car].id; }
+V3 where(int i) { return inYourCar(i) ? V3{P.x, P.y, P.z} : V3{M[i].p.x, M[i].p.y, M[i].p.z}; }
 int driverOf(uint32_t id) { for (int i = 0; i < econ::CREW; i++) if (partner(i) && M[i].driving && M[i].carId == id) return i; return -1; }
 int waitingFor(uint32_t id) { const int i = driverOf(id); if (i < 0 || M[i].meetUp) return -1; Car *c = carById(id); return c && c->goMode == 1 && fabsf(carSpeed(*c)) < 3 ? i : -1; }   // her car's outside for you
 const char *ridePrompt() {

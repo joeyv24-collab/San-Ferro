@@ -123,6 +123,7 @@ bool lockup(float x, float z, float &ox, float &oz) { const int l = nearestLock(
 // ---------------------------------------------------------------- the crack-it-open minigame (modal)
 static struct { bool on = false; uint32_t car = 0; int kind = 0, phase = 0, pick = 1, tries = 0, stash = -1; float prog = 0, seam = 0, cursor = 0, torch = 0, msgT = 0, swing = 0; bool lit = false, missed = false; char msg[48] = ""; } mg;
 bool active() { return mg.on; }
+bool loaded(float r, V3 &p) { bool any = false; for (auto &q : runs) if (q.cargo && q.state != S_DONE && q.state != S_JACKED) if (Car *c = carById(q.car)) if (!c->wrecked) { const float d = dist(P.x, P.z, c->x, c->z); if (d < r) { r = d; p = {c->x, c->y + 3.6f, c->z}; any = true; } } return any; }
 bool jacked() { if (P.car < 0) return false; Run *r = runFor(cars[P.car].id); return r && r->state == S_JACKED && r->cargo; }
 static void startCrack(Run &r) {
     mg.on = true; mg.car = r.car; mg.kind = r.kind; mg.phase = 0; mg.prog = 0; mg.seam = 0; mg.cursor = 0; mg.pick = 1; mg.tries = 0;

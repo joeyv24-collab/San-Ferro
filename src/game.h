@@ -441,9 +441,9 @@ bool doorPoints(float &ox, float &oz, float &ix, float &iz);
 bool coverSpot(int slot, float &x, float &z, float &h);      // where a partner stands to hold the room
 void debugCode(); void debugStores();
 int count();
-struct Look { bool near, inside, armed, robbing, hostage, safeOpen, cracking, alarmOff, tapes, backOpen, picking, atSafe; int type, till, clicks, clean, drawers, trolleys; };   // how it's going, for the lessons
-enum { PT_CLERK, PT_HOSTAGE, PT_TILL, PT_ALARM, PT_DESK, PT_BACK, PT_SAFE, PT_DOOR, PT_GUARD, PT_DRAWER };
-void look(Look &o); bool point(int what, int n, V3 &p); bool openNow(int store); bool fenceSpot(int i, float &x, float &z); void fresh(int store); void stageBank(int store); void wrap(); extern bool vaultKey, lulled; bool clerkDead(); extern bool doug;   // doug: tonight he does the talking (story.cpp). point: where the n-th of them is
+struct Look { bool near, inside, armed, robbing, hostage, safeOpen, cracking, alarmOff, tapes, backOpen, picking, atSafe; int type, till, clicks, clean, drawers, trolleys, store; bool cam, filmed; float eta, arm; };   // how it's going, for the lessons
+enum { PT_CLERK, PT_HOSTAGE, PT_TILL, PT_ALARM, PT_DESK, PT_BACK, PT_SAFE, PT_DOOR, PT_GUARD, PT_DRAWER, PT_NOTE, PT_CAM, PT_VAULT };
+bool shutNow(int store); int passing(float x, float z, float r);   /* the nearest one open for business, -1: none */ void look(Look &o); bool point(int what, int n, V3 &p); bool openNow(int store); bool fenceSpot(int i, float &x, float &z); void fresh(int store); void stageBank(int store); void wrap(); extern bool vaultKey, lulled; bool clerkDead(); extern bool doug;   // doug: tonight he does the talking (story.cpp). point: where the n-th of them is
 // armoured truck deliveries (heists.cpp drives the real truck): the vault is open while it's parked out front
 bool crewWaitSpot(float &lx, float &lz);
 bool crewLootSpot(float x, float z, float &lx, float &lz, int &kind, int &idx);   // nearest thing a partner can bag
@@ -473,6 +473,7 @@ const rob::Layout &hideout(int i);
 bool blocksLot(float x0, float z0, float x1, float z1);
 bool crewLootSpot(float x, float z, float &lx, float &lz, int &kind, int &idx, int taken = -1);   // the hideout you're in: the nearest thing a partner could bag, but not the one the other's on
 bool crewTake(int kind, int idx, std::vector<Bag> &bags, char *what, int n);
+bool den(float x, float z, float r, V3 &p); bool safeAt(V3 &p);   // a hideout nobody's told you about; and the safe in the one you're in
 bool safeLeft();                              // and the one thing in it she can't
 void mapInfo(int district, RGB &c, const char *&name);
 const char *hideoutName(int i);
@@ -482,7 +483,7 @@ void shipment(int i);                                       // a van you tailed 
 int product(int g);                                         // the good a gang moves
 }
 // ------------------------------------------------ the crew (phase 5)
-namespace crew { void debugSwap(int t); }
+namespace crew { void debugSwap(int t); void march(int i, float x, float z, float h, float sp); }
 namespace story { bool onMap(int icon); enum { U_ROB, U_DEAL, U_STAGE, U_JOBS, U_RACE, U_SNEAK, U_CAT, U_SPRAY, U_GUNS, U_TURF, U_DEN, U_COP, U_LAB, U_BOAT, U_PIT, U_BANK }; bool open(int what); void sold(int n); bool lawless(); bool asCat(); bool upHigh(); void backdrop(); bool saints(); bool halfPrice(); bool noFees(); bool favor(); void carSold(uint32_t id); bool lesson(); bool harness(); }   // has the story got that far yet? and: that much not-oregano just went
 namespace controls { void apply(Input &in, float dt); uint32_t phys(uint32_t job); const char *label(uint32_t job, bool driving); bool sprintToggles(); void glyphs(bool game); }
 namespace guide {   // HOW TO: every racket in town, a step at a time (guide.cpp)
@@ -508,7 +509,7 @@ struct WheelSlot { const char *name, *text; int op, icon; bool ok; };
 void wheelSlots(int f, WheelSlot *out8);     // the crew wheel's orders for partner f (econ::CREW = both)
 bool wheelPick(int f, int slot);
 struct Smart { const char *name = ""; int slot = -1, who = -1; };   // the obvious order, right now: which slice, and who for (econ::CREW: all of them)
-bool canAll(int op); void orderAll(int slot, int op); int partners(); Smart smart(); bool smartGo();          // D-PAD RIGHT twice
+bool canAll(int op); void orderAll(int slot, int op); int partners(); int nearestTo(float x, float z, float r);   /* whoever's with you and on her feet, -1: nobody */ bool inYourCar(int i); V3 where(int i); void pointAt(int i, float x, float z); Smart smart(); bool smartGo();          // D-PAD RIGHT twice
 int sendAt(); void point(float h);                    // L + D-PAD RIGHT: that one, or over there
 int bagMate();                          // somebody standing next to you to swap bags with, when that's plausibly what TRIANGLE's for
 void reviveTime(float &k);              // 0..1 while you're getting somebody up

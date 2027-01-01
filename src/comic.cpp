@@ -10,8 +10,8 @@ namespace comic {
 enum { NEATO, NYX, THIRD, RICHIE, STRANGER, VAL, MO, DOUG, GROOM, BARRY, GRAN, LIONEL, KIRBY, SONNY, DEACON, ORTIZ, SAGE, CLAY, LINDA, CAP = -1, END = -9 };   // CAP: a caption box in the corner of the frame. STRANGER is Val before anybody's asked her name
 enum { FULL, LEFT, RIGHT };
 enum { BURST = 1, ALARM = 2, TITLE = 4 };
-enum { NEATO_A, NEATO_B, NYX_A, NYX_B, RICHIE_A, RICHIE_B, VAL_S, VAL_A, MO_A, MO_B, DOUG_A, GROOM_A, BARRY_A, GRAN_A, LIONEL_A, LIONEL_B, CAT_A, CAT_B, CAT_C, SONNY_A, SONNY_B, DEACON_A, DEACON_B, ORTIZ_A, ORTIZ_B, SAGE_A, SAGE_B, CLAY_A, CLAY_B, LINDA_A, RICHIE_C, NPIC };   // A: how they usually are. B: when it all goes wrong
-static const char *PIC[NPIC] = {"neato_a", "neato_b", "nyx_a", "nyx_b", "richie_a", "richie_b", "valshoe", "val", "mo_a", "mo_b", "doug", "groom", "barry", "gran", "lionel_a", "lionel_b", "kirby_a", "kirby_b", "kirby_c", "sonny_a", "sonny_b", "deacon_a", "deacon_b", "ortiz_a", "ortiz_b", "sage_a", "sage_b", "clay_a", "clay_b", "linda", "richie_c"}; static const int WHO[NPIC] = {NEATO, NEATO, NYX, NYX, RICHIE, RICHIE, VAL, VAL, MO, MO, DOUG, GROOM, BARRY, GRAN, LIONEL, LIONEL, KIRBY, KIRBY, KIRBY, SONNY, SONNY, DEACON, DEACON, ORTIZ, ORTIZ, SAGE, SAGE, CLAY, CLAY, LINDA, RICHIE};   // Val's an outline till her model's done
+enum { NEATO_A, NEATO_B, NYX_A, NYX_B, RICHIE_A, RICHIE_B, VAL_S, VAL_A, MO_A, MO_B, DOUG_A, GROOM_A, BARRY_A, GRAN_A, LIONEL_A, LIONEL_B, CAT_A, CAT_B, CAT_C, SONNY_A, SONNY_B, DEACON_A, DEACON_B, ORTIZ_A, ORTIZ_B, SAGE_A, SAGE_B, CLAY_A, CLAY_B, LINDA_A, RICHIE_C, NYX_C, NYX_D, NEATO_C, NEATO_D, BOSS, NPIC };   // A: how they usually are. B: when it all goes wrong. C and D: when it matters. BOSS: the hat, the coat, the chain
+static const char *PIC[NPIC] = {"neato_a", "neato_b", "nyx_a", "nyx_b", "richie_a", "richie_b", "valshoe", "val", "mo_a", "mo_b", "doug", "groom", "barry", "gran", "lionel_a", "lionel_b", "kirby_a", "kirby_b", "kirby_c", "sonny_a", "sonny_b", "deacon_a", "deacon_b", "ortiz_a", "ortiz_b", "sage_a", "sage_b", "clay_a", "clay_b", "linda", "richie_c", "nyx_c", "nyx_d", "neato_c", "neato_d", "boss"}; static const int WHO[NPIC] = {NEATO, NEATO, NYX, NYX, RICHIE, RICHIE, VAL, VAL, MO, MO, DOUG, GROOM, BARRY, GRAN, LIONEL, LIONEL, KIRBY, KIRBY, KIRBY, SONNY, SONNY, DEACON, DEACON, ORTIZ, ORTIZ, SAGE, SAGE, CLAY, CLAY, LINDA, RICHIE, NYX, NYX, NEATO, NEATO, NEATO};   // Val's an outline till her model's done
 struct Cast { int pic, x, y; bool flip; };   // x: middle, y: top, in drawn pixels (the screen is 240 x 136). pic -1 ends the list
 struct Panel { int page, lay; const char *room; int pan; const char *front; int fx; Cast a[4]; };   // pan: how far along the room we're looking. front: what stands before them
 struct Line { int panel, who; const char *text; };
@@ -35,7 +35,9 @@ static const Panel P0[] = {
 static const Line L0[] = {
     {0, CAP, "Over Lucky Bowl. Tuesday. The heat's been off since Sunday."},
     {0, NEATO, "We've got eleven dollars."},
-    {0, NYX, "And the coupon!"},
+    {0, NYX, "Where'd we get eleven dollars?"},
+    {0, NEATO, "...I had it on me."},
+    {0, NYX, "And the COUPON!"},
     {0, NEATO, "The coupon's for a colonoscopy, Nyx."},
     {0, NYX, "It's for TWO colonoscopies."},
     {1, CAP, "Something comes under the door. There's confetti in it."},
@@ -285,9 +287,10 @@ static const Line L13[] = {
     {6, CAP, "Across town, Richie crosses three names off a list."},
     {6, RICHIE, "Those girls are gonna go far. I hope it's not before I'm finished."}, {0, END, 0}};
 #include "comic2.inc"
-static const Scene SC[] = {{P0, L0}, {P1, L1}, {P2, L2}, {P3, L3}, {P4, L4}, {P5, L5}, {P6, L6}, {P7, L7}, {P8, L8}, {P9, L9}, {P10, L10}, {P11, L11}, {P12, L12}, {P13, L13}, SC23}; static const int NSC = sizeof SC / sizeof SC[0];
+#include "comic3.inc"
+static const Scene SC[] = {{P0, L0}, {P1, L1}, {P2, L2}, {P3, L3}, {P4, L4}, {P5, L5}, {P6, L6}, {P7, L7}, {P8, L8}, {P9, L9}, {P10, L10}, {P11, L11}, {P12, L12}, {P13, L13}, SC23, SC35}; static const int NSC = sizeof SC / sizeof SC[0];
 
-static uint32_t seen_ = 0; static int cur = -1, li = 0, page = -1; static float lt = 0, T = 0, pt[16] = {0}, closing = 0; static bool shown[16] = {false}; static void (*after)() = 0; static bool autoOn = true; static char cap[96] = "";
+static uint32_t seen_ = 0; static int cur = -1, li = 0, page = -1; static float lt = 0, T = 0, pt[16] = {0}, closing = 0; static bool shown[16] = {false}; static void (*after)() = 0; static bool autoOn = true; static char cap[160] = "";
 bool active() { return cur >= 0; } bool seen(int s) { return s < 31 && (seen_ >> s & 1); }   /* only the first few ever need remembering: the story keeps its own place */ void autoStart(bool on) { autoOn = on; }
 static const Line &ln() { return SC[cur].l[li]; } static const Panel &pn(int i) { return SC[cur].p[i]; }
 static void step() {   // put the current line's frame on the page
@@ -365,7 +368,10 @@ void picture(const char *n, float x, float y, float w, float h) {   // one of th
 }
 void draw() {
     if (cur < 0) return; readArt(); begin2D(); rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(10, 7, 12)); end2D(); const Line &l = ln(); int n = 0; for (int i = 0; i < 16 && n < 3; i++) if (shown[i] && i != l.panel) { panel(i, false); n++; } panel(l.panel, true);
-    begin2D(); if (cap[0]) { float w = 4 * ceilf((chatWidth(cap, 2.7f) + 28) / 4), a = l.who == CAP ? clampf(lt * 6 - 1, 0, 1) : 1; uint8_t A = (uint8_t)(255 * a); rect2D(36, 360, w + 8, 48, rgb(24, 12, 28), A); rect2D(40, 364, w, 40, hud::CREAM, A); rect2D(40, 400, w, 4, rgb(206, 168, 126), A); chat2D(54, 373, cap, 2.7f, rgb(30, 20, 18), A); }
+    begin2D(); if (cap[0]) {   // the box in the corner: two rows of it when there's a lot to say
+        char row[3][72]; const int nr = std::max(1, chatWrap(cap, 2.7f, 840, row, 3)); float w = 0; for (int i = 0; i < nr; i++) w = std::max(w, chatWidth(row[i], 2.7f)); w = 4 * ceilf((w + 28) / 4); const float a = l.who == CAP ? clampf(lt * 6 - 1, 0, 1) : 1, y = 364 - (nr - 1) * 28.f, h = 40 + (nr - 1) * 28.f; const uint8_t A = (uint8_t)(255 * a);
+        rect2D(36, y - 4, w + 8, h + 8, rgb(24, 12, 28), A); rect2D(40, y, w, h, hud::CREAM, A); rect2D(40, y + h - 4, w, 4, rgb(206, 168, 126), A); for (int i = 0; i < nr; i++) chat2D(54, y + 9 + i * 28, row[i], 2.7f, rgb(30, 20, 18), A);
+    }
     if (l.who != CAP) {
         RGB c = color(l.who); const char *nm = who(l.who); float nw = textWidth(nm, 2.7f) + 30; hud::slant2D(36, 428, nw + 8, 30, 8, rgb(0, 0, 0), 255); hud::slant2D(40, 430, nw, 26, 8, c, 255); text2D(57, 434, nm, 2.7f, hud::INK, 255, 0.1f, false);
         char row[3][72]; int nr = chatWrap(l.text, 3.3f, 860, row, 3), left = (int)(lt * 46); for (int i = 0; i < nr; i++) { int k = (int)strlen(row[i]); if (left < k) row[i][std::max(0, left)] = 0; left -= k; if (row[i][0]) chat2D(48, 466 + i * 34, row[i], 3.3f, rgb(255, 255, 255)); if (left <= 0) break; }

@@ -3,7 +3,15 @@
 A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
 *GTA: Chinatown Wars*, set in San Ferro, a fictional San Francisco.
 
-## The whole story (this version)
+## The story's locked in (this version)
+
+- **Start a new game to see it properly.** The new scenes play by themselves after the jobs they belong to. If you finished a job before this version, play it again from STORY on the phone and its scene comes after.
+- **The girls point things out** when they're with you: safes, cameras, notes, back doors, hideouts and so on, with an arrow on it. The button's underneath the first few times. If one of them suggests somewhere, **D-pad right** puts it on the map.
+- **They talk on the way** as well. Both can be switched off on the CONTROLS page of the phone.
+- **Your office at the Pink Pelican** is the white ring to the right of the door (the cash icon on the map). △ goes in. Left and right pick tonight's act, D-pad up is how full the glasses get, □ empties the till. The night's added up at five in the morning.
+- **THE MANAGEMENT** is the purple hat. Hold □, then OUTFIT.
+
+## The whole story
 
 All 24 missions, start to finish. START, then R for **STORY**: left and right change chapter.
 
@@ -654,6 +662,10 @@ The game picks the mesh per crew slot in `selectModel()` in `main.cpp`.
 | `src/stage.cpp`, `src/stageart.inc` | Val's stage: the act, and how it all looks |
 | `src/homelife.inc`, `src/whereabouts.inc` | What the girls do at home, and where they are when they're not there |
 | `src/rideme.cpp` | RIDE ME: the page, the drivers and what they say, the ratings (`src/taxi.cpp` does the driving) |
+| `src/comic3.inc` | the scenes between the jobs, and the ending. Which job each one follows is `after_` in story.cpp |
+| `src/walkin.cpp` | the three of them walking in at half speed |
+| `src/club.cpp` | running the Pink Pelican, and what people say to the hat |
+| `src/spot.cpp`, `src/spotlines.inc` | the girls noticing things, having ideas and talking on the way: `notice` is when, spotlines.inc is the words |
 | `src/story.cpp` | the missions: one table of steps each, the bosses' letters, passed / failed, the STORY page, what the story opens |
 | `src/story2.inc`, `src/story3.inc` | chapters two and three: a table of steps and the moving parts for each job |
 | `src/lines2.inc`, `src/comic2.inc`, `src/rows2.inc` | what they say on the job, the scenes, and the phone's list |

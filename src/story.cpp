@@ -2,6 +2,7 @@
 // taught you is open all over town from then on. A mission is a table of steps (what the goal line says, what the card in the corner says to
 // press, how we know it's done) plus a little setting up, so writing the next one is mostly writing. The scenes themselves are in comic.cpp.
 // Playtest builds have the whole city open from the start; the switch on the phone's STORY page turns the real thing on.
+#include "walkin.h"
 #include "act.h"
 #include "citymap.h"
 #include "hud.h"
@@ -261,9 +262,13 @@ static void begin(int m) {
 static void go() { const int m = launching; launching = -1; begin(m); }
 static void launch(int m, bool scene) { launching = m; if (scene) comic::play(SCENE[m], go); else go(); }
 void opening() { launch(HOSP, true); }   // a new game
+// ---------------------------------------------------------------- the three of them, in between (comic3.inc). Once each, the first time you get there
+static int between = -1; static uint8_t told = 0;   // told: which of them you've had. A job you did before they were written plays its scene when you do it again
+static int after_(int m) { const uint32_t one = passed & ONE; const int s = m < CH2 ? (__builtin_popcount(one) >= 5 ? 35 : -1) : m == ONESTAR ? 36 : m == PRIME ? 37 : m == RECOG ? 38 : (m == ENCORE || m == WATER) && (passed >> ENCORE & 1) && (passed >> WATER & 1) ? 39 : -1; return s >= 0 && !(told >> (s - 35) & 1) ? s : -1; }
+static void theEnd();
 static void done() {
     extras::raceKind = 0; const int m = cur; const bool first = !(passed >> m & 1); clean(); cur = -1; passed |= 1u << m; const int n = first ? PAY[m] : PAY[m] / 2; if (n < 0) wallet::charge(-PAY[m]); else wallet::earn(n); shown = m; screen_ = S_PASS; scrT = 0; fresh_ = first ? 1u << m : 0; if (first && (m < CH2 ? (passed & ONE) == ONE : m < CH3 ? (passed & TWO) == TWO : m == LASTC)) chapter = 1 + (m >= CH2) + (m >= CH3); if (m == HOUSECAT) kirby::rested(); if (m == RECOG && first) favors = 1; guide::offered |= m == STARTER ? 1u << 0 : m == BLEND ? 1u << 7 : 0u;   // that's HOLD UP A STORE and BUY LOW, SELL HIGH taught
-    audio::pass(); plat_log("mission %d passed", m);
+    between = after_(m); audio::pass(); plat_log("mission %d passed", m);
 }
 static void lose(const char *s) { failed = cur; if (cur == SUNDAY) extras::raceKind = std::min(3, extras::raceKind + 1); if (cur == BLEND) while (econ::have(econ::G_WEED) > base && econ::takeGoods(econ::G_WEED)) {} clean(); cur = -1; snprintf(why, sizeof why, "%s", s); plat_log("mission %d failed: %s", failed, s); }   // the screen comes up once you're back on your feet
 
@@ -282,6 +287,7 @@ static void bumpy(float dt) {   // how close Barry is to waking up
 static void stand(float x, float z, uint32_t who, int busy, bool talks) {   // turned a bit toward the street, and all the way round to you when you come up
     if (!act::visible(x, z, 80)) return; const float d = dist(P.x, P.z, x, z); if (P.car < 0 && d < 1.15f && d > 0.01f) { P.x += (P.x - x) / d * (1.15f - d) * 0.5f; P.z += (P.z - z) / d * (1.15f - d) * 0.5f; } const float to = atan2f(P.x - x, P.z - z), k = clampf((9 - d) / 4, 0, 1); peds::drawFixture(x, z, 0.35f + wrapAngle(to - 0.35f) * smooth(k), who, 0, false, cast::CIV, d < 5.5f ? (talks ? cast::C_TALKA : cast::C_LISTEN) : busy);
 }
+int howFar() { return passed >> LASTC & 1 ? 3 : (passed & TWO) == TWO ? 2 : (passed & ONE) == ONE ? 1 : 0; } bool apart() { return (passed >> RECOG & 1) && !(passed >> GRADU & 1); }
 bool valsOut() { return cur == TIPS || (cur < 0 && offered(TIPS)) || cur == AMATEUR || cur == STARTER || (cur < 0 && (offered(AMATEUR) || offered(STARTER))); }
 static void people() {
     static const uint32_t WHO[NM] = {cast::RICHIE, cast::RICHIE, cast::VAL, cast::VAL, cast::MO, cast::MO, cast::GRAN, cast::LIONEL, cast::SONNY, cast::DEACON, cast::DEACON, cast::ORTIZ, cast::SAGE, cast::SAGE, cast::RICHIE, cast::RICHIE, cast::MO, cast::ORTIZ, cast::LIONEL, cast::DEACON, cast::GRAN, cast::VAL, cast::MO, cast::CLAY};
@@ -311,7 +317,7 @@ void homeTick(float dt) {   // indoors the city's asleep, but the job isn't
 }
 static bool atDesk() { places(); return (passed >> OFFICER & 1) && cur < 0 && at_[OFFICER].ok && act::near(at_[OFFICER].x, at_[OFFICER].z, 3); }
 bool update(float dt, const Input &in, bool busy) {
-    if (screen_) return false; if (failed >= 0) { if (playing()) { screen_ = S_FAIL; scrT = 0; audio::ui(2); } return false; }
+    if (screen_ || walkin::on()) return false; if (failed >= 0) { if (playing()) { screen_ = S_FAIL; scrT = 0; audio::ui(2); } return false; }
     if (playing() && passed >> LASTC & 1) { if (rentDay < 0) rentDay = day; else if (rentDay != day) { rentDay = day; ledger::tag(ledger::TAKINGS); wallet::earn(RENT); char b[64]; snprintf(b, sizeof b, "RENT DAY ON YOUR STREET: +$%d. EVERYBODY PAID", RENT); showPopup(b); } }
     if (cur < 0) {
         if (busy || !playing() || P.car >= 0 || P.downT > 0 || police::stars() > 0 || !(in.pressed & B_TRIANGLE)) return false; places();
@@ -379,12 +385,11 @@ static void badge(float x, float y, const char *ch, float s) {   // a boss's let
 }
 static int wrap(const char *s, float size, float w, char out[][72], int max) { return chatWrap(s, size, w, out, max); }
 static void goalBar() { char b[80]; const char *o = goal(b, sizeof b); if (!*o) return; const float w = std::max(240.f, textWidth(o, 2.2f) + 44), x = SCREEN_W / 2 - w / 2; hud::panel2D(x, 14, w, 38, 8, rgb(35, 29, 25), 225); hud::slant2D(x, 14, 8, 38, 8, HOT_, 255); text2D(x + 24, 23, o, 2.2f, rgb(255, 255, 255), 255, 0.08f); }
-static void speech() {   // whoever's talking, along the bottom
-    if (sub && st > 0 && st < readTime(sub[si].text)) {
-        char row[2][72]; const int n = wrap(sub[si].text, 2.5f, 600, row, 2); const char *nm = nameOf(sub[si].who); float w = 0; for (int i = 0; i < n; i++) w = std::max(w, chatWidth(row[i], 2.5f)); const float nw = textWidth(nm, 1.8f) + 14, y = SCREEN_H - 118 - (n - 1) * 23, x = 598 - w / 2;   // clear of the minimap
-        rect2D(x - 14, y - 6, w + 28, 32 + (n - 1) * 23, rgb(21, 17, 15), 215); rect2D(x - 14, y - 24, nw, 18, colorOf(sub[si].who)); text2D(x - 7, y - 21, nm, 1.8f, hud::INK, 255, 0, false); for (int i = 0; i < n; i++) chat2D(x, y + i * 23, row[i], 2.5f, rgb(255, 255, 255));
-    }
+void strip(const char *nm, RGB c, const char *text, const char *how, float in) {   // somebody talking, along the bottom; and, in small, what to press about it. Clear of the minimap
+    char row[2][72]; const int n = wrap(text, 2.5f, 600, row, 2); float w = 0; for (int i = 0; i < n; i++) w = std::max(w, chatWidth(row[i], 2.5f)); const float hw = how && *how ? textWidth(how, 1.6f) : 0; w = std::max(w, hw); const float nw = textWidth(nm, 1.8f) + 14, y = SCREEN_H - 118 - (n - 1) * 23 - (hw > 0 ? 20 : 0) + (1 - in) * 14, x = 598 - w / 2; const uint8_t A = (uint8_t)(255 * in);
+    rect2D(x - 14, y - 6, w + 28, 32 + (n - 1) * 23 + (hw > 0 ? 21 : 0), rgb(21, 17, 15), (uint8_t)(215 * in)); rect2D(x - 14, y - 24, nw, 18, c, A); text2D(x - 7, y - 21, nm, 1.8f, hud::INK, A, 0, false); for (int i = 0; i < n; i++) chat2D(x, y + i * 23, row[i], 2.5f, rgb(255, 255, 255), A); if (hw > 0) text2D(x, y + n * 23 + 4, how, 1.6f, rgb(255, 196, 84), A, 0, false);
 }
+static void speech() { if (sub && st > 0 && st < readTime(sub[si].text)) strip(nameOf(sub[si].who), colorOf(sub[si].who), sub[si].text, 0, 1); }
 void card() {   // what to press, in the corner
     if (cur < 0 || (!playing() && !home::active())) return; speech(); const bool ok = okT > 0; const int k = ok ? okStep : step; const Step &s = ST[cur][k]; if (*s.card) guide::card(CH[cur].name, HOT_, s.key, s.card, k, steps(cur), ok ? 1 : 0, titleT > 3 ? 0 : slide * clampf((3 - titleT) * 3, 0, 1), 0, 0); if (ok || home::active()) return;
     if (s.arrow >= 0) { V3 p; for (int i = 0; i < 4 && rob::point(s.arrow, i, p); i++) guide::arrow(p, HOT_, t_); }
@@ -413,7 +418,7 @@ bool talking() { return screen_ != S_NONE; }
 static const char *bucks(int v) { static char b[4][24]; static int k = 0; char *o = b[k = (k + 1) & 3]; if (v >= 1000000) snprintf(o, 24, "$%d,%03d,%03d", v / 1000000, v / 1000 % 1000, v % 1000); else if (v >= 1000) snprintf(o, 24, "$%d,%03d", v / 1000, v % 1000); else snprintf(o, 24, "$%d", v); return o; }
 void updateTalk(const Input &in) {
     scrT += 1 / 30.f; if (scrT < 0.5f) return;
-    if (screen_ == S_PASS) { if (in.pressed & (B_CROSS | B_CIRCLE | B_START | B_TRIANGLE)) { if (scrT < 2.6f) { scrT = 2.6f; return; } audio::ui(1); screen_ = S_NONE; if (fresh_) { float w = 1.5f; for (int i = 1; i < NM; i++) if ((NEEDS[i] & fresh_) && offered(i)) { { const bool me = NEWS[i].who == econ::who; texts::send(me ? NEATO : NEWS[i].who, me ? NEWS2[i] : NEWS[i].text, w); } w += 2.5f; } fresh_ = 0; } if (chapter) { const int c = chapter; chapter = 0; if (c == 1) comic::play(13, [] { showPopup("THAT'S CHAPTER ONE. CHAPTER TWO'S CALLED \"PAID\""); }); else if (c == 2) comic::play(22, [] { showPopup("THAT'S CHAPTER TWO. CHAPTER THREE'S CALLED \"OWED\""); }); else comic::play(31, [] { showPopup("THE END. EVERYTHING'S YOURS. YOU'VE STILL GOT THE COUPON"); }); } else if (shown == GRADU && !(passed >> LASTC & 1)) launch(LASTC, true); } return; }
+    if (screen_ == S_PASS) { if (in.pressed & (B_CROSS | B_CIRCLE | B_START | B_TRIANGLE)) { if (scrT < 2.6f) { scrT = 2.6f; return; } audio::ui(1); screen_ = S_NONE; if (fresh_) { float w = 1.5f; for (int i = 1; i < NM; i++) if ((NEEDS[i] & fresh_) && offered(i)) { { const bool me = NEWS[i].who == econ::who; texts::send(me ? NEATO : NEWS[i].who, me ? NEWS2[i] : NEWS[i].text, w); } w += 2.5f; } fresh_ = 0; } if (chapter) { const int c = chapter; chapter = 0; if (c == 1) comic::play(13, [] { showPopup("THAT'S CHAPTER ONE. CHAPTER TWO'S CALLED \"PAID\""); }); else if (c == 2) comic::play(22, [] { showPopup("THAT'S CHAPTER TWO. CHAPTER THREE'S CALLED \"OWED\""); }); else comic::play(31, theEnd); } else if (between >= 0) { const int b = between; between = -1; told |= 1 << (b - 35); comic::play(b, b == 37 ? [] { biz::gift(); } : (void (*)())0); } else if (shown == GRADU && !(passed >> LASTC & 1)) launch(LASTC, true); } return; }
     if (in.pressed & (B_CROSS | B_TRIANGLE)) { audio::ui(1); screen_ = S_NONE; launching = failed; go(); } else if (in.pressed & (B_CIRCLE | B_START)) { audio::ui(2); screen_ = S_NONE; failed = -1; }
 }
 static void homeli(float x, float y, float w, float k) {   // the app. Somebody's looked at it again
@@ -437,6 +442,11 @@ void drawTalk(float) {
     if (scrT > 2.6f) { hud::drawPrompt(SCREEN_W / 2, 466, "X: CARRY ON", 2.4f, 255, 1); if (shown == HOSP && !(passed & ~1u)) { const char *s = "R AND M ARE ON YOUR MAP. THEY'VE GOT WORK FOR YOU"; text2D(SCREEN_W / 2 - textWidth(s, 1.7f) / 2, 502, s, 1.7f, rgb(255, 214, 90), 255, 0, false); } }
     end2D();
 }
+// ---------------------------------------------------------------- the last page: a month goes by, and the three of them walk in like they own it
+static void theEnd() {
+    minutes = 20 * 60 + 40; if (P.car >= 0) leaveCar(); become(NEATO); biz::gift(); for (int i = 1; i < econ::CREW; i++) if (!crew::partner(i)) crew::joinFromHome(i, P.x + 1.5f, P.z + 1); const Spot &q = at_[HOSP]; if (q.ok) { placeMe(q.x + 3, q.z + 1.2f, PI); crew::gather(P.x, P.z); } cut();
+    walkin::start({"UNDER NEW MANAGEMENT", {"THE BOSS", "HASN'T STOPPED TALKING. HASN'T STOPPED DRIVING", "OFF TONIGHT. DRESSED ANYWAY"}, true}, q.x + 3, q.z + 2, [] { comic::play(40, [] { comic::play(41, [] { showPopup("THE END. THE STREET'S YOURS, BOSS"); }); }); });
+}
 // ---------------------------------------------------------------- the STORY page of the phone
 static int sel = 0;
 bool menu(const Input &in) {   // true: off you go, shut the phone
@@ -459,8 +469,8 @@ const char *status() { static char b[44]; for (int i = 0; i < NM; i++) if (!(pas
 
 // ---------------------------------------------------------------- save, and the test harness
 static const uint32_t V2 = 0x32595453, V3_ = 0x33595453;   // the old prototype's saves don't have it, and start the story from the top
-void save(ByteW &w) { w.put(V3_); w.put(passed); w.put((uint8_t)byStory); w.put(base); w.put((uint8_t)favors); }
-void load(ByteR &r) { if (cur >= 0) { clean(); cur = -1; } screen_ = S_NONE; failed = again = launching = -1; passed = 0; byStory = false; const uint32_t v = r.get<uint32_t>(); if ((v != V2 && v != V3_) || !r.ok) return; const uint32_t p = r.get<uint32_t>(); const uint8_t b = r.get<uint8_t>(); const int c = r.get<int>(); if (r.ok) { passed = v == V3_ ? p : (p & 1) | (p >> 1 & 1) << STARTER | (p >> 2 & 1) << BLEND; byStory = b; base = c; } favors = 0; rentDay = -1; if (r.ok && r.p < r.e) favors = r.get<uint8_t>() > 0; }
+void save(ByteW &w) { w.put(V3_); w.put(passed); w.put((uint8_t)byStory); w.put(base); w.put((uint8_t)favors); w.put(told); }
+void load(ByteR &r) { if (cur >= 0) { clean(); cur = -1; } screen_ = S_NONE; failed = again = launching = -1; passed = 0; byStory = false; const uint32_t v = r.get<uint32_t>(); if ((v != V2 && v != V3_) || !r.ok) return; const uint32_t p = r.get<uint32_t>(); const uint8_t b = r.get<uint8_t>(); const int c = r.get<int>(); if (r.ok) { passed = v == V3_ ? p : (p & 1) | (p >> 1 & 1) << STARTER | (p >> 2 & 1) << BLEND; byStory = b; base = c; } favors = 0; rentDay = -1; if (r.ok && r.p < r.e) favors = r.get<uint8_t>() > 0; told = 0; between = -1; if (r.ok && r.p < r.e) { const uint8_t q = r.get<uint8_t>(); if (r.ok) told = q; } }
 void autoStart(bool) {}
 bool debug(const char *s) {
     int a; if (sscanf(s, "storyspot %d", &a) == 1 && a >= 0 && a < NM) { places(); debugTeleport(at_[a].x + 5, at_[a].z + 3); return true; } if (sscanf(s, "stopnear %d", &a) == 1 && a >= 0 && a < 3) { const Spot &d = drops[a]; Car *c = car(); if (c && d.x) { c->x = d.x + sinf(d.h) * 6 - 11; c->z = d.z + cosf(d.h) * 6; c->h = PI / 2; c->vx = c->vz = 0; P.x = c->x; P.z = c->z; } return true; } if (!strcmp(s, "barry")) { barry_ = {P.x + 3, P.z, 0, true}; return true; }

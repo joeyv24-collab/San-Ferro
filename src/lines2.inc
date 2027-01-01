@@ -82,9 +82,9 @@ static const Line C_ENC1[] = {{TENANT, "SOME OF US WORK FROM HOME!"}, {-1, 0}};
 static const Line C_ENC2[] = {{TENANT, "I PAID TWO MILLION DOLLARS FOR THIS SILENCE!"}, {NYX, "You OVERPAID!"}, {-1, 0}};
 static const Line C_ENC3[] = {{MOM, "THAT'S MY BOY! ONE STAR! ONE STAR!"}, {DEACON, "That's my mother. What's she saying?"}, {NYX, "She says you're number ONE."}, {DEACON, "...Drive on. I've got something in my eye."}, {-1, 0}};
 static const Line C_ENC4[] = {{COP, "TURN IT DOWN OR PULL IT OVER!"}, {DEACON, "I've never once turned it down."}, {-1, 0}};
-static const Line C_ENC5[] = {{DEACON, "I played it all the way through. In front of EVERYBODY."}, {NEATO, "How was it?"}, {DEACON, "Nobody booed."}, {NYX, "They threw a TOASTER at us."}, {DEACON, "But nobody booed."}, {-1, 0}};
+static const Line C_ENC5[] = {{DEACON, "I played it all the way through. In front of EVERYBODY."}, {NEATO, "How was it?"}, {DEACON, "Nobody booed."}, {NYX, "They threw a TOASTER at us."}, {DEACON, "But nobody booed."}, {NEATO, "Nyx? You didn't sing along."}, {NYX, "I was driving."}, {NEATO, "...I was driving."}, {-1, 0}};
 // ---------------------------------------------------------------- 21, SOMETHING IN THE WATER
-static const Line C_TNK0[] = {{NYX, "It's SLOSHING."}, {NEATO, "Don't say sloshing."}, {-1, 0}};
+static const Line C_TNK0[] = {{NYX, "It's sloshing."}, {NEATO, "Don't say sloshing."}, {NEATO, "...You're very quiet today."}, {NYX, "I said SLOSHING."}, {-1, 0}};
 static const Line C_TNK1[] = {{PUNTER, "Is it the FOG?"}, {PUNTER, "The fog doesn't have CHUNKS in it!"}, {-1, 0}};
 static const Line C_TNK2[] = {{PUNTER, "Why do I feel... AMAZING?"}, {NYX, "That's the crystals kicking in!"}, {NEATO, "They're covered in it, and they're HUGGING."}, {-1, 0}};
 static const Line C_TNK3[] = {{NEATO, "Okay. Upwind. Which way's upwind?"}, {NYX, "The way where you go OH GOD."}, {NEATO, "Found it."}, {-1, 0}};
@@ -92,7 +92,7 @@ static const Line C_TNK4[] = {{GRAN, "Ahh. Smells like the old neighborhood."}, 
 // ---------------------------------------------------------------- 22, TIPS WELCOME
 static const Line C_TIP0[] = {{DOUG, "Hi guys! I do nights here now! Are you checking in?"}, {VAL, "Looking for a guy with a flamingo."}, {DOUG, "I can't tell you what room he's in! ...It's the pink one!"}, {-1, 0}};
 static const Line C_TIP1[] = {{GROOM, "NOT YOU! I'm on my HONEYMOON!"}, {-1, 0}};
-static const Line C_TIP2[] = {{BISHOP, "Has she gone?"}, {NEATO, "Has WHO gone?"}, {BISHOP, "The driver."}, {-1, 0}};
+static const Line C_TIP2[] = {{BISHOP, "Has she gone?"}, {VAL, "Has WHO gone, honey?"}, {BISHOP, "The driver."}, {-1, 0}};
 static const Line C_TIP3[] = {{RICHIE, "HOUSEKEEPING! I mean, NO housekeeping!"}, {VAL, "Hi, Richie."}, {RICHIE, "You'll never catch me!"}, {-1, 0}};
 static const Line C_TIP4[] = {{VAL, "Richie. I'm WALKING."}, {RICHIE, "Time out! Time out. I've got a thing. In my side."}, {VAL, "Take your time."}, {RICHIE, "Okay. And we're OFF again!"}, {-1, 0}};
 static const Line C_TIP5[] = {{RICHIE, "I used to RUN, you know! In school!"}, {VAL, "From who?"}, {RICHIE, "EVERYBODY!"}, {-1, 0}};
@@ -110,7 +110,7 @@ static const Line C_GRC1[] = {{TEAM, "She's taken the key. ...Who's a clever gir
 static const Line C_GRD7[] = {{ORTIZ, "Everybody here's under arrest."}, {TEAM, "For WHAT?"}, {ORTIZ, "I'll think of something. Here's your receipt."}, {-1, 0}};
 static const Line C_GRD8[] = {{NYX, "Top floor! What's it down to?"}, {NEATO, "Don't LOOK! ...Okay. Look."}, {-1, 0}};
 // ---------------------------------------------------------------- 24, LAST CALL
-static const Line C_LST0[] = {{CLAY, "I'm not running. I'm PIVOTING."}, {NYX, "He's pivoting pretty FAST!"}, {-1, 0}};
+static const Line C_LST0[] = {{CLAY, "I'm not running. I'm PIVOTING."}, {NYX, "He's pivoting pretty FAST!"}, {NEATO, "Get in. I got you the window seat."}, {NYX, "...SHOTGUN!"}, {-1, 0}};
 static const Line C_LST1[] = {{CLAY, "Have you tried seeing this as an opportunity?"}, {NEATO, "Yes! That's what we're DOING!"}, {-1, 0}};
 static const Line C_LST2[] = {{CLAY, "I'd love to put a pin in this!"}, {VAL, "So would I, honey!"}, {-1, 0}};
 static const Line C_LST3[] = {{CLAY, "Ow. Ow. That's-- ow. That's feedback. That's GRAVEL. Ow."}, {VAL, "Should've worn shoes."}, {-1, 0}};

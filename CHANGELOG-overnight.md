@@ -505,3 +505,20 @@ Everything in the city that scored 8 or lower got another go.
 397. A tune goes round once and not twice, so you hear more of them on a drive. The radio's card sits under whatever you're being told to do.
 398. Ran the whole story in order with everything locked. Every job can be picked up once the one before it is done, and nothing you need for a job is still locked when you're on it.
 399. When the girl who'd normally text you about a job is the one you're playing as, Neato sends it instead, in Neato's own words.
+
+## The story, locked in
+
+400. **The heart of it.** Seven new scenes and three rewritten ones, threaded through all three chapters: three spoons of soup on a roof with no railing, nine people and one of them's a coat, Val teaching Neato to walk, and something Nyx finds while she's looking for the coupon. It starts on the first page with eleven dollars, and on the last page you find out where they came from.
+401. **Nyx and Neato stop speaking** for a stretch of chapter three. You can hear it in the jobs as well as the scenes.
+402. **A proper ending.** The deed gets signed, a month goes by, the three of them walk into the Pelican, and then everybody you've worked for gets a page saying how it turned out.
+403. New drawings: five of the girls (Nyx with something on her mind, Neato pleased, Neato caught out, Neato in the hat) and six new pictures, including a rooftop, a bus ticket, and a door from the inside.
+404. **The walk-ins.** At the bank, at Homeli tower and at the end, the three of them walk in at half speed with the music up, and it stops on each one to tell you who you're looking at. ○ skips it.
+405. **THE MANAGEMENT:** a purple hat with a leopard band and a pink feather, and a white fur with it. Val gives you it in chapter two, or THREADZ sells it. People on the street call you boss while you've got it on.
+406. **Run the Pink Pelican.** There's an office door to the right of the entrance. Pick who's on tonight out of six posters, pick whether the glasses get filled halfway or to the top, and empty the till in the morning. One of the girls texts you how it went. A full glass brings in regulars and the regulars are what makes it pay.
+407. **The girls notice things.** Whoever's with you points out what's easy to miss and there's an arrow on it: safes, the camera, the note with the code, the tapes, the alarm box, back doors, hideouts, dumpsters, packages, ramps, loaded vans, dealers, an ATM when your pockets are full, a spray shop when the police know the car, and about twenty more. Each of the three says it her own way.
+408. **They teach as well.** The first three times, the button you need is under what she says. After that she just says it, and less often.
+409. **They have ideas.** Drive past a store, a jeweler's or a bank and somebody might suggest it: D-pad right, and it's on your map. If she's driving, she turns round and goes there.
+410. **They talk on the way.** Twenty-five conversations between the three of them that move on as the story does, and something to say about every landmark the first time you go past it.
+411. On your own with just the cat? Kirby spots things too. She's less specific.
+412. CONTROLS has a switch for each: THE GIRLS POINT THINGS OUT, and THE GIRLS CHAT ON THE WAY.
+413. Long captions in the scenes go onto a second row instead of off the edge.

@@ -1,6 +1,9 @@
 #include <time.h>
 extern int gpsRuns;
 // San Ferro: main loop, player, camera, HUD.
+#include "walkin.h"
+#include "club.h"
+#include "spot.h"
 #include "sets.h"
 #include "fetch.h"
 #include "wear.h"
@@ -1147,6 +1150,7 @@ static void updateCamera(float dt) {
 float debugCamH = 0;   // test harness: pull the camera in for model close-ups
 static M4 viewMatrix(V3 &eyeOut) {
     float camH = debugCamH > 0 ? debugCamH : ::camH;
+    if (walkin::on()) { V3 e, a; walkin::view(e, a); eyeOut = e; return m4lookat(e, a, {0, 1, 0}); }
     if (cine::on()) { V3 e, a; cine::view(e, a); eyeOut = e; return m4lookat(e, a, {0, 1, 0}); }
     float back = camH / tanf(look::pitch());
     V3 at = {camX, camY, camZ};
@@ -1222,6 +1226,16 @@ static void drawInHand(int kind, float t) {
     const V3 o = kind == 2 ? (r + l) * 0.5f : h; for (auto &q : m.v) { q.x = o.x + (q.x - o.x) * 1.7f; q.y = o.y + (q.y - o.y) * 1.7f; q.z = o.z + (q.z - o.z) * 1.7f; }   // a real phone would be two pixels
     drawArrays(m.v.data(), (int)m.v.size());
 }
+static void drawFurs(int who) {   // round her shoulders, if the hat says so. From up here it's the first thing you see
+    if (!biz::furs(who)) return; static int B_[NMODELS][3]; static bool got[NMODELS]; if (!got[curModel]) { got[curModel] = true; B_[curModel][0] = neato.bone("upper_arm.L"); B_[curModel][1] = neato.bone("upper_arm.R"); B_[curModel][2] = neato.bone("spine.004"); } const int *b = B_[curModel]; if (b[0] < 0 || b[1] < 0 || b[2] < 0) return;
+    const V3 l = neato.bonePos(b[0]), r = neato.bonePos(b[1]), n = neato.bonePos(b[2]), mid = (l + r) * 0.5f, ax = norm(l - r), fw = norm(cross(ax, v3(0, 1, 0))); const float w = len(l - r) * 0.5f; static MeshBuilder m; m.clear();
+    static const float S_[13][4] = {{0.55f, -0.34f, 0.17f, 0.058f}, {0.70f, -0.17f, 0.16f, 0.068f}, {0.86f, 0.00f, 0.11f, 0.078f}, {0.98f, 0.10f, 0.02f, 0.084f}, {0.84f, 0.12f, -0.09f, 0.082f}, {0.46f, 0.15f, -0.14f, 0.080f}, {0, 0.16f, -0.155f, 0.080f}, {-0.46f, 0.15f, -0.14f, 0.080f}, {-0.84f, 0.12f, -0.09f, 0.082f}, {-0.98f, 0.10f, 0.02f, 0.084f}, {-0.86f, 0.00f, 0.11f, 0.078f}, {-0.70f, -0.17f, 0.16f, 0.068f}, {-0.55f, -0.34f, 0.17f, 0.058f}};   // across, up, forward, how fat
+    struct Tuft { V3 d; RGB c; }; enum { NB = 4 * 7 * 6 }; static Tuft B[13][NB]; static bool made = false; if (!made) { made = true;   // thirteen lumpy balls, worked out once
+        for (int i = 0; i < 13; i++) { int n = 0; for (int j = 0; j < 4; j++) for (int k = 0; k < 7; k++) { auto P_ = [&](int a, int d) { const float v = -PI / 2 + PI * d / 4, u = 2 * PI * (a + 0.5f * (d & 1)) / 7, f = 1 + 0.16f * ((a % 7 * 5 + d * 3 + i) % 3 - 1); return V3{sinf(u) * cosf(v) * f, sinf(v) * f, cosf(u) * cosf(v) * f}; }; const V3 a = P_(k, j), d = P_(k + 1, j), e = P_(k + 1, j + 1), f = P_(k, j + 1); const float sh = (a + d + e + f).y * 0.25f; const RGB col = sh > 0.45f ? rgb(255, 252, 255) : sh > 0 ? rgb(240, 230, 244) : rgb(188, 168, 200); for (const V3 &q : {a, d, e, a, e, f}) B[i][n++] = {q, col}; } } }
+    m.v.resize(13 * NB); V3 c[13]; for (int i = 0; i < 13; i++) { const float *q = S_[i]; c[i] = mid + ax * (q[0] * w * 1.06f) + v3(0, (n.y - mid.y) * 0.25f + q[1] * 0.42f, 0) + fw * q[2]; }
+    for (int pass = 0; pass < 2; pass++) { Vtx *o = m.v.data(); for (int i = 0; i < 13; i++) { const float R = S_[i][3] * (pass ? 1.f : 1.20f); for (const Tuft &t : B[i]) { const RGB k = pass ? t.c : rgb(20, 10, 26); *o++ = {c[i].x + t.d.x * R, c[i].y + t.d.y * R, c[i].z + t.d.z * R, 0, 0, k.r, k.g, k.b, 255}; } }
+        if (!pass) glDepthMask(GL_FALSE); drawArrays(m.v.data(), (int)m.v.size()); if (!pass) glDepthMask(GL_TRUE); }
+}
 void drawCrewBody(const Player &p, RGB tint, bool gun, int weapon, bool down, int who) {
     if (!cull::sphere(p.x, p.y + 0.9f, p.z, 2.5f)) return;   // off screen (always drawn when culling is off, e.g. safehouse)
     selectModel(who);
@@ -1241,7 +1255,7 @@ void drawCrewBody(const Player &p, RGB tint, bool gun, int weapon, bool down, in
     glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.5f);
     neato.render(true, tint);
     glDisable(GL_ALPHA_TEST);
-    if (who >= 0 && neato.headBone >= 0) { M4 hm = neato.boneMatrix(neato.headBone); glPushMatrix(); glMultMatrixf(hm.m); if (rob::maskT > 0.5f && crewDrawScale == 1) rob::drawMask(who, headLo, headHi, neato.fit, 1); else biz::drawAccessories(who, headLo, headLo, headHi); glPopMatrix(); }
+    if (who >= 0 && neato.headBone >= 0) { M4 hm = neato.boneMatrix(neato.headBone); glPushMatrix(); glMultMatrixf(hm.m); if (rob::maskT > 0.5f && crewDrawScale == 1) rob::drawMask(who, headLo, headHi, neato.fit, 1); else biz::drawAccessories(who, headLo, headLo, headHi); glPopMatrix(); } drawFurs(who);
     if (A.gunShow > 0) drawGun(A, weapon);
     if (who >= 0 && !down && crewDrawScale == 1) drawDuffels(who); if (p.prop && !down) drawInHand(p.prop, p.poseT);
     glPopMatrix();
@@ -1254,7 +1268,7 @@ void drawActress(int who, float x, float y, float z, float yaw, const char *clip
     M4 m = m4trans(x, y, z) * m4roty(yaw) * m4scale(s); glPushMatrix(); glMultMatrixf(m.m);
     { M4 o = m4trans(0, -0.006f, 0) * m4scale3(1.045f, 1.008f, 1.045f); glPushMatrix(); glMultMatrixf(o.m); glDepthMask(GL_FALSE); neato.render(false, rgb(14, 8, 16), 255); glDepthMask(GL_TRUE); glPopMatrix(); }
     glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.5f); neato.render(true, tint); glDisable(GL_ALPHA_TEST);
-    if (neato.headBone >= 0) { M4 hm = neato.boneMatrix(neato.headBone); glPushMatrix(); glMultMatrixf(hm.m); biz::drawAccessories(who, headLo, headLo, headHi); glPopMatrix(); }
+    if (neato.headBone >= 0) { M4 hm = neato.boneMatrix(neato.headBone); glPushMatrix(); glMultMatrixf(hm.m); biz::drawAccessories(who, headLo, headLo, headHi); glPopMatrix(); } drawFurs(who);
     glPopMatrix(); dressed.off(); selectModel(econ::who); glDisable(GL_TEXTURE_2D);
 }
 // whoever paid for it, twelve feet tall, in what the invoice calls gold
@@ -1378,7 +1392,7 @@ static void drawPlayer(bool xray) {
         if (neato.headBone >= 0) {   // hat, glasses and mask ride on the head bone, whichever way it tips
             M4 hm = neato.boneMatrix(neato.headBone); glPushMatrix(); glMultMatrixf(hm.m);
             if (rob::maskT > 0) rob::drawMask(econ::who, headLo, headHi, neato.fit, rob::maskT); if (rob::maskT < 0.4f) biz::drawAccessories(econ::who, headLo, headLo, headHi);
-            glPopMatrix();
+            glPopMatrix(); drawFurs(econ::who);
         }
         if (A.gunShow > 0) drawGun(A, weapons::inv.cur == weapons::W_FISTS ? A.gun : weapons::inv.cur);
         if (P.downT <= 0 && gameState == ST_PLAY) drawDuffels(econ::who);
@@ -1843,7 +1857,7 @@ static void drawHUD(float dt) {
         if (money >= wallet::CAP) text2D(bx - 34 - textWidth("POCKETS FULL", 1.6f), by + 3, "POCKETS FULL", 1.6f, rgb(255, 180, 60));
     }
     if (districtT > 0) {
-        if (story::speaking() && districtT > 0) districtT = 3.5f;   // one at a time
+        if ((story::speaking() || spot::talking()) && districtT > 0) districtT = 3.5f;   // one at a time
         else if (!story::titled()) hud::drawDistrict(popup, districtT, SCREEN_W, std::min(SCREEN_H - prUp, texts::showing() ? texts::top() + 4 : 1e9f));
         districtT -= dt;
     }
@@ -1854,7 +1868,7 @@ static void drawHUD(float dt) {
     act::drawHUD();
     if (gameState == ST_PLAY) { drawL(dt); drawSend(dt); const char *say; const float age = rob::shoutAge(say); if (P.car < 0) { bubble(say, age, 2.0f, true); static const char *PS[] = {"PSST. OVER HERE", "HEY. YOU. YEAH.", "PSST. FREE SAMPLES", "OI, HANDSOME"}; static int pk = 0; static float was = 9; const float w = sneak::whistleAge(); if (w < was) pk = (pk + 1) & 3; was = w; bubble(PS[pk], w, 1.6f, false); } }
     rob::drawHUD(); sneak::drawHUD(); if (P.car < 0 && gameState == ST_PLAY) moves::drawHUD();
-    if (!wheels::active() && trMode == 0 && !handsFull() && !story::active()) tutorial::draw(); if (!wheels::active() && trMode == 0) { guide::draw(); story::card(); }
+    if (!wheels::active() && trMode == 0 && !handsFull() && !story::active()) tutorial::draw(); if (!wheels::active() && trMode == 0) { guide::draw(); story::card(); if (!handsFull()) spot::hud(); }
     if (P.hide) {   // lying low
         bool ok = police::hidden() || police::stars() == 0; RGB k = rgb(6, 4, 8); float n = clampf((P.hideT - 0.2f) * 4, 0, 1); uint8_t a = (uint8_t)(215 * n); grad2D(0, 0, SCREEN_W, 150, k, a, a, 0, 0); grad2D(0, SCREEN_H - 170, SCREEN_W, 170, k, 0, 0, a, a); grad2D(0, 0, 230, SCREEN_H, k, a, 0, 0, a); grad2D(SCREEN_W - 230, 0, 230, SCREEN_H, k, 0, a, a, 0);
         const char *t = ok ? "ENGINE OFF. NOBODY'S HERE." : "THEY CAN SEE YOU"; float w = textWidth(t, 2.6f); text2D(SCREEN_W / 2 - w / 2, SCREEN_H - 118, t, 2.6f, ok ? hud::CREAM : rgb(255, 110, 80));
@@ -1933,7 +1947,7 @@ int main() {
     boot::step(0.84f); plat_log("boot: audio"); audio::init(); boot::step(0.90f); plat_log("boot: audio done");
     double tb4 = plat_time();
     fetch::meanwhile = 0;
-    if (getenv("SF_SCRIPT")) comic::autoStart(false);   // test runs start in the street
+    if (getenv("SF_SCRIPT")) { comic::autoStart(false); walkin::autoStart(false); spot::autoStart(false); }   // test runs start in the street
     if (const char *fq = getenv("SF_FORCEQ")) g_quality = atoi(fq);   // test: pin the quality level
     sets::wants(); for (const char *f : {"kirby.bin", "pix.bin", "save.bin"}) fetch::ahead(f);   // and the odds and ends the first few minutes will want
     if (titled) { wake(near_, false); boot::step(1.f); slot = boot::title(slot); }   // the block round your last bed's built while the bar fills, so CONTINUE is straight in
@@ -2007,6 +2021,7 @@ int main() {
             }
         }
         if (!menu && transit(realDt)) { menu = true; memset(&in, 0, sizeof in); dt = 0; animDt = 0; }
+        if (!menu && walkin::on()) { const float k = walkin::step(in, realDt); memset(&in, 0, sizeof in); dt *= k; animDt *= k; }
         clock_ += dt;
         if (gameState != ST_PLAY) { memset(&in, 0, sizeof in); stateT += dt; if (stateT > 4) respawn(gameState == ST_BUSTED); }
         {   // D-PAD LEFT: a tap puts the camera behind you; held, near something worth a look, it shows you the thing
@@ -2030,7 +2045,7 @@ int main() {
             if (!hands && !wheels::active() && (board.kind == BD_NONE || board.kind == BD_OUT) && !rob::controlsLocked() && !act::frozen() && !act::modal() && !ui::active() && !act::riding()) {   // stop time
                 static TapHold sq; const int q = sq.step((in.pressed & B_SQUARE) != 0, (in.held & B_SQUARE) != 0, dt, 0.24f);   // SQUARE: a tap reloads, holding it stops time for the weapons
                 if ((in.pressed & B_RIGHT) && (in.held & B_L) && P.car < 0) { const float f = cameraYaw(), m = in.rx * in.rx + in.ry * in.ry; if (crew::sendAt() < 0) { hard.on = false; P.aimT = 0; } crew::point(m > 0.12f ? atan2f(cosf(f) * -in.rx - sinf(f) * in.ry, sinf(f) * in.rx - cosf(f) * in.ry) : P.h); in.pressed = 0; }
-                else if (in.pressed & B_RIGHT) { wheels::openCrew(); in.pressed = 0; } else if (q == 2) { wheels::openWeapons(); in.pressed = 0; }
+                else if (in.pressed & B_RIGHT) { if (!spot::accept()) wheels::openCrew(); in.pressed = 0; } else if (q == 2) { wheels::openWeapons(); in.pressed = 0; }
                 else if (q == 1) {   // a tap: reload. Twice, or with a sword out: swap to the other one
                     static float tapAt = -9; const int w = weapons::inv.cur, o = wheels::other(); const bool gun = weapons::isGun(w) || weapons::kind(w) == weapons::K_THROW, twice = clock_ - tapAt < 0.42f; tapAt = clock_;
                     if (P.car < 0 && o >= 0 && (!gun || twice) && P.downT <= 0) { tapAt = -9; wheels::takeOut(o); hud::ammoPoke(); }
@@ -2042,7 +2057,7 @@ int main() {
             if (act::frozen()) { in.lx = in.ly = in.rx = in.ry = 0; in.pressed &= ~(B_R | B_L); in.held &= ~(B_R | B_L); }
         }
         if (hands) in = raw;
-        { PROF_SCOPE(P_PLAYER); updatePlayer(in, dt); }
+        { PROF_SCOPE(P_PLAYER); updatePlayer(in, dt); } walkin::place(dt); if (!menu) spot::update(dt);
         { PROF_SCOPE(P_PEDS); peds::update(dt); }
         { PROF_SCOPE(P_POLICE); police::update(dt); }
         { PROF_SCOPE(P_FX); fx::update(dt); gas::update(dt); }
@@ -2070,7 +2085,7 @@ int main() {
         weather::clearColor();
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
         double tRender0 = plat_time();
-        if (stage::active() || ((comic::active() || farm::active() || mart::full() || ui::covers()) && trMode == 0)) {   // these fill the screen: the city behind them needn't be drawn
+        if (stage::active() || club::active() || ((comic::active() || farm::active() || mart::full() || ui::covers()) && trMode == 0)) {   // these fill the screen: the city behind them needn't be drawn
             cull::off(); hudClear = true; ledger::update(); ui::draw(); act::drawModal(); if (getenv("SF_PERF")) { glFinish(); perfR += plat_time() - tRender0; perfD += perfDraws; perfT += perfTris; if (++perfN == 150) { printf("PERF full-screen %.2fms draws %ld tris %ld\n", perfR / perfN * 1000, perfD / perfN, perfT / perfN); perfU = perfR = perfMax = 0; perfD = perfT = 0; perfN = 0; } }
             plat_swap(); continue;
         }
@@ -2079,7 +2094,7 @@ int main() {
         V3 eye; M4 view = viewMatrix(eye);
         setup3D(view);
         weather::fogBegin(eye, P.x, P.y, P.z);
-        world::setView(camX, camZ, cine::on() ? 190.f : camH * 1.9f + 40);
+        world::setView(camX, camZ, cine::on() || walkin::on() ? 190.f : camH * 1.9f + 40);
         if (P.car < 0) { selectModel(econ::who); models[curModel].later = true; animatePlayer(); models[curModel].later = false; } crewPass = 1; crew::draw(true); crewPass = 2; selectModel(econ::who); peds::build(); if (P.car < 0) { static float was = 0; const Animator &A = animr[curModel]; const float ph = A.phase; if (P.speed > 1.2f && A.stillT <= 0.05f && ((was < 0.5f) != (ph < 0.5f))) audio::step(P.speed, P.crouch); was = ph; }   // a footfall each half of the cycle
         world::draw(eye, night);
         GP(0);
@@ -2102,7 +2117,7 @@ int main() {
         drawWheels();
         s_xrayEye = eye; { static const bool hid = getenv("SF_HID") != 0; if (hid && P.car < 0 && footWay) {   // test harness: how often is there a building between you and yourself?
             static int n = 0, h = 0, run = 0, worst = 0; static float wx = 0, wz = 0; bool b = false; for (float t = 0.5f; t < 0.995f && !b; t += t > 0.9f ? 0.006f : 0.02f) b = world::blocksShot(lerpf(eye.x, P.x, t), lerpf(eye.z, P.z, t), lerpf(eye.y, P.y + 1.3f, t)); n++; h += b; run = b ? run + 1 : 0; if (run > worst) { worst = run; wx = P.x; wz = P.z; } if (n % 300 == 0) printf("HID %d of %d frames, longest %.1f s to %.1f %.1f pitch %.2f\n", h, n, worst / 30.f, wx, wz, look::pitch()); } }
-        if (!cine::on()) drawPlayer(true);   // see-through silhouette first: tested against the city only, never against her own body
+        if (!cine::on() && !walkin::on()) drawPlayer(true);   // see-through silhouette first: tested against the city only, never against her own body
         peds::draw();        // people come after it: standing behind somebody isn't being behind a building
         econ::drawWorld(clock_);
         prop::drawWorld(clock_);
@@ -2158,7 +2173,7 @@ int main() {
         cull::off();
         hudClear = ui::active() || wheels::active() || act::modal(); ledger::update();
         if (story::upHigh()) { begin2D(); story::backdrop(); end2D(); }
-        if (cine::letterbox() > 0.01f && !hudClear && !hideHUD) { begin2D(); cine::hud(); end2D(); texts::draw(dt); rideme::hud(dt); } else if (!hideHUD && !hudClear) { drawWords(dt); controls::glyphs(true); drawHUD(dt); town::hud(dt); HP(7); crew::drawHUD(); texts::draw(dt); rideme::hud(dt); HP(8); controls::glyphs(false); }
+        if (walkin::on()) { drawWords(dt); begin2D(); walkin::hud(); end2D(); } else if (cine::letterbox() > 0.01f && !hudClear && !hideHUD) { begin2D(); cine::hud(); spot::hud(); end2D(); texts::draw(dt); rideme::hud(dt); } else if (!hideHUD && !hudClear) { drawWords(dt); controls::glyphs(true); drawHUD(dt); town::hud(dt); HP(7); crew::drawHUD(); texts::draw(dt); rideme::hud(dt); HP(8); controls::glyphs(false); }
         ui::draw(); wheels::draw(realDt); drawTransit(); if (prop::savedT > 0) { begin2D(); drawSaved(); end2D(); }
         HP(9);
         act::drawModal();

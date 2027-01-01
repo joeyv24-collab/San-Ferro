@@ -848,13 +848,15 @@ bool hostileNear(float x, float z, float r, float &hx, float &hz) {
     return f;
 }
 void look(Look &o) {
-    memset(&o, 0, sizeof o); o.type = -1; o.armed = armed(); o.robbing = robbing; o.hostage = hostageHeld(); o.clean = cleanJobs; o.clicks = crackStep; o.cracking = cracking; o.picking = picking; o.till = regState; if (act < 0) return;
-    const Store &s = stores[act]; o.near = true; o.type = s.L.type; o.inside = P.car < 0 && inRoom(s, P.x, P.z); o.safeOpen = s.safeOpen; o.alarmOff = s.alarmOff; o.tapes = s.tapeGone; o.backOpen = s.backOpen; for (int k = 0; k < 3; k++) { o.drawers += s.drawerTaken[k]; o.trolleys += s.trolleyTaken[k]; } V3 p; o.atSafe = o.inside && !s.safeOpen && point(PT_SAFE, 0, p) && dist(P.x, P.z, p.x, p.z) < 2.2f;
+    memset(&o, 0, sizeof o); o.type = -1; o.store = act; o.eta = o.arm = -1; o.armed = armed(); o.robbing = robbing; o.hostage = hostageHeld(); o.clean = cleanJobs; o.clicks = crackStep; o.cracking = cracking; o.picking = picking; o.till = regState; if (act < 0) return;
+    const Store &s = stores[act]; o.near = true; o.cam = s.camAlive && !s.tapeGone; o.filmed = camSaw; if (report == 1) o.eta = etaT; if (s.armT > 0 && !s.alarmOff && !report) o.arm = s.armT; o.type = s.L.type; o.inside = P.car < 0 && inRoom(s, P.x, P.z); o.safeOpen = s.safeOpen; o.alarmOff = s.alarmOff; o.tapes = s.tapeGone; o.backOpen = s.backOpen; for (int k = 0; k < 3; k++) { o.drawers += s.drawerTaken[k]; o.trolleys += s.trolleyTaken[k]; } V3 p; o.atSafe = o.inside && !s.safeOpen && point(PT_SAFE, 0, p) && dist(P.x, P.z, p.x, p.z) < 2.2f;
 }
 bool doug = false; bool clerkDead() { return act >= 0 && !npcs.empty() && npcs[0].role == R_CLERK && npcs[0].state == N_DEAD; }
 void fresh(int i) { if (i < 0 || i >= (int)stores.size()) return; Store &s = stores[i]; s.closedUntil = -1; s.safeOpen = s.alarmOff = s.tapeGone = false; s.camAlive = true; if (act == i) { act = -1; npcs.clear(); } }   // morning again
 bool fenceSpot(int i, float &x, float &z) { if (i < 0 || i >= (int)fences.size()) return false; x = fences[i].x; z = fences[i].z; return true; }
 void stageBank(int i) { if (i < 0 || i >= (int)stores.size()) return; lulled = true; vaultKey = false; fresh(i); Store &s = stores[i]; for (bool &b : s.drawerTaken) b = false; for (bool &b : s.trolleyTaken) b = false; }
+bool shutNow(int i) { return i >= 0 && i < (int)stores.size() && (now() < stores[i].closedUntil || nightShut(stores[i])); }
+int passing(float x, float z, float r) { int b = -1; for (int i = 0; i < (int)stores.size(); i++) { const float d = dist(x, z, stores[i].L.x, stores[i].L.z); if (d < r && !shutNow(i)) { r = d; b = i; } } return b; }
 bool openNow(int i) { return i >= 0 && i < (int)stores.size() && now() >= stores[i].closedUntil; }
 bool point(int what, int n, V3 &p) {
     if (act < 0) return false; const Store &s = stores[act]; const Layout &L = s.L; const float hw = L.w / 2; auto one = [&](V3 q, float up) { if (n) return false; p = q; p.y = L.floorY + up; return true; };
@@ -863,6 +865,7 @@ bool point(int what, int n, V3 &p) {
     }
     if (what == PT_TILL) return one(L.type == PAWN ? L.at(0, -5.9f) : L.type == JEWEL ? L.at(0, -7.7f) : L.at(hw - 4.2f, -3.0f), 1.9f); if (what == PT_ALARM) return !s.alarmOff && one(panelAt(L), 2.2f); if (what == PT_DESK) return !s.tapeGone && one(deskAt(L), 1.8f);
     if (what == PT_BACK) return L.back && !s.backOpen && one(L.at(L.bx, -L.d - 0.55f), 2.6f); if (what == PT_SAFE) return !s.safeOpen && one(L.type == BANK ? L.at(-10.8f, -19.0f) : L.type == PAWN ? L.at(-hw + 1.2f, -L.d + 1.0f) : L.at(hw - 1.2f, -L.d + 1.0f), 1.9f);
+    if (what == PT_NOTE) { if (n || s.codeKnown || s.safeOpen) return false; p = {s.noteX, (s.noteInside ? L.floorY : world::height(s.noteX, s.noteZ)) + 1.2f, s.noteZ}; return true; } if (what == PT_CAM) return s.camAlive && !s.tapeGone && one(L.at(hw - 0.65f, -0.7f), 3.6f); if (what == PT_VAULT) return L.type == BANK && (vaultOpenNow(s) || vaultAlarmT >= 0) && !(s.trolleyTaken[0] && s.trolleyTaken[1] && s.trolleyTaken[2]) && one(L.at(7.2f, -14.0f), 2.2f);
     if (what == PT_DOOR) return one(L.at(0, 0), 2.6f); if (what == PT_DRAWER) { for (int k = 0; k < 3; k++) if (!s.drawerTaken[k] && n-- == 0) { p = L.at((k - 1) * 5.0f - 0.5f, -8.9f); p.y = L.floorY + 1.8f; return true; } } return false;
 }
 bool inActiveRoom(float x, float z) { return act >= 0 && inRoom(stores[act], x, z, 0.5f); }

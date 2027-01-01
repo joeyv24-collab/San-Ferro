@@ -41,6 +41,7 @@ bool tri(); const char *prompt(); void drawWorld(float t); void blips(BlipFn f);
 void save(ByteW &w); void load(ByteR &r); bool debug(const char *s); int done();
 }
 namespace extras {
+bool find(int what, float r, V3 &p);   // 0 dumpster, 1 package, 2 ramp, 3 race, 4 rampage: the nearest you haven't had
 void finish();
 void init(); bool update(float dt, const Input &in); void drawWorld(float t); void hud(); const char *prompt();
 void blips(BlipFn f); void save(ByteW &w); void load(ByteR &r); bool debug(const char *s); void onKill(float x, float z);
@@ -51,10 +52,10 @@ namespace biz {
 void finish();
 void init(); bool update(float dt, const Input &in); void drawWorld(float t); const char *prompt(); void blips(BlipFn f);
 void save(ByteW &w); void load(ByteR &r); bool debug(const char *s); void applyLook(int who); void stats(char out[][48], int &n);
-void openWardrobe(int who = -1); bool doorNear(float x, float z, float r); bool where(const char *name, float &x, float &z); bool shopAt(int kind, float &x, float &z);   // 0 clothes, 1 hair
+bool forSale(float r, V3 &p, int &price); int hatsOwned(); void openWardrobe(int who = -1); bool doorNear(float x, float z, float r); bool where(const char *name, float &x, float &z); bool shopAt(int kind, float &x, float &z);   // 0 clothes, 1 hair
 // hats + glasses (GTA 6: the quickest way to stop matching the description)
 uint32_t lookKey(int who);                    // everything visible: clothes, hair, hat, glasses
-int hat(int who); int glasses(int who);
+int hat(int who); int glasses(int who); void gift(); bool furs(int who);   // the hat that comes with the walk; and whether she's got it on
 void drawAccessories(int who, V3 headCentre, V3 lo, V3 hi);   // model space, inside the character's matrix
 void openQuickLook();                         // hold D-pad up: swap hats/glasses on the spot
 void saveAcc(ByteW &w); void loadAcc(ByteR &r);
@@ -70,6 +71,7 @@ namespace ledger { void save(ByteW &w); void load(ByteR &r); }
 namespace wallet { void blips(BlipFn f); void save(ByteW &w); void load(ByteR &r); }
 namespace heists {   // CTW van hijacks (crack them open at a lockup) + GTA 6 tails: gang vans to hideouts, money trucks to banks
 void init(); bool update(float dt, const Input &in); void drawWorld(float t); void hud(); const char *prompt(); void blips(BlipFn f);
+bool loaded(float r, V3 &p);   // a van worth robbing, and where it is
 bool jacked();   // you're sitting in one with something in the back
 bool active(); void updateModal(const Input &in, float dt); void draw();   // the crack-it-open stick minigame
 void onCarjack(Car &c);                       // you took one of their vehicles
@@ -84,6 +86,7 @@ namespace controls { bool menu(const Input &in); void leave(); bool debug(const 
 namespace flow { void update(float dt, const Input &in); void hud(); void vit(float x, float y); void save(ByteW &w); void load(ByteR &r); int bestCombo(); bool debug(const char *s); }
 namespace story {   // open() and sold() are in game.h
 bool hands(); bool camera(float &x, float &z, float &h); void horn();   // SELECT in a car, while there's a job on: whatever that does on this one
+void strip(const char *nm, RGB c, const char *text, const char *how, float in); int howFar(); bool apart();   // how far it's got: 0 to 3. And: those two aren't speaking
 bool valsOut();   // Val's stood somewhere with a job for you: there's only one of her
 bool active(); bool speaking(); bool talking(); void updateTalk(const Input &in); void drawTalk(float dt); void opening(); bool update(float dt, const Input &in, bool busy); void homeTick(float dt); void homeHud(); int markers(float *xz, RGB *col, int max); bool letter(int i, float &x, float &z, const char *&ch, const char *&name, const char *&sub); bool target(float &x, float &z, const char *&goal);
 void drawWorld(float t); void hud(); bool titled(); const char *title(); bool down(bool busted); void card(); const char *prompt(); int tradeRow(); const char *tradeTip(); bool menu(const Input &in); void drawPage(); void save(ByteW &w); void load(ByteR &r); const char *status(); void autoStart(bool on); bool debug(const char *s);

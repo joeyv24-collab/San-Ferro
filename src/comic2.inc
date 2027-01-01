@@ -320,11 +320,13 @@ static const Panel P28[] = {
     {2, FULL, "lot", 10, 0, 0, {{NYX_A, 58, 5, true}, {VAL_A, 172, 3, false}, NOBODY}},
     {3, FULL, "lot", 24, 0, 0, {{VAL_A, 120, 3, false}, NOBODY}}};
 static const Line L28[] = {
-    {0, CAP, "The parking lot. Val hasn't said anything for an hour."},
+    {0, CAP, "The parking lot. Val hasn't said anything for an hour. The other two aren't talking either, but louder."},
     {0, VAL, "I found him."},
     {1, NEATO, "RICHIE?"},
     {2, VAL, "There's a motel out by the beach. Twelve rooms. One of them's got a pink light in the window."},
-    {3, NYX, "He LOVES that lamp."},
+    {3, NYX, "Tell Neato he LOVES that lamp."},
+    {1, NEATO, "Tell Nyx I KNOW he loves that lamp."},
+    {2, VAL, "Tell each other. I'm busy."},
     {1, NEATO, "We could just call Ortiz."},
     {4, VAL, "Four years I paid that man to let me work. Stage fee. Pole fee. He charged me for the SMOKE, Neato."},
     {4, VAL, "I don't want the cops. I want my tips."}, {0, END, 0}};
@@ -337,7 +339,14 @@ static const Panel P29[] = {
     {3, LEFT, "lot_b", 30, 0, 0, {{SONNY_A, 66, 1, false}, NOBODY}},
     {3, RIGHT, "lot_b", -30, 0, 0, {{DEACON_A, 176, 1, false}, NOBODY}},
     {4, FULL, "lot_b", 8, 0, 0, {{MO_A, 120, -4, false}, NOBODY}},
-    {5, FULL, "lot_b", 16, 0, 0, {{NEATO_A, 58, 6, true}, {ORTIZ_A, 170, 1, false}, NOBODY}}};
+    {5, FULL, "lot_b", 4, 0, 0, {{NYX_C, 50, 5, false}, {NEATO_D, 188, 6, true}, {VAL_A, 120, 3, false}, NOBODY}},
+    {6, LEFT, "lot_b", 20, 0, 0, {{ORTIZ_A, 66, 1, true}, NOBODY}},
+    {6, RIGHT, "lot_b", -40, 0, 0, {{NYX_C, 178, 5, false}, NOBODY}},
+    {7, FULL, "slipb", 8, 0, 0, {NOBODY}},
+    {8, LEFT, "lot_b", 20, 0, 0, {{NYX_D, 66, 5, false}, NOBODY}},
+    {8, RIGHT, "lot_b", -40, 0, 0, {{NEATO_D, 178, 6, true}, NOBODY}},
+    {9, FULL, "lot_b", 16, 0, 0, {{GRAN_A, 66, -2, true}, {DEACON_B, 174, 1, false}, NOBODY}},
+    {10, FULL, "lot_b", 16, 0, 0, {{NEATO_C, 58, 6, true}, {ORTIZ_A, 170, 1, false}, NOBODY}}};
 static const Line L29[] = {
     {0, CAP, "The parking lot. Soup for eleven."},
     {0, NEATO, "Nine hundred thousand. On Tuesday it was twenty-four million."},
@@ -351,8 +360,23 @@ static const Line L29[] = {
     {4, SONNY, "Is it \"Mother\"?"},
     {5, DEACON, "It's the B-side."},
     {6, MO, "Eat first. Nobody robs a tower on an empty stomach."},
-    {7, NEATO, "Why are you all doing this?"},
-    {7, ORTIZ, "He owed us. You paid. We can all add, kid. It's our turn."}, {0, END, 0}};
+    {7, CAP, "Two of the eleven still weren't talking."},
+    {7, NYX, "Tell Neato she's sitting on my coat."},
+    {8, ORTIZ, "What's that you keep looking at, kid?"},
+    {9, NYX, "It's her TICKET. One way. One seat. She was gonna GO."},
+    {8, ORTIZ, "I've written nine thousand tickets. That's not a ticket. Turn it over."},
+    {8, ORTIZ, "That's a receipt."},
+    {10, CAP, "One seat, forty dollars. Less twenty-nine, for changing her mind."},
+    {11, NYX, "...THAT'S the eleven dollars?"},
+    {12, NEATO, "I got as far as the door of the bus. The driver said, \"Just the one?\" And I thought... no."},
+    {11, NYX, "Why didn't you SAY?"},
+    {12, NEATO, "Because I still bought it. And you'd have been nice about it."},
+    {11, NYX, "...I'd have been SO nice about it."},
+    {13, GRAN, "Are they hugging? Somebody tell me if they're hugging."},
+    {13, DEACON, "They're hugging. I've got a song for this."},
+    {13, CAP, "Seven people said no at the same time. So did the cat."},
+    {14, NEATO, "...Why are you all doing this, anyway?"},
+    {14, ORTIZ, "He owed us. You paid. We can all add, kid. It's our turn."}, {0, END, 0}};
 // ---------------------------------------------------------------- 30, LAST CALL: eleven-forty
 static const Panel P30[] = {
     {0, FULL, "topfloor", 0, 0, 0, {{CLAY_A, 120, 1, false}, NOBODY}},
@@ -383,15 +407,8 @@ static const Panel P31[] = {
     {1, RIGHT, "street", -60, 0, 0, {{CLAY_B, 176, 1, false}, NOBODY}},
     {2, FULL, "street", 20, 0, 0, {{NEATO_A, 62, 6, true}, {CLAY_A, 172, 1, false}, NOBODY}},
     {3, FULL, "deed", 8, 0, BURST, {NOBODY}},
-    {4, FULL, "street", 12, 0, 0, {{NYX_B, 60, 5, true}, {CLAY_B, 172, 1, false}, NOBODY}},
-    {5, FULL, "bar", 10, 0, 0, {{NEATO_A, 56, 8, true}, {RICHIE_C, 168, 2, false}, NOBODY}},
-    {6, LEFT, "booth", 20, 0, 0, {{NYX_A, 66, 3, false}, NOBODY}},
-    {6, RIGHT, "stage", -40, 0, 0, {{VAL_A, 178, 3, false}, NOBODY}},
-    {7, FULL, "bar", 20, 0, 0, {{LINDA_A, 156, 1, false}, {BARRY_A, 52, 2, true}, NOBODY}},
-    {8, FULL, "bar", 6, 0, 0, {{NEATO_A, 58, 6, true}, {DOUG_A, 172, 3, false}, NOBODY}},
-    {9, FULL, "stage", 8, 0, BURST, {{RICHIE_B, 170, 2, false}, {NYX_B, 54, 6, true}, NOBODY}},
-    {10, FULL, "bar", 0, "barfront", 0, {{NEATO_A, 120, 2, false}, NOBODY}},
-    {11, FULL, "skyline", 8, 0, TITLE, {{NYX_A, 46, 5, true}, {NEATO_A, 190, 4, false}, {VAL_A, 120, 2, false}, NOBODY}}};
+    {4, FULL, "street", 4, 0, 0, {{NYX_D, 50, 5, false}, {NEATO_C, 190, 6, false}, {VAL_A, 120, 3, false}, NOBODY}},
+    {5, FULL, "street", 12, 0, 0, {{NYX_B, 60, 5, true}, {CLAY_B, 172, 1, false}, NOBODY}}};
 static const Line L31[] = {
     {0, CAP, "Out front. Closing."},
     {0, CLAY, "What do you PEOPLE want?"},
@@ -399,28 +416,13 @@ static const Line L31[] = {
     {3, CLAY, "Eleven dollars. For a whole street."},
     {3, NEATO, "We counted it twice."},
     {4, CAP, "He signed at 11:59. Ortiz stamped it. Everybody got a receipt."},
-    {2, CLAY, "But where am I supposed to GO?"},
-    {5, NYX, "Congratulations! You've GRADUATED!"},
-    {6, CAP, "One month later. The Pink Pelican."},
-    {6, RICHIE, "Somebody's been SICK in here!"},
-    {6, NEATO, "That's the cleaning fee, Richie."},
-    {7, NYX, "There's TEN people in! There's TEN! I COUNTED!"},
-    {8, VAL, "I'm off tonight. I dance when I feel like it."},
-    {8, CAP, "She felt like it twice."},
-    {9, LINDA, "You said you were getting MILK."},
-    {9, BARRY, "...They were out."},
-    {10, DOUG, "Hi! I heard you're hiring! I've got SO much experience!"},
-    {10, NEATO, "At what?"},
-    {10, DOUG, "Being robbed by you! Six times!"},
-    {10, NEATO, "You start Monday."},
-    {11, RICHIE, "I'm just saying, we lose the pole, we get two more tables in--"},
-    {11, CAP, "Something in the ceiling went CREAK."},
-    {11, NYX, "I SAID it was load-bearing!"},
-    {12, CAP, "Somebody ordered a beer. Neato poured it. All the way to the top."},
-    {13, NYX, "So how much have we got left?"},
-    {13, NEATO, "Nothing. We're completely broke."},
-    {13, VAL, "It's a nice one, though."},
-    {13, NYX, "And we've still got the COUPON!"}, {0, END, 0}};
+    {4, CAP, "There was one line for a name. They got three on it, and a paw."},
+    {5, VAL, "...That's my name."},
+    {5, NYX, "You LIVE here!"},
+    {5, VAL, "I live in a parking lot."},
+    {5, NEATO, "It's a nice one. This one's got a door."},
+    {6, CLAY, "But where am I supposed to GO?"},
+    {6, NYX, "Congratulations! You've GRADUATED!"}, {0, END, 0}};
 // ---------------------------------------------------------------- 32, on the other side of the bay: he bought his vow out
 static const Panel P32[] = {
     {0, FULL, "dock", 10, 0, 0, {{NYX_A, 58, 5, true}, {NEATO_A, 176, 6, false}, NOBODY}},
