@@ -2,7 +2,7 @@ name: Crash hunt
 on: push
 jobs:
   loop:
-    strategy: { fail-fast: false, matrix: { rev: [crash-hunt, e3781cf], copy: [1, 2, 3] } }
+    strategy: { fail-fast: false, matrix: { rev: [crash-hunt, e3781cf], copy: [1, 2, 3, 4] } }
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -10,24 +10,11 @@ jobs:
       - name: run
         run: |
           set +e
-          sudo apt-get update -qq; sudo apt-get install -y -qq g++ libx11-dev libgl1-mesa-dev xvfb gdb ubuntu-dbgsym-keyring > /dev/null
-          echo "deb http://ddebs.ubuntu.com $(lsb_release -cs) main universe
-          deb http://ddebs.ubuntu.com $(lsb_release -cs)-updates main universe" | sudo tee /etc/apt/sources.list.d/ddebs.list > /dev/null
-          sudo apt-get update -qq 2>&1 | tail -2; sudo apt-get install -y -qq mesa-libgallium-dbgsym 2>&1 | tail -2; sudo apt-get install -y -qq libc6-dbg 2>&1 | tail -1
+          sudo apt-get update -qq; sudo apt-get install -y -qq g++ libx11-dev libgl1-mesa-dev xvfb gdb > /dev/null
+          echo "CPU $(lscpu | grep 'Model name')"; dpkg -l | grep -E "libgallium|libc6:|libllvm" | awk '{print "PKG", $2, $3}'
           cp -r hunt /tmp/hunt; [ "${{ matrix.rev }}" = crash-hunt ] || git checkout -q ${{ matrix.rev }}; git log --oneline -1
-          sed -i 's/-O2/-O2 -g/' Makefile.linux; make -f Makefile.linux 2>&1 | grep -i "error:"
-          one() { for i in 1 2 3 4 5 6 7 8; do SF_LOG=1 SF_SAVE=s_$1_$2_$i.sav SF_SCRIPT=/tmp/hunt/$1.txt timeout 400 xvfb-run -a -s "-screen 0 960x544x24" stdbuf -oL gdb -q -batch -ex "set debuginfod enabled off" -ex run -ex "bt 45" ./san-ferro-desktop > l_$1_$2_$i.log 2>&1; r=$?; if grep -aq "exited normally" l_$1_$2_$i.log; then echo "$1 $2 $i fine"; else echo "$1 $2 $i CRASHED ($r)"; grep -an -B6 "malloc(" l_$1_$2_$i.log | cut -c1-200; sed -n '/received signal/,$p' l_$1_$2_$i.log | cut -c1-330 | head -60; fi; done; }
-          for n in 1 2 3; do one v1 $n; done; one walkc z
-          exit 0
-  asan:
-    strategy: { fail-fast: false, matrix: { copy: [1, 2] } }
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: run
-        run: |
-          set +e
-          sudo apt-get update -qq; sudo apt-get install -y -qq g++ libx11-dev libgl1-mesa-dev xvfb > /dev/null
-          sed -i 's/-O2/-O1 -g -fsanitize=address -fno-omit-frame-pointer/' Makefile.linux; make -f Makefile.linux 2>&1 | grep "error:"
-          for i in $(seq 1 20); do ASAN_OPTIONS=detect_leaks=0 SF_LOG=1 SF_SAVE=s_$i.sav SF_SCRIPT=hunt/v1.txt timeout 500 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop > l_$i.log 2>&1; echo "asan $i exit $? errors $(grep -ac 'ERROR: Addr' l_$i.log)"; grep -aA60 "ERROR: Addr" l_$i.log | cut -c1-260 | head -80; done
+          make -f Makefile.linux 2>&1 | grep -i "error:"
+          ulimit -c unlimited; sudo sysctl -w kernel.core_pattern=/tmp/core.%p > /dev/null
+          one() { for i in $(seq 1 $3); do rm -f /tmp/core.*; SF_LOG=1 SF_SAVE=s_$1_$2_$i.sav SF_SCRIPT=/tmp/hunt/$1.txt timeout 400 xvfb-run -a -s "-screen 0 960x544x24" stdbuf -oL ./san-ferro-desktop > l_$1_$2_$i.log 2>&1; r=$?; if [ $r = 0 ]; then echo "$1 $2 $i fine"; else echo "$1 $2 $i CRASHED ($r)"; tail -8 l_$1_$2_$i.log | cut -c1-200; C=$(ls /tmp/core.* | head -1); [ -z "$D" ] && { D=1; export DEBUGINFOD_URLS="https://debuginfod.ubuntu.com"; timeout 900 gdb -q -batch -ex "set debuginfod enabled on" -ex "bt 50" -ex "info registers" ./san-ferro-desktop $C 2>&1 | grep -v "^\[New\|^Download" | cut -c1-360 | tail -90; }; fi; done; }
+          one bags a 12; one v1 b 12; one walkc c 12
           exit 0
