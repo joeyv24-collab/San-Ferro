@@ -15,6 +15,7 @@ extern long vboBytes;
 #include "vehicle.h"
 #include "par.h"
 #include "taxi.h"
+#include "rideme.h"
 #include "game.h"
 #include "prof.h"
 #include "audio.h"
@@ -2157,7 +2158,7 @@ int main() {
         cull::off();
         hudClear = ui::active() || wheels::active() || act::modal(); ledger::update();
         if (story::upHigh()) { begin2D(); story::backdrop(); end2D(); }
-        if (cine::letterbox() > 0.01f && !hudClear && !hideHUD) { begin2D(); cine::hud(); end2D(); texts::draw(dt); } else if (!hideHUD && !hudClear) { drawWords(dt); controls::glyphs(true); drawHUD(dt); town::hud(dt); HP(7); crew::drawHUD(); texts::draw(dt); HP(8); controls::glyphs(false); }
+        if (cine::letterbox() > 0.01f && !hudClear && !hideHUD) { begin2D(); cine::hud(); end2D(); texts::draw(dt); rideme::hud(dt); } else if (!hideHUD && !hudClear) { drawWords(dt); controls::glyphs(true); drawHUD(dt); town::hud(dt); HP(7); crew::drawHUD(); texts::draw(dt); rideme::hud(dt); HP(8); controls::glyphs(false); }
         ui::draw(); wheels::draw(realDt); drawTransit(); if (prop::savedT > 0) { begin2D(); drawSaved(); end2D(); }
         HP(9);
         act::drawModal();

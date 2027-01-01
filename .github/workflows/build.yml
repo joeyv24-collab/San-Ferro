@@ -596,3 +596,15 @@ jobs:
           SF_LOG=1 SF_SAVE=pivot.sav SF_SCRIPT=pivot.txt timeout 280 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee pivot.log
           test "$(grep "^STORY" pivot.log | awk '{print $3 $5}' | tr "\n" " ")" = "234 -15 "
           test -s shot.ppm
+          # RIDE ME: book one, get in, hear him out, skip to the end, tip him, and he likes you for it
+          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 money 4000\n4 tp 2760 1300\n19 ridewith 0\n20 ridebook 3 0\n400 crewcar\n406 hold triangle\n408 release triangle\n440 ridestat\n700 hold square\n702 release square\n960 hold square\n962 release square\n1160 hold cross\n1162 release cross\n1240 hold cross\n1242 release cross\n1290 ridestat\n1300 save\n1310 quit\n' > ridea.txt
+          SF_LOG=1 SF_SAVE=ridea.sav SF_SCRIPT=ridea.txt timeout 280 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee ridea.log
+          grep -q "^RIDEME Kyle gave 5" ridea.log && grep "^RIDESTAT" ridea.log | head -1 | grep -q "st 3 Kyle" && grep "^RIDESTAT" ridea.log | tail -1 | grep -q "st 0 Kyle cost 16 .* rides 1 .* money 3981"
+          # and they remember you
+          printf '1 tut\n6 ridestat\n7 quit\n' > rideb.txt
+          SF_LOG=1 SF_SAVE=ridea.sav SF_SCRIPT=rideb.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee rideb.log
+          grep "^RIDESTAT" rideb.log | grep -q "you 4.39 rides 1 "
+          # RIDE ME SIDEWAYS: she comes with the police about, drives off with them behind her, and still takes you where you were going
+          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 money 4000\n4 tp 2760 1300\n8 wanted 2\n19 ridewith 8\n20 ridebook 3 3\n400 crewcar\n406 hold triangle\n408 release triangle\n600 ridestat\n900 nocops\n960 nocops\n1020 nocops\n1100 ridestat\n2600 ridestat\n2601 quit\n' > ridec.txt
+          SF_LOG=1 SF_SAVE=ridec.sav SF_SCRIPT=ridec.txt timeout 280 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee ridec.log
+          grep "^RIDESTAT" ridec.log | head -1 | grep -q "st 3 Tammy Turbo .* mode 2 " && grep -q "RIDE ME -" ridec.log && grep "^RIDESTAT" ridec.log | tail -1 | grep -q "st 4 "

@@ -136,6 +136,7 @@ static void tabIcon(int t, float x, float y, float s, RGB c, RGB bg) {
     case 1: B(-11, -9, 22, 15, c); Q(-6, 5, 1, 5, -7, 12, -7, 12, c); for (int i = -1; i <= 1; i++) O(i * 5.4f, -1.5f, 1.8f, bg); break;   // a bubble
     case 2: B(-11, -3, 22, 13, c); B(-6, -9, 12, 2.6f, c); B(-6, -9, 2.6f, 7, c); B(3.4f, -9, 2.6f, 7, c); B(-11, 2, 22, 2, bg); break;      // a bag
     case 9: B(-11, -4, 22, 14, c); Q(-11.5f, -9.5f, 10.5f, -12.5f, 11.2f, -7.8f, -10.8f, -4.8f, c); for (int i = 0; i < 3; i++) Q(-6.6f + i * 6.4f, -10.0f - i * 0.9f, -3.6f + i * 6.4f, -10.4f - i * 0.9f, -4.6f + i * 6.4f, -5.7f - i * 0.9f, -7.6f + i * 6.4f, -5.3f - i * 0.9f, bg); B(-11, -1.6f, 22, 1.6f, bg); break;   // a clapperboard
+    case 10: Q(-8, -2, 8, -2, 5.4f, -9, -5.4f, -9, c); B(-11.5f, -3, 23, 9, c); O(-6.4f, 7, 3.6f, c); O(6.4f, 7, 3.6f, c); O(-6.4f, 7, 1.5f, bg); O(6.4f, 7, 1.5f, bg); Q(-5.6f, -3, -0.8f, -3, -0.8f, -7.2f, -4.2f, -7.2f, bg); Q(0.8f, -3, 5.6f, -3, 4.2f, -7.2f, 0.8f, -7.2f, bg); for (int e = -1; e <= 1; e += 2) O(e * 1.5f, 0.6f, 1.9f, bg); Q(-3.2f, 1.1f, 3.2f, 1.1f, 0.2f, 5, -0.2f, 5, bg); break;   // a car with a heart on the door
     case 8: Q(-6, -11, 9, 3, 2, 3.4f, -6, 9, c); Q(-1, 3, 2.4f, 1.6f, 6, 10, 2.6f, 11.6f, c); break;                              // a cursor
     case 3: O(0, 0, 11, c); { const float w = textWidth("$", 2.3f * s); text2D(x - w / 2 + 1, y - 7.6f * s, "$", 2.3f * s, bg, 255, 0, false); } break;
     case 4: Q(-12, 0, 12, 0, 0.6f, -11, -0.6f, -11, c); B(-8.5f, -0.5f, 17, 11, c); B(-2.4f, 4, 4.8f, 6.6f, bg); break;            // a house
@@ -145,7 +146,7 @@ static void tabIcon(int t, float x, float y, float s, RGB c, RGB bg) {
     }
 }
 static void tabs() {   // pictures, and the one you're on opens up with its name
-    static float wd[NTABS]; float tot = 0; const float small = 65, gap = 4; const float want = std::max(150.f, textWidth(TABS[tab], 2.6f) + 84); for (int i = 0; i < NTABS; i++) { const float to = AT[i] == tab ? want : small; wd[i] = wd[i] < 1 ? to : lerpf(wd[i], to, 0.38f); if (fabsf(wd[i] - to) < 0.5f) wd[i] = to; tot += wd[i] + gap; }
+    static float wd[NTABS]; float tot = 0; const float small = 57, gap = 4; const float want = std::max(150.f, textWidth(TABS[tab], 2.6f) + 84); for (int i = 0; i < NTABS; i++) { const float to = AT[i] == tab ? want : small; wd[i] = wd[i] < 1 ? to : lerpf(wd[i], to, 0.38f); if (fabsf(wd[i] - to) < 0.5f) wd[i] = to; tot += wd[i] + gap; }
     float x = 480 - tot / 2 + 4; hud::buttonGlyph(x - 40, 44, hud::BG_L, 2.6f, 255); for (int i = 0; i < NTABS; i++) {
         const bool on = AT[i] == tab; const float w = wd[i], k = clampf((w - small) / std::max(1.f, want - small), 0, 1), y = 24 - 5 * k, h = 40 + 9 * k; hud::slant2D(x + 3, y + 5, w, h, 9, rgb(0, 0, 0), 120); hud::slant2D(x - 3, y - 3, w + 6, h + 6, 9, hud::INK, 255); const RGB bg = mix(rgb(56, 46, 40), hud::ORANGE, k); hud::slant2D(x, y, w, h, 9, bg, 255); if (k > 0.05f) hud::slant2D(x, y + h - 4, w, 4, 1, HI, (uint8_t)(255 * k));
         tabIcon(AT[i], x + (on ? 32 : w / 2) + 4, y + h / 2 - 1, 1.0f + 0.12f * k, on ? rgb(255, 255, 255) : DIM, bg); if (on && k > 0.4f) hud::comicText(x + 56, y + 14, TABS[tab], 2.6f, rgb(255, 255, 255), (uint8_t)(255 * clampf((k - 0.4f) * 2, 0, 1)), 0.15f, false);

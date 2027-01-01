@@ -4,6 +4,7 @@
 #include "act.h"
 #include "stage.h"
 #include "taxi.h"
+#include "rideme.h"
 #include "errands.h"
 #include "mart.h"
 #include "web.h"
@@ -158,7 +159,7 @@ bool update(float dt, const Input &in) {
     used |= biz::update(dt, in2);
     if (used) in2.pressed &= ~B_TRIANGLE;
     used |= extras::update(dt, in2);
-    if (taxi::update(dt, used ? Input() : in2)) used = true;
+    rideme::update(dt); rideme::keys(in2); if (taxi::update(dt, used ? Input() : in2)) used = true;
     if (kirby::pet(used ? Input() : in2)) used = true;
     return used;
 }
@@ -212,7 +213,7 @@ bool debug(const char *s) {
 #ifndef __vita__
     if (wires::debug(s)) return true;
 #endif
-    return stage::debug(s) || beat::debug(s) || crew::debug(s) || arms::debug(s) || web::debug(s) || kirby::debug(s) || pit::debug(s) || comic::debug(s) || controls::debug(s) || flow::debug(s) || events::debug(s) || story::debug(s) || home::debug(s) || wallet::debug(s) || heists::debug(s) || gangs::debug(s) || bags::debug(s) || tattoo::debug(s) || extras::debug(s) || biz::debug(s) || farm::debug(s) || errands::debug(s) || mart::debug(s) || ledger::debug(s) || cable::debug(s) || boats::debug(s);
+    return rideme::debug(s) || stage::debug(s) || beat::debug(s) || crew::debug(s) || arms::debug(s) || web::debug(s) || kirby::debug(s) || pit::debug(s) || comic::debug(s) || controls::debug(s) || flow::debug(s) || events::debug(s) || story::debug(s) || home::debug(s) || wallet::debug(s) || heists::debug(s) || gangs::debug(s) || bags::debug(s) || tattoo::debug(s) || extras::debug(s) || biz::debug(s) || farm::debug(s) || errands::debug(s) || mart::debug(s) || ledger::debug(s) || cable::debug(s) || boats::debug(s);
 }
 // ---------------------------------------------------------------- save blob: tagged sections, so any piece can grow later
 void save(std::vector<uint8_t> &out) {

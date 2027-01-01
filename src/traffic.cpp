@@ -1,3 +1,4 @@
+#include "taxi.h"
 #include <cstdio>
 #include <cstdlib>
 // Traffic: right-hand lane driving on San Ferro's road grid, plus the grid
@@ -617,7 +618,7 @@ static CarInput crewDrive(Car &c, float dt) {
     // normal speed, stopping at lights, until you say otherwise or somebody opens fire
     bool aboard = P.passenger && P.car >= 0 && &cars[P.car] == &c; static float scare = 0, hp = 0; static uint32_t sc = 0; float now = P.health + c.health; if (sc != c.id) { sc = c.id; hp = now; scare = 0; } if (aboard && now < hp - 1.5f && c.bump < 2) { if (scare <= 0 && !c.goFast) { int w = crew::driverOf(c.id); if (w >= 0) texts::say(w, "GET DOWN"); } scare = 9; } hp = now; if (scare > 0) scare -= dt;
     bool hurry = c.goFast || (aboard && scare > 0); float sp = hurry ? 30.f : aboard || c.goMode == 3 ? 20.f : 22.f;
-    if (d < 45) sp = std::min(sp, 5 + d * 0.38f);
+    if (c.id == taxi::slowId && !hurry) sp = 8.5f; if (d < 45) sp = std::min(sp, 5 + d * 0.38f);
     { CarInput in; if (hurry && cutDrive(c, dt, c.goX, c.goZ, in)) return in; }
     { CarInput in; if (pathDrive(c, dt, c.goX, c.goZ, std::min(sp, CAR_TYPES[c.type].top * 0.9f), hurry, in)) return in; }
     s_wheelman = true; s_polite = !hurry; s_hot = aboard && scare > 0; CarInput in = laneDrive(c, dt, false, c.goX, c.goZ, std::min(sp, CAR_TYPES[c.type].top * 0.9f)); s_wheelman = s_polite = s_hot = false;

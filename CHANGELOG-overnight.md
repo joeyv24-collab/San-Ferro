@@ -497,3 +497,6 @@ Everything in the city that scored 8 or lower got another go.
 389. **The test machines, not the game.** GitHub's test computer fell over at random while handing a city block to its graphics driver. The version from before chapters two and three does it there too, it still does it with every thread of ours switched off, and the memory checkers find nothing wrong in the game. With one of the C library's shortcuts off on that machine it stopped (72 runs, none down; about one in ten before). Nothing changes on the Vita.
 390. The arrows at the edge of the screen for whoever you've left behind keep off the mission card and the street name over the map.
 391. KIRBY'LL CATCH YOU UP comes up less.
+392. **RIDE ME**, a rideshare app on the phone. Pick a place and one of five kinds of ride, and a stranger comes for you in their own car. Twelve drivers, all with something to say: □ GO ON, ○ SHH. You rate them, they rate you, and a bad enough rating means nobody will come. Prices surge in the rain, at rush hour, late at night and when the police want you.
+393. RIDE ME SIDEWAYS comes when you're wanted, and runs from the police for you. RIDE ME SLOW never does over twenty.
+394. The phone has eleven pages now, and the tabs along the top are a bit narrower to fit.

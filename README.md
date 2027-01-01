@@ -320,6 +320,7 @@ Like GTA 6 and Chinatown Wars, the city is the point. All of this is on the rada
 - **Radio (`src/radio.cpp`)**: hold D-pad ↓ in a car for the next of six stations (off is one of them). Volumes are on the phone's CONTROLS page.
 - **Sound (`src/audio.cpp`, `tools/sound`)**: every sound is synthesised by the scripts in `tools/sound` (see its README) and packed into `assets/snd.bin` and `assets/radio.bin`. `SF_AUDIO_WAV=out.wav` records what a test script sounds like.
 - **Cabs (`src/taxi.cpp`)**: a lit roof sign means it's empty. Hold △ on foot to hail the nearest one, or phone for one if there's none about. Get in, pick where to go, ride along or press ✕ to skip there. The fare depends on the distance. No cabs with the cops on you.
+- **RIDE ME (`src/rideme.cpp`)**: the rideshare app, third page on the phone. Up and down pick where, left and right pick what in: CHEAP, NORMAL, SLOW (never over twenty), SIDEWAYS (drives like the girls do when you tell them to step on it, and doesn't stop for the police) or GOLD. Prices go up in the rain, at rush hour, in the small hours and when you're wanted. Your stranger's car has a pink light on the roof and a blip on the map; △ gets you in, ✕ skips the ride. Twelve drivers, each with a car, a rating and something on their mind: □ GO ON hears the rest of it, ○ SHH shuts them up. Then you rate them (and tip, or don't), and they rate you. Under 3 stars only the cheap ones come, under 2 nobody does until you send everybody a fruit basket ($400); 4.8 and up is 15% off. Hear all twelve out for $5,000. Test harness: `rideapp 3 1`, `ridebook 3 1`, `ridewith 0`, `ridestars 2.5`, `ridestat`
 - **Map (START)**: right stick zooms, the left stick moves the cursor and it locks onto icons and names them, D-pad hops from icon to icon, ✕ sets or clears the waypoint, △ comes back to you. All three girls are on it, and on the radar.
 - **Being driven**: the girls and cabbies follow the exact route the map draws (`pathDrive` in `src/traffic.cpp`), stop at red lights, and squeeze through a jam if they're stuck.
 - **Phone (START)**: MAP, TEXTS, TRADE (stock and today's deals), MONEY (weekly books), PROPERTY, STATS, CONTROLS.
@@ -642,7 +643,6 @@ The game picks the mesh per crew slot in `selectModel()` in `main.cpp`.
 5. ✅ Three-person crew: GTA 6-style partner menu (meet up, you drive, split up, distract law, pull over, speed up), L to talk, getaway driver, bag handoff, partner AI that reacts to the situation (Nyx's models still to come)
 6. ✅ Missions: all three chapters, 24 of them
 7. Bug hunt and polish pass over the whole game, story unlocks on. Final build by January 10
-   - **RIDE ME, a rideshare app on the phone** (instead of a cab app: you can already flag down or phone a cab with △). Pick where you're going, pick a ride from cheap and awful to silly and expensive, and watch the car come to you on the map. Somebody's own car and their own problems: every driver has a name, a star rating and something they want to talk about. Surge pricing when it rains or the cops are about. You rate them, they rate you, and a bad enough rating means nobody will pick you up
 
 ## Code map
 
@@ -653,6 +653,7 @@ The game picks the mesh per crew slot in `selectModel()` in `main.cpp`.
 |---|---|
 | `src/stage.cpp`, `src/stageart.inc` | Val's stage: the act, and how it all looks |
 | `src/homelife.inc`, `src/whereabouts.inc` | What the girls do at home, and where they are when they're not there |
+| `src/rideme.cpp` | RIDE ME: the page, the drivers and what they say, the ratings (`src/taxi.cpp` does the driving) |
 | `src/story.cpp` | the missions: one table of steps each, the bosses' letters, passed / failed, the STORY page, what the story opens |
 | `src/story2.inc`, `src/story3.inc` | chapters two and three: a table of steps and the moving parts for each job |
 | `src/lines2.inc`, `src/comic2.inc`, `src/rows2.inc` | what they say on the job, the scenes, and the phone's list |

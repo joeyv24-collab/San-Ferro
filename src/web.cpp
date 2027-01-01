@@ -1,6 +1,7 @@
 // The browser. LEMONLOT sells you a car without you having to talk to Gary; PEW & SONS will fly a gun to wherever you're standing; SKIPLIST has everything else,
 // most of it useless and some of it alive. Money's only worth having if there's something stupid to do with it.
 #include "web.h"
+#include "rideme.h"
 #include "hud.h"
 #include "audio.h"
 #include "mapicons.h"
@@ -122,10 +123,10 @@ void drawWorld(float t) {
 }
 void blips(BlipFn f) { for (auto &d : drops) if (d.st == 1) { act::blipName = "YOUR DELIVERY"; f(d.x, d.z, mk(MK_YOURS), mi(MI_BAG)); } }
 // ---------------------------------------------------------------- the save
-void save(std::vector<uint8_t> &d) { auto put = [&](int v) { const uint8_t *p = (const uint8_t *)&v; d.insert(d.end(), p, p + 4); }; int kits = 0; for (size_t i = 0; i < prop::pvs.size() && i < 20; i++) if (prop::pvs[i].sideways) kits |= 1 << i; put(0x31424557); put(bays); put((goldBlade ? 1 : 0) | (statue ? 2 : 0) | kirby::lives() << 4 | kits << 8); put(pit::best()); put((int)drops.size()); for (auto &q : drops) { put(q.w); put(q.n); } }
+void save(std::vector<uint8_t> &d) { auto put = [&](int v) { const uint8_t *p = (const uint8_t *)&v; d.insert(d.end(), p, p + 4); }; int kits = 0; for (size_t i = 0; i < prop::pvs.size() && i < 20; i++) if (prop::pvs[i].sideways) kits |= 1 << i; put(0x31424557); put(bays); put((goldBlade ? 1 : 0) | (statue ? 2 : 0) | kirby::lives() << 4 | kits << 8); put(pit::best()); put((int)drops.size()); for (auto &q : drops) { put(q.w); put(q.n); } rideme::save(d); }
 void load(const uint8_t *&p, const uint8_t *e) {
-    bays = 0; goldBlade = statue = false; kirby::setLives(1); drops.clear(); lastMine = 0; auto get = [&](const uint8_t *&q, int &v) { if (q + 4 > e) return false; memcpy(&v, q, 4); q += 4; return true; }; const uint8_t *q = p; int m, a, b, n, f; pit::setBest(0); if (!get(q, m) || m != 0x31424557 || !get(q, a) || !get(q, b) || !get(q, f) || !get(q, n) || n < 0 || n > 16) return; bays = std::max(0, std::min(6, a)); goldBlade = b & 1; statue = (b & 2) != 0; kirby::setLives(b >> 4 & 15); for (size_t i = 0; i < prop::pvs.size() && i < 20; i++) prop::pvs[i].sideways = b >> (8 + i) & 1; pit::setBest(std::max(0, std::min(999, f)));
-    for (int i = 0; i < n; i++) { int w, k; if (!get(q, w) || !get(q, k)) return; if (w > 0 && w < weapons::NW) drops.push_back({w, k, 4.f + i, 0, 0, 0, 0, 0, 0, 0}); } p = q;   /* paid for is paid for */
+    { const uint8_t *z = e; rideme::load(z, e); } bays = 0; goldBlade = statue = false; kirby::setLives(1); drops.clear(); lastMine = 0; auto get = [&](const uint8_t *&q, int &v) { if (q + 4 > e) return false; memcpy(&v, q, 4); q += 4; return true; }; const uint8_t *q = p; int m, a, b, n, f; pit::setBest(0); if (!get(q, m) || m != 0x31424557 || !get(q, a) || !get(q, b) || !get(q, f) || !get(q, n) || n < 0 || n > 16) return; bays = std::max(0, std::min(6, a)); goldBlade = b & 1; statue = (b & 2) != 0; kirby::setLives(b >> 4 & 15); for (size_t i = 0; i < prop::pvs.size() && i < 20; i++) prop::pvs[i].sideways = b >> (8 + i) & 1; pit::setBest(std::max(0, std::min(999, f)));
+    for (int i = 0; i < n; i++) { int w, k; if (!get(q, w) || !get(q, k)) return; if (w > 0 && w < weapons::NW) drops.push_back({w, k, 4.f + i, 0, 0, 0, 0, 0, 0, 0}); } p = q; rideme::load(p, e);   /* paid for is paid for */
 }
 bool debug(const char *s) {
     float a, b; if (sscanf(s, "web %f %f", &a, &b) == 2) { ui::openWeb((int)a, false); if (a > 0) cur[(int)a % NSITE] = (int)b; else cur[HOME] = (int)b; return true; } if (sscanf(s, "counter %f", &a) == 1) { ui::openWeb(GUNS, true); cur[GUNS] = (int)a; return true; }
