@@ -2,7 +2,7 @@ name: Crash hunt
 on: push
 jobs:
   loop:
-    strategy: { fail-fast: false, matrix: { rev: [crash-hunt, e3781cf] } }
+    strategy: { fail-fast: false, matrix: { rev: [crash-hunt, e3781cf], copy: [1, 2, 3] } }
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,5 +17,17 @@ jobs:
           cp -r hunt /tmp/hunt; [ "${{ matrix.rev }}" = crash-hunt ] || git checkout -q ${{ matrix.rev }}; git log --oneline -1
           sed -i 's/-O2/-O2 -g/' Makefile.linux; make -f Makefile.linux 2>&1 | grep -i "error:"
           one() { for i in 1 2 3 4 5 6 7 8; do SF_LOG=1 SF_SAVE=s_$1_$2_$i.sav SF_SCRIPT=/tmp/hunt/$1.txt timeout 400 xvfb-run -a -s "-screen 0 960x544x24" stdbuf -oL gdb -q -batch -ex "set debuginfod enabled off" -ex run -ex "bt 45" ./san-ferro-desktop > l_$1_$2_$i.log 2>&1; r=$?; if grep -aq "exited normally" l_$1_$2_$i.log; then echo "$1 $2 $i fine"; else echo "$1 $2 $i CRASHED ($r)"; grep -an -B6 "malloc(" l_$1_$2_$i.log | cut -c1-200; sed -n '/received signal/,$p' l_$1_$2_$i.log | cut -c1-330 | head -60; fi; done; }
-          one walkc a & one walkc b & one walkc c & one walkc d & wait
+          for n in 1 2 3; do one v1 $n; done; one walkc z
+          exit 0
+  asan:
+    strategy: { fail-fast: false, matrix: { copy: [1, 2] } }
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: run
+        run: |
+          set +e
+          sudo apt-get update -qq; sudo apt-get install -y -qq g++ libx11-dev libgl1-mesa-dev xvfb > /dev/null
+          sed -i 's/-O2/-O1 -g -fsanitize=address -fno-omit-frame-pointer/' Makefile.linux; make -f Makefile.linux 2>&1 | grep "error:"
+          for i in $(seq 1 20); do ASAN_OPTIONS=detect_leaks=0 SF_LOG=1 SF_SAVE=s_$i.sav SF_SCRIPT=hunt/v1.txt timeout 500 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop > l_$i.log 2>&1; echo "asan $i exit $? errors $(grep -ac 'ERROR: Addr' l_$i.log)"; grep -aA60 "ERROR: Addr" l_$i.log | cut -c1-260 | head -80; done
           exit 0
