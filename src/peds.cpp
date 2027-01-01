@@ -197,10 +197,10 @@ int punch(float x, float z, float h, int kind) {
         left--; dx /= d; dz /= d; const bool counter = p.windT > 0.02f, fresh = p.daze == 0; p.act = ACT_NONE; p.cowerT = 0;
         if (p.gang >= 0) { p.alert = true; gangs::provoke(p.gang); }
         if (sought(p)) clearT = 2.2f; if (kind >= 2 || counter || sought(p) || ++p.daze >= 3) {   // somebody running flat out only needs the one
-            floorHim(p, dx, dz, kind == 3 ? 8.5f : counter ? 7.5f : 6.5f, counter ? 5.f : 4.2f); p.hitT = 0.5f; const V3 at = {p.x - dx * 0.28f, p.y + 2.7f, p.z - dz * 0.28f}; wham::hit(at, dx, dz, counter ? 1.10f : 0.95f, wham::BIG); wham::bits(at, dx, dz, counter ? 3 : 2, 0);
+            floorHim(p, dx, dz, kind == 3 ? 8.5f : counter ? 7.5f : 6.5f, counter ? 5.f : 4.2f); p.hitT = 0.45f; const V3 at = {p.x - dx * 0.28f, p.y + 2.7f, p.z - dz * 0.28f}; wham::hit(at, dx, dz, counter ? 0.54f : 0.46f, wham::TAP); wham::bits(at, dx, dz, 1, 0);
             res = std::max(res, counter ? (int)HIT_COUNTER : (int)HIT_FLOOR);
         } else {
-            p.fall = sinf(p.h) * dx + cosf(p.h) * dz > 0 ? 1 : 0; p.hitT = 0.5f; p.stunT = 0.62f; p.windT = 0; const float kb = kind == 1 ? 7.f : 5.f; p.kx = dx * kb; p.kz = dz * kb; res = std::max(res, (int)HIT_JAB); wham::hit({p.x - dx * 0.35f, p.y + 2.6f, p.z - dz * 0.35f}, dx, dz, kind == 1 ? 0.72f : 0.60f);
+            p.fall = sinf(p.h) * dx + cosf(p.h) * dz > 0 ? 1 : 0; p.hitT = 0.45f; p.stunT = 0.62f; p.windT = 0; const float kb = kind == 1 ? 7.f : 5.f; p.kx = dx * kb; p.kz = dz * kb; res = std::max(res, (int)HIT_JAB); wham::hit({p.x - dx * 0.35f, p.y + 2.6f, p.z - dz * 0.35f}, dx, dz, kind == 1 ? 0.34f : 0.30f, wham::TAP);
         }
         if (p.cop) police::crime(2, fresh ? 0.6f : 0.1f, x, z, false); else if (!p.ev && fresh) police::crime(1, 0.25f, x, z, true);   // flooring a thief is a public service
     }
@@ -217,7 +217,7 @@ Hurt hack(float x, float z, float h, const Blow &b) {
         if (d > 0.9f && fabsf(wrapAngle(atan2f(dx, dz) - h)) > b.arc) continue; dx /= d; dz /= d; const bool lying = p.state == PED_DOWN; if (lying && !b.sharp) continue; p.cutId = b.id; r.n++;
         if (!b.heavy && shielded(p, x, z)) { r.blocked++; p.kx = dx * 3.2f; p.kz = dz * 3.2f; p.hitT = 0.25f; p.shieldT = -0.4f; fx::sparks({p.x - dx * 0.8f, p.y + 1.9f, p.z - dz * 0.8f}); continue; }
         const bool fresh = p.daze == 0; p.act = ACT_NONE; p.cowerT = 0; p.windT = 0; if (p.gang >= 0) { p.alert = true; gangs::provoke(p.gang); }
-        if (!b.sharp && b.id) { const float q = (b.dmg > 40 ? 1.0f : 0.65f) / (0.7f + 0.3f * r.n); wham::hit({p.x - dx * 0.4f, p.y + 2.2f, p.z - dz * 0.4f}, dx, dz, q, b.dmg > 40 ? wham::BIG : wham::YOURS); } p.hitT = 0.5f;
+        if (!b.sharp && b.id) { const float q = b.dmg > 40 ? 0.50f : 0.36f; wham::hit({p.x - dx * 0.4f, p.y + 2.2f, p.z - dz * 0.4f}, dx, dz, q, wham::TAP); } p.hitT = b.sharp ? 0.5f : 0.45f;
         const float lx = cosf(h) * b.side, lz = -sinf(h) * b.side, ux = dx * 0.75f + lx * 0.65f, uz = dz * 0.75f + lz * 0.65f, l = sqrtf(ux * ux + uz * uz) + 1e-4f, gx = ux / l, gz = uz / l;   // they go the way the edge was going
         if (b.sharp) fx::gore({p.x, p.y + (lying ? 0.6f : 1.7f), p.z}, gx, gz); p.hp -= b.dmg; p.lastHp = p.hp; if (shielded(p, x, z)) p.shieldT = 1.6f;
         if (p.hp <= 0) {
@@ -250,7 +250,7 @@ static bool swing(Ped &p, float dp, float dmg, float kn, float rest, float dt) {
     if (p.windT <= 0) {
         p.windT = 0; p.shootT = rest + rnd() * 0.4f;
         if (P.rollT > 0.05f && dp < 4) { p.stunT = 0.8f; p.hitT = 0.3f; }   // rolled clean through it
-        else if (dp < 2.2f) { const float ux = (P.x - p.x) / (dp + 0.01f), uz = (P.z - p.z) / (dp + 0.01f); wham::hit({P.x - ux * 0.45f, P.y + 2.4f, P.z - uz * 0.45f}, ux, uz, 0.66f, wham::THEIRS); hurtPlayer(dmg, p.x, p.z, kn); audio::punch(true, p.x, p.z); } else audio::punch(false, p.x, p.z);
+        else if (dp < 2.2f) { const float ux = (P.x - p.x) / (dp + 0.01f), uz = (P.z - p.z) / (dp + 0.01f); wham::hit({P.x - ux * 0.45f, P.y + 2.4f, P.z - uz * 0.45f}, ux, uz, 0.32f, wham::TAPPED); hurtPlayer(dmg, p.x, p.z, kn); audio::punch(true, p.x, p.z); } else audio::punch(false, p.x, p.z);
     }
     return true;
 }
@@ -260,7 +260,7 @@ static void batter(Ped &p, float dx, float dz, float dp, float dt, bool car) {
     const float want = atan2f(dx, dz); p.h = wrapAngle(p.h + wrapAngle(want - p.h) * clampf((p.windT > 0.2f ? 6 : p.windT > 0 ? 1.5f : 10) * dt, 0, 1)); p.shootT -= dt;
     if (p.windT > 0) {
         const float was = p.windT; p.windT -= dt; p.speed = p.windT > 0.22f && dp > 1.9f ? 4.5f : 0; if (p.speed > 0) move(p, dx / dp * p.speed, dz / dp * p.speed, dt, true, 0); if (was > 0.20f && p.windT <= 0.20f) { p.punchT = 0; audio::blade(6, p.x, p.z, 0.8f); }
-        if (p.windT <= 0) { p.windT = 0; p.shootT = 1.0f + rnd() * 0.5f; const bool on = dp < 3.1f && fabsf(wrapAngle(want - p.h)) < 1.1f; if (car && dp < 3.4f) { damageCar(cars[P.car], 14); addDent(cars[P.car], p.x, p.z, 9); audio::blade(2, p.x, p.z, 0.75f); } else if (on && P.rollT <= 0.05f && P.downT <= 0) { wham::hit({P.x - dx / dp * 0.4f, P.y + 2.2f, P.z - dz / dp * 0.4f}, dx / dp, dz / dp, 0.95f, wham::THEIRS); hurtPlayer(20, p.x, p.z, 6.5f); audio::blade(3, p.x, p.z); } else { p.stunT = on ? 1.15f : 0.7f; p.kx = sinf(p.h) * 3; p.kz = cosf(p.h) * 3; p.hitT = 0; } }
+        if (p.windT <= 0) { p.windT = 0; p.shootT = 1.0f + rnd() * 0.5f; const bool on = dp < 3.1f && fabsf(wrapAngle(want - p.h)) < 1.1f; if (car && dp < 3.4f) { damageCar(cars[P.car], 14); addDent(cars[P.car], p.x, p.z, 9); audio::blade(2, p.x, p.z, 0.75f); } else if (on && P.rollT <= 0.05f && P.downT <= 0) { wham::hit({P.x - dx / dp * 0.4f, P.y + 2.2f, P.z - dz / dp * 0.4f}, dx / dp, dz / dp, 0.50f, wham::TAPPED); hurtPlayer(20, p.x, p.z, 6.5f); audio::blade(3, p.x, p.z); } else { p.stunT = on ? 1.15f : 0.7f; p.kx = sinf(p.h) * 3; p.kz = cosf(p.h) * 3; p.hitT = 0; } }
         return;
     }
     if (dp < (car ? 3.0f : 3.2f) && p.shootT <= 0 && P.downT <= 0) { p.windT = 0.62f; p.speed = 0; return; } const float keep = P.downT > 0 ? 3.4f : p.shootT > 0.25f ? 2.8f : 1.8f; if (dp > keep) { p.speed = dp > 6 ? 8.3f : 6.4f; move(p, dx / dp * p.speed, dz / dp * p.speed, dt, true, 0); } else p.speed = 0;
@@ -584,8 +584,8 @@ void update(float dt) {
                     if (p.thud) { p.thud = false; audio::bodyFall(p.x, p.z); const float k = clampf(fell / 6, 0.4f, 1.6f); if (dp < 70) { wham::land({p.x, p.y, p.z}, k); if (p.flung && dp < 16) shakeCamera(0.07f * k); } if (fell > 3.5f) p.vy = fell * 0.26f; }
                     if (p.purse > 0) { wham::bits({p.x, p.y + 0.8f, p.z}, 0, 0, 0, 5); wallet::dropCash(p.x, p.z, p.purse); p.purse = 0; } p.vx *= 0.5f; p.vz *= 0.5f; if (fabsf(p.vx) + fabsf(p.vz) < 0.3f) p.vx = p.vz = 0; }
                 float qx, qz; if (p.flung && p.vx * p.vx + p.vz * p.vz > 6) for (auto &o : list) if (&o != &p && canHit(o) && o.stunT <= 0 && (o.x - p.x) * (o.x - p.x) + (o.z - p.z) * (o.z - p.z) < 1.7f) {   // into his mates
-                    o.stunT = 0.9f; o.hitT = 0.5f; o.kx = p.vx * 0.6f; o.kz = p.vz * 0.6f; o.windT = 0; o.daze++; o.act = ACT_NONE; audio::punch(true, o.x, o.z); wham::hit({o.x, o.y + 1.8f, o.z}, p.vx, p.vz, 0.65f); }
-                if (world::collide(p.x, p.z, 0.4f, 0.6f, p.y, qx, qz)) { if (p.flung && p.vx * p.vx + p.vz * p.vz > 9) { p.stateT += 2; wham::hit({p.x, p.y + 1.6f, p.z}, -p.vx, -p.vz, 0.85f, wham::BIG); wham::land({p.x, p.y, p.z}, 1); fx::dust({p.x, p.y + 1.2f, p.z}); fx::dust({p.x, p.y + 0.5f, p.z}); audio::punch(true, p.x, p.z); shakeCamera(0.12f); p.flung = false; } p.x += qx; p.z += qz; p.vx = -p.vx * 0.3f; p.vz = -p.vz * 0.3f; }
+                    o.stunT = 0.9f; o.hitT = 0.45f; o.kx = p.vx * 0.6f; o.kz = p.vz * 0.6f; o.windT = 0; o.daze++; o.act = ACT_NONE; audio::punch(true, o.x, o.z); wham::hit({o.x, o.y + 1.8f, o.z}, p.vx, p.vz, 0.34f, wham::TAP); }
+                if (world::collide(p.x, p.z, 0.4f, 0.6f, p.y, qx, qz)) { if (p.flung && p.vx * p.vx + p.vz * p.vz > 9) { p.stateT += 2; wham::hit({p.x, p.y + 1.6f, p.z}, -p.vx, -p.vz, 0.46f, wham::TAP); wham::land({p.x, p.y, p.z}, 1); fx::dust({p.x, p.y + 1.2f, p.z}); fx::dust({p.x, p.y + 0.5f, p.z}); audio::punch(true, p.x, p.z); shakeCamera(0.12f); p.flung = false; } p.x += qx; p.z += qz; p.vx = -p.vx * 0.3f; p.vz = -p.vz * 0.3f; }
             }
             p.lie = std::min(1.f, p.lie + dt * 5);
             if (p.state == PED_DOWN && p.stateT <= 0) {
@@ -910,7 +910,7 @@ static void person(Ped &p, bool detail, float ink) {
         float dx = P.x - p.x, dz = P.z - p.z, d2 = dx * dx + dz * dz; if (d2 < 100 && d2 > 0.5f && p.act != ACT_CHAT && p.state != PED_FLEE && !a.phone) { float rel = wrapAngle(atan2f(dx, dz) - p.h); if (fabsf(rel) < 1.9f) a.look = clampf(rel, -1.05f, 1.05f) * clampf((10 - sqrtf(d2)) / 4, 0, 1); }
         if (idle && p.speed < 0.3f && (w.flags & 2)) { a.full = C_JOG; a.fullT = a.t * 0.8f; }   // joggers don't stop at lights
     }
-    if (p.hitT > 0.452f) { a.hot = true; if (heldStill()) { const float j = (hitFrame() & 1) ? 0.07f : -0.07f; a.x += cosf(p.h) * j; a.z -= sinf(p.h) * j; } }   // the flash, and a shiver while the world's holding its breath
+    if (p.hitT > 0.452f) a.hot = true; if (p.hitT > 0.40f) { if (heldStill()) { const float j = (hitFrame() & 1) ? 0.07f : -0.07f; a.x += cosf(p.h) * j; a.z -= sinf(p.h) * j; } }   // the flash, and a shiver while the world's holding its breath
     p.headTurn += (a.look - p.headTurn) * clampf(s_dt * 7, 0, 1); a.look = p.headTurn;
     add(w, a, &p.memo, detail, ink); if (p.koed && p.state == PED_DOWN && !p.sleepy && p.stateT > 0.7f && p.downT > 0.45f && detail) wham::dizzy(cast::head(), s_clock + (L & 63), clampf((p.downT - 0.45f) * 4, 0, 1)); if (p.hands) props(p, ink); if (p.foe && !(p.foe != 2 && down)) kit(p, a.full, ink);
 }

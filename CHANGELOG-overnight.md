@@ -532,3 +532,4 @@ Everything in the city that scored 8 or lower got another go.
 421. Getting in and out of a car: her shadow goes in with her instead of waiting in the street, she doesn't flicker on the roof on the way out, and the car dips when she sits down.
 422. Knocking somebody out inside a store finally feels like you hit him.
 423. The button press that finishes a job can't also open the next door along. Signing the deed outside the Pelican could put you in the office on top of the ending.
+424. Punches toned down: a small spark the size of a fist that is gone in a tenth of a second, nothing flying off it, nobody lighting up white, and one tooth at most. Same for bats and for getting hit yourself. Crashes, explosions and money are as they were.

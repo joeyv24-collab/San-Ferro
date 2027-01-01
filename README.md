@@ -7,7 +7,7 @@ A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
 
 General polish, starting with the things you do all the time.
 
-- **Fights:** a flash where it lands, the world holds still for a blink, they fly, bounce and see stars. The last one down goes in slow motion.
+- **Fights:** a small spark where it lands, the world holds still for a blink, they fly, bounce and see stars. The last one down goes in slow motion.
 - **Crashes:** sparks, glass and paint come off, and the car rocks on its springs.
 - **Explosions:** drawn with an ink line like everything else, and the wheels come off.
 - **Money:** bills fly up off the street into the counter.

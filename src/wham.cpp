@@ -14,7 +14,7 @@ struct Soon { float x, z, k, t; };
 struct Star { V3 p; float s, a; };
 static std::vector<Burst> bursts; static std::vector<Soon> soons; static std::vector<Star> stars;
 static float kx = 0, kz = 0, slowT = 0, slowL = 1, zoom = 0, streakT = 0, rest = 0; static int streak = 0, nHits = 0, nSlow = 0, nLand = 0, nCrash = 0; static uint32_t seed = 1;
-static const float LIFE = 0.17f;
+static const float LIFE = 0.17f; static float lasts(int k) { return k >= TAP ? 0.10f : k == BIG ? LIFE * 1.35f : LIFE; }
 static float rnd() { return (rand() & 1023) / 1023.f; }
 static float R(uint32_t s, int i) { return (hash32(s * 31u + (uint32_t)i) & 1023) / 1023.f; }
 
@@ -70,7 +70,7 @@ void floored(int n, int need) {
     slow(0.62f); rest = 7; streak = 0;
 }
 void update(float dt) {
-    for (auto &b : bursts) b.t += dt; bursts.erase(std::remove_if(bursts.begin(), bursts.end(), [](const Burst &b) { return b.t > LIFE * (b.kind == BIG ? 1.35f : 1); }), bursts.end());
+    for (auto &b : bursts) b.t += dt; bursts.erase(std::remove_if(bursts.begin(), bursts.end(), [](const Burst &b) { return b.t > lasts(b.kind); }), bursts.end());
     for (auto &s : soons) if ((s.t -= dt) <= 0) { land({s.x, 0, s.z}, s.k); shakeCamera(0.10f * s.k); } soons.erase(std::remove_if(soons.begin(), soons.end(), [](const Soon &s) { return s.t <= 0; }), soons.end());
     const float g = dt * rate() * (heldStill() ? 0.06f : 1);   // these belong to the world, so they slow down with it
     for (auto &q : puffs) { q.t += g; if (q.t < q.wait) continue; q.p = q.p + q.v * g; const float d = expf(-4.2f * g); q.v.x *= d; q.v.z *= d; q.v.y *= 1 - 0.9f * g; } puffs.erase(std::remove_if(puffs.begin(), puffs.end(), [](const Puff &q) { return q.t > q.wait + q.len; }), puffs.end());
@@ -116,12 +116,12 @@ static void cloud(V3 r, V3 u) {   // back to front by layer: the line, the smoke
 void draw(V3 r, V3 u) {
     v.clear(); const V3 f = cross(r, u); cloud(r, u);
     for (auto &b : bursts) {
-        const float L = LIFE * (b.kind == BIG ? 1.35f : 1), t = b.t / L, pop = t < 0.16f ? 0.72f + 1.75f * t : 1, go = t > 0.5f ? 1 - smooth((t - 0.5f) / 0.5f) : 1, S = b.size * pop * (0.25f + 0.75f * go), ink = 0.085f + 0.02f * b.size;
-        const RGB hot = b.kind == THEIRS ? rgb(255, 66, 52) : b.kind == METAL ? rgb(255, 170, 60) : rgb(255, 196, 40), core = b.kind == THEIRS ? rgb(255, 214, 190) : rgb(255, 252, 232), K = rgb(20, 12, 28); const V3 c = b.p - f * 0.0f;
-        const float ya = atan2f(b.dx, b.dz); const int n = b.kind == BIG ? 9 : b.size > 1.1f ? 7 : 5;   // what flies off it, the way it was going
+        const float L = lasts(b.kind), t = b.t / L, pop = t < 0.16f ? 0.72f + 1.75f * t : 1, go = t > 0.5f ? 1 - smooth((t - 0.5f) / 0.5f) : 1, S = b.size * pop * (0.25f + 0.75f * go), ink = b.kind >= TAP ? 0.05f : 0.085f + 0.02f * b.size;
+        const RGB hot = b.kind == THEIRS || b.kind == TAPPED ? rgb(255, 66, 52) : b.kind == METAL ? rgb(255, 170, 60) : rgb(255, 196, 40), core = b.kind == THEIRS || b.kind == TAPPED ? rgb(255, 214, 190) : rgb(255, 252, 232), K = rgb(20, 12, 28); const V3 c = b.p - f * 0.0f;
+        const float ya = atan2f(b.dx, b.dz); const int n = b.kind >= TAP ? 0 : b.kind == BIG ? 9 : b.size > 1.1f ? 7 : 5;   // what flies off it, the way it was going
         for (int i = 0; i < n; i++) { const float a = ya + (n > 1 ? (i / (n - 1.f) - 0.5f) : 0) * (b.kind == BIG ? 4.4f : 2.3f) + (R(b.s, 40 + i) - 0.5f) * 0.3f, far = b.size * (1.5f + 1.2f * R(b.s, 60 + i)), h0 = far * (0.45f + 0.55f * smooth(std::min(1.f, t * 2.2f))), ln = b.size * (0.95f - 0.8f * t); if (ln < 0.08f) continue;
             const V3 d = {sinf(a), 0.10f, cosf(a)}, A = c + d * std::max(0.f, h0 - ln), B = c + d * h0; V3 s = norm(cross(d, f)); const float w = 0.085f * b.size * (1 - 0.6f * t) + 0.03f; const V3 e = d * (ink * 2.2f); tri(A - e, B + s * (w + ink) + e * 0.4f, B - s * (w + ink) + e * 0.4f, K, 255); tri(B + s * (w + ink) + e * 0.4f, B + e * 1.3f, B - s * (w + ink) + e * 0.4f, K, 255); tri(A, B + s * w, B - s * w, t < 0.4f ? core : hot, 255); tri(B + s * w, B + e * 0.5f, B - s * w, t < 0.4f ? core : hot, 255); }
-        if (go < 0.06f) continue; const int N = b.kind == BIG ? 11 : 8; const float sp = R(b.s, 9) * 3;
+        if (go < 0.06f) continue; const int N = b.kind == BIG ? 11 : b.kind >= TAP ? 6 : 8; const float sp = R(b.s, 9) * 3;
         spiky(c, r, u, N, S, S * 0.52f, sp, b.s, ink, K, 255); spiky(c, r, u, N, S, S * 0.52f, sp, b.s, 0, hot, 255); spiky(c, r, u, N, S * 0.66f, S * 0.36f, sp, b.s, 0, core, 255);
     }
     for (auto &s : stars) { spiky(s.p, r, u, 5, s.s, s.s * 0.42f, s.a, 7, 0.055f, rgb(20, 12, 28), 255); spiky(s.p, r, u, 5, s.s, s.s * 0.42f, s.a, 7, 0, rgb(255, 224, 70), 255); }
