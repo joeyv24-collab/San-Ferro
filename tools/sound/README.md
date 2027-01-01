@@ -8,6 +8,8 @@ Nothing here is a recording: every sound and tune is made by these scripts (pyth
 - `sfx/`           guns, fists, crashes, doors, footsteps, the interface
 - `city/`          ambience, weather, animals, sirens, tyres
 - `music/`         the twelve radio tunes and their adverts
+- `music/st6.py` a third tune for every station, as unlike the others as it'll go, and `music/idents.py` what each station plays between tunes
+- `addradio.py`   puts those two into `assets/radio.bin` next to what's already there
 - `pack.py`        puts the finished WAVs into `assets/snd.bin` and streams the music into `assets/radio.bin`
 
 `pack.py <work> assets` expects `<work>/{sfx,city,engine,extra,music}/out/` with each folder's WAVs and `manifest.json`.

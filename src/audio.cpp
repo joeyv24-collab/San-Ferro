@@ -102,11 +102,11 @@ static void loadRadio() {
     uint32_t h[4]; if (!rOpen() || !rRead(0, h, 16) || memcmp(h, "SFR1", 4) || h[1] > 16 || h[2] > 64 || h[3] != (uint32_t)BL) { plat_log("audio: no radio.bin"); return; }
     stations.resize(h[1]); tracks.resize(h[2]); if (!rRead(16, stations.data(), (int)(h[1] * sizeof(Station))) || !rRead(16 + h[1] * sizeof(Station), tracks.data(), (int)(h[2] * sizeof(Track)))) { stations.clear(); tracks.clear(); }
 }
-static bool radioFill() {   // one block, if there's room. Reader thread on the console, in line on the desktop. A tune goes round twice, then fades into the station's other one
-    static int gen = -1, tr = -1, bl = 0, lap = 0; const int g = wantGen.load(std::memory_order_acquire); if (g != gen) { gen = g; tr = wantTrack; bl = wantBlock; lap = 0; }
+static bool radioFill() {   // one block, if there's room. Reader thread on the console, in line on the desktop. A tune goes round once, or twice if the station's only got the two, then fades into whatever the station plays between tunes, and then the next
+    static int gen = -1, tr = -1, bl = 0, lap = 0, laps = 1; auto lapsOf = [](int t) { int n = 0; for (auto &q : tracks) n += q.st == tracks[t].st && q.title[0]; return n > 2 || !tracks[t].title[0] ? 1 : 2; }; const int g = wantGen.load(std::memory_order_acquire); if (g != gen) { gen = g; tr = wantTrack; bl = wantBlock; lap = 0; if (tr >= 0 && tr < (int)tracks.size()) laps = lapsOf(tr); }
     if (tr < 0 || tr >= (int)tracks.size()) return false; const unsigned w = sW.load(std::memory_order_relaxed); if (w - sR.load(std::memory_order_acquire) >= NB) return false;
-    if (bl >= (int)tracks[tr].blocks) { bl = 0; if (++lap >= 2) { lap = 0; int n = tr; do n = (n + 1) % (int)tracks.size(); while (tracks[n].st != tracks[tr].st); tr = n; } }
-    const Track &T = tracks[tr]; const int left = lap == 1 ? (int)T.blocks - bl : 99; const float F = 24; Slot &s = slots[w % NB]; s.gen = gen; s.track = tr; s.len = bl == (int)T.blocks - 1 ? (int)T.last : BL; s.g0 = left <= F ? left / F : 1; s.g1 = left <= F ? (left - 1) / F : 1;
+    if (bl >= (int)tracks[tr].blocks) { bl = 0; if (++lap >= laps) { lap = 0; int n = tr; do n = (n + 1) % (int)tracks.size(); while (tracks[n].st != tracks[tr].st); tr = n; laps = lapsOf(tr); } }
+    const Track &T = tracks[tr]; const int left = lap == laps - 1 && T.title[0] ? (int)T.blocks - bl : 99; const float F = 24; Slot &s = slots[w % NB]; s.gen = gen; s.track = tr; s.len = bl == (int)T.blocks - 1 ? (int)T.last : BL; s.g0 = left <= F ? left / F : 1; s.g1 = left <= F ? (left - 1) / F : 1;
     if (!rRead(T.off + bl * BB, s.d, BB)) memset(s.d, 0, BB); bl++; sW.store(w + 1, std::memory_order_release); return true;
 }
 static float musBuf[2][BL]; static int musAt = BL, musLen = BL;
@@ -365,11 +365,11 @@ void club(int on_) { const bool was = clubOn; clubOn = on_; if (stations.empty()
 void radioShow() { cardT = 3.0f; }
 void radioDial(bool open) { dial = open; }
 void radioAbout(int s, const char *&tag, const char *&title, const char *&by) {   // what they are, and what's playing there this second
-    tag = title = by = ""; if (s < 0 || s >= (int)stations.size()) return; tag = stations[s].tag; const int k = nowTrack; if (s == station && k >= 0 && k < (int)tracks.size() && (int)tracks[k].st == s) { title = tracks[k].title; by = tracks[k].artist; return; }
-    int total = 0; for (auto &t : tracks) if ((int)t.st == s) total += t.blocks; if (!total) return; int a = (int)fmod(clock_ * RATE / BL + s * 977.0, (double)total); for (auto &t : tracks) if ((int)t.st == s) { if (a < (int)t.blocks) { title = t.title; by = t.artist; return; } a -= t.blocks; }
+    tag = title = by = ""; if (s < 0 || s >= (int)stations.size()) return; tag = stations[s].tag; const int k = nowTrack; if (s == station && k >= 0 && k < (int)tracks.size() && (int)tracks[k].st == s && tracks[k].title[0]) { title = tracks[k].title; by = tracks[k].artist; return; }
+    int total = 0; for (auto &t : tracks) if ((int)t.st == s) total += t.blocks; if (!total) return; int a = (int)fmod(clock_ * RATE / BL + s * 977.0, (double)total); for (auto &t : tracks) if ((int)t.st == s) { if (a < (int)t.blocks && t.title[0]) { title = t.title; by = t.artist; return; } a -= t.blocks; }
 }
 bool radioCard(const char *&name, const char *&line, const char *&by, float &t) {
-    if (cardT <= 0) return false; t = cardT; if (cardStation < 0) { name = "RADIO OFF"; line = "JUST YOU AND THE ENGINE"; by = ""; return true; } const Station &s = stations[cardStation]; name = s.name; const int k = nowTrack; if (k >= 0 && k < (int)tracks.size() && (int)tracks[k].st == cardStation) { line = tracks[k].title; by = tracks[k].artist; } else { line = s.tag; by = ""; } return true;
+    if (cardT <= 0) return false; t = cardT; if (cardStation < 0) { name = "RADIO OFF"; line = "JUST YOU AND THE ENGINE"; by = ""; return true; } const Station &s = stations[cardStation]; name = s.name; const int k = nowTrack; if (k >= 0 && k < (int)tracks.size() && (int)tracks[k].st == cardStation && tracks[k].title[0]) { line = tracks[k].title; by = tracks[k].artist; } else { line = s.tag; by = ""; } return true;
 }
 const char *advert(int &st) { if (station < 0) return 0; static int k = 0; st = station; return stations[station].ad[k++ % 3]; }
 int volume(int which) { return which ? volM : volS; }

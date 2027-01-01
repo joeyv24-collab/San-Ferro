@@ -1,7 +1,7 @@
 import sys,time,pickle,json; from radio import *
 import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt
 ALL={}
-for m in('st01','st23','st45'):
+for m in('st01','st23','st45','st6'):
     try: mod=__import__(m)
     except ModuleNotFoundError as e:
         if e.name==m: continue

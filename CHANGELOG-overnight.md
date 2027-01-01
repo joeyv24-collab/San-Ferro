@@ -500,3 +500,8 @@ Everything in the city that scored 8 or lower got another go.
 392. **RIDE ME**, a rideshare app on the phone. Pick a place and one of five kinds of ride, and a stranger comes for you in their own car. Twelve drivers, all with something to say: □ GO ON, ○ SHH. You rate them, they rate you, and a bad enough rating means nobody will come. Prices surge in the rain, at rush hour, late at night and when the police want you.
 393. RIDE ME SIDEWAYS comes when you're wanted, and runs from the police for you. RIDE ME SLOW never does over twenty.
 394. The phone has eleven pages now, and the tabs along the top are a bit narrower to fit.
+395. **Six new tunes, one for each station**, each picked to be nothing like anything else on the dial: a waltz with an accordion (LOW VISIBILITY), a beat built on a reversing truck (SLAP TAX), dungeon techno (HILLTOP HARNESS), one very slow, very heavy riff (BLOWN CONE), a slow dance with three sisters going ooh (THREE WHEEL) and drum and bass (NO HEADLIGHTS).
+396. **Every station has its own few seconds between tunes**: a bell buoy and a foghorn, a whistle and somebody's tires, a whip, an amp being plugged in, a car on hydraulics with a horn he's proud of, and somebody else's car being unlocked.
+397. A tune goes round once and not twice, so you hear more of them on a drive. The radio's card sits under whatever you're being told to do.
+398. Ran the whole story in order with everything locked. Every job can be picked up once the one before it is done, and nothing you need for a job is still locked when you're on it.
+399. When the girl who'd normally text you about a job is the one you're playing as, Neato sends it instead, in Neato's own words.
