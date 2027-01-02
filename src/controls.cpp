@@ -52,9 +52,9 @@ void leave() { waiting = false; }
 void drawPage() {
     const RGB HI = hud::ORANGE, DIM = rgb(178, 163, 139), INK = rgb(236, 216, 184);
     for (int c = 0; c < 2; c++) {
-        float x = c ? 496 : 44, w = 420; hud::frame2D(c ? 486 : 34, 84, 440, 294, 255); text2D(x + 44, 97, c ? "DRIVING" : "ON FOOT", 2.0f, HI, 255, 0, false);
+        float x = c ? 496 : 44, w = 420; hud::frame2D(c ? 486 : 34, 82, 440, 304, 255); text2D(x + 44, 95, c ? "DRIVING" : "ON FOOT", 2.0f, HI, 255, 0, false);
         for (int i = 0; i < 10; i++) {
-            float y = 120 + i * 25.4f; bool sel = c == col && i == row; RGB t = sel ? rgb(255, 255, 255) : INK;
+            float y = 117 + i * 24.9f; bool sel = c == col && i == row; RGB t = sel ? rgb(255, 255, 255) : INK;
             if (sel) { hud::slant2D(x, y - 4, w, 29, 7, hud::INK, 255); hud::slant2D(x + 2, y - 2, w - 4, 25, 7, rgb(196, 74, 24), 255); }
             if (i < 6) {
                 text2D(x + 16, y + 3, JOB[c][i], 2.1f, t, 255, 0, false);
@@ -69,8 +69,8 @@ void drawPage() {
         }
     }
     // the ones that stay put
-    hud::frame2D(34, 392, 892, 88, 255); static const struct { const char *k, *t; bool girls; } FIX[] = {{"SQUARE TWICE", "SWORD, OR GUN", false}, {"R STICK", "AIM", false}, {"SELECT", "WORK, IN A WORK VAN", false}, {"D-PAD LEFT", "BEHIND YOU. HOLD: LOOK", false}, {"D-PAD UP", "HOLD: MASK", false}, {"D-PAD DOWN", "RADIO. HOLD: DROP A BAG", false}, {"D-PAD RIGHT", "THE GIRLS", true}, {"RIGHT TWICE", "THE OBVIOUS ORDER", true}, {"L + RIGHT", "SEND THEM", true}};
-    for (int i = 0; i < 9; i++) { const float x = 58 + (i % 3) * 288, y = 406 + (i / 3) * 22, kw = textWidth(FIX[i].k, 1.25f) + 14; rect2D(x, y - 2, kw, 16, FIX[i].girls ? hud::ORANGE : rgb(235, 216, 184), 255); text2D(x + 7, y + 1.5f, FIX[i].k, 1.25f, rgb(29, 23, 21), 255, 0, false); const float s = std::min(1.55f, (282 - kw) / textWidth(FIX[i].t, 1)); text2D(x + kw + 8, y + 1, FIX[i].t, s, INK, 255, 0, false); }
+    hud::frame2D(34, 400, 892, 82, 255); static const struct { const char *k, *t; bool girls; } FIX[] = {{"SQUARE TWICE", "SWORD, OR GUN", false}, {"R STICK", "AIM", false}, {"SELECT", "WORK, IN A WORK VAN", false}, {"D-PAD LEFT", "BEHIND YOU. HOLD: LOOK", false}, {"D-PAD UP", "HOLD: MASK", false}, {"D-PAD DOWN", "RADIO. HOLD: DROP A BAG", false}, {"D-PAD RIGHT", "THE GIRLS", true}, {"RIGHT TWICE", "THE OBVIOUS ORDER", true}, {"L + RIGHT", "SEND THEM", true}};
+    for (int i = 0; i < 9; i++) { const float x = 72 + (i % 3) * 280, y = 411 + (i / 3) * 21.5f, kw = textWidth(FIX[i].k, 1.25f) + 14; rect2D(x, y - 2, kw, 16, FIX[i].girls ? hud::ORANGE : rgb(235, 216, 184), 255); text2D(x + 7, y + 1.5f, FIX[i].k, 1.25f, rgb(29, 23, 21), 255, 0, false); const float s = std::min(1.55f, (282 - kw) / textWidth(FIX[i].t, 1)); text2D(x + kw + 8, y + 1, FIX[i].t, s, INK, 255, 0, false); }
     hud::drawPrompt(936, 514, waiting ? "START: NEVER MIND" : row == 7 ? "X: LOUDER" : row == 9 && col ? "X: PUT THEM ALL BACK" : row >= 6 ? "X: SWITCH" : "X: MOVE IT TO ANOTHER BUTTON", 1.8f, 255, 2, DIM, false);
 }
 void save(ByteW &w) { w.put(map_); w.put((uint8_t)toggleSprint); w.put((uint8_t)audio::volume(0)); w.put((uint8_t)audio::volume(1)); w.put((uint8_t)(wayArrows ? 2 : 0)); }

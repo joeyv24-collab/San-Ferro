@@ -84,9 +84,10 @@ static void loft(MeshBuilder &m, const Sect *S, int n, RGB col) {
     }
 }
 struct Cab { float wb, wt, yb, yt, mid, t1, b1, b0, t0; }; static Cab s_cab = {}, CAB[NCARTYPES] = {};   // where each kind of car keeps its side windows
+struct Pane { float wb = 0, wt = 0, yb = 0, yt = 0, zb = 0, zt = 0; }; struct Panes { Pane fr, re, sd; }; static Panes s_pane, PANES[NCARTYPES];   // the glass you can see people through: half widths, heights and where along the car, bottom and top. sd: half widths are where the sides are, z the middle of the front window
 // the cabin: glass all round, leaning in; painted roof and pillars. b0..b1 = base, t0..t1 = roof (z)
 static void cabin(MeshBuilder &m, float wb, float wt, float yb, float yt, float b0, float t0, float t1, float b1, RGB col, float mid, bool solidRear = false) {
-    s_cab = {wb, wt, yb, yt, mid, t1, b1, solidRear ? 1.f : b0, t0};
+    s_cab = {wb, wt, yb, yt, mid, t1, b1, solidRear ? 1.f : b0, t0}; s_pane.fr = {wb, wt, yb, yt, b1, t1}; if (!solidRear) s_pane.re = {wb, wt, yb, yt, b0, t0}; { const float z = (mid + b1) / 2 - 0.10f; s_pane.sd = {wb, wt, yb, yt, z, z - 0.10f}; }
     RGB g = rgb(44, 58, 86), gh = rgb(118, 148, 190); auto X = [](V3 v) { return V3{-v.x, v.y, v.z}; };
     V3 A = {wb, yb, b1}, B = {wb, yb, b0}, C = {wt, yt, t0}, D = {wt, yt, t1};
     if (s_plain) { face(m, A, B, C, D, g); face(m, X(B), X(A), X(D), X(C), g); face(m, X(A), A, D, X(D), g); face(m, B, X(B), X(C), C, g); face(m, X(D), D, C, X(C), col); return; }
@@ -261,7 +262,7 @@ static void buildTruck(MeshBuilder &m, int type, RGB body) {
 static int s_nWheel = 0;   // build() emits the wheels first; this is how many vertices they took
 static float wheelR(int type) { return type == CAR_CROUTON ? 0.29f : type == CAR_TOASTR ? 0.36f : type == CAR_THUNDER ? 0.40f : type == CAR_SUAVE ? 0.33f : type == CAR_DAYDREAM ? 0.35f : type == CAR_ENGINE ? 0.55f : type == CAR_BISON ? 0.45f : type == CAR_PICO ? 0.33f : 0.38f; }
 static void build_(MeshBuilder &m, int type, RGB body);
-static void build(MeshBuilder &m, int type, RGB body) { s_cab = Cab(); build_(m, type, body); if (s_cab.wb > 0) CAB[type] = s_cab; }
+static void build(MeshBuilder &m, int type, RGB body) { s_cab = Cab(); s_pane = Panes(); build_(m, type, body); if (s_cab.wb > 0) CAB[type] = s_cab; if (s_pane.fr.wb > 0) PANES[type] = s_pane; }
 static void build_(MeshBuilder &m, int type, RGB body) {
     const CarType &t = BASE[type];
     float L = t.len / 2, W = t.wid / 2, H = t.hgt;
@@ -334,7 +335,7 @@ static void build_(MeshBuilder &m, int type, RGB body) {
     if (type == CAR_ENGINE) {
         m.box(-W, 0.5f, -L, W, 2.4f, L, body);
         m.box(-W, 2.4f, L - 2.4f, W, H, L - 0.1f, body);
-        m.box(-W + 0.1f, 2.5f, L - 0.12f, W - 0.1f, H - 0.3f, L, glass);
+        m.box(-W + 0.1f, 2.5f, L - 0.12f, W - 0.1f, H - 0.3f, L, glass); s_pane.fr = {W - 0.16f, W - 0.16f, 2.5f, H - 0.3f, L, L};
         m.box(-W - 0.02f, 1.4f, -L, W + 0.02f, 1.7f, L, rgb(235, 235, 235));
         for (float z = -L + 0.5f; z < L - 2.6f; z += 1.3f) {        // equipment lockers
             m.box(-W - 0.02f, 0.6f, z, -W, 1.35f, z + 1.15f, shade(body, 0.85f));
@@ -657,7 +658,7 @@ void addDent(Car &c, float wx, float wz, float hit) {
     }
     int d = std::min(58, c.dent[at].d + add); if (d > c.dent[at].d + 2) { c.dent[at].d = (uint8_t)d; c.dentVer++; }
 }
-void fixDents(Car &c) { if (c.nDent) { c.nDent = 0; c.dentVer++; } }
+void fixDents(Car &c) { c.caps = 0; if (c.nDent) { c.nDent = 0; c.dentVer++; } }
 static void bend(Vtx &v, const Car &c, bool ink) {
     float px = v.x, py = v.y, pz = v.z;
     for (int i = 0; i < c.nDent; i++) {
@@ -779,26 +780,7 @@ void drawCar(const Car &c) {
     if (c.wheelsLive) drawRiders(c);
     drawDoors(c); glPopMatrix();
 }
-// Who's in it: a head and shoulders behind each window, dark against the glass, with whatever hair they've got
-static RGB s_hair[4] = {rgb(206, 26, 62), rgb(40, 38, 60), rgb(196, 160, 236), rgb(60, 44, 36)}; static int8_t riders[4];
-static void seated(MeshBuilder &m, const Cab &q, float x, RGB hair, RGB top, bool drives, float lean, float nod = 0, bool back = false) {
-    const float yb = q.yb, h = q.yt - q.yb; x += lean; auto shape = [&](auto &&at, float w, bool left, RGB hr, RGB tp) {   // on a window: shoulders, then a round head
-        V3 s[4] = {at(-w * 0.30f, 0.05f), at(w * 0.30f, 0.05f), at(w * 0.22f, 0.36f), at(-w * 0.22f, 0.36f)}; auto put = [&](V3 a, V3 b, V3 c, RGB k) { if (left) m.tri(b, a, c, k); else m.tri(a, b, c, k); }; put(s[0], s[1], s[2], tp); put(s[0], s[2], s[3], tp);
-        const float hy = 0.60f + nod; const V3 c = at(0, hy); for (int i = 0; i < 8; i++) { const float a = i * PI / 4, b = (i + 1) * PI / 4; put(c, at(cosf(a) * w * 0.165f, hy + sinf(a) * 0.30f), at(cosf(b) * w * 0.165f, hy + sinf(b) * 0.30f), hr); } };
-    const RGB g = rgb(58, 76, 108), hr = mix(hair, g, 0.42f), tp = mix(top, g, 0.55f), hb = mix(hair, g, 0.30f); const float e = 0.018f; (void)drives; (void)h; (void)yb;
-    if (!back) shape([&](float u, float v) { const float X = x * lerpf(1, q.wt / q.wb, v) + u; return V3{X, lerpf(q.yb, q.yt, v) + e, lerpf(q.b1, q.t1, v) + e}; }, 1.35f, true, hr, tp);   // windscreen
-    if (q.b0 < 0) shape([&](float u, float v) { const float X = x * lerpf(1, q.wt / q.wb, v) + u; return V3{X, lerpf(q.yb, q.yt, v) + e, lerpf(q.b0, q.t0, v) - e}; }, 1.35f, false, hb, tp);     // back window
-    if (!back) { const float sd = x > 0 ? 1.f : -1.f, z0 = (q.mid + q.b1) / 2 - 0.10f; shape([&](float u, float v) { return V3{sd * (lerpf(q.wb, q.wt, v) + e), lerpf(q.yb, q.yt, v), z0 - 0.10f * v + u}; }, 1.15f, sd > 0, hr, tp); }   // their own side
-}
-// Kirby, watching where you've been: ears, eyes, and a bit of whisker in the back window. No back window, and she's up on the dash
-static bool s_cat = false; static float s_catT = 0; void setCat(bool in) { s_cat = in; s_catT += FRAME; }
-static void seatedCat(MeshBuilder &m, const Cab &q, float lean) {
-    const bool back = q.b0 < 0; const float e = 0.030f, w = 1.05f, x0 = back ? lean * 0.6f : -q.wb * 0.46f, bob = 0.02f * sinf(s_catT * 1.7f), turn = 0.035f * sinf(s_catT * 0.9f); auto at = [&](float u, float v, float o) { v += 0.02f + bob * (v > 0.3f); const float X = x0 * lerpf(1, q.wt / q.wb, v) + u * w; return back ? V3{X, lerpf(q.yb, q.yt, v) + e + o, lerpf(q.b0, q.t0, v) - e - o} : V3{X, lerpf(q.yb, q.yt, v) + e + o, lerpf(q.b1, q.t1, v) + e + o}; };
-    auto tri = [&](V3 a, V3 b, V3 c, RGB k) { if (back) m.tri(b, a, c, k); else m.tri(a, b, c, k); m.tri(c, b, a, k); }; auto disc = [&](float cx, float cy, float rx, float ry, RGB k, float o) { for (int i = 0; i < 10; i++) { const float a = i * PI / 5, b = a + PI / 5; tri(at(cx, cy, o), at(cx + cosf(a) * rx, cy + sinf(a) * ry, o), at(cx + cosf(b) * rx, cy + sinf(b) * ry, o), k); } };
-    const RGB fur = rgb(176, 142, 102), dk = rgb(66, 50, 46), ging = rgb(224, 146, 84), ink = rgb(18, 12, 22); disc(0, 0.12f, 0.24f, 0.26f, ink, 0); disc(0, 0.12f, 0.21f, 0.23f, fur, 0.004f); for (int s = -1; s <= 1; s += 2) { tri(at(turn + s * 0.03f, 0.62f, 0.004f), at(turn + s * 0.215f, 0.46f, 0.004f), at(turn + s * 0.205f, 1.02f, 0.004f), ink); tri(at(turn + s * 0.06f, 0.62f, 0.008f), at(turn + s * 0.185f, 0.50f, 0.008f), at(turn + s * 0.185f, 0.90f, 0.008f), s > 0 ? rgb(244, 196, 204) : rgb(232, 178, 190)); }
-    disc(turn, 0.44f, 0.215f, 0.29f, ink, 0.006f); disc(turn, 0.44f, 0.190f, 0.255f, fur, 0.010f); disc(turn + 0.105f, 0.55f, 0.062f, 0.090f, ging, 0.012f); for (int s = -1; s <= 1; s += 2) tri(at(turn + s * 0.185f, 0.47f, 0.013f), at(turn + s * 0.185f, 0.42f, 0.013f), at(turn + s * 0.135f, 0.44f, 0.013f), dk); for (int i = -1; i <= 1; i++) tri(at(turn + i * 0.055f - 0.016f, 0.68f, 0.014f), at(turn + i * 0.055f + 0.016f, 0.68f, 0.014f), at(turn + i * 0.045f, 0.54f, 0.014f), dk); disc(turn, 0.31f, 0.085f, 0.10f, rgb(240, 226, 204), 0.014f); tri(at(turn - 0.026f, 0.375f, 0.018f), at(turn + 0.026f, 0.375f, 0.018f), at(turn, 0.32f, 0.018f), rgb(238, 150, 138));
-    const bool shut = fmodf(s_catT, 4.3f) < 0.16f; for (int s = -1; s <= 1; s += 2) { disc(turn + s * 0.088f, 0.455f, 0.052f, shut ? 0.012f : 0.070f, rgb(178, 222, 96), 0.016f); if (!shut) disc(turn + s * 0.088f, 0.455f, 0.020f, 0.058f, ink, 0.020f); }
-}
+#include "riders.inc"
 static int s_guest = 0; static RGB s_gHair, s_gTop; void setGuest(int where, RGB hair, RGB top) { s_guest = where; s_gHair = hair; s_gTop = top; }   // somebody who isn't one of yours: 1 up front, 2 asleep in the back
 void setRiders(int driver, int beside) { riders[0] = (int8_t)driver; riders[1] = (int8_t)beside; }   // which sisters are in your car: -1 nobody
 // Shooting out of the window: a sleeve, a hand and whatever's in it, on whichever side you're pointing. It comes back in to reload
@@ -819,20 +801,34 @@ static void drawArm(const Car &c, const Cab &q, RGB sleeve) {
     const V3 w = {s * (q.wb - 0.10f), lerpf(q.yb, q.yt, 0.30f), (q.mid + q.b1) / 2 - 0.1f}, el = w + v3(s * 0.34f * k, 0.06f, 0.05f * cs), dir = norm(v3(sn, 0.10f * arm.kick + (1 - k) * 0.9f, cs)), hd = el + dir * ((0.52f - 0.10f * arm.kick) * k); if (k < 0.12f) return;
     const float gl = arm.gun == 3 ? 0.95f : arm.gun == 2 ? 0.62f : 0.42f; for (int pass = 0; pass < 2; pass++) { MeshBuilder m; const float o = pass ? 0 : 0.045f; const RGB ink = rgb(14, 10, 20); limb(m, w, el, 0.105f + o, pass ? sleeve : ink); limb(m, el, hd, 0.09f + o, pass ? sleeve : ink); limb(m, hd - dir * (0.02f + o), hd + dir * (0.10f + o), 0.075f + o, pass ? rgb(250, 226, 208) : ink); limb(m, hd + dir * 0.04f + v3(0, 0.05f, 0), hd + dir * (0.04f + gl + o) + v3(0, 0.05f, 0), 0.05f + o, pass ? rgb(58, 60, 70) : ink); if (!pass) glDepthMask(GL_FALSE); drawArrays(m.v.data(), (int)m.v.size()); if (!pass) glDepthMask(GL_TRUE); }
 }
+static int s_show = -1; void showRiders(int k) { s_show = k; }   // test harness: everybody in every car. 0 Neato and Nyx, 1 Val and Neato, 2 Nyx on her own; 3 up, the same with the cat
 static void drawRiders(const Car &c) {
-    const Cab &q = CAB[c.type]; if (q.wb <= 0 || c.wrecked || P.hide) return; const bool mine = P.car >= 0 && P.car < (int)cars.size() && &cars[P.car] == &c; if (!c.hasDriver && !c.driven && !mine) return; MeshBuilder m; const float x = q.wb * 0.46f, lat = clampf(c.lean * 0.9f, -0.10f, 0.10f);
-    const uint32_t k = hash32(c.id * 77u + 5u); static const RGB HR[8] = {rgb(38, 28, 22), rgb(92, 58, 34), rgb(214, 176, 96), rgb(30, 26, 30), rgb(150, 74, 40), rgb(150, 146, 150), rgb(62, 42, 30), rgb(222, 96, 160)}, TP[6] = {rgb(196, 66, 60), rgb(66, 110, 190), rgb(228, 220, 206), rgb(70, 150, 100), rgb(60, 56, 70), rgb(236, 170, 60)};
-    static const RGB SL[3] = {rgb(246, 206, 48), rgb(52, 48, 62), rgb(206, 178, 236)};
+    const Panes &q = PANES[c.type]; if (q.fr.wb <= 0 || c.wrecked || P.hide) return; bool mine = P.car >= 0 && P.car < (int)cars.size() && &cars[P.car] == &c; if (s_show >= 0) { static const int8_t W[3][2] = {{0, 1}, {2, 0}, {1, -1}}; riders[0] = W[s_show % 3][0]; riders[1] = W[s_show % 3][1]; s_cat = s_show > 2; mine = s_show < 6; } else if (!c.hasDriver && !c.driven && !mine) return;
+    static MeshBuilder m; m.v.clear(); const float lat = clampf(c.lean * 0.9f, -0.10f, 0.10f);
+    // which windows are turned this way? No sense drawing anybody behind the others
+    const float ex = hudEye.x - c.x, ez = hudEye.z - c.z, sn = sinf(c.h), cs = cosf(c.h), lz = ex * sn + ez * cs, lx = ex * cs - ez * sn, up = hudEye.y - c.y; auto faces = [&](float nx, float ny, float nz, float z) { return lx * nx + up * ny + (lz - z) * nz > 0; };
+    const Pane &f = q.fr, &r = q.re, &d = q.sd; const bool fr = faces(0, f.zb - f.zt, f.yt - f.yb, f.zb), re = r.wb > 0 && faces(0, r.zt - r.zb, r.yb - r.yt, r.zb);
+    // they're only in one place: whichever end's showing more of itself. In the other there's the backs of the seats, and they fade from one to the other as she comes round
+    const float ed = 1 / sqrtf(lx * lx + up * up + lz * lz + 1), af = fr ? ((f.zb - f.zt) * up + (f.yt - f.yb) * lz) * ed : 0, ar = re ? ((r.zt - r.zb) * up + (r.yb - r.yt) * lz) * ed : 0, wf = !re ? 1 : smooth(clampf((af - ar) / 0.16f + 0.5f, 0, 1)); const float in = f.wb > 0 ? 1 - f.wt / f.wb : 0;
+    const Glass gf(m, {0, f.yb, f.zb}, {0, f.yt, f.zt}, {1, 0, 0}, in), gr(m, {0, r.yb, r.zb}, {0, r.yt, r.zt}, {-1, 0, 0}, in);
+    auto sit = [&](float side, const Look &l, bool drives, float lean, float nod, bool back) {   // side: 1 the driver's, -1 the other, and anything between for the back seat
+        const float x = side * f.wb * 0.46f; if (fr && !back && wf > 0.04f) { seen_ = wf; seated(gf, x + lean, l, 1, drives, nod); } if (re) { seen_ = back ? 1 : 1 - wf; seated(gr, -(x + lean), l, 0, drives, nod); } seen_ = 1;
+        if (!back && d.wb > 0) { const float s = side > 0 ? 1.f : -1.f; if (faces(s * (d.yt - d.yb), d.wb - d.wt, 0, 0) && s * lx > d.wb) { const Glass g(m, {s * d.wb, d.yb, d.zb}, {s * d.wt, d.yt, d.zt}, {0, 0, -s}, 0); side2(g, l, s, nod); } }
+    };
+    const uint32_t k = hash32(c.id * 77u + 5u);
     if (mine) {   // yours nod along to whatever's on, and whoever's driving leans over to change it
-        auto nod = [&](float ph) { const float b = sinf(grooveT + ph); return groove * (0.075f * b * fabsf(b) - 0.03f); };
-        if (riders[0] >= 0) seated(m, q, x, s_hair[riders[0] & 3], SL[riders[0] % 3], true, lat - 0.30f * smooth(dialK) * x, nod(0)); if (riders[1] >= 0) seated(m, q, -x, s_hair[riders[1] & 3], SL[riders[1] % 3], false, lat, nod(0.9f));
-        if (s_guest == 1 && riders[1] < 0) seated(m, q, -x, s_gHair, s_gTop, false, lat, nod(0.9f)); if (s_guest == 2) seated(m, q, -x * 0.5f, s_gHair, s_gTop, false, lat * 1.8f, -0.20f + 0.02f * sinf(grooveT * 0.5f), true); if (s_guest == 3) seated(m, q, -x * 0.7f, s_gHair, s_gTop, false, lat, -0.05f, true);
-        if (s_cat) seatedCat(m, q, lat);
-        drawArm(c, q, SL[std::max<int>(0, riders[P.passenger && riders[1] >= 0 ? 1 : 0]) % 3]);
+        auto nod = [&](float ph) { const float b = sinf(grooveT + ph); return groove * (0.040f * b * fabsf(b) - 0.016f); }; auto by = [&](RGB h, RGB t, int cut) { return Look{h, h, t, cut}; };
+        if (s_guest == 2) sit(-0.5f, by(s_gHair, s_gTop, CUT_ROUND), false, lat * 1.8f, -0.11f + 0.012f * sinf(grooveT * 0.5f), true); if (s_guest == 3) sit(-0.7f, by(s_gHair, s_gTop, CUT_SHORT), false, lat, -0.03f, true);
+        if (riders[0] >= 0) sit(1, girl[riders[0] % 3], true, lat - 0.30f * smooth(dialK) * f.wb * 0.46f, nod(0), false); if (riders[1] >= 0) sit(-1, girl[riders[1] % 3], false, lat, nod(0.9f), false); else if (s_guest == 1) sit(-1, by(s_gHair, s_gTop, CUT_SHORT), false, lat, nod(0.9f), false);
+        if (s_cat) { if (re) seatedCat(gr, -lat * 0.6f); else if (fr && r.wb <= 0) seatedCat(gf, lat * 0.6f); }
+        drawArm(c, CAB[c.type], girl[std::max<int>(0, riders[P.passenger && riders[1] >= 0 ? 1 : 0]) % 3].top);
     }
-    else if (c.cop && !c.unit) { seated(m, q, x, rgb(26, 30, 54), rgb(38, 46, 84), true, lat); if (c.crewOut < 1 && k & 1) seated(m, q, -x, rgb(26, 30, 54), rgb(38, 46, 84), false, lat); }
-    else { seated(m, q, x, HR[k & 7], TP[(k >> 4) % 6], true, lat); if ((k >> 8) % 3 == 0) seated(m, q, -x, HR[(k >> 11) & 7], TP[(k >> 15) % 6], false, lat); }
-    drawArrays(m.v.data(), (int)m.v.size());
+    else if (c.cop && !c.unit) { static const Look COP = {rgb(40, 34, 40), rgb(44, 54, 104), rgb(54, 68, 126), CUT_COP}; sit(1, COP, true, lat, 0, false); if (c.crewOut < 1 && k & 1) sit(-1, COP, false, lat, 0, false); }
+    else {   // and everybody else: eight heads of hair, six jackets and however many haircuts
+        static const RGB HR[8] = {rgb(52, 38, 32), rgb(112, 70, 40), rgb(226, 186, 104), rgb(44, 40, 48), rgb(176, 84, 44), rgb(176, 172, 176), rgb(78, 54, 40), rgb(222, 96, 160)}, TP[6] = {rgb(196, 66, 60), rgb(66, 110, 190), rgb(228, 220, 206), rgb(70, 150, 100), rgb(96, 88, 110), rgb(236, 170, 60)}, CP[4] = {rgb(206, 62, 56), rgb(58, 110, 186), rgb(238, 232, 220), rgb(86, 152, 96)}; static const uint8_t CT[8] = {CUT_SHORT, CUT_LONG, CUT_SHORT, CUT_BUN, CUT_ROUND, CUT_CAP, CUT_LONG, CUT_SHORT};
+        auto some = [&](uint32_t z) { return Look{HR[z & 7], CP[z >> 9 & 3], TP[(z >> 4 & 31) % 6], CT[z >> 11 & 7]}; }; sit(1, some(k), true, lat, 0, false); if ((k >> 8) % 3 == 0) sit(-1, some(k >> 14), false, lat, 0, false);
+    }
+    if (!m.v.empty()) drawArrays(m.v.data(), (int)m.v.size());
 }
 static MeshBuilder wheelMB;
 void updateWheels(float dt, float cx, float cz) {
@@ -848,8 +844,9 @@ void updateWheels(float dt, float cx, float cz) {
         }
         if (!budget && !c.driven) continue; if (budget) budget--; c.wheelsLive = true;   // yours always gets them
         M4 m = m4trans(c.x, c.y, c.z) * m4roty(c.h) * m4rotx(c.pitch) * m4rotz(c.roll) * m4scale(carScale(c.type));
-        float wz = BASE[c.type].len / 2 * 0.68f, wx = BASE[c.type].wid / 2 * 0.87f; RGB hub = c.type == CAR_VELA || c.type == CAR_SUAVE ? rgb(236, 226, 190) : c.type == CAR_TOASTR || c.type == CAR_RAGAZZA ? rgb(70, 72, 82) : c.type == CAR_DAYDREAM || c.type == CAR_CROUTON ? rgb(250, 244, 226) : c.type == CAR_CRUISER ? rgb(150, 150, 158) : rgb(206, 208, 216);
+        float wz = BASE[c.type].len / 2 * 0.68f, wx = BASE[c.type].wid / 2 * 0.87f; const RGB hub_ = c.type == CAR_VELA || c.type == CAR_SUAVE ? rgb(236, 226, 190) : c.type == CAR_TOASTR || c.type == CAR_RAGAZZA ? rgb(70, 72, 82) : c.type == CAR_DAYDREAM || c.type == CAR_CROUTON ? rgb(250, 244, 226) : c.type == CAR_CRUISER ? rgb(150, 150, 158) : rgb(206, 208, 216);
         for (int sx = -1; sx <= 1; sx += 2) for (int sz = -1; sz <= 1; sz += 2) {
+            const RGB hub = c.caps >> ((sz < 0 ? 2 : 0) | (sx < 0 ? 1 : 0)) & 1 ? rgb(74, 70, 78) : hub_;   // that one's gone off on its own
             const float pop = (c.driven || c.hoon) && sz > 0 ? clampf((fabsf(c.steerVis) - 0.16f) / 0.40f, 0, 1) : 0;   // from up here you'd never see them, so on full lock they stick out of the arches
             float a = sz > 0 ? c.steerVis : 0, ca = cosf(a), sa = sinf(a), ox = sx * (wx + 0.30f * pop), oz = sz * wz + 0.08f * pop;
             auto P3 = [&](float lx, float ly, float lz) { float X = ox + lx * ca + lz * sa, Y = r + ly, Z = oz - lx * sa + lz * ca;   // hub space -> world

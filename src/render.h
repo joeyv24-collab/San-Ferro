@@ -85,7 +85,7 @@ void wantTexture(const char *name, int sx = 1, int sy = 1); void wantTextures();
 GLuint makeTexture(int w, int h, const void *rgba, bool linear, bool repeat);
 
 // 2D overlay
-void begin2D();
+extern float shift2DX, shift2DY; void begin2D();
 void end2D();
 void grad2D(float x, float y, float w, float h, RGB c, uint8_t tl, uint8_t tr, uint8_t br, uint8_t bl);
 void rect2D(float x, float y, float w, float h, RGB c, uint8_t a = 255);

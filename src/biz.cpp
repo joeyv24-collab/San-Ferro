@@ -9,6 +9,7 @@
 #include "audio.h"
 #include "platform.h"
 #include "wear.h"
+#include "vehicle.h"
 void drawMirror(int who, float x, float y, float w, float h, float close, float t);   // main.cpp
 #include <stdlib.h>
 #include <algorithm>
@@ -51,13 +52,13 @@ static const Look HAIR[] = {{"", {0, 0, 0}, 0}, {"JET BLACK", {30, 26, 34}, 40},
                             {"YOUR SISTER'S BLONDE", {250, 214, 40}, 80}, {"YOUR SISTER'S RED", {168, 22, 54}, 80}, {"TRAFFIC CONE", {255, 116, 24}, 90}, {"ICE MACHINE", {150, 226, 240}, 110}};
 static const char *ORIG[3][3] = {{"SUNSHINE (HERS)", "NAVY FLARES (HERS)", "CRIMSON (HERS)"}, {"BUMBLEBEE (HERS)", "RIPPED PLUM (HERS)", "BLONDE (HERS)"}, {"HER OWN", "HER OWN", "HER OWN"}};
 static const char *nameOf(int who, int part, int i) { return !i ? ORIG[who % 3][part] : part == 2 && who == 2 && (i == 9 || i == 10) ? i == 9 ? "NYX'S BLONDE" : "NEATO'S RED" : part == 0 ? SHIRTS[i].name : part == 1 ? PANTS[i].name : HAIR[i].name; }
-static const char *partName(int who, int part) { static const char *N[2][3] = {{"SHIRTS", "TROUSERS", "HAIR"}, {"JACKETS", "TIGHTS", "HAIR"}}; return N[who == 1][part]; }
+static const char *partName(int who, int part) { static const char *N[2][3] = {{"SHIRTS", "PANTS", "HAIR"}, {"JACKETS", "TIGHTS", "HAIR"}}; return N[who == 1][part]; }
 static const int NSH = sizeof SHIRTS / sizeof SHIRTS[0], NPA = sizeof PANTS / sizeof PANTS[0], NHA = sizeof HAIR / sizeof HAIR[0];
 static int girl = 0;                         // whose clothes these are: yours, or whoever's home or stood next to you (L and R)
 static uint8_t look[econ::CREW][3];          // shirt, pants, hair per crew member
 static uint16_t ownedLook[3] = {1, 1, 1};    // bit per item bought (anyone in the crew can wear it); bit 0 = the original
 static RGB dyeOf(int part, int i) { return part == 0 ? SHIRTS[i % NSH].c : part == 1 ? PANTS[i % NPA].c : HAIR[i % NHA].c; }
-static void dress(int who, int slot, const uint8_t *l) { RGB c[3]; const RGB *p[3]; for (int k = 0; k < 3; k++) { c[k] = dyeOf(k, l[k]); p[k] = l[k] ? &c[k] : 0; } wear::set(who, slot, p); }
+static void dress(int who, int slot, const uint8_t *l) { RGB c[3]; const RGB *p[3]; for (int k = 0; k < 3; k++) { c[k] = dyeOf(k, l[k]); p[k] = l[k] ? &c[k] : 0; } wear::set(who, slot, p); if (!slot) riderLook(who, p[0], p[2]); }
 void applyLook(int who) { if (who >= 0 && who < econ::CREW) dress(who, 0, look[who]); }
 
 // ---------------------------------------------------------------- hats + glasses
@@ -192,7 +193,7 @@ static void wardPick(int c) {
     act::mirrorCheer(); audio::item(); openWardrobeAt(c);
 }
 static void openWardrobeAt(int at) {
-    std::vector<act::Item> it; onList.clear(); const int who = girl, cnt[3] = {NSH, NPA, NHA}; static const char *cn[2][3] = {{"SHIRT", "TROUSERS", "HAIR"}, {"JACKET", "TIGHTS", "HAIR"}}; static const int ORDER[3] = {2, 0, 1};   // hair first: it's what everybody asks for
+    std::vector<act::Item> it; onList.clear(); const int who = girl, cnt[3] = {NSH, NPA, NHA}; static const char *cn[2][3] = {{"SHIRT", "PANTS", "HAIR"}, {"JACKET", "TIGHTS", "HAIR"}}; static const int ORDER[3] = {2, 0, 1};   // hair first: it's what everybody asks for
     int dyes = 0; for (int c : ORDER) if (wear::can(who, c)) for (int i = 0; i < cnt[c]; i++) if ((ownedLook[c] >> i) & 1) { act::Item x{}; snprintf(x.label, 44, "%s: %s", cn[who == 1][c], nameOf(who, c, i)); snprintf(x.right, 24, look[who][c] == i ? "ON" : ""); x.enabled = true; it.push_back(x); onList.push_back({c, i}); dyes += c == 2 && i; }
     for (int k = 0; k < 2; k++) for (int i = 0; i < (k ? NGL : NHT); i++) if ((accOwned[k] >> i) & 1) { act::Item x{}; snprintf(x.label, 44, "%s", (k ? SPECS : HATS)[i].name); snprintf(x.right, 24, acc[who][k] == i ? "ON" : ""); x.enabled = true; it.push_back(x); onList.push_back({3 + k, i}); }
     if (at < 0) { at = 0; for (size_t i = 0; i < onList.size(); i++) if (onList[i].first == 2 && onList[i].second == look[who][2]) at = (int)i; }

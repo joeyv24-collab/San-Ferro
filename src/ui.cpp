@@ -69,11 +69,23 @@ static int nearestGarageHouse(float x, float z) {
     }
     return best;
 }
-static const int SHOP_TYPES[] = {CAR_PICO, CAR_FEROCE, CAR_CABBIE, CAR_BISON, CAR_MULE, CAR_VELA};
-static const int SHOP_PRICES[] = {2500, 4000, 5000, 7000, 6000, 18000};
+static const int SHOP_TYPES[] = {CAR_PICO, CAR_FEROCE, CAR_CABBIE, CAR_MULE, CAR_BISON, CAR_VELA};
+static const int SHOP_PRICES[] = {2500, 4000, 5000, 6000, 7000, 18000};
 static const int NSHOP = 6, KIT = 5000;
 
-void update(const Input &in) {
+// Hold a direction and it keeps going: a moment, then quickly. L and R the same, a page at a time
+static void again(Input &in) {
+    static float t[6] = {0}; static const uint32_t B[6] = {B_UP, B_DOWN, B_LEFT, B_RIGHT, B_L, B_R}; const bool pages = mode == PDA, map = pages && tab == 0;
+    for (int i = 0; i < 6; i++) { const bool side = i > 3; if (!(in.held & B[i]) || (side ? !pages : map)) { t[i] = 0; continue; } if (in.pressed & B[i]) { t[i] = side ? 0.42f : 0.34f; continue; } if (t[i] > 0 && (t[i] -= FRAME) <= 0) { t[i] = side ? 0.15f : 0.085f; in.pressed |= B[i]; } }
+    static float ry = 0, rx = 0; if (!pages || tab == 3 || tab == 4 || tab == 6 || tab == STORYTAB) {   // the stick does too, on the pages that haven't got their own ideas about it
+        const bool ud = fabsf(in.ly) >= fabsf(in.lx); if (const int q = stickRep(ud ? in.ly : 0, ry)) in.pressed |= q < 0 ? B_UP : B_DOWN; if (const int q = stickRep(ud ? 0 : in.lx, rx)) in.pressed |= q < 0 ? B_LEFT : B_RIGHT; }
+}
+static float tabX[NTABS], tabW[NTABS]; static int pageDir = 0; static float pageT = 9;
+static bool touched(const Input &in) {   // or put a finger on the page you want
+    static bool was = false; const bool now = in.touches > 0, hit = now && !was && in.ty < 74; was = now; if (!hit) return false; for (int i = 0; i < NTABS; i++) if (in.tx >= tabX[i] - 3 && in.tx < tabX[i] + tabW[i] + 3) { if (AT[i] != tab) { audio::ui(3); tab = AT[i]; cur = 0; } return true; } return false;
+}
+void update(const Input &in0) {
+    Input in = in0; if (mode != NONE && mode != SAVES) again(in);
     if (noteT > 0) noteT -= FRAME;
     uint32_t p = in.pressed;
     bool up = p & B_UP, down = p & B_DOWN, left = p & B_LEFT, right = p & B_RIGHT, ok = p & B_CROSS, back = p & B_CIRCLE;
@@ -85,6 +97,7 @@ void update(const Input &in) {
     switch (mode) {
     case NONE: case SAVES: break;
     case PDA: {
+        if (touched(in)) break;
         if (tab == 6 && controls::menu(in)) break;
         controls::leave();
         if (tab == 7 && guide::menu(in)) { close(); break; }
@@ -330,8 +343,8 @@ void draw() {
     if (mode == SAVES) { saves::draw(); return; }
     begin2D();
     static Mode lastMode = NONE; static int lastTab = -1;
-    if (mode != lastMode) { openT = 0; selY = -1; lastMode = mode; }
-    if (tab != lastTab) { selY = -1; lastTab = tab; }
+    if (mode != lastMode) { openT = 0; selY = -1; lastMode = mode; pageT = 9; }
+    if (tab != lastTab) { if (lastTab >= 0 && openT > 0) { const int a = place(lastTab), b = place(tab); pageDir = (b - a + NTABS) % NTABS <= NTABS / 2 ? 1 : -1; pageT = 0; } selY = -1; lastTab = tab; } pageT += FRAME;
     frameNo++; animT += FRAME; openT += FRAME;
     if (selY >= 0) selY = lerpf(selY, selTY, 0.4f);
     char a[96], b[64];
@@ -343,6 +356,7 @@ void draw() {
         tabs();
         selBar();
         hud::drawPrompt(30, SCREEN_H - 30, tab == WEB ? "L: BACK A PAGE   R: NEXT PAGE   START: CLOSE" : "L: BACK A PAGE   R: NEXT PAGE   O: CLOSE", 1.8f, 255, 0, DIM, false); if (tab == 0) { const int mi_ = prop::minutesOut(); if (mi_ < 1) snprintf(a, sizeof a, "SAVED JUST NOW"); else snprintf(a, sizeof a, "%d MIN SINCE YOU SAVED. GET TO A SAFEHOUSE", mi_); text2D(936 - textWidth(a, 1.8f), SCREEN_H - 28, a, 1.8f, mi_ < 5 ? rgb(150, 224, 110) : mi_ < 20 ? rgb(255, 214, 110) : rgb(255, 116, 84), 255, 0, false); }
+        const float in_ = 1 - hud::easeOut(pageT / 0.18f), up_ = 1 - hud::easeOut(openT / 0.20f); const bool slide = (in_ > 0.01f || up_ > 0.01f) && tab != RIDES && tab != WEB; if (slide) { end2D(); shift2DX = pageDir * 46 * in_; shift2DY = 30 * up_; begin2D(); }   // pages come in from the side you went, and the whole thing comes up off the bottom
         if (tab == 0) drawMap();
         else if (tab == 1) {
             phone::drawTexts(cur);
@@ -353,6 +367,7 @@ void draw() {
         } else if (tab == 5) { drawStats();
         } else if (tab == WEB) web::drawPage(); else if (tab == STORYTAB) story::drawPage(); else if (tab == RIDES) rideme::drawPage(); else if (tab == 7) guide::drawPage();
         else controls::drawPage();
+        if (slide) { end2D(); shift2DX = shift2DY = 0; begin2D(); }
     } else sheets();
     if (noteT > 0) {
         float w = textWidth(note, 2.6f), k = hud::easeBack((2.5f - noteT) / 0.25f);

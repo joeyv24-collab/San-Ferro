@@ -619,7 +619,7 @@ jobs:
           SF_LOG=1 SF_SAVE=ridea.sav SF_SCRIPT=rideb.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee rideb.log
           grep "^RIDESTAT" rideb.log | grep -q "you 4.39 rides 1 "
           # RIDE ME SIDEWAYS: she comes with the police about, drives off with them behind her, and still takes you where you were going
-          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 money 4000\n4 tp 2760 1300\n8 wanted 2\n19 ridewith 8\n20 ridebook 3 3\n400 crewcar\n406 hold triangle\n408 release triangle\n600 ridestat\n900 nocops\n960 nocops\n1020 nocops\n1100 ridestat\n2600 ridestat\n2601 quit\n' > ridec.txt
+          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 money 4000\n4 tp 2760 1300\n8 wanted 2\n19 ridewith 8\n20 ridebook 3 3\n400 crewcar\n406 hold triangle\n408 release triangle\n600 ridestat\n900 nocops\n960 nocops\n1020 nocops\n1100 ridestat\n3100 ridestat\n3101 quit\n' > ridec.txt
           SF_LOG=1 SF_SAVE=ridec.sav SF_SCRIPT=ridec.txt timeout 280 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee ridec.log
           grep "^RIDESTAT" ridec.log | head -1 | grep -q "st 3 Tammy Turbo .* mode 2 " && grep -q "RIDE ME -" ridec.log && grep "^RIDESTAT" ridec.log | tail -1 | grep -q "st 4 "
           # chapter three the way anybody'd play it, everything locked: each job's there to be picked up once the last one's done
@@ -642,3 +642,7 @@ jobs:
           printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 tp 2700 1300\n10 fists  \n30 brawl 2\n40 hold r\n41 release r\n49 hold r\n50 release r\n59 hold r\n60 release r\n72 hold r\n73 release r\n82 hold r\n83 release r\n92 hold r\n93 release r\n106 hold r\n107 release r\n116 hold r\n117 release r\n126 hold r\n127 release r\n200 whamstat\n202 nocops\n204 car 1\n206 enter  \n240 runv 2\n241 runat 2700 1300\n242 aimcar 90 22\n280 whamstat\n282 quit\n' > wham.txt
           SF_LOG=1 SF_SAVE=wham.sav SF_SCRIPT=wham.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee wham.log
           grep "^WHAM hits 0 lands [1-9][0-9]* slow [1-9]" wham.log && grep "^WHAM.* crashes [1-9]" wham.log
+          # wheels on the ground: grass off the back, hubcaps that roll away and are gone by the time you've left, kerbs that count
+          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n2 nocops\n3 tp 990 2160\n30 car 13\n36 hold triangle\n40 release triangle\n60 hold r\n64 stick 0.35 0\n100 popcap\n125 stick -0.5 0\n180 release r\n181 stick 0 0\n182 treadstat\n184 runat 2960 1700\n186 thumbsto 1500 1500\n187 thumbs 1\n700 treadstat\n701 quit\n' > tread.txt
+          SF_LOG=1 SF_SAVE=tread.sav SF_SCRIPT=tread.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee tread.log
+          grep "^TREAD" tread.log | head -1 | grep -q "caps [1-9].* clods [1-9]" && grep "^TREAD" tread.log | tail -1 | grep -q "^TREAD kerbs [1-9].* rolling 0"

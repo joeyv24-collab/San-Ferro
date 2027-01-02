@@ -20,7 +20,7 @@ static const Good GOODS[NGOODS] = {
     {"BRIDGE WATER", "From under the bridge. That's the whole recipe.", 2, 8},
     {"SOURDOUGHNUT", "The starter is 170 years old. So is this one.", 5, 22},
     {"TREMOR", "Energy drink. 7.1 on the caffeine scale.", 8, 0},
-    {"WALK IT OFF", "First aid kit. Two plasters and some advice.", 40, 999},
+    {"WALK IT OFF", "First aid kit. Two bandages and some advice.", 40, 999},
     {"A MASK", "\"For dust, officer.\" Goes on from the weapons page.", 60, 0}};
 
 struct Tier { int prize, per; };   // per million cards

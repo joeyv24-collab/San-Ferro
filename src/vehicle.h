@@ -60,6 +60,7 @@ struct Car {
     uint8_t unit = 0;      // cop cars: 0 LCPD, 1 NOOSE, 2 FIB, 3 army
     int16_t rib = -1; int8_t ribDir = 1; float ribS = 0;   // driving along a city::drives road: which, which way, how far along
     float evadeT = 0;      // crew getaway driver: time until they re-pick an escape line
+    uint8_t gnd[2] = {255, 255}, caps = 0; float rough = 0, clod = 0;   // tread.cpp: what the front and back wheels are on, and which hubcaps have gone
 };
 enum { AI_NONE, AI_TRAFFIC, AI_PURSUIT, AI_IDLE, AI_FLEE, AI_CREW, AI_GANG, AI_RACE, AI_CABLE, AI_ROUTE, AI_STORY };   // AI_STORY: story2.inc has the wheel   // AI_ROUTE: heists.cpp delivery runs (drive to goX/goZ by the rules, park)
 struct CarInput { float throttle, brake, steer; bool handbrake; };
@@ -74,6 +75,7 @@ void armPose(bool aiming, float aimH, int gun, bool busy, bool fired, float dt);
 void radioPose(bool on, float dial, float dt);   // is there music on, is somebody changing it
 void setGuest(int where, RGB hair, RGB top);   // and somebody who isn't one of yours: 1 beside you, 2 asleep in the back, 3 wide awake in the back
 void setRiders(int driver, int beside);   // which sisters are in the car you're in (-1: nobody)
+void riderLook(int who, const RGB *top, const RGB *hair);   // what she looks like through a window, if she's had something dyed (0: as she came)
 void updateDoors(float dt); void drawDoors(const Car &c);
 void addDent(Car &c, float wx, float wz, float hit);   // world point of the blow, closing speed
 void fixDents(Car &c);

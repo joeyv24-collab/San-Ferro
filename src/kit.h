@@ -50,6 +50,6 @@ inline void wheelsBag(float x, float y, float s, RGB c, uint8_t a = 255) { rect2
 // a car, turning, with its numbers under it
 inline void car(int type, int color, float x, float y, float w, float h, float yaw) {
     const CarType &ct = CAR_TYPES[type]; rect2D(x - 3, y - 3, w + 6, h + 6, hud::INK, 255); end2D(); drawCarCard(type, color, x, y, w, h - 84, yaw); begin2D(); rect2D(x, y + h - 84, w, 84, rgb(43, 35, 31), 255); rect2D(x, y + h - 84, w, 3, hud::ORANGE, 255);
-    const char *N[4] = {"SPEED", "GO", "CORNERS", "BOOT"}; const float V[4] = {ct.top / 66, ct.accel / 22, (ct.grip - 6) / 5.4f, trunkCap(type) / 6.f}; const float cw = (w - 36) / 2; for (int i = 0; i < 4; i++) { const float bx = x + 12 + (i & 1) * (cw + 12), by = y + h - 70 + (i / 2) * 32; text2D(bx, by, N[i], 1.3f, rgb(214, 196, 166), 255, 0, false); rect2D(bx, by + 13, cw, 8, hud::INK, 255); rect2D(bx + 1, by + 14, (cw - 2) * clampf(V[i], 0.05f, 1), 6, hud::ORANGE, 255); }
+    const char *N[4] = {"SPEED", "GO", "CORNERS", "TRUNK"}; const float V[4] = {ct.top / 66, ct.accel / 22, (ct.grip - 6) / 5.4f, trunkCap(type) / 6.f}; const float cw = (w - 36) / 2; for (int i = 0; i < 4; i++) { const float bx = x + 12 + (i & 1) * (cw + 12), by = y + h - 70 + (i / 2) * 32; text2D(bx, by, N[i], 1.3f, rgb(214, 196, 166), 255, 0, false); rect2D(bx, by + 13, cw, 8, hud::INK, 255); rect2D(bx + 1, by + 14, (cw - 2) * clampf(V[i], 0.05f, 1), 6, hud::ORANGE, 255); }
 }
 }

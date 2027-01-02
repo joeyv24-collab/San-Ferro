@@ -291,6 +291,11 @@ static float myDoor = 9;   // how long since one shut right next to you
 void door(bool shut, float x, float z) { const float dx = x - P.x, dz = z - P.z; const bool mine = dx * dx + dz * dz < 16; if (mine && shut) myDoor = 0; if (mine) close(shut ? F_door_close : F_door_open, shut ? 0.5f : 0.42f); else at(shut ? F_door_close : F_door_open, x, z, 0.5f, 8, 48, jitter(0.06f)); }
 void broke(float x, float z, int kind) { at(kind == 1 ? F_glass_smash : kind == 2 ? F_garbage_lid : F_prop_break, x, z, 0.6f, 12, 90, jitter(0.10f)); }
 void playerInput(float t) { throttle = t; }
+static int shifted = 0; int shifts() { return shifted; } float pedal() { return throttle; }   // how many times your gearbox has gone up, and where your foot is
+void kerb(float x, float z, float k, bool mine) { static double was = 0; if (clock_ - was < (mine ? 0.05 : 0.12)) return; was = clock_; if (mine) close(F_jump_land, 0.34f * k, 0.66f * jitter(0.06f)); else at(F_jump_land, x, z, 0.30f * k, 8, 40, 0.66f * jitter(0.08f)); }
+void backing(float x, float z) { at(F_crosswalk_beep, x, z, 0.34f, 9, 50, 0.84f); }
+void overrun(float x, float z) { at(F_blowoff, x, z, 0.20f, 12, 50, 1.25f * jitter(0.08f)); }
+void coinsDown(float x, float z) { at(F_garbage_lid, x, z, 0.22f, 9, 45, 1.5f * jitter(0.06f)); }
 void hose() { hoseT = 0.12f; }
 void saw(bool biting) { sawT = 0.12f; sawBites = biting; } void flame() { flameT = 0.12f; } void spinUp() { close(F_spinup, 0.5f); } void swordOut() { close(F_swordout, 0.55f); } void pin() { close(F_pin, 0.5f); }
 void cat(int k, float x, float z) { static const int SN[5] = {F_purr, F_yowl, F_hiss, F_mrrp, F_jingle}; static const float V[5] = {0.9f, 0.45f, 0.4f, 0.5f, 0.22f}; k = std::max(0, std::min(4, k)); at(SN[k], x, z, V[k], 12, 90, 0.96f + (rand() & 63) * 0.0013f); }
@@ -340,7 +345,7 @@ static float runEngine(Box_ &b, const Car &c, float load, float dt, bool mine, f
     if (isBoat(c.type)) { b.rpm += (idle + span * clampf(0.10f + 0.75f * load * (0.45f + 0.55f * sp / top) + 0.15f * sp / top, 0, 1) - b.rpm) * std::min(1.f, 4 * dt); loadOut = load; b.fresh = false; return b.rpm; }
     const int n = set == E_SPORT || set == E_TRUCK ? 5 : 4; auto gt = [&](int g) { return top * powf((g + 1) / (float)n, 0.82f); };
     if (b.shiftT > 0) b.shiftT -= dt;
-    else { const float u = sp / gt(b.g), keen = 0.60f + 0.40f * load; if (u > 0.90f * keen && b.g < n - 1) { b.g++; b.shiftT = set == E_TRUCK ? 0.34f : 0.20f; if (mine) { close(F_gear, 0.30f, jitter(0.06f), 0); } } else if (b.g > 0 && sp < gt(b.g - 1) * 0.46f * keen) { b.g--; b.shiftT = 0.10f; } }
+    else { const float u = sp / gt(b.g), keen = 0.60f + 0.40f * load; if (u > 0.90f * keen && b.g < n - 1) { b.g++; b.shiftT = set == E_TRUCK ? 0.34f : 0.20f; if (mine) { shifted++; close(F_gear, 0.30f, jitter(0.06f), 0); } } else if (b.g > 0 && sp < gt(b.g - 1) * 0.46f * keen) { b.g--; b.shiftT = 0.10f; } }
     if (b.fresh) { while (b.g < n - 1 && sp > gt(b.g) * 0.7f) b.g++; }
     float want = idle + span * clampf(sp / gt(b.g), 0, 1); if (sp < 7) want = std::max(want, idle + span * load * 0.36f * (1 - sp / 9)); if (mine && c.skid > 0.3f && load > 0.3f) want += span * 0.16f * c.skid * load; if (c.air) want += span * 0.25f * load; if (b.fresh) b.rpm = want; b.rpm += (std::min(want, red) - b.rpm) * std::min(1.f, k); b.fresh = false;
     loadOut = b.shiftT > 0.05f ? 0 : load; if (mine && sp < 0.6f && load < 0.05f) b.rpm += span * 0.004f * sinf((float)clock_ * 5.1f); return b.rpm;

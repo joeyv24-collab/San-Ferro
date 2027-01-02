@@ -265,7 +265,7 @@ static void pitCheck(float dt) {
         pc.spin += side * 3.4f; pc.gripK = 0.2f;                    // rear kicked out: we spin away from them
         pc.vx -= rx * side * 2.f; pc.vz -= rz * side * 2.f;
         pc.bump = std::max(pc.bump, 0.6f);
-        pitCool = 7.f; showPopup("PIT MANOEUVRE!");
+        pitCool = 7.f; showPopup("PIT MANEUVER!");
         return;
     }
 }
@@ -374,7 +374,7 @@ static void updateBlocks(float dt) {
             float dx = pc.x - bk.sx, dz = pc.z - bk.sz, along = dx * sinf(bk.sh) + dz * cosf(bk.sh), across = dx * cosf(bk.sh) - dz * sinf(bk.sh);
             if (!pc.flat && !pc.air && fabsf(along) < 4.2f && fabsf(across) < 1.6f) {
                 pc.flat = true; pc.bump = std::max(pc.bump, 0.5f); pc.gripK = 0.3f;
-                showPopup("SPIKE STRIP! TYRES SHREDDED - SPRAY & PRAY FIXES THEM");
+                showPopup("SPIKE STRIP! TIRES SHREDDED - SPRAY & PRAY FIXES THEM");
             }
         }
         if (far || blocks[i].t > 90) {

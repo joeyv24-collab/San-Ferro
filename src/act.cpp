@@ -1,5 +1,6 @@
 // Phase 6 hub: the open world's activities plug in here. Shared pieces live here too:
 // the comic list menu any shop can open, sprint stamina, world markers, and the save blob.
+#include "tread.h"
 #include "wham.h"
 #include "walkin.h"
 #include "club.h"
@@ -223,7 +224,7 @@ bool debug(const char *s) {
 #ifndef __vita__
     if (wires::debug(s)) return true;
 #endif
-    return wham::debug(s) || club::debug(s) || spot::debug(s) || walkin::debug(s) || rideme::debug(s) || stage::debug(s) || beat::debug(s) || crew::debug(s) || arms::debug(s) || web::debug(s) || kirby::debug(s) || pit::debug(s) || comic::debug(s) || controls::debug(s) || flow::debug(s) || events::debug(s) || story::debug(s) || home::debug(s) || wallet::debug(s) || heists::debug(s) || gangs::debug(s) || bags::debug(s) || tattoo::debug(s) || extras::debug(s) || biz::debug(s) || farm::debug(s) || errands::debug(s) || mart::debug(s) || ledger::debug(s) || cable::debug(s) || boats::debug(s);
+    return tread::debug(s) || wham::debug(s) || club::debug(s) || spot::debug(s) || walkin::debug(s) || rideme::debug(s) || stage::debug(s) || beat::debug(s) || crew::debug(s) || arms::debug(s) || web::debug(s) || kirby::debug(s) || pit::debug(s) || comic::debug(s) || controls::debug(s) || flow::debug(s) || events::debug(s) || story::debug(s) || home::debug(s) || wallet::debug(s) || heists::debug(s) || gangs::debug(s) || bags::debug(s) || tattoo::debug(s) || extras::debug(s) || biz::debug(s) || farm::debug(s) || errands::debug(s) || mart::debug(s) || ledger::debug(s) || cable::debug(s) || boats::debug(s);
 }
 // ---------------------------------------------------------------- save blob: tagged sections, so any piece can grow later
 void save(std::vector<uint8_t> &out) {

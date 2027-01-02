@@ -11,9 +11,14 @@ static void nearRow(const Near &n, int y) {
     static const RGB K[10] = {rgb(122, 196, 226), rgb(255, 255, 255), rgb(229, 220, 205), rgb(213, 203, 188), rgb(158, 206, 134), rgb(246, 226, 168), rgb(206, 178, 142), rgb(240, 128, 116), rgb(222, 213, 199), rgb(229, 220, 205)}; static uint32_t C[10]; if (!C[0]) for (int i = 0; i < 10; i++) C[i] = dot(K[i]);
     const float wz = (n.z0 + y + 0.5f) / CELL - 0.5f; const int iz = (int)floorf(wz); const float fz = wz - iz; uint32_t *o = &nearPx[y * NM];
     auto at = [&](int cx, int cz) -> uint8_t { if (cx < 0 || cz < 0 || cx >= NC || cz >= NC) return C_WATER; const uint8_t k = cells[cz * NC + cx]; return k != C_DRIVE ? k : DISTRICTS[dists[cz * NC + cx]].style == S_FOREST ? C_PARK : C_WALK; };
-    for (int x = 0; x < NM;) {   // whichever of the four nearest cells has the most of it: straight edges stay straight and corners come out round
-        const float wx = (n.x0 + x + 0.5f) / CELL - 0.5f; const int ix = (int)floorf(wx); float fx = wx - ix; const uint8_t k[4] = {at(ix, iz), at(ix + 1, iz), at(ix, iz + 1), at(ix + 1, iz + 1)}; const bool flat = k[0] == k[1] && k[0] == k[2] && k[0] == k[3];
-        for (; x < NM && fx < 1; x++, fx += 1.f / CELL) { if (flat) { o[x] = C[k[0]]; continue; } const float w[4] = {(1 - fx) * (1 - fz), fx * (1 - fz), (1 - fx) * fz, fx * fz}; int b = 0; float bw = 0; for (int i = 0; i < 4; i++) { float s = 0; for (int j = 0; j < 4; j++) if (k[j] == k[i]) s += w[j]; if (s > bw + 1e-4f) { bw = s; b = i; } } o[x] = C[k[b]]; }
+    // whichever of the four nearest cells has the most of it: straight edges stay straight and corners come out round. Who wins only depends on which of the four
+    // are the same and how far across we are, so along a row it's worked out once for each way round that comes up
+    static uint8_t won[64][CELL]; bool got[64] = {false};
+    for (int x = 0; x < NM;) {
+        const float wx = (n.x0 + x + 0.5f) / CELL - 0.5f; const int ix = (int)floorf(wx), p0 = (int)((wx - ix) * CELL), run = std::min(CELL - p0, NM - x); const uint8_t k[4] = {at(ix, iz), at(ix + 1, iz), at(ix, iz + 1), at(ix + 1, iz + 1)}; const int e = (k[0] == k[1]) | (k[0] == k[2]) << 1 | (k[0] == k[3]) << 2 | (k[1] == k[2]) << 3 | (k[1] == k[3]) << 4 | (k[2] == k[3]) << 5;
+        if (e == 63) { const uint32_t c = C[k[0]]; for (int i = 0; i < run; i++) o[x + i] = c; x += run; continue; }
+        if (!got[e]) { got[e] = true; const float f0 = (wx - ix) - p0 * (1.f / CELL); for (int q = 0; q < CELL; q++) { const float fx = f0 + q * (1.f / CELL), w[4] = {(1 - fx) * (1 - fz), fx * (1 - fz), (1 - fx) * fz, fx * fz}; int b = 0; float bw = 0; for (int i = 0; i < 4; i++) { float s = 0; for (int j = 0; j < 4; j++) if (k[j] == k[i]) s += w[j]; if (s > bw + 1e-4f) { bw = s; b = i; } } won[e][q] = (uint8_t)b; } }
+        for (int i = 0; i < run; i++) o[x + i] = C[k[won[e][p0 + i]]]; x += run;
     }
 }
 static size_t roadAt = 0, bitAt = 0;

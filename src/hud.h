@@ -15,6 +15,14 @@
 namespace hud {
 static const RGB INK = {14, 10, 26};
 
+// dollars, with the commas in
+inline const char *dollars(char *b, int n, int v) { const unsigned u = v < 0 ? 0u - (unsigned)v : (unsigned)v; const char *m = v < 0 ? "-" : ""; if (u >= 1000000) snprintf(b, n, "%s$%u,%03u,%03u", m, u / 1000000, u / 1000 % 1000, u % 1000); else if (u >= 1000) snprintf(b, n, "%s$%u,%03u", m, u / 1000, u % 1000); else snprintf(b, n, "%s$%u", m, u); return b; }
+// and the same for money in the middle of a sentence
+inline void commas(char *o, int n, const char *s) {
+    int k = 0; while (*s && k < n - 1) { o[k++] = *s; if (*s++ != '$') continue; int d = 0; while (s[d] >= '0' && s[d] <= '9') d++; for (int i = 0; i < d && k < n - 2; i++) { if (i && (d - i) % 3 == 0) o[k++] = ','; o[k++] = *s++; } } o[k] = 0;
+}
+// how far that is: feet when it's close, miles when it isn't
+inline const char *away(char *b, int n, float m) { const float ft = m * 3.281f; if (ft < 200) snprintf(b, n, "%d FT", (int)(ft / 10 + 0.5f) * 10); else if (ft < 1000) snprintf(b, n, "%d FT", (int)(ft / 50 + 0.5f) * 50); else snprintf(b, n, "%.1f MI", m / 1609.3f); return b; }
 inline float easeOut(float t) { t = clampf(t, 0, 1); return 1 - (1 - t) * (1 - t) * (1 - t); }
 inline float easeBack(float t) { t = clampf(t, 0, 1) - 1; const float c1 = 1.9f; return 1 + (c1 + 1) * t * t * t + c1 * t * t; }
 
@@ -133,7 +141,7 @@ inline void drawMoney(float dt, int money, float rightX, float y, uint8_t al = 2
     moneyShown = fabs(diff) <= step ? money : moneyShown + (diff > 0 ? step : -step);
     bool rolling = (int)moneyShown != money;
     if (!al) { if (moneyT > 0) moneyT -= dt; return; }
-    char b[32]; snprintf(b, sizeof b, "$%d", (int)moneyShown);
+    char b[32]; dollars(b, sizeof b, (int)moneyShown);
     float size = 3.4f * (1 + 0.20f * moneyHop), w = textWidth(b, size); const float yy = y - 4 * moneyHop;
     RGB c = rgb(120, 225, 120);
     if (rolling) c = diff > 0 ? rgb(190, 255, 170) : rgb(255, 120, 110);
@@ -146,7 +154,7 @@ inline void drawMoney(float dt, int money, float rightX, float y, uint8_t al = 2
     }
     if (moneyT > 0 && moneyDelta) {
         moneyT -= dt;
-        snprintf(b, sizeof b, moneyDelta > 0 ? "+$%d" : "-$%d", abs(moneyDelta));
+        b[0] = '+'; dollars(moneyDelta > 0 ? b + 1 : b, sizeof b - 1, moneyDelta);
         float k = clampf(moneyT / 0.4f, 0, 1), rise = (1 - easeOut((2.2f - moneyT) / 0.3f)) * 10;
         text2D(rightX - w - textWidth(b, 2.2f) - 14, y + 5 + rise, b, 2.2f, moneyDelta > 0 ? rgb(120, 255, 120) : rgb(255, 90, 80), (uint8_t)(255 * k), 0.12f);
     }
@@ -340,7 +348,7 @@ inline float buttonGlyph(float x, float cy, int g, float sz, uint8_t a, bool dra
 // "TRIANGLE: STEAL A CAR   X: SPRINT" -> [glyph] STEAL A CAR   [glyph] SPRINT. align: 0 left at x, 1 centred on x, 2 right at x
 inline float drawPrompt(float x, float y, const char *s, float sz, uint8_t a = 255, int align = 1, RGB col = {255, 255, 255}, bool outline = true) {
     if (!s || !*s) return 0;
-    char buf[256]; snprintf(buf, sizeof buf, "%s", s);
+    char buf[256]; commas(buf, sizeof buf, s);
     struct Seg { int g[3]; int ng; const char *txt; bool hold; } seg[12];   // "HOLD TRIANGLE: OPEN IT" -> HOLD [glyph] OPEN IT
     const float holdW = textWidth("HOLD", sz) + 5 * sz * 0.8f; int ns = 0;
     char *p = buf;

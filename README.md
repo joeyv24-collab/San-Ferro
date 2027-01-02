@@ -3,7 +3,15 @@
 A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
 *GTA: Chinatown Wars*, set in San Ferro, a fictional San Francisco.
 
-## The big check (this version)
+## People in the cars, the road, and the menus (this version)
+
+- **Who's driving:** hair, faces and shoulders through the glass in every car, and dye jobs show. Kirby's smaller and sits low between the seats.
+- **The road:** curbs bump, dirt flies, old cars puff, fast ones pop, and hubcaps roll off in a hard hit.
+- **The phone:** pages slide, hold a direction to keep going, tap a page's name to go to it, and the money page shows everything you've got.
+- **Feet, miles and commas** everywhere.
+- **Every pass ends with a speed run and a bug search** from now on. The minimap's a fifth of the work it was.
+
+## The big check
 
 - **Bugs:** a whole day of robots and checkers. Possible crashes at four stars, in races and in Silent Retreat are fixed, menus don't run at double speed on the real thing any more, your parked car's safe from missions, and nothing covers up what people are saying. The full list's in `CHANGELOG-overnight.md`, 429 on.
 - **Loading:** about three times quicker to the title, and no freeze after WASTED or BUSTED.

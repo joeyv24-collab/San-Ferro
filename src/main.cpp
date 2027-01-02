@@ -1,6 +1,7 @@
 #include <time.h>
 extern int gpsRuns;
 // San Ferro: main loop, player, camera, HUD.
+#include "tread.h"
 #include "wham.h"
 #include "walkin.h"
 #include "club.h"
@@ -117,6 +118,7 @@ static bool rideLock = false, rideCar = false; static float rideX = 0, rideZ = 0
 static struct { bool on = false; int idx = -1; float x = 0, z = 0, idle = 0; } hard;
 // CTW hotwire: parked sports cars need the right stick spun (or the screen rubbed) to start
 static float aimX, aimY; // test harness right stick override
+V3 hudEye = {0, 60, 0};
 static int gameState = ST_PLAY; static float stateT = 0;
 static float camX, camZ, camY, camYaw = PI, camH = 26, shake;
 float cameraHeight() { return camY + camH; }
@@ -176,7 +178,7 @@ static void spawnCars() {
     }
 }
 void showPopup(const char *a) { plat_log("popup: %s", a); if (story::lesson() && (!strcmp(a, "ARRIVED") || strstr(a, "ROBBERY OPPORTUNITY") || (strstr(a, "DEALER FOUND") && strcmp(story::title(), "SPECIAL BLEND")))) return;   // not while somebody's explaining something else
-    snprintf(popup2, sizeof popup2, "%s", a); popupT = 3.f; audio::popup(); hud::pushPopup(a); if (getenv("SF_LOG")) printf("POPUP: %s (in car: %d, bags %d, value %d)\n", a, P.car >= 0, (int)econ::mine().size(), econ::valueCarried()); }
+    snprintf(popup2, sizeof popup2, "%s", a); popupT = 3.f; audio::popup(); { char c[112]; hud::commas(c, sizeof c, a); hud::pushPopup(c); } if (getenv("SF_LOG")) printf("POPUP: %s (in car: %d, bags %d, value %d)\n", a, P.car >= 0, (int)econ::mine().size(), econ::valueCarried()); }
 bool playing() { return gameState == ST_PLAY; }
 void shakeCamera(float a) { shake = std::max(shake, a); }
 static float hitStop = 0, hitStopWait = 0;   // a few frames of near-freeze when something connects
@@ -445,6 +447,7 @@ static void debugCmd(const char *s) {
     else if (sscanf(s, "wreck %f", &a) == 1) { if (P.car >= 0) damageCar(cars[P.car], a * 10); }
     else if (!strcmp(s, "smash  ")) { int k = 0; for (auto &c : cars) if (fabsf(c.x - P.x) < 14 && fabsf(c.z - P.z) < 14) { float fx = sinf(c.h), fz = cosf(c.h); int m = k++ % 4;   // test harness: a different crash for each car around
         if (m == 0) addDent(c, c.x + fz * 2, c.z - fx * 2, 14); else if (m == 1) addDent(c, c.x + fx * 4 + fz * 0.5f, c.z + fz * 4 - fx * 0.5f, 16); else if (m == 2) addDent(c, c.x - fx * 4, c.z - fz * 4, 10); else { addDent(c, c.x - fz * 2 + fx * 1.2f, c.z + fx * 2 + fz * 1.2f, 8); addDent(c, c.x + fx * 4, c.z + fz * 4, 20); } } }
+    else if (sscanf(s, "ridershow %f", &a) == 1) { void showRiders(int); showRiders((int)a); }
     else if (sscanf(s, "carpark %f", &a) == 1) {   // test harness: one of everything, side by side
         static const int T[] = {CAR_FEROCE, CAR_CABBIE, CAR_VELA, CAR_CRUISER, CAR_PICO, CAR_BISON, CAR_MULE, CAR_AMBULANCE, CAR_FEROCE, CAR_VELA, CAR_PICO, CAR_BISON}, T2[] = {CAR_THUNDER, CAR_SUAVE, CAR_CROUTON, CAR_TOASTR, CAR_DAYDREAM, CAR_RAGAZZA, CAR_THUNDER, CAR_SUAVE, CAR_CROUTON, CAR_TOASTR, CAR_DAYDREAM, CAR_RAGAZZA};
         for (int i = 0; i < 12; i++) { Car c; c.type = (a < 0 ? T2 : T)[i]; c.color = i; c.h = a; c.x = P.x - 9 + (i % 6) * 3.7f; c.z = P.z - 3 - (i / 6) * 7.5f; c.y = world::height(c.x, c.z); c.cop = c.type == CAR_CRUISER; addCar(c); }
@@ -568,6 +571,7 @@ static void explode(Car &c) {
     }
 }
 static void updateCarsFx(float dt) {
+    tread::update(dt);
     static float acc, ac2; acc += dt; ac2 += dt; bool emit = acc > 0.06f; if (emit) acc = 0; const bool puff = ac2 > 0.045f; if (puff) ac2 = 0;
     for (auto &c : cars) {
         float dx = c.x - P.x, dz = c.z - P.z; bool near = dx * dx + dz * dz < 200 * 200;
@@ -1051,7 +1055,7 @@ static void respawn(bool busted) {
     if (P.car >= 0) { cars[P.car].driven = false; P.car = -1; }
     weapons::hands(false); moves::cancel(); jobs::cancel(); rob::cancel(); wires::quit(); sneak::quit(); smashT = 0; jimId = 0; P.crouch = false; crew::onRespawn();
     police::reset(); gangs::calm();                                                  // dying or getting nicked settles it. With everybody
-    arms::reset(); wham::reset(); P = Player(); P.x = bx; P.z = bz; P.y = world::height(bx, bz); P.health = jobs::maxHealth();
+    arms::reset(); wham::reset(); tread::reset(); P = Player(); P.x = bx; P.z = bz; P.y = world::height(bx, bz); P.health = jobs::maxHealth();
     if (story::down(busted)) bustCarId = 0; else if (busted && story::favor()) { bustCarId = 0; showPopup("ORTIZ LOST THE PAPERWORK. YOU'VE STILL GOT EVERYTHING"); } else {   // in the middle of somebody's job? You go again, and it costs you nothing
     int fee, seized = 0; bool impounded = false;
     int pocket = money; money = 0;   // GTA 6: whatever cash was on you is gone - the bank's what's safe
@@ -1658,12 +1662,12 @@ static void drawRadar() {
     drawArrays(B.data(), (int)B.size()); B.clear();
     text2D(mx - 4, my - 5, "N", 1.6f, hud::INK, 255, 0, false);
     if (way.on) {   // over the map: which way at the next corner, how far off that is and what the road's called; and how far there is to go
-        auto far_ = [](float d, char *b, int n) { if (d < 100) snprintf(b, n, "%d M", (int)(d / 5 + 0.5f) * 5); else if (d < 1000) snprintf(b, n, "%d M", (int)(d / 10) * 10); else snprintf(b, n, "%.1f KM", d / 1000); };
+        auto far_ = [](float d, char *b, int n) { hud::away(b, n, d); };
         const float x = MM_X - 7, y = cy - hh - 51, w = MM_W + 14, h = 32; hud::panel2D(x, y, w, h, 6, rgb(35, 29, 25), 240); rect2D(x + 3, y + 3, 30, h - 6, hud::ORANGE);
         V2 d = {0, 1}; if (way.turning) d = way.turn; else wayAt(3, d); const float ax = d.x * rx + d.z * rz, ay = -(d.x * fx + d.z * fz), ox = x + 18, oy = y + h / 2;   // the way it'll look on the screen, not left and right
         for (int pass = 0; pass < 2; pass++) { const float e = pass ? 0 : 1.8f, t = 2.6f + e; const RGB q = pass ? rgb(255, 255, 255) : hud::INK; auto P2 = [&](float f, float r, float &X, float &Y) { X = ox + ax * f - ay * r; Y = oy + ay * f + ax * r; }; float a, b, c, d2, e2, f2, g, h2; P2(-9 - e, -t, a, b); P2(-9 - e, t, c, d2); P2(3, t, e2, f2); P2(3, -t, g, h2); hud::bQuad(B, a, b, c, d2, e2, f2, g, h2, q, 255); P2(11 + e * 1.6f, 0, a, b); P2(0 - e, 8 + e * 1.3f, c, d2); P2(0 - e, 0, e2, f2); P2(0 - e, -8 - e * 1.3f, g, h2); hud::bQuad(B, a, b, c, d2, e2, f2, g, h2, q, 255); }
         drawArrays(B.data(), (int)B.size()); B.clear(); char b[24], total[24]; far_(way.left, total, sizeof total); const float tw = textWidth(total, 1.6f); text2D(x + w - 9 - tw, y + 5, total, 1.6f, rgb(255, 214, 170), 255, 0, false);
-        if (way.turning) far_(way.turnD, b, sizeof b); else snprintf(b, sizeof b, "STRAIGHT ON"); text2D(x + 40, y + 4, b, 1.9f, rgb(255, 255, 255), 255, 0, false); const char *n = way.turning && way.road[0] ? way.road : way.turning ? "THEN THAT WAY" : "NO MORE TURNS"; text2D(x + 40, y + 20, n, std::min(1.35f, 1.35f * (w - 48) / textWidth(n, 1.35f)), rgb(222, 203, 176), 255, 0, false);
+        if (way.turning) far_(way.turnD, b, sizeof b); else snprintf(b, sizeof b, "STRAIGHT AHEAD"); text2D(x + 40, y + 4, b, 1.9f, rgb(255, 255, 255), 255, 0, false); const char *n = way.turning && way.road[0] ? way.road : way.turning ? "THEN THAT WAY" : "NO MORE TURNS"; text2D(x + 40, y + 20, n, std::min(1.35f, 1.35f * (w - 48) / textWidth(n, 1.35f)), rgb(222, 203, 176), 255, 0, false);
     }
 }
 void star2D(float cx, float cy, float r, RGB c, uint8_t a) {
@@ -1858,7 +1862,7 @@ static void drawHUD(float dt) {
             rect2D(bx + i * 34 + 3, by + 3, 22 * clampf(fill, 0.1f, 1), 12, rgb(70, 160, 90));
             rect2D(bx + i * 34 + 8, by - 4, 12, 4, rgb(40, 40, 40));
         }
-        char hb[32]; snprintf(hb, sizeof hb, "$%d", econ::valueCarried());
+        char hb[32]; hud::dollars(hb, sizeof hb, econ::valueCarried());
         text2D(SCREEN_W - textWidth(hb, 2.2f) - 22, by + 1, hb, 2.2f, rgb(255, 210, 120));
     }
     HP(1);
@@ -1880,7 +1884,7 @@ static void drawHUD(float dt) {
     if (hud::fromT <= 0 && money > hud::moneyLast) { float sx, sy; if (toScreen({P.x, P.y + 2, P.z}, sx, sy)) hud::moneyFrom(clampf(sx, 60, SCREEN_W - 60.f), clampf(sy, 80, SCREEN_H - 40.f)); }
     hud::drawMoney(dt, money, SCREEN_W - 20, 44, (uint8_t)(255 * cashF));
     if (cashF > 0.01f) {   // the bank under the cash - VENMOO's blue V (GTA 6 does a B here; safe if you go down)
-        char bb[32]; snprintf(bb, sizeof bb, "$%d", wallet::bank);
+        char bb[32]; hud::dollars(bb, sizeof bb, wallet::bank);
         uint8_t ca = (uint8_t)(255 * cashF); float bw = textWidth(bb, 2.3f), bx = SCREEN_W - 20 - bw, by = 78;
         text2D(bx, by, bb, 2.3f, rgb(170, 215, 255), ca, 0.12f);
         circle2D(bx - 16, by + 8, 11, hud::INK, ca, 16); circle2D(bx - 16, by + 8, 9, rgb(61, 149, 206), ca, 16);   // VENMOO blue
@@ -2131,7 +2135,7 @@ int main() {
         }
         wayTick(); static const bool gprof = getenv("SF_GPROF") != nullptr; static double gph[12]; static int gpn = 0; double gpt = tRender0;
         auto GP = [&](int i) { if (!gprof) return; glFinish(); double t = plat_time(); gph[i] += t - gpt; gpt = t; };
-        V3 eye; M4 view = viewMatrix(eye);
+        V3 eye; M4 view = viewMatrix(eye); hudEye = eye;
         setup3D(view);
         weather::fogBegin(eye, P.x, P.y, P.z);
         world::setView(camX, camZ, cine::on() || walkin::on() ? 190.f : camH * 1.9f + 40);
@@ -2203,7 +2207,7 @@ int main() {
         {
             V3 r = {view.m[0], view.m[4], view.m[8]}, u = {view.m[1], view.m[5], view.m[9]};
             fx::dark = clampf(night, 0, 1); fx::draw(r, u); wham::draw(r, u);
-            weapons::draw(); arms::drawWorld(); wham::drawWorld();
+            weapons::draw(); arms::drawWorld(); wham::drawWorld(); tread::drawWorld();
             fx::drawSirens(clock_);
             traffic::drawSignals(camX, camZ); town::drawNight(night, clock_);
         }

@@ -557,3 +557,17 @@ And then the speed, with the same city and the same pictures, dot for dot:
 438. **Starting up is about three times quicker** (measured here with a pretend memory card, not on a Vita yet). The files are squeezed (25 MB to read before the title is now 7), the city's layout is worked out beforehand instead of every time, and the streets go up on another core while the girls load, and behind the title screen.
 439. **No more freeze after WASTED, BUSTED or a failed mission.** The streets you're going to are built while the card's up. It used to stop dead for about a second.
 440. Switching to somebody across town starts building her streets the moment you pick her, so there's less waiting behind the wipe.
+
+## People in the cars, the road, and the menus (January 1, evening)
+
+441. **You can tell who's in the car.** Everybody's drawn again from scratch, one window at a time: Neato's bob and ears, Nyx's spikes, Val's long hair, cops in caps, and all sorts of people in traffic. Everybody has a head the same size whatever they're driving, and a dye job or a new top shows through the glass. Daydream, Toastr and the fire engine had nobody in them at all, and now they do.
+442. **Kirby's toned down.** She's smaller, tinted by the glass like everybody else, and sits low between the seats instead of filling the back window.
+443. **The road feels like a road.** Going up or down a curb bumps the front and then the back, with a thud. Grass and sand fly off the back wheels. Old cars puff, fast ones pop when you lift off, and trucks beep in reverse.
+444. **Hubcaps.** A hard hit can knock one off. It rolls away down the street, wobbles and falls over, and that wheel stays bare until the car's fixed.
+445. **The phone and menus move.** Pages slide in the way you turned, holding a direction or L/R keeps going, the stick works on more pages, and you can tap a page's name to go to it.
+446. The money page is full: what's on you, what the other two have, VENMOO, what your goods at home are worth, and your best earner.
+447. Distances are in feet and miles, money has commas ($12,500), and the spelling's American all the way through. The dealership list goes cheapest to dearest.
+
+And the speed run and bug search at the end, which every pass gets from here on:
+
+448. **The minimap costs a fifth of what it did** when it redraws the streets round you, which was the biggest single thing going on while you drove. Same map, dot for dot. Driving costs about 7% less overall.

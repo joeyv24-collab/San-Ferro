@@ -1,4 +1,5 @@
 // The moment a punch, a bat or a bumper connects. Everything here runs on the real clock, not the game's: the flash stays up while the world holds still.
+#include "tread.h"
 #include "wham.h"
 #include "vehicle.h"
 #include "world.h"
@@ -35,7 +36,7 @@ void crash(Car &c, V3 p, float nx, float nz, float v) {
     const float d2 = (p.x - P.x) * (p.x - P.x) + (p.z - P.z) * (p.z - P.z); if (d2 > 90 * 90) return; const bool yours = P.car >= 0 && &cars[P.car] == &c; if (crashCool > 0) return; crashCool = yours ? 0.16f : 0.07f;
     const V3 at = {p.x + nx * 0.2f, p.y + 1.1f, p.z + nz * 0.2f}; fx::sparks(at); if (v > 7) fx::sparks(at); nCrash++;
     if (yours) kick(-nx, -nz, std::min(1.1f, 0.10f + v * 0.045f));
-    if (v < 8) return; hit(at, nx, nz, clampf(0.55f + v * 0.040f, 0.8f, 1.6f), v > 13 ? (int)BIG : (int)METAL); const RGB paint = carColor(c); const int n = (int)clampf(v * 0.55f, 4, 13);
+    tread::cap(c, nx, nz, v); if (v < 8) return; hit(at, nx, nz, clampf(0.55f + v * 0.040f, 0.8f, 1.6f), v > 13 ? (int)BIG : (int)METAL); const RGB paint = carColor(c); const int n = (int)clampf(v * 0.55f, 4, 13);
     for (int i = 0; i < n; i++) { const float a = (rnd() - 0.5f) * 2.6f, ca = cosf(a), sa = sinf(a), sp = 3 + rnd() * v * 0.5f; fx::bit(at, {(nx * ca - nz * sa) * sp, 2.5f + rnd() * 5, (nx * sa + nz * ca) * sp}, i % 3 == 0 ? rgb(206, 232, 246) : i % 3 == 1 ? paint : rgb(64, 60, 72), 0.09f + rnd() * 0.08f, 1.3f + rnd()); }
     for (int i = 0; i < 3 + (v > 13) * 3; i++) fx::puff({p.x, p.y + 0.5f, p.z}, {nx * (1 + rnd() * 4) + (rnd() - 0.5f) * 5, 0.8f + rnd(), nz * (1 + rnd() * 4) + (rnd() - 0.5f) * 5}, 0.55f + 0.02f * v, 0.7f + rnd() * 0.4f);
 }

@@ -332,10 +332,11 @@ GLuint paintedTexture(const char *name, int sx, int sy) {
 }
 
 // ---------------- 2D ----------------
+float shift2DX = 0, shift2DY = 0;   // everything drawn flat is this far over: a page sliding in
 void begin2D() {
     sfSync();
     glMatrixMode(GL_PROJECTION);
-    M4 o = m4ortho(0, (float)SCREEN_W, (float)SCREEN_H, 0, -1, 1);
+    M4 o = m4ortho(-shift2DX, (float)SCREEN_W - shift2DX, (float)SCREEN_H - shift2DY, -shift2DY, -1, 1);
     glLoadMatrixf(o.m);
     glMatrixMode(GL_MODELVIEW); glLoadIdentity();
     glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE);

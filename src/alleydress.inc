@@ -1,6 +1,6 @@
 // What's down the alleys: tarmac that's seen things, washing overhead, back doors, bad decisions. Included by world.cpp after paint.inc.
 static const char *const ALLEYS[] = {"CLARION CALL", "BALLS ALLEY", "SHIV LANE", "REGRET ROW", "WRONG WAY OUT", "KEVIN'S WAY", "NAP LANE", "LAWSUIT LANE", "WIDE-ISH", "DAMP STREET", "STAIN PLACE", "NO REFUNDS", "WHOOPS PLACE", "ALIBI ALLEY", "SHORT-ISH CUT", "HOLD MY BEER", "EX'S PLACE", "SNITCH WAY",
-    "BIN JUICE LN", "MISTAKE MEWS", "TEETH LANE", "CASH ONLY", "MOIST PLACE", "RAT RACE", "BOTTOM ST", "SMELLS OK"};
+    "TRASH JUICE LN", "MISTAKE MEWS", "TEETH LANE", "CASH ONLY", "MOIST PLACE", "RAT RACE", "BOTTOM ST", "SMELLS OK"};
 // one little stage against the wall on side e (-1 or +1), its middle at b along the alley. Leaves the other half clear to run (or drive) through
 static void alleyScene(Gen &g, Set &S, float w, float e, float b, int kind, uint32_t h) {
     const RGB wh = rgb(250, 247, 238), wood = rgb(178, 124, 76), red = rgb(224, 66, 56), blue = rgb(62, 140, 206), yel = rgb(250, 206, 74), pink = rgb(244, 124, 176), dark = rgb(50, 46, 58), steel = rgb(170, 178, 190), org = rgb(240, 124, 50); const float a = e * (w - 1.05f), y = S.H(a, b), in = -e * PI / 2; auto &A = S.A; Rng &r = S.r; (void)g;

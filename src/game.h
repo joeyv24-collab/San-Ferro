@@ -41,6 +41,7 @@ struct TapHold { float t = -1; bool done = false;   // one button, two jobs. 1: 
 void bodyClip(Player &p, const char *clip, bool whole = false);   // play one of the clips in animator.h on her: from the waist up while she carries on, or all of her
 bool playing();            // not wasted, not busted
 float cameraHeight();      // world-space height of the camera eye
+extern V3 hudEye;          // and all of it, this frame
 float cameraYaw();
 void star2D(float cx, float cy, float r, RGB c, uint8_t a);   // HUD star shape
 void drawCrewBody(const Player &p, RGB tint, bool gun, int weapon, bool down, int who = -1);

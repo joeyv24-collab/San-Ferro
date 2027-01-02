@@ -412,7 +412,7 @@ bool update(float dt, const Input &in) {
         if (any && !h.alerted) { h.alerted = true; showPopup("THEY MADE YOU!"); }
         if (h.alerted) for (auto &p : peds::list) if (p.post == 100 + i) p.alert = true;
         // gang-on-gang noise: cops take their time, unless it drags on
-        if (h.alerted && d < 60) { h.noiseT += dt; if (h.noiseT > 45 && police::stars() == 0) { police::crime(1, 0.3f, h.L.x, h.L.z, false); showPopup("THE NEIGHBOURS CALLED IT IN"); h.noiseT = -60; } }
+        if (h.alerted && d < 60) { h.noiseT += dt; if (h.noiseT > 45 && police::stars() == 0) { police::crime(1, 0.3f, h.L.x, h.L.z, false); showPopup("THE NEIGHBORS CALLED IT IN"); h.noiseT = -60; } }
     }
     // looting: hold triangle (safe without the code: spin the right stick to drill it)
     int hi = -1, k = nearItem(hi);
