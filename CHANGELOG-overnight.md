@@ -580,3 +580,4 @@ Found by looking at pictures of robots playing, every few seconds:
 452. A Ride Me driver talking to you makes room when one of the girls is texting at the same time.
 453. Markers for the girls, races and jumps were still in meters. Commas at home, in the stash, on Val's stage and in the tattoo shop. The story page doesn't write over itself on Couch Surfing.
 454. The robots that test the game had been spending most of their day in the apartment. They get out more now.
+455. The girls' markers keep off the texts, the messages on the left and the name of the place you've just driven into. The dark bar in the menus keeps up when you hold a direction.

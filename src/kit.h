@@ -24,7 +24,7 @@ inline float sheet(float x, float y, float w, float h, const char *title, float 
     for (int i = 0; i < 5; i++) hud::quad2D(x + w - 26 - i * 16, y, x + w - 18 - i * 16, y, x + w - 28 - i * 16, y + 24, x + w - 36 - i * 16, y + 24, SHADE, a);   // speed lines, on the paper this time
     if (tw <= 0) tw = std::max(230.f, textWidth(title, 3) + 60); hud::slant2D(x - 12, y - 18, tw + 4, 50, 12, hud::INK, a); hud::slant2D(x - 8, y - 14, tw - 4, 42, 12, hud::ORANGE, a); hud::slant2D(x - 8, y + 24, tw - 4, 4, 1, GOLD, a); hud::comicText(x + 14, y - 5, title, 3, rgb(255, 255, 255), a, 0.2f, false); return dy;
 }
-struct Slide { float y = -1; int seen = -9; void step(float to, int frame) { if (y < 0 || seen < frame - 1) y = to; else y = lerpf(y, to, 0.45f); seen = frame; } };   // the dark bar that runs between rows
+struct Slide { float y = -1; int seen = -9; void step(float to, int frame) { if (y < 0 || seen < frame - 1) y = to; else y = lerpf(y, to, 0.62f); seen = frame; } };   // the dark bar that runs between rows
 inline void bar(const Slide &s, float x, float w, float h, float t) { hud::slant2D(x + 3, s.y + 4, w, h, 7, rgb(0, 0, 0), 60); hud::slant2D(x, s.y, w, h, 7, PICK, 255); hud::slant2D(x, s.y, 8, h, 7, mix(hud::ORANGE, GOLD, 0.5f + 0.5f * sinf(t * 6)), 255); }
 inline void rule(float x, float y, float w) { for (float i = 0; i < w; i += 9) rect2D(x + i, y, std::min(5.f, w - i), 1.6f, rgb(190, 176, 150), 255); }
 inline void foot(float x, float y, float w, const char *s, int align = 0) { hud::drawPrompt(align == 2 ? x + w : align == 1 ? x + w / 2 : x, y, s, 1.8f, 255, align, rgb(72, 58, 51), false); }

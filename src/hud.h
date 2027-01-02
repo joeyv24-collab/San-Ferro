@@ -103,10 +103,10 @@ inline void pushPopup(const char *s) {
     snprintf(p.text, sizeof p.text, "%s", s);
     p.type = popType(s); p.t = 0; p.life = 3.f + strlen(s) * 0.025f; p.y = -1; p.pulse = 0;
 }
-inline float cardLow_ = 0, popTop = 1e9f, popRight = 0; inline int cardAge = 9, taskAge = 9;   // taskAge: frames since there was a task2D up. The lesson's card above them, and the space they're taking up themselves
+inline float cardLow_ = 0, popTop = 1e9f, popRight = 0; inline int cardAge = 9, taskAge = 9, plateAge = 9; inline float plateX = 0, plateY = 0;   // taskAge: frames since there was a task2D up. The lesson's card above them, and the space they're taking up themselves
 inline void cardAt(float low) { cardLow_ = low; cardAge = 0; }
 inline void drawPopups(float dt, float baseY, float x0, bool left = false) {   // x0: the left edge, or the right one
-    const float top = left && ++cardAge <= 2 ? cardLow_ + 5 : 0; taskAge++; popTop = 1e9f; popRight = 0;
+    const float top = left && ++cardAge <= 2 ? cardLow_ + 5 : 0; taskAge++; plateAge++; popTop = 1e9f; popRight = 0;
     static const RGB col[3] = {{255, 255, 255}, {150, 224, 110}, {255, 116, 84}}, acc[3] = {{255, 190, 60}, {96, 176, 70}, {214, 50, 28}};
     int w = 0; for (int i = 0; i < npops; i++) { pops[i].t += dt; if (pops[i].t < pops[i].life) pops[w++] = pops[i]; } npops = w; float y = baseY;
     for (int i = npops - 1; i >= 0; i--) {   // newest at the bottom, older ones stack upward; long ones take two lines
@@ -244,7 +244,7 @@ inline void drawDistrict(const char *name, float t, float W, float H) {   // t c
     float age = 3.5f - t;
     float in = easeBack(age / 0.4f), out = easeOut(t / 0.45f);
     float size = 3.4f, tw = textWidth(name, size);
-    float x = W - tw - 44 + (1 - in) * (tw + 120) + (1 - out) * (tw + 120), y = H - 82;
+    float x = W - tw - 44 + (1 - in) * (tw + 120) + (1 - out) * (tw + 120), y = H - 82; plateAge = 0; plateX = x; plateY = y;
     unsigned hsh = 0; for (const char *c = name; *c; c++) hsh = hsh * 31 + (unsigned char)*c;
     static const RGB acc[] = {{230, 50, 70}, {255, 190, 40}, {60, 180, 255}, {120, 220, 90}, {200, 90, 230}, {255, 130, 50}};
     RGB a = acc[hsh % 6];
