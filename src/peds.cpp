@@ -1,6 +1,7 @@
 #include <initializer_list>
 // Pedestrians and cops on foot. Procedural low-poly people (CTW-scale), built
 // into one dynamic vertex batch per frame.
+#include "sideshow.h"
 #include "wham.h"
 #include "beat.h"
 #include "game.h"
@@ -95,7 +96,7 @@ static void spawnRing() {
     int want = 30 - 6 * g_quality;
     int d = world::districtAt(P.x, P.z);
     if (d == 9 || d == 10 || d == 6 || d == 12) want = 42 - 8 * g_quality; // busy: Financial, Lantern, Mission, Pier Row
-    { const float hr = minutes / 60.f; const bool night = d == 10 || d == 6 || d == 8; float k = hr < 1 ? 0.7f : hr < 5 ? 0.42f : hr < 7 ? 0.7f : hr > 22.5f ? 0.8f : 1.f; if (night && (hr > 20 || hr < 3)) k = 1.05f; k *= 1 - 0.22f * weather::rain(); want = (int)(want * k + 0.5f); }   // the small hours are quiet, except where the bars are
+    { const float hr = minutes / 60.f; const bool night = d == 10 || d == 6 || d == 8; float k = hr < 1 ? 0.7f : hr < 5 ? 0.42f : hr < 7 ? 0.7f : hr > 22.5f ? 0.8f : 1.f; if (night && (hr > 20 || hr < 3)) k = 1.05f; k *= 1 - 0.22f * weather::rain(); want = (int)(want * k + 0.5f); if (sideshow::on()) want -= 8; }   // the small hours are quiet, except where the bars are
 #ifndef __vita__
     if (jumped && getenv("SF_PEDDEMO")) {   // test harness: a chat group, a phone checker and a dog walker right by the player
         int made = 0;

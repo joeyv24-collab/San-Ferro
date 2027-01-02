@@ -13,7 +13,7 @@ static int under(float x, float z) {   // (a drive's edge wanders through its ce
     switch (world::cellAt(x, z)) { case world::C_ROAD: return ROAD; case world::C_WALK: case world::C_PLAZA: return WALK; case world::C_PARK: return GRASS; case world::C_BEACH: return SAND; case world::C_PIER: return WOOD; } return OTHER;
 }
 struct Cap { V3 p; float h, v, spin, lean, turn, t, fall; RGB c; bool down; }; static std::vector<Cap> caps; static int nKerb = 0, nCap = 0, nBang = 0, nClod = 0;
-static bool hasCaps(int t) { return t == CAR_FEROCE || t == CAR_CABBIE || t == CAR_CRUISER || t == CAR_SUAVE || t == CAR_THUNDER || t == CAR_PICO || t == CAR_DAYDREAM; }
+static bool hasCaps(int t) { return t == CAR_FEROCE || t == CAR_CABBIE || t == CAR_CRUISER || t == CAR_SUAVE || t == CAR_THUNDER || t == CAR_PICO || t == CAR_DAYDREAM || t == CAR_LANDLORD; }
 void cap(Car &c, float nx, float nz, float v) {
     if (v < 9 || !hasCaps(c.type) || c.caps == 15 || caps.size() > 11 || rnd() > clampf((v - 7) * 0.045f, 0.12f, 0.6f)) return;
     const float s = sinf(c.h), k = cosf(c.h), f = nx * s + nz * k, r = nx * k - nz * s; int w = (f > 0 ? 2 : 0) | (r > 0 ? 1 : 0); if (c.caps >> w & 1) w ^= 1; if (c.caps >> w & 1) return; c.caps |= 1 << w;   // off the corner that got hit
@@ -51,7 +51,7 @@ static V3 pipe(const Car &c, int e) { const CarType &t = CAR_TYPES[c.type]; cons
 static void bang(const Car &c, float k) { const float s = sinf(c.h), q = cosf(c.h); for (int e = 0; e < 2; e++) fx::jet(pipe(c, e), {c.vx - s * (3 + 3 * k), 0.4f, c.vz - q * (3 + 3 * k)}, 0.08f + 0.05f * k); nBang++; }
 static void engine(Car &c, float dt) {   // yours
     static uint32_t id = 0; static float gas = 0, idle = 0, rest = 0; static int shifts = 0; if (c.id != id) { id = c.id; gas = 0; rest = 1; shifts = audio::shifts(); } const CarType &t = CAR_TYPES[c.type]; const float sp = sqrtf(c.vx * c.vx + c.vz * c.vz), load = audio::pedal(); rest -= dt;
-    const bool loud = c.type == CAR_THUNDER || c.type == CAR_VELA || c.type == CAR_RAGAZZA || c.type == CAR_FEROCE, old = c.type == CAR_SUAVE || c.type == CAR_DAYDREAM || c.type == CAR_THUNDER || c.type == CAR_MULE || c.type == CAR_BISON || c.type == CAR_CABBIE, electric = c.type == CAR_TOASTR;
+    const bool loud = c.type == CAR_THUNDER || c.type == CAR_VELA || c.type == CAR_RAGAZZA || c.type == CAR_FEROCE, old = c.type == CAR_SUAVE || c.type == CAR_SOFA || c.type == CAR_LANDLORD || c.type == CAR_DAYDREAM || c.type == CAR_THUNDER || c.type == CAR_MULE || c.type == CAR_BISON || c.type == CAR_CABBIE, electric = c.type == CAR_TOASTR || c.type == CAR_WAYNO || c.type == CAR_VIRTUE;
     if (shifts != audio::shifts()) { shifts = audio::shifts(); if (!electric && load > 0.5f) { c.noseV += 0.35f; if (loud && rest <= 0) { bang(c, 0.5f); rest = 0.3f; } } }   // a nod as the next one goes in
     if (loud && gas > 0.6f && load < 0.1f && sp > t.top * 0.62f && rest <= 0) { bang(c, 1); audio::overrun(c.x, c.z); rest = 1.1f; } gas = load;
     if (old && !c.wrecked && !P.hide && (idle -= dt * (sp < 2 ? 1 : load > 0.5f && sp < 14 ? 2.6f : 0.25f)) <= 0) { idle = 0.42f; fx::gas(pipe(c, 0), c.type == CAR_DAYDREAM ? rgb(206, 196, 222) : rgb(158, 156, 164), 0.30f + 0.12f * load); }   // (the camper's is a funny colour)
@@ -60,7 +60,7 @@ void update(float dt) {
     if (dt <= 0) return; rolling(dt); static float beep = 0; beep -= dt;
     for (auto &c : cars) {
         if (isBoat(c.type) || c.type == CAR_TRAM) continue; const float dx = c.x - P.x, dz = c.z - P.z, d2 = dx * dx + dz * dz; if (d2 > 80 * 80) { c.gnd[0] = c.gnd[1] = 255; continue; } const bool mine = P.car >= 0 && &cars[P.car] == &c; wheelsOn(c, mine, d2, dt); if (mine && !c.wrecked) engine(c, dt);
-        if (beep <= 0 && !c.wrecked && (c.type == CAR_MULE || c.type == CAR_ENGINE || c.type == CAR_AMBULANCE) && d2 < 45 * 45 && (c.hasDriver || c.driven) && c.vx * sinf(c.h) + c.vz * cosf(c.h) < -0.7f) { beep = 0.95f; audio::backing(c.x, c.z); }   // everybody knows you're reversing
+        if (beep <= 0 && !c.wrecked && (c.type == CAR_MULE || c.type == CAR_SHUTTLE || c.type == CAR_ENGINE || c.type == CAR_AMBULANCE) && d2 < 45 * 45 && (c.hasDriver || c.driven) && c.vx * sinf(c.h) + c.vz * cosf(c.h) < -0.7f) { beep = 0.95f; audio::backing(c.x, c.z); }   // everybody knows you're reversing
     }
 }
 void reset() { caps.clear(); }

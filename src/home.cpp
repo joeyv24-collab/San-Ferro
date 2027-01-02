@@ -229,7 +229,7 @@ static int crewNear() {
 }
 static bool onCouch(int i) { return life[i].act <= HA_NAP && life[i].st >= L_SETTLE && life[i].st <= L_RISE; }
 static int spotNear() {
-    for (int i = 0; i < NSPOT; i++) { float dx = SPOTS[i].x - me.x, dz = SPOTS[i].z - me.z; if (dx * dx + dz * dz < 1.3f * 1.3f) return i; }
+    for (int i = 0; i < NSPOT; i++) { float dx = SPOTS[i].x - me.x, dz = SPOTS[i].z - me.z; const float r = i == S_DOOR ? 1.6f : i == S_FRIDGE ? 1.05f : 1.3f; if (dx * dx + dz * dz < r * r) return i; }   // (the door's what you meant if you're anywhere near it: the save spot's right next to it)
     return -1;
 }
 static int talkable() {   // her, unless you're closer to whatever she's stood next to. On the couch it's always her: the couch comes with her

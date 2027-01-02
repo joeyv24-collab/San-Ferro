@@ -21,7 +21,7 @@ void swordOut(); void pin(); void spinUp(); void saw(bool biting); void flame();
 void step(float speed, bool crouch);             // one of your feet just landed
 // cars
 void explosion(float x, float z);
-void carBumps(); void kerb(float x, float z, float k, bool mine); void backing(float x, float z); void overrun(float x, float z); void coinsDown(float x, float z); int shifts(); float pedal();                                 // crunches from Car::bump before it is cleared
+void carBumps(); void kerb(float x, float z, float k, bool mine); void backing(float x, float z); void overrun(float x, float z); void coinsDown(float x, float z); void pump(bool up, float x, float z); void slide(float x, float z, float k); void gathering(float x, float z, float k); int shifts(); float pedal();                                 // crunches from Car::bump before it is cleared
 void playerInput(float throttle);                // player's car pedal, for the engine note
 void rideOn(bool cold);                          // getting into a car: its engine was off
 void honk(uint32_t carId, float x, float z, float vol); void nearMiss(uint32_t carId, float x, float z);

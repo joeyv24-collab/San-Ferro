@@ -40,10 +40,16 @@ const District DISTRICTS[] = {
     {"Vista Point",     1240,   60, S_FOREST, rgb(170,170,160), rgb(170,170,160), rgb(170,170,160), 0},
 };
 const int NDIST = sizeof(DISTRICTS) / sizeof(DISTRICTS[0]);
-// what people round here drive: vans with flowers on up in Hashbury, long low things in the Mission, whatever a start-up bought itself downtown. 0: same as anybody
-int localCar(int d, float k) {
-    static const uint8_t A[19] = {CAR_CROUTON, CAR_DAYDREAM, CAR_DAYDREAM, CAR_DAYDREAM, CAR_DAYDREAM, CAR_CROUTON, CAR_SUAVE, CAR_THUNDER, CAR_TOASTR, CAR_TOASTR, CAR_CROUTON, CAR_TOASTR, CAR_CROUTON, CAR_CROUTON, CAR_RAGAZZA, CAR_THUNDER, CAR_THUNDER, CAR_SUAVE, CAR_THUNDER}, B[19] = {CAR_RAGAZZA, CAR_CROUTON, CAR_THUNDER, CAR_CROUTON, CAR_CROUTON, CAR_DAYDREAM, CAR_THUNDER, CAR_SUAVE, CAR_THUNDER, CAR_RAGAZZA, CAR_SUAVE, CAR_RAGAZZA, CAR_DAYDREAM, CAR_TOASTR, CAR_TOASTR, CAR_SUAVE, CAR_CROUTON, CAR_DAYDREAM, CAR_DAYDREAM};
-    if (d < 0 || d > 18) return k < 0.04f ? (int)CAR_CROUTON : 0; return k < (A[d] == CAR_RAGAZZA ? 0.05f : 0.20f) ? A[d] : k > (B[d] == CAR_RAGAZZA ? 0.97f : 0.92f) ? B[d] : 0;
+// what people round here drive: vans with flowers on up in Hashbury, long low things in the Mission, candy paint and big rims in the south, whatever a start-up
+// bought itself downtown, and somebody's whole flat parked by the beach. Percent of everything on the road. 0: same as anybody
+int localCar(int d, float k, bool parked) {
+    struct W { uint8_t type, pc; }; static const W T[19][5] = {
+        {{CAR_VIRTUE, 12}, {CAR_WAYNO, 9}, {CAR_TOASTR, 8}, {CAR_RAGAZZA, 4}}, {{CAR_VIRTUE, 14}, {CAR_LANDLORD, 8}, {CAR_DAYDREAM, 8}, {CAR_CROUTON, 8}}, {{CAR_DAYDREAM, 14}, {CAR_LANDLORD, 12}, {CAR_VIRTUE, 10}, {CAR_CROUTON, 6}}, {{CAR_DAYDREAM, 14}, {CAR_VIRTUE, 10}, {CAR_LANDLORD, 8}, {CAR_CROUTON, 6}},
+        {{CAR_DAYDREAM, 20}, {CAR_VIRTUE, 12}, {CAR_LANDLORD, 6}, {CAR_CROUTON, 5}}, {{CAR_VIRTUE, 16}, {CAR_CROUTON, 12}, {CAR_TOASTR, 8}, {CAR_WAYNO, 6}}, {{CAR_SUAVE, 20}, {CAR_SOFA, 10}, {CAR_VIRTUE, 8}, {CAR_SHUTTLE, 5}, {CAR_THUNDER, 4}}, {{CAR_SOFA, 26}, {CAR_THUNDER, 10}, {CAR_SUAVE, 8}, {CAR_LANDLORD, 8}},
+        {{CAR_WAYNO, 16}, {CAR_TOASTR, 10}, {CAR_VIRTUE, 8}, {CAR_SHUTTLE, 7}, {CAR_THUNDER, 3}}, {{CAR_WAYNO, 16}, {CAR_TOASTR, 10}, {CAR_SHUTTLE, 6}, {CAR_RAGAZZA, 4}}, {{CAR_CROUTON, 18}, {CAR_VIRTUE, 6}, {CAR_WAYNO, 6}, {CAR_SUAVE, 4}}, {{CAR_WAYNO, 14}, {CAR_TOASTR, 12}, {CAR_VIRTUE, 6}, {CAR_RAGAZZA, 5}},
+        {{CAR_CROUTON, 10}, {CAR_WAYNO, 10}, {CAR_DAYDREAM, 8}, {CAR_SHUTTLE, 4}}, {{CAR_CROUTON, 16}, {CAR_VIRTUE, 10}, {CAR_TOASTR, 8}, {CAR_WAYNO, 6}}, {{CAR_TOASTR, 14}, {CAR_WAYNO, 10}, {CAR_VIRTUE, 8}, {CAR_RAGAZZA, 6}}, {{CAR_SOFA, 12}, {CAR_VIRTUE, 10}, {CAR_THUNDER, 8}, {CAR_SUAVE, 5}},
+        {{CAR_SOFA, 14}, {CAR_THUNDER, 10}, {CAR_VIRTUE, 6}, {CAR_CROUTON, 4}}, {{CAR_SOFA, 20}, {CAR_SUAVE, 12}, {CAR_THUNDER, 8}, {CAR_LANDLORD, 5}}, {{CAR_LANDLORD, 12}, {CAR_THUNDER, 8}, {CAR_WAYNO, 8}, {CAR_VIRTUE, 8}, {CAR_SHUTTLE, 5}}};
+    if (d < 0 || d > 18) return k < 0.04f ? (int)CAR_CROUTON : k < 0.10f ? (int)CAR_VIRTUE : 0; float at = 0; for (const W &w : T[d]) { at += w.pc * 0.01f; if (w.pc && k < at) return parked && w.type == CAR_SHUTTLE ? 0 : w.type; } return 0;   // (they don't park. They idle)
 }
 const char *districtName(int d) { return d >= 0 && d < NDIST ? DISTRICTS[d].name : ""; }
 
@@ -2143,7 +2149,7 @@ static void genChunkPart(Gen &g, int ci, int cj, int part) {
             float heading = vert ? (far ? PI : 0.f) : (far ? PI / 2 : -PI / 2);
             if (cellAt(x, z) != C_ROAD) continue;
             static const int PT[8] = {0, 1, 2, 3, 7, 8, 0, 7};
-            int type = pr.f() < 0.45f && di >= 0 ? DISTRICTS[di].carBias : PT[pr.next() % 8]; { const uint32_t q = hash2((int)(x * 3), (int)(z * 3), 41); if (const int l = localCar(di, (q & 1023) / 1024.f)) type = l; }
+            int type = pr.f() < 0.45f && di >= 0 ? DISTRICTS[di].carBias : PT[pr.next() % 8]; { const uint32_t q = hash2((int)(x * 3), (int)(z * 3), 41); if (const int l = localCar(di, (q & 1023) / 1024.f, true)) type = l; }
             if (pr.f() < 0.05f) type = 4;
             g.spawns.push_back({x, z, heading, type, pr.next()});
         }

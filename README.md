@@ -3,7 +3,13 @@
 A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
 *GTA: Chinatown Wars*, set in San Ferro, a fictional San Francisco.
 
-## People in the cars, the road, and the menus (this version)
+## The Bay (this version)
+
+- **Cars that belong here:** scrapers in candy paint on rims that never stop turning, hybrids with a kayak and too many stickers, tech shuttles, Waynos that drive themselves, and vans people live in. Each neighborhood has its own mix. All five are on LemonLot.
+- **Hydraulics:** stop in an El Suave and tap **X**. The stick picks the front, the back or a side. Keep tapping and it goes higher.
+- **Sideshows:** after half past nine at night, the pink car on the map. Drive into the middle, stick right over, hold **R** and **X**. When they've all lost their minds somebody leaves you a gold one. Then run.
+
+## People in the cars, the road, and the menus
 
 - **Who's driving:** hair, faces and shoulders through the glass in every car, and dye jobs show. Kirby's smaller and sits low between the seats.
 - **The road:** curbs bump, dirt flies, old cars puff, fast ones pop, and hubcaps roll off in a hard hit.

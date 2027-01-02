@@ -9,10 +9,10 @@ struct CarType {
     float top, accel, grip, steer, mass;
 };
 extern const CarType CAR_TYPES[];
-enum { CAR_FEROCE, CAR_CABBIE, CAR_VELA, CAR_MULE, CAR_CRUISER, CAR_ENGINE, CAR_AMBULANCE, CAR_PICO, CAR_BISON, CAR_SPEEDER, CAR_JETSKI, CAR_TRAM, CAR_THUNDER, CAR_SUAVE, CAR_CROUTON, CAR_TOASTR, CAR_DAYDREAM, CAR_RAGAZZA, NCARTYPES };
+enum { CAR_FEROCE, CAR_CABBIE, CAR_VELA, CAR_MULE, CAR_CRUISER, CAR_ENGINE, CAR_AMBULANCE, CAR_PICO, CAR_BISON, CAR_SPEEDER, CAR_JETSKI, CAR_TRAM, CAR_THUNDER, CAR_SUAVE, CAR_CROUTON, CAR_TOASTR, CAR_DAYDREAM, CAR_RAGAZZA, CAR_SOFA, CAR_VIRTUE, CAR_SHUTTLE, CAR_WAYNO, CAR_LANDLORD, NCARTYPES };
 // People are drawn nearly twice life size so you can read them from up there. The cars are helped along a bit too, or they'd look like toys beside them.
 // CAR_TYPES is how big they really are in the street; the bodies are modelled at the size on the brochure and scaled when they're drawn
-constexpr float carScale(int type) { return type == CAR_TRAM || type == CAR_ENGINE ? 1.f : 1.18f; }
+constexpr float carScale(int type) { return type == CAR_TRAM || type == CAR_ENGINE || type == CAR_SHUTTLE ? 1.f : 1.18f; }
 bool carTall(int type);   // you get in at the front, not behind the front wheel
 inline bool isBoat(int type) { return type == CAR_SPEEDER || type == CAR_JETSKI; }
 
@@ -51,7 +51,7 @@ struct Car {
     uint32_t id = 0;
     float yawV = 0, slip = 0, slipV = 0, drift = 0, driftT = 0, eng = 0, brk = 0, stab = 9, tap = 0, gas0 = 0, donut = 0, lock = 0, tidy = 0, nose = 0, noseV = 0, lean = 0, leanV = 0; int8_t side = 0; bool sideways = false;   // yours only: see drive() in vehicle.cpp. sideways: she's had the drift setup
     float doorA[2] = {0, 0}, doorV[2] = {0, 0}, doorHold[2] = {0, 0};   // front doors, left then right: how far open, swinging how fast, held open for how long
-    float shoved = 0;      // somebody's just run into you: that's not you asking for a slide
+    float against = 0, shoved = 0;      // somebody's just run into you: that's not you asking for a slide
     float ghostT = 0;      // nobody at the wheel and still in gear
     float gripK = 1;       // tyre bite: drops in a slide or a handbrake turn, recovers over ~half a second
     bool flat = false;     // tyres shredded by a spike strip: slow and skittish until a Pay 'n' Spray
@@ -60,6 +60,7 @@ struct Car {
     uint8_t unit = 0;      // cop cars: 0 LCPD, 1 NOOSE, 2 FIB, 3 army
     int16_t rib = -1; int8_t ribDir = 1; float ribS = 0;   // driving along a city::drives road: which, which way, how far along
     float evadeT = 0;      // crew getaway driver: time until they re-pick an escape line
+    float hopY[3] = {0, 0, 0}, hopV[3] = {0, 0, 0}, hopT = 0, hopS = 1; uint8_t hopN = 0, hops = 0;   // hydraulics: how far up the front, the back and one side are, how fast they're going, which side it is, and how many in a row
     uint8_t gnd[2] = {255, 255}, caps = 0; float rough = 0, clod = 0;   // tread.cpp: what the front and back wheels are on, and which hubcaps have gone
 };
 enum { AI_NONE, AI_TRAFFIC, AI_PURSUIT, AI_IDLE, AI_FLEE, AI_CREW, AI_GANG, AI_RACE, AI_CABLE, AI_ROUTE, AI_STORY };   // AI_STORY: story2.inc has the wheel   // AI_ROUTE: heists.cpp delivery runs (drive to goX/goZ by the rules, park)
@@ -80,7 +81,7 @@ void updateDoors(float dt); void drawDoors(const Car &c);
 void addDent(Car &c, float wx, float wz, float hit);   // world point of the blow, closing speed
 void fixDents(Car &c);
 void updateWheels(float dt, float cx, float cz);   // nearby cars get wheels that roll and steer
-void drawWheels();
+void drawWheels(); void warmCar(const Car &c); void cornerTest(int type); void hop(Car &c, float front, float back, float side = 0); void hydraulics(float dt);   // 0..1 each end, -1..1 for a side
 void drawCarShadow(const Car &c);
 float carSpeed(const Car &c);       // forward speed m/s
 void carCircles(const Car &c, float out[2][2], float &r);

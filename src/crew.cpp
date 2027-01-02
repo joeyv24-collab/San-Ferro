@@ -31,8 +31,8 @@ struct Member {
     bool inCar = false; uint32_t carId = 0;
     float downT = 0, fireT = 0, stuckT = 0, waitX = 0, waitZ = 0, aimT = 0;
     int slot = 0;
-    bool driving = false; uint32_t boardId = 0; bool ordered = false;
-    bool meetUp = false;      // driving over to meet you: park, get out, tag along
+    bool driving = false; uint32_t boardId = 0; float boardT = 0; bool rooted = false; bool ordered = false;   // rooted: a job needs her to stay exactly there
+    int short_ = 0; bool meetUp = false;      // driving over to meet you: park, get out, tag along
     bool chauffeur = false;   // YOU DRIVE: they drive, you ride (to your waypoint, or home)
     float hurryT = 0, distractT = 0, meetT = 0; bool here = false; float toldT = 0;   // here: she's told you the car's outside
     float detour = 0, detourT = 0;   // walking round an obstacle: which way (+/-) and for how long
@@ -133,7 +133,7 @@ void joinFromHome(int i, float x, float z) {
 }
 void seat(int i) { if (i == me() || P.car < 0) return; Member &m = M[i]; if (!m.inWorld) joinFromHome(i, P.x, P.z); m.mode = M_FOLLOW; m.downT = 0; m.driving = false; m.inCar = true; m.carId = cars[P.car].id; }   // straight into the car you're driving
 void away(int i) { if (i == me()) return; Member &m = M[i]; if (m.driving) if (Car *c = carById(m.carId)) { c->ai = AI_NONE; c->hasDriver = false; } m.driving = m.inCar = false; m.inWorld = false; m.mode = M_FOLLOW; }   // somewhere else entirely
-void hold(bool on) { for (int i = 0; i < econ::CREW; i++) if (partner(i) && !M[i].inCar) { Member &m = M[i]; if (on) { m.mode = M_WAIT; m.waitX = m.p.x; m.waitZ = m.p.z; } else if (m.mode == M_WAIT) m.mode = M_FOLLOW; } }
+void hold(bool on) { for (int i = 0; i < econ::CREW; i++) if (partner(i) && !M[i].inCar) { Member &m = M[i]; m.rooted = on; if (on) { m.mode = M_WAIT; m.waitX = m.p.x; m.waitZ = m.p.z; } else if (m.mode == M_WAIT) m.mode = M_FOLLOW; } if (!on) for (auto &m : M) m.rooted = false; }
 void gather(float x, float z) { for (int i = 0; i < econ::CREW; i++) if (partner(i)) { Member &m = M[i]; m.inCar = m.driving = false; m.mode = M_FOLLOW; m.downT = 0; m.p.x = x + 1.3f * (i - 1); m.p.z = z + 1.2f; m.p.y = world::height(m.p.x, m.p.z); if (m.p.health < 40) m.p.health = 60; } }
 void homeSwap(int t) {
     int o = me(); if (t == o || t < 0 || t >= econ::CREW) return;
@@ -150,11 +150,17 @@ void onRespawn() {   // you went down: the others scatter and lie low at home, b
 
 // ---------------------------------------------------------------- cars
 static uint32_t together = 0;
+// With you is where they are unless there's a reason not to be: getting in a car picks up anybody who's near enough to run for it, whatever they were up to
+static bool willing(const Member &m) { return !m.inCar && m.downT <= 0 && !m.rooted && (m.mode == M_FOLLOW || m.mode == M_WAIT || m.mode == M_GUARD || m.mode == M_LOOT); }
+static int aboard(uint32_t id) { int n = P.car >= 0 && cars[P.car].id == id ? 1 : 0; for (int k = 0; k < econ::CREW; k++) if (k != me() && M[k].inWorld && M[k].inCar && M[k].carId == id) n++; return n; }
+bool stillComing(uint32_t id) { for (int k = 0; k < econ::CREW; k++) if (partner(k) && !M[k].inCar && M[k].mode == M_BOARD && M[k].boardId == id && M[k].boardT < (police::stars() > 2 ? 3.5f : 8.f)) return true; return false; }   // whoever's driving holds on for them
+static void runFor(Member &m, uint32_t id) { m.mode = M_BOARD; m.boardId = id; m.boardT = 0; m.post = false; m.stuckT = 0; }
+void pileIn(uint32_t id) { if (Car *c = carById(id)) for (int i = 0; i < econ::CREW; i++) if (partner(i) && willing(M[i]) && dist(M[i].p.x, M[i].p.z, c->x, c->z) < 45) runFor(M[i], id); }
 void boarding(uint32_t id) {   // you've got hold of the door handle: they go for theirs. 0: you changed your mind
     for (int i = 0; i < econ::CREW; i++) {
         Member &m = M[i]; if (!partner(i) || m.downT > 0) continue; Car *c = carById(id ? id : together);
         if (id && m.mode == M_FETCH) { float bx, bz; if (bags::spot(m.bag, bx, bz) && dist(bx, bz, m.p.x, m.p.z) < 3.5f && bags::take(m.bag, econ::carry[i])) audio::bag(true); m.mode = M_FOLLOW; m.bag = 0; }
-        if (id) { if (c && m.mode == M_FOLLOW && !m.inCar && dist(m.p.x, m.p.z, c->x, c->z) < 14) { m.mode = M_BOARD; m.boardId = id; } }
+        if (id) { if (c && willing(m) && dist(m.p.x, m.p.z, c->x, c->z) < 45) runFor(m, id); }
         else if (together && m.mode == M_BOARD && m.boardId == together) m.mode = M_FOLLOW; else if (together && c && P.car < 0 && m.inCar && !m.driving && m.carId == together) m.inCar = false;
     }
     together = id;
@@ -165,7 +171,8 @@ void onEnterCar(int carIdx) {
     for (int i = 0; i < econ::CREW && free > 0; i++) {
         Member &m = M[i];
         if (partner(i) && m.inCar && m.carId == c.id) { free--; continue; }   // she beat you to it
-        if (!partner(i) || m.downT > 0 || (m.mode != M_FOLLOW && !(m.mode == M_BOARD && m.boardId == c.id)) || m.inCar || dist(m.p.x, m.p.z, c.x, c.z) > 25) continue;
+        if (!partner(i) || m.inCar || m.downT > 0 || !(willing(m) || (m.mode == M_BOARD && m.boardId == c.id))) continue; const float d = dist(m.p.x, m.p.z, c.x, c.z);
+        if (d > 7) { if (d < 45 && m.mode != M_BOARD) runFor(m, c.id); continue; }   // she's on her way, you can see her coming
         m.mode = M_FOLLOW; m.inCar = true; m.carId = c.id; free--;
     }
 }
@@ -189,7 +196,7 @@ static void stopDriving(Member &m) {
 }
 static void swapTo(int t) {
     if (errands::out(t)) { errands::cancel(t); texts::say(econ::who, "NEVER MIND"); } M[t].eta = 0;
-    int o = me();
+    int o = me(); const bool with_ = M[t].inWorld && !M[t].hang;
     Member &old = M[o], &nw = M[t]; float ox, oz; const bool isOut = !nw.inWorld && outAt(t, ox, oz); hangOff(t);
     if (isOut) { nw.p = Player(); nw.p.x = ox; nw.p.z = oz; nw.p.y = world::height(ox, oz); nw.p.health = 100; nw.inWorld = true; nw.inCar = nw.driving = false; nw.mode = M_FOLLOW; }   // wherever she'd got to
     if (!nw.inWorld) {   // they're at home: switch to them there (GTA V-style), the old one carries on
@@ -226,7 +233,7 @@ static void swapTo(int t) {
             Car &c = cars[P.car]; c.driven = false;
             float W = CAR_TYPES[c.type].wid / 2 + 1.0f;
             old.p.x = c.x + cosf(c.h) * W; old.p.z = c.z - sinf(c.h) * W; old.p.y = world::height(old.p.x, old.p.z); old.p.car = -1;
-            for (int i = 0; i < econ::CREW; i++) if (partner(i) && M[i].inCar && M[i].carId == c.id && i != t) { M[i].inCar = false; M[i].p.x = old.p.x + 1.5f; M[i].p.z = old.p.z; M[i].mode = M_WAIT; M[i].waitX = M[i].p.x; M[i].waitZ = M[i].p.z; }
+            for (int i = 0; i < econ::CREW; i++) if (partner(i) && M[i].inCar && M[i].carId == c.id && i != t) { M[i].inCar = false; M[i].p.x = old.p.x + 1.5f; M[i].p.z = old.p.z; M[i].mode = M_FOLLOW; }
         }
         P = nw.p; P.car = -1; P.passenger = false;
         if (nw.inCar) {   // they were in a car: take the wheel
@@ -237,7 +244,7 @@ static void swapTo(int t) {
             }
             nw.inCar = false;
         }
-        if (!old.inCar) old.mode = dist(old.p.x, old.p.z, P.x, P.z) < 30 ? M_FOLLOW : M_WAIT;
+        if (!old.inCar) old.mode = with_ || dist(old.p.x, old.p.z, P.x, P.z) < 150 ? M_FOLLOW : M_WAIT;   // you were together, so you still are
         old.waitX = old.p.x; old.waitZ = old.p.z;
     }
     weapons::inv = nw.inv;
@@ -465,7 +472,8 @@ static void updatePartner(int i, float dt) {
             m.meetT += dt;
             float rx, rz;
             const float a = cameraYaw() + PI; if (m.meetT > 7 && dist(c->x, c->z, P.x, P.z) > 42 && world::nearestCell(P.x + sinf(a) * 34, P.z + cosf(a) * 34, world::C_ROAD, 26, rx, rz)) {   // just out of shot, behind you
-                c->x = rx; c->z = rz; c->y = world::height(rx, rz); c->vx = c->vz = 0; c->h = atan2f(P.x - rx, P.z - rz); if (!m.meetUp) c->goMode = 1; m.meetT = 2;
+                c->x = rx; c->z = rz; c->y = world::height(rx, rz); c->vx = c->vz = 0; c->h = atan2f(P.x - rx, P.z - rz); m.meetT = 2;
+                if (!m.meetUp) { if (++m.short_ > 1) c->goMode = 1; else { const float q = floorf(c->h / (PI / 2) + 0.5f) * (PI / 2), jx = floorf(rx / 96) * 96 + 8, jz = floorf(rz / 96) * 96 + 8; c->h = q; if (fabsf(sinf(q)) > 0.5f) { if (fabsf(rz - jz) < 9) c->z = jz + 4.2f * sinf(q); } else if (fabsf(rx - jx) < 9) c->x = jx - 4.2f * cosf(q); c->vx = sinf(q) * 7; c->vz = cosf(q) * 7; traffic::initLane(*c); } }   // pointing at you down the right side of the street: she does the last of it herself
             }
         }
         const float cd = dist(c->x, c->z, P.x, P.z); m.slowT = fabsf(carSpeed(*c)) < 3 && c->goMode == 0 ? m.slowT + dt : 0; if (m.meetUp) { c->goFast = cd > 40; if (!riding && cd < 48 && (m.slowT > 0.4f || cd < 24)) c->goMode = 1; }   // near enough: she'll run the rest
@@ -481,7 +489,7 @@ static void updatePartner(int i, float dt) {
         }
         if (!riding && c->goMode != 2 && c->goMode != 3) {
             float tx, tz; pickupPoint(tx, tz);
-            if (dist(tx, tz, c->goX, c->goZ) > 20 || (c->goMode == 1 && dist(c->x, c->z, tx, tz) > 25)) { c->goX = tx; c->goZ = tz; c->goMode = 0; }
+            if (dist(tx, tz, c->goX, c->goZ) > (P.speed < 1 ? 7.f : 16.f) || (c->goMode == 1 && dist(c->x, c->z, tx, tz) > (P.speed < 1 ? 14.f : 22.f))) { c->goX = tx; c->goZ = tz; c->goMode = 0; }
         }
         if (m.mode != M_DRIVER) {   // given another order: park and get out
             stopDriving(m); m.inCar = false;
@@ -516,8 +524,9 @@ static void updatePartner(int i, float dt) {
         if (!c || c->wrecked) { m.mode = M_FOLLOW; }
         else {
             const float W = CAR_TYPES[c->type].wid / 2 + 0.9f, sd = m.boardId == together ? -1.f : (p.x - c->x) * cosf(c->h) - (p.z - c->z) * sinf(c->h) > 0 ? 1.f : -1.f, gx = c->x + cosf(c->h) * W * sd, gz = c->z - sinf(c->h) * W * sd;   // her door, not the middle of the bonnet
-            moveTo(m, gx, gz, dt, 0.5f);
-            if (dist(p.x, p.z, gx, gz) < 1.7f || (sd < 0 && dist(p.x, p.z, c->x, c->z) < 3.2f && (p.x - c->x) * cosf(c->h) - (p.z - c->z) * sinf(c->h) < 0)) {
+            m.boardT += dt; const float off_ = dist(p.x, p.z, c->x, c->z); m.hurryT = std::max(m.hurryT, 0.3f); moveTo(m, gx, gz, dt, 0.5f);
+            if (m.boardT > 9 || off_ > 60 || aboard(c->id) >= seats(c->type)) { m.mode = M_FOLLOW; return; }
+            if (dist(p.x, p.z, gx, gz) < 1.7f || (m.stuckT > 0.8f && off_ < 5) || (sd < 0 && dist(p.x, p.z, c->x, c->z) < 3.2f && (p.x - c->x) * cosf(c->h) - (p.z - c->z) * sinf(c->h) < 0)) {
                 int used = (P.car >= 0 && &cars[P.car] == c) ? 1 : 0;
                 for (int k = 0; k < econ::CREW; k++) if (partner(k) && M[k].inCar && M[k].carId == c->id) used++;
                 if (used < seats(c->type)) { m.inCar = true; m.carId = c->id; }
@@ -677,6 +686,8 @@ static void updatePartner(int i, float dt) {
             m.still = p.speed < 0.2f ? m.still + dt : 0; if (m.still > 0.9f && m.calmT > 1) { const float side = m.flank == 0 ? 1.f : m.flank, w = m.mode == M_WAIT ? p.h : P.h + side * 0.75f; p.h = wrapAngle(p.h + wrapAngle(w - p.h) * clampf(2.2f * dt, 0, 1)); }   // stood with you, watching the other way
         }
         if (m.calmT > 6 && p.health < 100) p.health = std::min(100.f, p.health + 5 * dt);   // patch themselves up between fights
+        if (m.mode == M_FOLLOW && P.car >= 0 && !m.rooted) { Car &c = cars[P.car]; if (!isBoat(c.type) && c.type != CAR_TRAM && !c.wrecked && fabsf(carSpeed(c)) < 4.5f && dist(p.x, p.z, c.x, c.z) < 26 && aboard(c.id) < seats(c.type)) runFor(m, c.id); }
+        if ((m.mode == M_WAIT || m.mode == M_GUARD) && !m.rooted && dist(p.x, p.z, P.x, P.z) > 65 && P.downT <= 0) { m.mode = M_FOLLOW; m.post = false; say(m, "RIGHT BEHIND YOU"); }   // you've gone. So she has too
         // lost: catch up out of sight
         if (m.mode == M_FOLLOW && (dist(p.x, p.z, P.x, P.z) > 55 || m.stuckT > 2.2f)) {   // reappear behind you, just off screen
             if (getenv("SF_LOG")) printf("LAGGED %d d %.0f stuck %.1f at %.0f %.0f you %.0f %.0f\n", i, dist(p.x, p.z, P.x, P.z), m.stuckT, p.x, p.z, P.x, P.z);
@@ -740,9 +751,9 @@ static void doOption(int f, int op) {
     case O_MEET_UP: if (!mm.inWorld && !errands::out(f) && !groupChat) texts::say(econ::who, "HANG"); meetUp(mm, f); break;
     case O_SELL: errands::open(f); break;
     case O_YOU_DRIVE:
-        if (!mm.inWorld || dist(mm.p.x, mm.p.z, P.x, P.z) > 60) { bool gone = !mm.inWorld; if (errands::out(f)) { mm.after = true; say(mm, "BUSY"); break; } if (gone) pullUp(mm, f); else meetUp(mm, f); mm.meetUp = false; mm.chauffeur = true; mm.toldT = 0; say(mm, "COMING TO PICK YOU UP"); break; }
+        if (!mm.inWorld || dist(mm.p.x, mm.p.z, P.x, P.z) > 60) { bool gone = !mm.inWorld; if (errands::out(f)) { mm.after = true; say(mm, "BUSY"); break; } if (gone) pullUp(mm, f); else meetUp(mm, f); mm.meetUp = false; mm.chauffeur = true; mm.toldT = 0; mm.short_ = 0; say(mm, "COMING TO PICK YOU UP"); break; }
         for (int i = 0; i < econ::CREW; i++) if (partner(i) && i != f && M[i].mode == M_DRIVER) { stopDriving(M[i]); if (!(P.car >= 0 && cars[P.car].id == M[i].carId)) M[i].inCar = false; M[i].mode = M_FOLLOW; }
-        if (!mm.driving) mm.inCar = false; mm.meetUp = false; mm.mode = M_DRIVER; mm.chauffeur = true; say(mm, "I'LL DRIVE - GET IN");
+        if (!mm.driving) mm.inCar = false; mm.meetUp = false; mm.mode = M_DRIVER; mm.chauffeur = true; mm.short_ = 0; mm.meetT = 0; say(mm, "I'LL DRIVE - GET IN");
         break;
     case O_TAKE_WHEEL:   // you're driving them: they slide over and take the wheel at speed - you're free to shoot
         if (mc) {
@@ -789,7 +800,7 @@ static void doOption(int f, int op) {
     case O_HOLD_ROOM: stopDriving(mm); mm.inCar = false; mm.mode = M_FOLLOW; say(mm, "I'VE GOT THE ROOM"); break;
     case O_GETAWAY:
         for (int i = 0; i < econ::CREW; i++) if (partner(i) && i != f && M[i].mode == M_DRIVER) { stopDriving(M[i]); if (!(P.car >= 0 && cars[P.car].id == M[i].carId)) M[i].inCar = false; M[i].mode = M_FOLLOW; }
-        if (!mm.driving) mm.inCar = false; mm.meetUp = false; mm.mode = M_DRIVER; mm.chauffeur = false; say(mm, "I'LL GET THE CAR");
+        if (!mm.driving) mm.inCar = false; mm.meetUp = false; mm.mode = M_DRIVER; mm.chauffeur = false; say(mm, "I'LL GET THE CAR"); for (int i = 0; i < econ::CREW; i++) if (partner(i) && i != f && !M[i].rooted && (M[i].mode == M_WAIT || M[i].mode == M_GUARD)) M[i].mode = M_FOLLOW;   // the other one sticks with you
         break;
     case O_WAIT: stopDriving(mm); mm.inCar = false; mm.mode = M_WAIT; mm.post = false; mm.waitX = mm.p.x; mm.waitZ = mm.p.z; say(mm, "WAITING HERE"); break;
     case O_FOLLOW: mm.mode = M_FOLLOW; say(mm, "RIGHT BEHIND YOU"); break;
@@ -1000,7 +1011,7 @@ bool debug(const char *s) {
     if (sscanf(s, "crewdown %f", &a) == 1) { M[(int)a % 3].downT = 30; M[(int)a % 3].p.health = 0; return true; } if (sscanf(s, "crewhp %f %f", &a, &b) == 2) { M[(int)a % 3].p.health = b; return true; }
     { int k; if (sscanf(s, "homebody %d", &k) == 1) { allIn = k != 0; return true; } if (sscanf(s, "goto girl %d", &k) == 1) { float x, z; if (outAt(k % 3, x, z)) { debugTeleport(x - 5, z + 1); printf("GIRL %d %s\n", k, status(k % 3)); } else printf("GIRL %d HOME\n", k); fflush(stdout); return true; } if (!strcmp(s, "daily")) { for (int i = 0; i < econ::CREW; i++) { printf("DAY %s ", M[i].name); for (int h = 0; h < 48; h++) { int v = planned(i, day, h / 2.f); if (v < 0) v = planned(i, day - 1, h / 2.f + 24); printf("%c", v < 0 ? '.' : (char)('a' + v)); } printf("  now %s at %d\n", status(i), atHome(i)); } findVenues(); for (int v = 0; v < NVENUE; v++) printf("VENUE %d %s ok %d %.0f %.0f\n", v, ven[v].tag, ven[v].ok, ven[v].x, ven[v].z); fflush(stdout); return true; } }
     if (!strcmp(s, "wheelstat")) { for (int f = 0; f <= econ::CREW; f++) if (f != me()) { WheelSlot q[8]; wheelSlots(f, q); printf("WHEEL %d", f); for (auto &w : q) printf(" | %s%s", w.ok ? "" : "-", w.name); printf("\n"); } fflush(stdout); return true; }
-    if (!strcmp(s, "crewstat")) { const Smart q = smart(); printf("SMARTNOW %s %d mark %d hold %d\n", q.name, q.who, marked() ? (markOrder ? 2 : 1) : 0, holdFire); for (int i = 0; i < econ::CREW; i++) if (i != me()) { Member &m = M[i]; printf("MATE %d in %d mode %d car %d drv %d d %.1f sp %.1f down %.0f hp %.0f edge %d blade %.1f atk %.0f to %.1f off %.1f\n", i, m.inWorld, m.mode, m.inCar, m.driving, dist(m.p.x, m.p.z, P.x, P.z), m.p.speed, m.downT, m.p.health, m.edge, m.bladeT, m.atkT, m.mode == M_WAIT ? dist(m.p.x, m.p.z, m.waitX, m.waitZ) : 0.f, m.stuckT); } fflush(stdout); return true; }
+    if (!strcmp(s, "crewstat")) { const Smart q = smart(); printf("SMARTNOW %s %d mark %d hold %d\n", q.name, q.who, marked() ? (markOrder ? 2 : 1) : 0, holdFire); for (int i = 0; i < econ::CREW; i++) if (i != me()) { Member &m = M[i]; printf("MATE %d in %d mode %d car %d drv %d d %.1f sp %.1f down %.0f hp %.0f edge %d blade %.1f atk %.0f to %.1f off %.1f\n", i, m.inWorld, m.mode, m.inCar, m.driving, dist(m.p.x, m.p.z, P.x, P.z), m.p.speed, m.downT, m.p.health, m.edge, m.bladeT, m.atkT, m.mode == M_WAIT ? dist(m.p.x, m.p.z, m.waitX, m.waitZ) : 0.f, m.stuckT); if (m.inCar && m.driving) if (Car *c = carById(m.carId)) printf("HERCAR at %.0f %.0f mode %d going %.0f %.0f left %.0f v %.1f\n", c->x, c->z, c->goMode, c->goX, c->goZ, dist(c->x, c->z, c->goX, c->goZ), carSpeed(*c)); } fflush(stdout); return true; }
     return false;
 }
 bool downedNear(float x, float z) { for (int i = 0; i < econ::CREW; i++) if (partner(i) && M[i].downT > 0 && dist(M[i].p.x, M[i].p.z, x, z) < 1.8f) return true; return false; }
@@ -1126,7 +1137,7 @@ void drawHUDInner() {
         else if (!mine && m.mode != M_FOLLOW && m.downT <= 0) { const char *t = m.mode == M_WAIT ? "WAIT" : m.mode == M_GUARD ? "GUARD" : m.mode == M_DRIVER ? "DRIVE" : m.mode == M_BOARD ? "CAR" : m.mode == M_LOOT ? "LOOT" : m.mode == M_FETCH ? "BAG" : "BYE"; float room = w - 44 - textWidth(m.name, 1.7f), sz = std::min(1.4f, 1.4f * room / textWidth(t, 1.4f)); text2D(x + w - 4 - textWidth(t, sz), y + 5, t, sz, rgb(211, 194, 165)); }
         x += w + 6;
     }
-    if (holdFire && police::stars() > 0) {   // the order's on: a chip so you don't forget
+    if (holdFire && police::stars() > 0 && !texts::showing()) {   // the order's on: a chip so you don't forget
         const char *t = "CREW: HOLDING FIRE ON COPS";
         float tw = textWidth(t, 1.5f) + 16;
         rect2D(x, y + 2, tw, 22, rgb(32, 26, 23), 210); rect2D(x, y + 2, 4, 22, rgb(90, 200, 255));

@@ -32,7 +32,7 @@ static const Driver D[] = {
     {"Chip", "New phone. New name. New Chip.", CHEAP, 2.4f, 4, CAR_PICO, 6, "I can see you. Don't look up.", "You're not a cop. You'd have to say.",
         {{"Nobody followed you, right?", "There's a gray sedan. There's always a gray sedan. It might be the same one."}, {"If anybody asks, we're cousins.", "Our grandmother was Ruth. She made a soup. Don't add anything."}, {"I used to be in witness protection.", "They asked me to leave. I kept telling people."}, {"I don't do left turns.", "Three rights is a left, and nobody can follow you through it."}},
         "Good. Say nothing. That's smart.", "You never saw me. Five stars, though.", "Never met them. Great passenger.", "I know what you are."},
-    {"Tamsin", "Psychic, weekdays. Driver, when they don't come.", NORMAL, 4.6f, 2310, CAR_FEROCE, 7, "I already left.", "I knew you'd sit there.",
+    {"Tamsin", "Psychic, weekdays. Driver, when they don't come.", NORMAL, 4.6f, 2310, CAR_VIRTUE, 7, "I already left.", "I knew you'd sit there.",
         {{"I do readings. Forty dollars. Yours is free, it's very short.", "Don't get on a boat with a man called Barry."}, {"Somebody's going to rate you today.", "It's me. I've already done it."}, {"You've got a cat. She's cross with you.", "It isn't about the food. It's about what you said."}, {"I see a big round number with a minus on it.", "It could be money. It could be the weather. Wear a coat."}},
         "I knew you'd say that.", "Mind the step. Not that one. The next one.", "As foretold.", "As foretold."},
     {"Coach Dale", "State bowling semi-finals, 1994.", NORMAL, 4.4f, 5870, CAR_DAYDREAM, 5, "ON MY WAY! STAY LOOSE!", "BELT ON! Let's GO! Big day!",

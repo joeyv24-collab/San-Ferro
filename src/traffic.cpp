@@ -1,4 +1,5 @@
 #include "taxi.h"
+#include "sideshow.h"
 #include <cstdio>
 #include <cstdlib>
 // Traffic: right-hand lane driving on San Ferro's road grid, plus the grid
@@ -522,7 +523,7 @@ static bool exitDrive(Car &c, float dt, float tx, float tz, CarInput &out, bool 
 // a crew member at the wheel: drive to (goX,goZ) and wait. On a getaway they're a wheelman: they read where the
 // cops are, pick a line away from them, re-pick when it closes up, flat out, and swerve off anyone trying to PIT them
 static CarInput crewDrive(Car &c, float dt) {
-    c.hoon = false; c.nos = 0;
+    c.hoon = false; c.nos = 0; if (P.passenger && P.car >= 0 && &cars[P.car] == &c && crew::stillComing(c.id)) return {0, 1, 0, true};   // not without her
     float dx = c.goX - c.x, dz = c.goZ - c.z, d = sqrtf(dx * dx + dz * dz);
     if (d > 1 && !world::drivable(world::cellAt(c.goX, c.goZ))) {   // told to go somewhere off the street: aim for the kerb nearest it
         float rx, rz; bool got = world::nearestCell(c.goX, c.goZ, world::C_ROAD, 90, rx, rz); { float qx, qz; if (world::nearestCell(c.goX, c.goZ, world::C_DRIVE, 60, qx, qz) && (!got || (qx - c.goX) * (qx - c.goX) + (qz - c.goZ) * (qz - c.goZ) < (rx - c.goX) * (rx - c.goX) + (rz - c.goZ) * (rz - c.goZ))) { rx = qx; rz = qz; got = true; } }   // a park road will do
@@ -669,6 +670,8 @@ bool laneSpawn(float minR, float maxR, Car &out, bool drives) {
     return false;
 }
 static float spawnT;
+// a WAYNO now and then stops dead with its hazards on to have a think. Nobody has ever found out what about
+static bool thinking(const Car &c) { if (c.type != CAR_WAYNO || c.ai != AI_TRAFFIC || c.rib >= 0 || fmodf(tclock + c.id % 97 * 7.3f, 27.f) > 4.5f) return false; const float mx = c.x - floorf(c.x / 96) * 96, mz = c.z - floorf(c.z / 96) * 96; return !((mx < 34 || mx > 78) && (mz < 34 || mz > 78)); }
 void drawSignals(float cx, float cz) {
     static VtxVec v; v.clear();
     int i0 = (int)floorf((cx - 130) / 96.f), i1 = (int)floorf((cx + 130) / 96.f), j0 = (int)floorf((cz - 130) / 96.f), j1 = (int)floorf((cz + 130) / 96.f);
@@ -731,7 +734,7 @@ void update(float dt) {
     }
     for (auto &c : cars) {   // indicators: on before the junction, off once she's round; hazards while a lift waits at the kerb
         if ((P.car >= 0 && &c == &cars[P.car] && !P.passenger) || !c.hasDriver || c.wrecked) continue; int8_t b = 0; c.blinkT += dt; if (c.hoon) { c.blink = 0; continue; }   // she's not telling anybody where she's going
-        if (c.ai == AI_CREW && c.goMode == 1) b = 2; else if ((c.ai == AI_TRAFFIC || c.ai == AI_CREW || c.ai == AI_ROUTE) && police::stars() * (c.ai == AI_CREW) == 0) {
+        if ((c.ai == AI_CREW && c.goMode == 1) || thinking(c)) b = 2; else if ((c.ai == AI_TRAFFIC || c.ai == AI_CREW || c.ai == AI_ROUTE) && police::stars() * (c.ai == AI_CREW) == 0) {
             if (c.nextDir >= 0 && c.nextDir != c.dir) { float q = DX[c.nextDir] * cosf(c.h) - DZ[c.nextDir] * sinf(c.h); b = q < -0.35f ? -1 : 1; } else if (c.lockT > 0.35f && fabsf(wrapAngle(dirHeading(c.dir) - c.h)) > 0.2f) b = c.blink; else if (c.passT > 0.8f) b = 1; }
         if (b != c.blink) { if (!c.blink) c.blinkT = 0; c.blink = b; }
     }
@@ -744,7 +747,7 @@ void update(float dt) {
         CarInput in = {0, 0, 0, true}; if (c.ghostT > 0 && !c.hasDriver) { c.ghostT -= dt; in = {0.35f, 0, 0.05f * sinf(c.ghostT * 3), false}; }
         bool moving = c.vx * c.vx + c.vz * c.vz > 0.01f || c.air;
         if (!c.wrecked && c.health > 0 && c.hasDriver) {
-            if (c.ai == AI_TRAFFIC) in = laneDrive(c, dt, false, 0, 0, c.cop ? 13.f : 11.5f);
+            if (c.ai == AI_TRAFFIC) { float v = c.cop ? 13.f : c.type == CAR_WAYNO ? thinking(c) ? 0.f : 8.5f : c.type == CAR_LANDLORD || c.type == CAR_SHUTTLE ? 9.5f : 11.5f; if (sideshow::on()) v = std::min(v, sideshow::hold(c)); in = laneDrive(c, dt, false, 0, 0, v); }
             else if (c.ai == AI_PURSUIT) { in = pursuit(c, dt); static const bool lg = getenv("SF_LANELOG") != 0; if (lg) printf("CHASE %u %.2f pos %.1f %.1f h %.2f v %.1f why %d dir %d next %d thr %.1f br %.1f st %.2f rev %.1f you %.1f %.1f\n", c.id, tclock, c.x, c.z, c.h, carSpeed(c), c.why, c.dir, c.nextDir, in.throttle, in.brake, in.steer, c.reverseT, P.x, P.z); }
             else if (c.ai == AI_FLEE) {
                 in = flee(c, dt);

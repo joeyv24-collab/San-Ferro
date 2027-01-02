@@ -8,6 +8,7 @@
 #include "game.h"
 #include <map>
 #include <algorithm>
+#include <string.h>
 
 static constexpr CarType BASE[NCARTYPES] = {
     {"Feroce",  4.6f, 1.9f, 1.45f, 38, 11, 9.0f, 2.2f, 1.0f},
@@ -28,10 +29,15 @@ static constexpr CarType BASE[NCARTYPES] = {
     {"Toastr", 4.4f, 1.95f, 1.69f, 46, 19, 9.0f, 2.1f, 1.6f},
     {"Daydream", 4.7f, 1.9f, 2.12f, 28, 7,  7.6f, 2.0f, 1.3f},
     {"Ragazza", 4.5f, 2.05f, 1.06f, 64, 21, 11.f, 2.6f, 0.9f},
+    {"LeSofa", 5.5f, 2.0f, 1.74f, 43, 12, 8.2f, 2.0f, 1.3f},
+    {"Virtue", 4.3f, 1.78f, 1.50f, 33, 8.5f, 9.0f, 2.2f, 0.95f},
+    {"Shuttle", 9.4f, 2.5f, 3.2f, 27, 5, 6.0f, 1.4f, 3.0f},
+    {"Wayno", 4.5f, 1.92f, 1.62f, 36, 14, 9.6f, 2.3f, 1.1f},
+    {"Landlord", 6.4f, 2.2f, 2.85f, 26, 5.5f, 6.6f, 1.6f, 1.9f},
 };
 static constexpr CarType grown(int t) { return {BASE[t].name, BASE[t].len * carScale(t), BASE[t].wid * carScale(t), BASE[t].hgt * carScale(t), BASE[t].top, BASE[t].accel, BASE[t].grip, BASE[t].steer, BASE[t].mass}; }
-const CarType CAR_TYPES[NCARTYPES] = {grown(0), grown(1), grown(2), grown(3), grown(4), grown(5), grown(6), grown(7), grown(8), grown(9), grown(10), grown(11), grown(12), grown(13), grown(14), grown(15), grown(16), grown(17)};
-bool carTall(int t) { return BASE[t].hgt > 1.7f && t != CAR_BISON; }
+const CarType CAR_TYPES[NCARTYPES] = {grown(0), grown(1), grown(2), grown(3), grown(4), grown(5), grown(6), grown(7), grown(8), grown(9), grown(10), grown(11), grown(12), grown(13), grown(14), grown(15), grown(16), grown(17), grown(18), grown(19), grown(20), grown(21), grown(22)};
+bool carTall(int t) { return BASE[t].hgt > 1.7f && t != CAR_BISON && t != CAR_SOFA; }
 static const RGB PALETTE[] = {rgb(214,46,44), rgb(32,92,200), rgb(240,240,236), rgb(44,44,56), rgb(34,150,92),
                               rgb(242,138,32), rgb(104,114,136), rgb(170,52,164), rgb(38,180,198), rgb(246,208,122)};
 
@@ -42,7 +48,11 @@ RGB carColor(const Car &c) {
     if (c.cop && c.type == CAR_MULE) return c.unit == 3 ? rgb(84, 96, 58) : rgb(28, 30, 36);   // army olive / NOOSE black
     if (c.type == CAR_ENGINE) return c.color == 11 ? rgb(146, 110, 62) : rgb(205, 35, 30);   // 11: the other kind of tanker
     if (c.type == CAR_AMBULANCE) return rgb(240, 240, 236);
+    if (c.type == CAR_SOFA && c.color != 10) { static const RGB CANDY[10] = {rgb(214, 24, 44), rgb(28, 74, 214), rgb(122, 40, 196), rgb(20, 146, 84), rgb(244, 112, 20), rgb(226, 166, 30), rgb(232, 52, 138), rgb(16, 158, 176), rgb(128, 190, 32), rgb(112, 50, 28)}; return CANDY[c.color % 10]; }
     if (c.color == 10) return rgb(255, 198, 40);   // four gallons of the real thing
+    if (c.type == CAR_VIRTUE) { static const RGB MILD[5] = {rgb(176, 196, 206), rgb(150, 176, 150), rgb(214, 210, 198), rgb(120, 150, 178), rgb(168, 84, 78)}; return MILD[c.color % 5]; }
+    if (c.type == CAR_WAYNO) return rgb(246, 248, 250); if (c.type == CAR_LANDLORD) { static const RGB OLD[4] = {rgb(206, 176, 128), rgb(120, 146, 132), rgb(190, 112, 82), rgb(150, 150, 158)}; return OLD[c.color % 4]; }
+    if (c.type == CAR_SHUTTLE) { static const RGB CO[5] = {rgb(40, 130, 230), rgb(230, 60, 90), rgb(120, 70, 220), rgb(30, 170, 120), rgb(244, 140, 30)}; return CO[c.color % 5]; }
     return PALETTE[c.color % 10];
 }
 // ---------------------------------------------------------------- shaped bodies
@@ -259,8 +269,9 @@ static void buildTruck(MeshBuilder &m, int type, RGB body) {
         m.box(-0.42f, H, -L * 0.35f, 0.42f, H + 0.10f, -L * 0.35f + 0.6f, shade(body, 0.8f)); m.box(-0.34f, H + 0.10f, -L * 0.35f + 0.08f, 0.34f, H + 0.11f, -L * 0.35f + 0.52f, ink); }   // roof vent
 }
 #include "cars2.inc"
+#include "cars3.inc"
 static int s_nWheel = 0;   // build() emits the wheels first; this is how many vertices they took
-static float wheelR(int type) { return type == CAR_CROUTON ? 0.29f : type == CAR_TOASTR ? 0.36f : type == CAR_THUNDER ? 0.40f : type == CAR_SUAVE ? 0.33f : type == CAR_DAYDREAM ? 0.35f : type == CAR_ENGINE ? 0.55f : type == CAR_BISON ? 0.45f : type == CAR_PICO ? 0.33f : 0.38f; }
+static float wheelR(int type) { return type == CAR_SOFA ? 0.52f : type == CAR_VIRTUE ? 0.32f : type == CAR_SHUTTLE ? 0.50f : type == CAR_LANDLORD ? 0.37f : type == CAR_CROUTON ? 0.29f : type == CAR_TOASTR ? 0.36f : type == CAR_THUNDER ? 0.40f : type == CAR_SUAVE ? 0.33f : type == CAR_DAYDREAM ? 0.35f : type == CAR_ENGINE ? 0.55f : type == CAR_BISON ? 0.45f : type == CAR_PICO ? 0.33f : 0.38f; }
 static void build_(MeshBuilder &m, int type, RGB body);
 static void build(MeshBuilder &m, int type, RGB body) { s_cab = Cab(); s_pane = Panes(); build_(m, type, body); if (s_cab.wb > 0) CAB[type] = s_cab; if (s_pane.fr.wb > 0) PANES[type] = s_pane; }
 static void build_(MeshBuilder &m, int type, RGB body) {
@@ -275,6 +286,10 @@ static void build_(MeshBuilder &m, int type, RGB body) {
         float cx = sx * W * 0.87f, cz = sz * wz;
         m.box(cx - 0.18f, 0, cz - wr, cx + 0.18f, wr * 2, cz + wr, tyre);
         float hx = cx + sx * 0.18f;
+        if (type == CAR_SOFA) {   // all rim
+            auto R = [&](float q, float k, float o) { return V3{hx + sx * o, wr + sinf(q) * wr * k, cz + cosf(q) * wr * k}; }; auto fan = [&](V3 a, V3 b, V3 c, RGB k) { if (sx > 0) m.quad(a, b, c, c, k); else m.quad(a, c, b, b, k); };
+            for (int i = 0; i < 8; i++) fan(R(0, 0, 0.02f), R((i + 1) * PI / 4, 0.90f, 0.02f), R(i * PI / 4, 0.90f, 0.02f), rgb(236, 226, 190)); for (int i = 0; i < 5; i++) { const float q = i * 2 * PI / 5 + 0.3f; fan(R(q, 0.10f, 0.035f), R(q + 0.34f, 0.76f, 0.035f), R(q - 0.34f, 0.76f, 0.035f), mix(body, rgb(20, 16, 26), 0.35f)); } continue;
+        }
         m.box(std::min(hx, hx + sx * 0.02f), wr * 0.55f, cz - wr * 0.45f, std::max(hx, hx + sx * 0.02f), wr * 1.45f, cz + wr * 0.45f, hub);
     }
     s_nWheel = (int)m.v.size();
@@ -347,12 +362,12 @@ static void build_(MeshBuilder &m, int type, RGB body) {
         m.cylinder({0, 2.4f, L - 2.9f}, 0.35f, 0.3f, 0.5f, 6, rgb(200, 200, 205));          // the water cannon turret
         m.box(-W + 0.3f, H, L - 1.6f, W - 0.3f, H + 0.25f, L - 1.2f, rgb(240, 30, 30));
         bumpers(0.45f, 0.85f); mirrors(2.6f, L - 0.6f); lights(1.0f, 0.15f, 0.45f);
-    } else if (type == CAR_THUNDER) buildThunder(m, body); else if (type == CAR_SUAVE) buildSuave(m, body); else if (type == CAR_CROUTON) buildCrouton(m, body); else if (type == CAR_TOASTR) buildToastr(m, body); else if (type == CAR_DAYDREAM) buildDaydream(m, body); else if (type == CAR_RAGAZZA) buildRagazza(m, body);
+    } else if (type == CAR_THUNDER) buildThunder(m, body); else if (type == CAR_SUAVE) buildSuave(m, body); else if (type == CAR_CROUTON) buildCrouton(m, body); else if (type == CAR_TOASTR) buildToastr(m, body); else if (type == CAR_DAYDREAM) buildDaydream(m, body); else if (type == CAR_RAGAZZA) buildRagazza(m, body); else if (type == CAR_SOFA) buildSofa(m, body); else if (type == CAR_VIRTUE) buildVirtue(m, body); else if (type == CAR_SHUTTLE) buildShuttle(m, body); else if (type == CAR_WAYNO) buildWayno(m, body); else if (type == CAR_LANDLORD) buildLandlord(m, body);
     else if (type == CAR_AMBULANCE || type == CAR_MULE || type == CAR_BISON) buildTruck(m, type, body);
     else buildCar(m, type, body);
 }
 void initCars() {}
-int trunkCap(int t) { static const int c[] = {2, 2, 1, 6, 2, 0, 3, 1, 4, 2, 0, 0, 2, 3, 1, 5, 5, 1}; return c[t]; }
+int trunkCap(int t) { static const int c[] = {2, 2, 1, 6, 2, 0, 3, 1, 4, 2, 0, 0, 2, 3, 1, 5, 5, 1, 4, 2, 6, 1, 6}; return c[t]; }
 float carSpeed(const Car &c) { return c.vx * sinf(c.h) + c.vz * cosf(c.h); }
 void carCircles(const Car &c, float o[2][2], float &r) {
     const CarType &t = CAR_TYPES[c.type];
@@ -411,7 +426,7 @@ static void updateBoat(Car &c, const CarInput &in0, float dt) {
 // pointing into the corner with the wheels spinning it goes ROUND the corner, tighter than it could with all four gripping.
 // It takes speed to get there: below about 45 km/h the handbrake just locks the back wheels and stops you, and a slide that runs out of speed
 // straightens itself. How far it goes depends on what you're driving: a low quick one hangs right out, a van steps out a bit and leans, a fire engine won't
-static const float SLIDE[] = {0.92f, 0.62f, 1.00f, 0.34f, 0.86f, 0.14f, 0.32f, 0.70f, 0.46f, 0, 0, 0, 1.00f, 0.66f, 0.55f, 0.44f, 0.36f, 0.96f};
+static const float SLIDE[] = {0.92f, 0.62f, 1.00f, 0.34f, 0.86f, 0.14f, 0.32f, 0.70f, 0.46f, 0, 0, 0, 1.00f, 0.66f, 0.55f, 0.44f, 0.36f, 0.96f, 0.98f, 0.42f, 0.12f, 0.50f, 0.24f};
 bool canSideways(int t) { return t >= 0 && t < (int)(sizeof SLIDE / sizeof SLIDE[0]) && SLIDE[t] > 0.2f; }   // there's no kit for a fire engine
 static bool noWalls = false;
 // The faster she's going the less she'll hang out: all the way round at 60 km/h, a long shallow slide at 160 that opens up as the speed comes off
@@ -423,24 +438,25 @@ static void drive(Car &c, const CarInput &in, const CarType &t, float slope, flo
     const float vf0 = vf, sp = sqrtf(vf * vf + vr * vr), nitro = flow::boost(c), gas = nitro > 0 ? 1.f : in.throttle, topN = top * (nitro > 0 ? 1.34f : 1.f);
     c.eng = approach(c.eng, gas, (gas > c.eng ? 4.6f / (0.55f + 0.45f * m) : 9.f) * dt); c.brk = approach(c.brk, in.brake, (in.brake > c.brk ? 7.f : 14.f) * dt);
     // ---- into a slide: a tug on the handbrake with the wheel turned, or too much of everything at once
-    const bool kit = c.sideways; const float loose_ = kit ? lerpf(SLIDE[c.type], 1.10f, 0.55f) : SLIDE[c.type], need = (12.5f + 4.f * (1 - loose_)) * (kit ? 0.60f : 1.f), ang = sp > 3 ? atan2f(-vr, vf) : 0;   // nose minus travel; steering right swings it negative
+    const bool kit = c.sideways; const float loose_ = kit ? lerpf(SLIDE[c.type], 1.10f, 0.55f) : SLIDE[c.type], need = (9.6f + 3.6f * (1 - loose_)) * (kit ? 0.72f : 1.f), ang = sp > 3 ? atan2f(-vr, vf) : 0;   // nose minus travel; steering right swings it negative
     c.stab = in.brake > 0.5f ? (c.stab > 1 ? 0 : c.stab + dt) : c.stab <= 1 && c.stab >= 0 ? -c.stab - 0.01f : c.stab < 0 ? 9 : c.stab;   // a dab of the brake: down, and up again. Negative for the one frame it comes off
-    c.tap = std::max(0.f, c.tap - dt); if (gas > 0.5f && c.gas0 <= 0.5f) c.tap = std::max(c.tap, 0.55f); c.gas0 = gas;   // the gas has just gone on: the back wheels are spinning again
+    c.tap = std::max(0.f, c.tap - dt); if (gas > 0.5f && c.gas0 <= 0.5f && c.drift > 0) c.tap = std::max(c.tap, 0.55f); c.gas0 = gas;   // the gas has gone off and on again in a slide: that's somebody who means to stay in it
     if (c.drift <= 0 && vf > need && (!c.hoon || in.handbrake)) {
-        const bool dab = c.stab < 0 && c.stab > -0.24f && gas > 0.5f && fabsf(in.steer) > 0.55f && vf > need + 1.5f && loose_ > 0.4f, pull = (in.handbrake && fabsf(in.steer) > 0.22f) || dab, loose = fabsf(ang) > 0.30f && gas > 0.5f && c.shoved <= 0;
+        const bool dab = c.stab < 0 && c.stab > -0.24f && gas > 0.5f && fabsf(in.steer) > 0.55f && vf > need + 1.5f && loose_ > 0.4f, pull = (in.handbrake && fabsf(in.steer) > 0.22f) || dab, loose = fabsf(ang) > 0.36f && gas > 0.5f && c.shoved <= 0 && in.steer * (ang < 0 ? 1.f : -1.f) > 0.45f;   // and never because something hit her
         if (pull || loose) { c.side = loose && !pull ? (ang < 0 ? 1 : -1) : in.steer > 0 ? 1 : -1; c.drift = 1; c.driftT = 0; c.slip = -ang * c.side; c.slipV = pull ? (dab ? 2.5f : 3.4f) * (0.35f + 0.65f * loose_) / sqrtf(m) * calm(sp) : 0.4f; }
     }
     c.lock = c.drift > 0 && !in.handbrake && in.steer * c.side > 0 ? 0.f : in.steer; c.tidy = std::max(0.f, c.tidy - dt);
     if (c.drift > 0) {
         c.driftT += dt; const float fast = kit ? lerpf(calm(sp), 1.f, 0.30f) : calm(sp); float s = in.steer * c.side, v = sp, want;   // s: 1 into the corner, -1 opposite lock
         if (in.handbrake && s < -0.35f && c.slip < 0.34f && c.driftT > 0.12f) { c.side = -c.side; c.slip = -c.slip; c.slipV = 2.6f * (0.35f + 0.65f * loose_) / sqrtf(m) * calm(sp); c.driftT = 0; s = -s; }   // still on the handbrake and the stick's gone over: she comes round the other way
-        if (in.handbrake) c.tap = std::max(c.tap, 0.38f);   // long enough to swap the stick over and find the gas
+        if (in.handbrake) c.tap = std::max(c.tap, gas > 0.5f ? 0.10f : 0.38f);   // foot already off it: somebody who's done this before. Long enough to swap the stick over and find the gas
         const bool straight = !in.handbrake && gas > 0.5f && fabsf(in.steer) < 0.2f && c.driftT > 0.2f;   // stick back to the middle and your foot down: she snaps into line
         const float feather = in.handbrake || nitro > 0 ? 0.f : clampf(c.tap / 0.12f, 0, 1) * clampf((-s - 0.15f) / 0.35f, 0, 1);   // opposite lock and short presses: she stays out there as long as you keep feeding her
+        c.against = !in.handbrake && s < -0.45f && feather < 0.2f ? c.against + dt : 0;   // the stick's gone the other way and nobody's feathering anything: that means turn round, now
         if (in.handbrake) want = s > 0 ? lerpf(0.48f, 1.02f, s) : lerpf(0.48f, 0.05f, -s); else if (feather > 0) want = lerpf(gas > 0.3f ? lerpf(0.05f, -0.16f, -s) : -0.10f, 0.76f, feather); else if (straight) want = -0.02f; else if (gas > 0.3f) want = s > 0 ? lerpf(0.05f, 0.92f, sqrtf(s)) : lerpf(0.05f, -0.16f, -s); else { const float hang = clampf(c.tap / 0.12f, 0, 1); want = lerpf(s > 0 ? 0.24f * s : -0.10f, 0.70f, hang); }   // while the stick's on its way across she hangs there
         want *= (want > 0 ? fast : 1.f) * (0.18f + 0.82f * loose_) * (kit ? 1.10f * clampf((v - 2.5f) / 5.f, 0, 1) : clampf((v - 5.f) / 9.f, 0, 1)); const float slip0 = c.slip;
         const float k = (in.handbrake ? 42.f : straight ? 50.f : 26.f) * (0.42f + 0.58f * fast) * (want < c.slip ? 0.72f : 1.f) / (0.45f + 0.55f * m), d = 2 * (straight ? 0.52f : 0.74f + 0.16f * (1 - fast)) * sqrtf(k); c.slipV += ((want - c.slip) * k - c.slipV * d) * dt; c.slip += (c.slipV + -c.spin * c.side) * dt;
-        const float hold = (in.handbrake ? 24.f : 27.f) * (t.grip / 9.f) * tyre, turn = std::min((0.30f + 1.75f * clampf(c.slip, 0, 0.95f) + (s < 0 ? lerpf(0.50f, 0.95f, feather) : 0.50f) * s) * (0.55f + 0.2f * t.steer), hold / std::max(v, 4.f)),   // a fast one runs wide
+        const float hold = (in.handbrake ? 33.f : 36.f) * (t.grip / 9.f) * tyre, turn = std::min((0.30f + 1.75f * clampf(c.slip, 0, 0.95f) + (s < 0 ? lerpf(0.50f, 0.95f, feather) : 0.50f) * s) * (0.55f + 0.2f * t.steer), hold / std::max(v, 4.f)),   // a fast one runs wide
             bite_ = in.handbrake || c.slipV >= 0 ? 0.f : std::min(-c.slipV * 0.62f, std::max(0.f, hold * 1.15f / std::max(v, 4.f) - std::max(0.f, turn)));   // the tail coming back in: the tyres bite, and she goes off where she's pointing instead of swinging back out
         float bend = -c.side * (std::max(0.f, turn) + bite_); const float hv0 = atan2f(c.vx, c.vz);
         if (straight) {
@@ -455,6 +471,7 @@ static void drive(Car &c, const CarInput &in, const CarType &t, float slope, flo
         { const float nose = CAR_TYPES[c.type].len * 0.34f, was = c.h + c.side * (c.slip - slip0); if (!noWalls) { c.x += (sinf(was) - sinf(c.h)) * nose; c.z += (cosf(was) - cosf(c.h)) * nose; } }   // about the nose: the tail does the travelling
         c.gripK = 0.62f; c.skid = clampf(fabsf(vr) / 5.f, 0, 1);
         if (v < need * 0.58f || (!in.handbrake && c.driftT > 0.25f && ((straight ? fabsf(c.slip) < 0.09f && fabsf(c.slipV) < 0.7f : c.slip < 0.10f) || (gas < 0.3f && c.slip < 0.2f)))) { c.drift = 0; }   // back on its feet: what's left of the slide is caught by the tyres
+        else if (c.against > (gas > 0.3f ? 0.05f : 0.22f)) { c.drift = 0; c.gripK = 0.9f; c.against = 0; }
         else if (c.slip > 1.75f) { c.drift = 0; c.gripK = 0.3f; }
     } else {
         // ---- rolling: engine, brakes, and a nose that takes a moment
@@ -463,21 +480,25 @@ static void drive(Car &c, const CarInput &in, const CarType &t, float slope, flo
         if (in.brake > 0) { if (vf > 0.5f) vf = std::max(0.f, vf - 19.f * (1 + quick * clampf(vf / 22.f, 0, 1)) * (0.35f + 0.65f * c.brk) * (0.75f + 0.25f * wet) / (0.86f + 0.14f * m) * dt); else vf -= t.accel * 0.7f * in.brake * clampf(1 + vf / (t.top * 0.35f), 0, 1) * dt; }
         const bool ring = in.handbrake && gas > 0.9f && fabsf(in.steer) > 0.6f && vf > -0.5f && vf < 7.4f && loose_ > 0.4f && !c.flat;   // donuts: hold the lot from a standstill
         c.donut = approach(c.donut, ring ? 1.f : 0.f, (ring ? 1.8f : 3.2f) * dt);
-        if (in.handbrake && !ring) vf = approach(vf, 0, (gas > 0 ? 4.5f : 9.f) * dt); if (ring) vf = approach(std::min(vf, vf0), 3.0f, 9.f * dt);
+        const float hands = fabsf(in.steer); const bool whip = in.handbrake && !ring && hands > 0.22f && vf > 2.5f;   // too slow for a slide: she still comes round on the handbrake, she just doesn't hang there
+        if (in.handbrake && !ring) vf = approach(vf, 0, (whip ? 5.f : gas > 0 ? 4.5f : 9.f) * dt); if (ring) vf = approach(std::min(vf, vf0), 3.0f, 9.f * dt);
         vf -= vf * 0.10f * dt + (vf > 0 ? 1 : vf < 0 ? -1 : 0) * (gas > 0 ? 0 : 0.9f + 0.05f * fabsf(vf)) * dt; if (fabsf(vf) < 0.05f && gas == 0 && in.brake == 0) vf = 0;
-        vf -= 9.8f * slope * 0.7f * dt;
-        const float av = fabsf(vf); float yaw = in.steer * t.steer * clampf(av / 5.5f, 0, 1) * (1 - 0.47f * clampf(av / t.top, 0, 1)) * (vf >= 0 ? 1 : -1);
-        if (vf > 0) yaw *= 1 + 0.16f * c.brk - 0.07f * c.eng * clampf(av / t.top, 0, 1);   // weight on the nose helps it turn; weight on the tail doesn't
-        if (fabsf(vr) > 2.f && in.steer * vr < 0 && vf > 0) yaw *= 1.3f;                  // opposite lock catches it
-        const float cap = 21.f * (t.grip / 9.f) * (1 + 0.55f * quick) * tyre / std::max(av, 6.f); yaw = clampf(yaw, -cap, cap);
+        vf -= 9.8f * slope * 0.7f * dt; if (vf > 11) vf -= hands * hands * clampf((vf - 11) / 13.f, 0, 1) * 11.f * dt;   // full lock flat out scrubs the speed off until she'll make the corner
+        // The stick turns the car. At any speed, whatever else is going on, that way and straight away
+        const float av = fabsf(vf); float yaw = in.steer * t.steer * std::max(clampf(av / 3.6f, 0, 1), 0.60f * gas) * (1 - 0.30f * clampf(av / t.top, 0, 1)) * (vf >= -0.4f ? 1 : -1);   // from a standstill with your foot down the back wheels push her round
+        if (vf > 0) yaw *= 1 + 0.16f * c.brk - 0.05f * c.eng * clampf(av / t.top, 0, 1);   // weight on the nose helps it turn; weight on the tail doesn't
+        float cap = 37.f * (t.grip / 9.f) * (1 + 0.40f * quick) * tyre / std::max(av, 6.f);
+        if (fabsf(vr) > 1.5f && in.steer * vr < 0 && vf > 0) { const float q = 1 + std::min(1.1f, fabsf(vr) * 0.13f); yaw *= q; cap *= q * 1.2f; }                  // opposite lock catches it
+        if (whip) { yaw = in.steer * 3.5f * (0.55f + 0.45f * loose_) / sqrtf(m); cap = 9; }
+        yaw = clampf(yaw, -cap, cap);
         if (in.steer > -0.04f && in.steer < 0.04f && vf > 6 && fabsf(vr) < 1.5f && !noWalls && world::cellAt(c.x, c.z) == world::C_ROAD) {   // hands off on a straight street: she tidies herself up parallel to it, as Chinatown Wars does
             const float q = floorf(c.h / (PI / 2) + 0.5f) * (PI / 2), off = wrapAngle(q - c.h); if (fabsf(off) < (c.tidy > 0 ? 0.70f : 0.22f) && fabsf(off) > 0.002f && city::driveDist(c.x, c.z, 0, 0, 24, false) >= 14) yaw = c.tidy > 0 ? -clampf(off * 5.f, -1.6f, 1.6f) : -clampf(off * 2.4f, -0.35f, 0.35f);
         }
         if (c.donut > 0 && ring) yaw = lerpf(yaw, in.steer * (3.3f + (kit ? 0.5f : 0.f)) / sqrtf(m), c.donut);
-        c.yawV += (yaw - c.yawV) * (1 - expf(-dt * 13.f / (0.55f + 0.45f * m))); { const float was = c.h; c.h = wrapAngle(c.h - (c.yawV + c.spin) * dt); if (c.donut > 0 && !noWalls) { const float nose = t.len * 0.30f * c.donut; c.x += (sinf(was) - sinf(c.h)) * nose; c.z += (cosf(was) - cosf(c.h)) * nose; } }   // round her own front wheels
-        c.shoved = std::max(0.f, c.shoved - dt); float bite = in.handbrake && av > 4 ? 0.45f : 1 - 0.30f * clampf((fabsf(vr) - 4) / 6, 0, 1); if (c.brk > 0.6f && fabsf(in.steer) > 0.6f && av > 15) bite = std::min(bite, 0.60f + 0.25f * std::min(1.f, quick)); if (c.shoved > 0) bite = std::max(bite, 0.95f);   // braking hard in a corner loosens the tail. Somebody running into you doesn't
+        c.yawV += (yaw - c.yawV) * (1 - expf(-dt * 18.f / (0.55f + 0.45f * m))); { const float was = c.h; c.h = wrapAngle(c.h - (c.yawV + c.spin) * dt); if (c.donut > 0 && !noWalls) { const float nose = t.len * 0.30f * c.donut; c.x += (sinf(was) - sinf(c.h)) * nose; c.z += (cosf(was) - cosf(c.h)) * nose; } }   // round her own front wheels
+        c.shoved = std::max(0.f, c.shoved - dt); float bite = in.handbrake && av > 4 ? 0.40f : 1 - 0.30f * clampf((fabsf(vr) - 4) / 6, 0, 1); if (c.brk > 0.6f && fabsf(in.steer) > 0.6f && av > 15) bite = std::min(bite, 0.60f + 0.25f * std::min(1.f, quick)); if (c.shoved > 0) bite = std::max(bite, 0.95f);   // braking hard in a corner loosens the tail. Somebody running into you doesn't
         c.gripK = bite < c.gripK ? bite : approach(c.gripK, bite, 2.3f * dt); if (c.flat && av > 4) c.spin += sinf(c.x * 0.7f + c.z * 0.5f) * 1.2f * dt;
-        const float was = vr; vr *= expf(-t.grip * 0.80f * c.gripK * tyre * dt); if (gas > 0 && vf > 3 && fabsf(was) > 1.5f) vf += std::min((fabsf(was) - fabsf(vr)) * 0.55f, std::max(0.f, sqrtf(vf * vf + was * was) - vf));
+        const float was = vr; vr *= expf(-t.grip * 1.15f * c.gripK * tyre * dt); if (gas > 0 && vf > 3 && fabsf(was) > 1.5f) vf += std::min((fabsf(was) - fabsf(vr)) * 0.55f, std::max(0.f, sqrtf(vf * vf + was * was) - vf));
         c.skid = std::max(clampf(fabsf(vr) / 5.f, 0, 1), std::max(gas > 0.9f && t.accel >= 13.5f && av > 0.5f && av < 6 ? 0.62f : 0.f, c.brk > 0.95f && vf > 13 ? 0.55f : 0.f)); if (c.donut > 0.25f) c.skid = std::max(c.skid, 0.9f * c.donut);   // wheelspin off the line, and hard stops
     }
     c.spin *= expf(-3.5f * dt); if (fabsf(c.spin) < 0.05f) c.spin = 0;
@@ -581,6 +602,10 @@ void updateCar(Car &c, const CarInput &in0, float dt) {
                     c.h = wrapAngle(c.h + (i == 0 ? 1 : -1) * (nxn * rx + nzn * rz) * vn * 0.006f);
                     if (hit > 9) c.gripK = std::min(c.gripK, 0.55f);
                 }
+                if (i == 0 && (c.driven || c.hoon) && !c.wrecked && (in.throttle > 0.3f || fabsf(in.steer) > 0.3f)) {   // nose against a wall: she comes round along it instead of sitting there pushing. The stick says which way; if it doesn't, whichever's nearer
+                    const float hx = sinf(c.h), hz = cosf(c.h), into = -(hx * nxn + hz * nzn); float tx = -nzn, tz = nxn; const float side = fabsf(in.steer) > 0.3f ? (tx * -cosf(c.h) + tz * sinf(c.h)) * in.steer : tx * hx + tz * hz;
+                    if (into > 0.05f && (fabsf(in.steer) > 0.3f || into < 0.93f)) { if (side < 0) { tx = -tx; tz = -tz; } const float off = wrapAngle(atan2f(tx, tz) - c.h), step = (1.2f + 2.6f * std::min(1.f, into * 1.4f)) * dt; c.h = wrapAngle(c.h + clampf(off, -step, step)); }
+                }
             }
             carCircles(c, circ, r);
         }
@@ -589,6 +614,13 @@ void updateCar(Car &c, const CarInput &in0, float dt) {
     c.pitch = lerpf(c.pitch, tp, clampf(8 * dt, 0, 1));
     c.roll = lerpf(c.roll, clampf(-vr * 0.02f, -0.12f, 0.12f), clampf(6 * dt, 0, 1));
     if ((c.driven || c.hoon) && !c.air) { c.pitch += (tp + c.nose - c.pitch) * clampf(18 * dt, 0, 1); c.roll = c.lean; }
+}
+void cornerTest(int type) {   // how much road a right angle takes: stick only, and with a tug on the handbrake
+    const Car keep = cars[P.car]; noWalls = true; const float dt = 1 / 60.f; printf("CORNER %-11s", CAR_TYPES[type].name);
+    for (float v : {10.f, 18.f, 26.f, 34.f}) { if (v > CAR_TYPES[type].top * 0.9f) continue; printf(" | %2.0f:", v); for (int how = 0; how < 3; how++) { Car c; c.type = type; c.driven = c.hasDriver = true; c.x = keep.x; c.z = keep.z; c.y = keep.y; c.vz = v; c.h = 0; c.eng = 1; float x = 0, z = 0, st = 0, t = 0, end = 0, path = 0; for (; t < 4; t += dt) {
+        st = std::min(1.f, st + 12 * dt); CarInput in = {1, 0, st * (0.62f + 0.38f * st), how == 1 && t > 0.05f && t < 0.30f}; if (how == 2) { in.throttle = t > 0.35f; in.brake = t < 0.35f; } updateCar(c, in, dt); x += c.x - keep.x; z += c.z - keep.z; c.x = keep.x; c.z = keep.z; c.y = keep.y; c.air = false; path = fabsf(wrapAngle(atan2f(c.vx, c.vz))); if (path > PI / 2 - 0.08f) { end = sqrtf(c.vx * c.vx + c.vz * c.vz); break; } }
+        printf(" %s%.1fs %2.0fm>%2.0f", how == 1 ? "X " : how == 2 ? "L " : "", t, z, end); } }
+    printf("\n"); noWalls = false; cars[P.car] = keep;
 }
 void driveTest(int type) {
     const Car keep = cars[P.car]; noWalls = true; const float dt = 1 / 30.f; const CarType &t = CAR_TYPES[type];
@@ -633,7 +665,11 @@ void driftMap(int type) {   // test harness: where a slide goes and which way sh
 // Outline and body share one VBO per type/colour: the outline's scale is baked in, so a car is one bind + two ranges.
 struct CarMesh { Mesh m; int nOut = 0, nWheel = 0; };
 static std::map<int, CarMesh> combo;
-static int comboKey(const Car &c) { return c.type * 16 + (c.wrecked ? 15 : (c.cop && c.type == CAR_MULE) ? (c.unit == 3 ? 13 : 14) : c.color == 10 ? 10 : c.color % 10); }
+static int paintOf(const Car &c) {   // which of its colours it is: some only come in one, and there's no sense building that ten times
+    switch (c.type) { case CAR_CABBIE: case CAR_CRUISER: case CAR_AMBULANCE: return 0; case CAR_ENGINE: return c.color == 11 ? 11 : 0; }
+    if (c.color == 10) return 10; switch (c.type) { case CAR_WAYNO: return 0; case CAR_VIRTUE: case CAR_SHUTTLE: return c.color % 5; case CAR_LANDLORD: return c.color % 4; } return c.color % 10;
+}
+static int comboKey(const Car &c) { return c.type * 16 + (c.wrecked ? 15 : (c.cop && c.type == CAR_MULE) ? (c.unit == 3 ? 13 : 14) : paintOf(c)); }
 static void shape(const Car &c, VtxVec &o, int &nOut, int &nWheel) {   // the ink, then the car
     const CarType &t = BASE[c.type]; MeshBuilder out; s_plain = true; build(out, c.type, rgb(0, 0, 0)); s_plain = false; const float sx = 1 + 0.22f / t.wid, sz = 1 + 0.22f / t.len;
     for (auto &v : out.v) { v.r = 12; v.g = 8; v.b = 20; v.a = 255; v.x *= sx; v.y -= 0.03f; v.z *= sz; }
@@ -644,6 +680,7 @@ static const CarMesh &comboFor(const Car &c) {
     CarMesh &cm = combo[key]; VtxVec o; shape(c, o, cm.nOut, cm.nWheel); cm.m.upload(o.data(), (int)o.size());
     return cm;
 }
+void warmCar(const Car &c) { if (c.type != CAR_TRAM) comboFor(c); }   // built before anybody's looking
 // ---------------------------------------------------------------- crash damage: the metal bends where it was hit
 void addDent(Car &c, float wx, float wz, float hit) {
     if (isBoat(c.type) || c.type == CAR_TRAM || hit < 4) return;
@@ -694,7 +731,7 @@ static const VtxVec &metalFor(const Car &c) {
 struct Bent { CarMesh cm; uint32_t id = 0; int ver = -1, key = -1; int used = 0; };
 static Bent bent[14]; static int bentFrame = 0, bentBudget = 0;
 static const CarMesh &damagedMesh(const Car &c, const CarMesh &whole) {   // a private bent copy for cars near you; one rebuild a frame at most
-    float dx = c.x - P.x, dz = c.z - P.z; int key = c.type * 16 + (c.wrecked ? 15 : c.color % 10); Bent *b = 0, *old = &bent[0];
+    float dx = c.x - P.x, dz = c.z - P.z; int key = comboKey(c); Bent *b = 0, *old = &bent[0];
     for (auto &q : bent) { if (q.id == c.id) b = &q; if (q.used < old->used) old = &q; }
     if (b && b->ver == c.dentVer && b->key == key) { b->used = bentFrame; return b->cm; }
     if (dx * dx + dz * dz > 75 * 75 || bentBudget <= 0) { if (b && b->key == key) { b->used = bentFrame; return b->cm; } return whole; }
@@ -760,8 +797,22 @@ void drawDoors(const Car &c) {
     }
 }
 static void drawRiders(const Car &c);
+// ---- hydraulics: pumps and batteries where the spare wheel was. Each end goes up on its own and comes down the way things do
+void hop(Car &c, float front, float back, float side) {   // one after another and they get higher
+    const float k[3] = {front, back, fabsf(side)}; if (c.hopT <= 0) c.hops = 0; bool any = false;
+    for (int e = 0; e < 3; e++) if (k[e] > 0 && c.hopY[e] < 0.5f && c.hopV[e] < 1) { c.hopV[e] = ((e == 2 ? 5.2f : 6.8f) + std::min<int>(c.hops, 4) * (e == 2 ? 0.35f : 0.8f)) * k[e]; if (e == 2) c.hopS = side < 0 ? -1.f : 1.f; any = true; }
+    if (any) { c.hopN = 1; c.hopT = 1.1f; c.hops++; audio::pump(true, c.x, c.z); }
+}
+void hydraulics(float dt) {
+    static float beat = 0; static int n = 0; beat += dt; if (beat > 0.52f) { beat = 0; n++; for (auto &c : cars) if (c.type == CAR_SUAVE && c.ai == AI_TRAFFIC && c.hasDriver && !c.driven && fabsf(c.vx) + fabsf(c.vz) < 0.25f && c.health > 40 && c.panicT <= 0 && (c.x - P.x) * (c.x - P.x) + (c.z - P.z) * (c.z - P.z) < 45 * 45 && ((n + (int)c.id * 3) % 11) < 6) hop(c, (n + c.id) & 1 ? 0.9f : 0.f, (n + c.id) & 1 ? 0.f : 0.9f); }   // and at the lights, while they're waiting
+    for (auto &c : cars) { if (!c.hopN) continue; bool up = false; c.hopT -= dt; for (int e = 0; e < 3; e++) { if (c.hopY[e] <= 0 && c.hopV[e] <= 0) continue; c.hopV[e] -= 19.f * dt; c.hopY[e] += c.hopV[e] * dt; if (c.hopY[e] <= 0) { const float v = -c.hopV[e]; c.hopY[e] = 0; c.hopV[e] = v > 2.4f ? v * 0.24f : 0; if (v > 2.4f) { audio::pump(false, c.x, c.z); if (c.driven) shakeCamera(0.02f * v / 7); } } up |= c.hopY[e] > 0 || c.hopV[e] > 0; } if (!up && c.hopT <= 0) c.hopN = 0; }
+}
+static M4 stance(const Car &c) {   // where it is and how it's sitting
+    if (!c.hopN) return m4trans(c.x, c.y, c.z) * m4roty(c.h) * m4rotx(c.pitch) * m4rotz(c.roll) * m4scale(carScale(c.type));
+    const CarType &t = CAR_TYPES[c.type]; return m4trans(c.x, c.y + (c.hopY[0] + c.hopY[1] + c.hopY[2]) * 0.5f, c.z) * m4roty(c.h) * m4rotx(c.pitch - atan2f(c.hopY[0] - c.hopY[1], t.len * 0.68f)) * m4rotz(c.roll + c.hopS * atan2f(c.hopY[2], t.wid)) * m4scale(carScale(c.type));
+}
 void drawCar(const Car &c) {
-    M4 m = m4trans(c.x, c.y, c.z) * m4roty(c.h) * m4rotx(c.pitch) * m4rotz(c.roll) * m4scale(carScale(c.type));
+    M4 m = stance(c);
     glPushMatrix(); glMultMatrixf(m.m);
     const CarMesh &whole = comboFor(c), &cm = c.nDent ? damagedMesh(c, whole) : whole;
     cm.m.bind();
@@ -826,13 +877,14 @@ static void drawRiders(const Car &c) {
     else if (c.cop && !c.unit) { static const Look COP = {rgb(40, 34, 40), rgb(44, 54, 104), rgb(54, 68, 126), CUT_COP}; sit(1, COP, true, lat, 0, false); if (c.crewOut < 1 && k & 1) sit(-1, COP, false, lat, 0, false); }
     else {   // and everybody else: eight heads of hair, six jackets and however many haircuts
         static const RGB HR[8] = {rgb(52, 38, 32), rgb(112, 70, 40), rgb(226, 186, 104), rgb(44, 40, 48), rgb(176, 84, 44), rgb(176, 172, 176), rgb(78, 54, 40), rgb(222, 96, 160)}, TP[6] = {rgb(196, 66, 60), rgb(66, 110, 190), rgb(228, 220, 206), rgb(70, 150, 100), rgb(96, 88, 110), rgb(236, 170, 60)}, CP[4] = {rgb(206, 62, 56), rgb(58, 110, 186), rgb(238, 232, 220), rgb(86, 152, 96)}; static const uint8_t CT[8] = {CUT_SHORT, CUT_LONG, CUT_SHORT, CUT_BUN, CUT_ROUND, CUT_CAP, CUT_LONG, CUT_SHORT};
-        auto some = [&](uint32_t z) { return Look{HR[z & 7], CP[z >> 9 & 3], TP[(z >> 4 & 31) % 6], CT[z >> 11 & 7]}; }; sit(1, some(k), true, lat, 0, false); if ((k >> 8) % 3 == 0) sit(-1, some(k >> 14), false, lat, 0, false);
+        auto some = [&](uint32_t z) { return Look{HR[z & 7], CP[z >> 9 & 3], TP[(z >> 4 & 31) % 6], CT[z >> 11 & 7]}; }; if (c.type == CAR_WAYNO) { if (k & 1) sit(-0.7f, some(k), false, lat, -0.03f, true); } else   // nobody at the wheel, and somebody in the back trying not to think about it
+        sit(1, some(k), true, lat, 0, false); if (c.type != CAR_WAYNO && (c.type == CAR_SOFA || (k >> 8) % 3 == 0)) sit(-1, some(k >> 14), false, lat, 0, false);
     }
     if (!m.v.empty()) drawArrays(m.v.data(), (int)m.v.size());
 }
 static MeshBuilder wheelMB;
 void updateWheels(float dt, float cx, float cz) {
-    bentFrame++; bentBudget = 1; wheelMB.v.clear(); int budget = g_quality ? 6 : 12; float R2 = g_quality ? 26 * 26.f : 38 * 38.f;
+    static float spinT = 0; spinT = fmodf(spinT + dt, 2 * PI * 50); bentFrame++; bentBudget = 1; wheelMB.v.clear(); int budget = g_quality ? 6 : 12; float R2 = g_quality ? 26 * 26.f : 38 * 38.f;
     for (auto &c : cars) {
         c.wheelsLive = false; float dx = c.x - cx, dz = c.z - cz;
         if (isBoat(c.type) || c.type == CAR_TRAM || c.wrecked) continue;
@@ -842,29 +894,36 @@ void updateWheels(float dt, float cx, float cz) {
             float yaw = wrapAngle(c.h - c.lastH) / dt, st = (c.driven || c.hoon) && c.drift > 0 && fabsf(c.lock) > 0.25f ? -c.lock * (c.sideways ? 0.95f : 0.80f) : c.drift > 0 ? c.side * (c.sideways ? clampf(c.slip * 1.05f, 0, 0.95f) : clampf(c.slip * 0.8f, 0, 0.6f)) : fabsf(v) > 0.8f ? clampf(atanf(yaw * t.len * 0.68f / v), -0.55f, 0.55f) : c.steerVis;
             c.steerVis += (st - c.steerVis) * clampf((c.drift > 0 ? 18 : 12) * dt, 0, 1); c.wheelRot = fmodf(c.wheelRot + v * dt / (r * carScale(c.type)), 2 * PI); c.lastH = c.h;
         }
+#ifndef __vita__
+        { extern float dbgLock; if (dbgLock != 0) { c.steerVis = dbgLock; c.hoon = true; } }
+#endif
         if (!budget && !c.driven) continue; if (budget) budget--; c.wheelsLive = true;   // yours always gets them
-        M4 m = m4trans(c.x, c.y, c.z) * m4roty(c.h) * m4rotx(c.pitch) * m4rotz(c.roll) * m4scale(carScale(c.type));
-        float wz = BASE[c.type].len / 2 * 0.68f, wx = BASE[c.type].wid / 2 * 0.87f; const RGB hub_ = c.type == CAR_VELA || c.type == CAR_SUAVE ? rgb(236, 226, 190) : c.type == CAR_TOASTR || c.type == CAR_RAGAZZA ? rgb(70, 72, 82) : c.type == CAR_DAYDREAM || c.type == CAR_CROUTON ? rgb(250, 244, 226) : c.type == CAR_CRUISER ? rgb(150, 150, 158) : rgb(206, 208, 216);
+        M4 m = stance(c);
+        const bool big = c.type == CAR_SOFA; float wz = BASE[c.type].len / 2 * 0.68f, wx = BASE[c.type].wid / 2 * 0.87f + (big ? 0.10f : 0); const float rimR = big ? 0.86f : 0.66f; const RGB hub_ = big ? c.color & 1 ? rgb(240, 200, 96) : rgb(232, 236, 244) : c.type == CAR_VELA || c.type == CAR_SUAVE ? rgb(236, 226, 190) : c.type == CAR_TOASTR || c.type == CAR_RAGAZZA ? rgb(70, 72, 82) : c.type == CAR_DAYDREAM || c.type == CAR_CROUTON ? rgb(250, 244, 226) : c.type == CAR_CRUISER ? rgb(150, 150, 158) : rgb(206, 208, 216);
         for (int sx = -1; sx <= 1; sx += 2) for (int sz = -1; sz <= 1; sz += 2) {
             const RGB hub = c.caps >> ((sz < 0 ? 2 : 0) | (sx < 0 ? 1 : 0)) & 1 ? rgb(74, 70, 78) : hub_;   // that one's gone off on its own
-            const float pop = (c.driven || c.hoon) && sz > 0 ? clampf((fabsf(c.steerVis) - 0.16f) / 0.40f, 0, 1) : 0;   // from up here you'd never see them, so on full lock they stick out of the arches
-            float a = sz > 0 ? c.steerVis : 0, ca = cosf(a), sa = sinf(a), ox = sx * (wx + 0.30f * pop), oz = sz * wz + 0.08f * pop;
+            const float pop = (c.driven || c.hoon) && sz > 0 ? clampf((fabsf(c.steerVis) - 0.16f) / 0.40f, 0, 1) : 0;   // on full lock the front corner of the tyre shows past the arch, and that's all it does
+            float a = sz > 0 ? clampf(c.steerVis, -0.58f, 0.58f) : 0, ca = cosf(a), sa = sinf(a), ox = sx * (wx + 0.09f * pop), oz = sz * wz + 0.03f * pop;
             auto P3 = [&](float lx, float ly, float lz) { float X = ox + lx * ca + lz * sa, Y = r + ly, Z = oz - lx * sa + lz * ca;   // hub space -> world
                 return V3{m.m[0] * X + m.m[4] * Y + m.m[8] * Z + m.m[12], m.m[1] * X + m.m[5] * Y + m.m[9] * Z + m.m[13], m.m[2] * X + m.m[6] * Y + m.m[10] * Z + m.m[14]}; };
             auto tri = [&](V3 A, V3 B, V3 C, RGB k) { for (V3 q : {A, B, C}) { Vtx o = {}; o.x = q.x; o.y = q.y; o.z = q.z; o.r = k.r; o.g = k.g; o.b = k.b; o.a = 255; wheelMB.v.push_back(o); } };
-            if (pop > 0.02f) { const float X = 0.18f + 0.075f * pop, Z = r + 0.075f * pop; const RGB rim = mix(rgb(36, 36, 41), rgb(240, 230, 210), pop); const V3 A = P3(-X, 0.02f, -Z), B = P3(X, 0.02f, -Z), C = P3(X, 0.02f, Z), E = P3(-X, 0.02f, Z); tri(A, C, B, rim); tri(A, E, C, rim); }   // a pale edge round them, so black tyres show up on a dark road
+            if (pop > 0.02f) { const float X = 0.18f + 0.055f, Z = r + 0.055f; const RGB ink = rgb(12, 8, 20); const V3 A = P3(-X, -0.06f, -Z), B = P3(X, -0.06f, -Z), C = P3(X, -0.06f, Z), E = P3(-X, -0.06f, Z); tri(A, C, B, ink); tri(A, E, C, ink); }   // inked like everything else
             const int N = 8; float out = sx * 0.18f, in = -sx * 0.18f; V3 e[N], f[N];
             for (int i = 0; i < N; i++) { float q = c.wheelRot + i * 2 * PI / N; e[i] = P3(out, cosf(q) * r, sinf(q) * r); f[i] = P3(in, cosf(q) * r, sinf(q) * r); }
             for (int i = 0; i < N; i++) { int j = (i + 1) % N; RGB k = i & 1 ? rgb(20, 20, 24) : rgb(36, 36, 41); tri(e[i], e[j], f[j], k); tri(e[i], f[j], f[i], k); }
             for (int i = 1; i + 1 < N; i++) tri(e[0], e[i], e[i + 1], rgb(25, 25, 28));
             float x = out + sx * 0.012f, x2 = out + sx * 0.020f; V3 g[N];   // alloy: a bright disc with dark cut-outs, so you can see it turn
-            for (int i = 0; i < N; i++) { float q = c.wheelRot + i * 2 * PI / N; g[i] = P3(x, cosf(q) * r * 0.66f, sinf(q) * r * 0.66f); }
+            for (int i = 0; i < N; i++) { float q = c.wheelRot + i * 2 * PI / N; g[i] = P3(x, cosf(q) * r * rimR, sinf(q) * r * rimR); }
             V3 mid = P3(x, 0, 0); for (int i = 0; i < N; i++) tri(mid, g[i], g[(i + 1) % N], hub);
+            if (big) { const float q0 = spinT * (sx > 0 ? 5.2f : -5.2f) + (float)(c.id & 7); for (int b = 0; b < 5; b++) { const float q = q0 + b * 2 * PI / 5, w = 0.34f; tri(P3(x2, cosf(q) * r * 0.10f, sinf(q) * r * 0.10f), P3(x2, cosf(q - w) * r * 0.78f, sinf(q - w) * r * 0.78f), P3(x2, cosf(q + w) * r * 0.78f, sinf(q + w) * r * 0.78f), mix(carColor(c), rgb(20, 16, 26), 0.35f)); } continue; }   // spinners: they never stop, whatever the car's doing
             for (int b = 0; b < 4; b++) { float q = c.wheelRot + b * PI / 2 + 0.4f, w = 0.30f; tri(P3(x2, cosf(q) * r * 0.20f, sinf(q) * r * 0.20f), P3(x2, cosf(q - w) * r * 0.55f, sinf(q - w) * r * 0.55f), P3(x2, cosf(q + w) * r * 0.55f, sinf(q + w) * r * 0.55f), rgb(48, 46, 56));
             }
         }
     }
 }
+#ifndef __vita__
+float dbgLock = 0;
+#endif
 void drawWheels() { if (!wheelMB.v.empty()) { glDisable(GL_TEXTURE_2D); drawArrays(wheelMB.v.data(), (int)wheelMB.v.size()); } }
 void drawCarShadow(const Car &c) {   // the body's outline, dragged away from the sun: six sides
     const CarType &t = CAR_TYPES[c.type]; float kx, kz; weather::shadowDir(kx, kz); const uint8_t al = (uint8_t)(56 + 8 * clampf(weather::sun(), 0, 1));

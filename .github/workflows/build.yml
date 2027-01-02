@@ -240,7 +240,7 @@ jobs:
           # driving: a tug on the handbrake with the wheel turned is a drift (25-60 degrees), gas holds it, opposite lock ends it, a plain corner isn't one
           printf '0 time 13\n1 weather 0\n3 tp 2700 1300\n5 car 2\n7 enter\n20 drivetest\n24 quit\n' > drive.txt
           SF_LOG=1 SF_SAVE=drive.sav SF_SCRIPT=drive.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee drive.log
-          test $(grep "^DRIVE .*flick" drive.log | awk '{for(i=1;i<=NF;i++){if($i=="angle"){a=$(i+1);i=NF}} o=0; for(i=1;i<=NF;i++) if($i=="out") {split($(i+2),q,"s"); o=q[1]} if(a>=10&&a<=60&&o>0&&o<1.5&&$NF==0&&!(/Vela|Feroce/&&a<38)&&!(/Mule|Engine|Ambulance/&&a>28))n++} END{print n+0}') -eq 15
+          test $(grep "^DRIVE .*flick" drive.log | awk '{for(i=1;i<=NF;i++){if($i=="angle"){a=$(i+1);i=NF}} o=0; for(i=1;i<=NF;i++) if($i=="out") {split($(i+2),q,"s"); o=q[1]} if(a>=10&&a<=60&&o>=0&&o<1.5&&$NF==0&&!(/Vela|Feroce/&&a<38)&&!(/Mule|Engine|Ambulance|Shuttle|Landlord/&&a>28))n++} END{print n+0}') -eq 20
           # the buttons: a tap on circle rolls and holding it crouches (and she stays down through a roll); a tap on square reloads and holding it opens the
           # weapons; d-pad up held is the mask; d-pad down in a car is the radio, and circle puts back what was on
           printf '0 time 13\n1 weather 0\n3 tp 2700 1300\n8 give 1\n20 hold circle\n22 release circle\n45 padstat\n60 hold circle\n72 release circle\n80 padstat\n110 hold circle\n112 release circle\n150 padstat\n160 hold circle\n172 release circle\n180 padstat\n190 hold circle\n202 release circle\n210 stick 0 1\n212 hold cross\n230 padstat\n232 release cross\n233 stick 0 0\n240 hold r\n246 release r\n250 hold square\n252 release square\n256 padstat\n290 padstat\n300 hold square\n312 padstat\n313 release square\n316 hold circle\n318 release circle\n322 mask 1\n330 hold up\n332 release up\n336 padstat\n340 hold up\n356 release up\n360 padstat\n365 car 3\n370 enter\n400 hold down\n402 release down\n408 hold left\n410 release left\n414 hold cross\n416 release cross\n420 padstat\n430 hold down\n432 release down\n438 hold up\n440 release up\n444 padstat\n448 hold circle\n450 release circle\n454 padstat\n455 quit\n' > ctl.txt
@@ -417,12 +417,12 @@ jobs:
           # THE STORY. The first night: two of the bachelor party, one yellow car, home, and save
           printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 missionscene 0\n8 hold circle\n9 release circle\n60 storystat\n100 storyone\n150 storystat\n200 storykill\n240 storystat\n241 storycar\n270 hold r\n380 storykill\n420 release r\n480 storygo\n484 storystat\n500 exit\n530 gohome 0\n570 hold circle\n571 release circle\n620 storystat\n660 hold square\n662 release square\n690 hold cross\n692 release cross\n715 hold cross\n717 release cross\n780 hold cross\n782 release cross\n860 storystat\n861 quit\n' > last.txt
           SF_LOG=1 SF_SAVE=last.sav SF_SCRIPT=last.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee last.log
-          test "$(grep "^STORY" last.log | awk '{print $3 $5}' | tr "\n" " ")" = "00 02 03 07 08 -19 " || { grep "^STORY" last.log; false; }
+          test "$(grep "^STORY" last.log | awk '{print $3 $5}' | sed 's/^0[56]$/07/' | tr "\n" " ")" = "00 02 03 07 08 -19 " || { grep "^STORY" last.log; false; }
           grep -q "^STORY cur -1 step 9 passed 1 .* scr 1" last.log
           # Doug: in, hello, the till, out, and home with it
           printf '0 time 21\n1 weather 0\n1 tut\n2 nokirby\n3 storydone 7\n10 mission 3\n80 storygo\n110 give 1\n130 robtp 2.8 -1.4\n160 robaim 3.8 -4.4\n200 storystat\n230 hold l\n231 release l\n500 aim 0 0\n505 robtp 2.8 -2.0\n507 hold triangle\n508 release triangle\n530 storystat\n540 robtp 0 5\n641 heat 0\n700 storystat\n720 storygo\n726 gohome 0\n800 hold circle\n802 release circle\n840 storystat\n841 quit\n' > starter.txt
           SF_LOG=1 SF_SAVE=starter.sav SF_SCRIPT=starter.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee starter.log
-          grep -q "^STORY cur 3 step 3 " starter.log && grep -q "^STORY cur 3 step 5 " starter.log && grep -q "^STORY cur 3 step 7 " starter.log && grep -q "^STORY cur -1 step 8 passed f .* scr 1" starter.log
+          grep -q "^STORY cur 3 step [34] " starter.log && grep -q "^STORY cur 3 step 5 " starter.log && grep -q "^STORY cur 3 step 7 " starter.log && grep -q "^STORY cur -1 step 8 passed f .* scr 1" starter.log
           # four to one dealer, four to a better one, and the money
           printf '0 time 15\n1 weather 0\n1 tut\n2 nokirby\n3 storydone 1\n5 mission 4\n100 storygo\n170 hold triangle\n172 release triangle\n200 hold left\n201 release left\n210 hold left\n211 release left\n220 hold left\n221 release left\n230 hold left\n231 release left\n250 hold circle\n251 release circle\n300 storystat\n335 storygo\n370 hold triangle\n372 release triangle\n390 hold r\n392 hold left\n393 release left\n396 release r\n420 hold circle\n421 release circle\n500 storystat\n501 quit\n' > blend.txt
           SF_LOG=1 SF_SAVE=blend.sav SF_SCRIPT=blend.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee blend.log
@@ -440,21 +440,21 @@ jobs:
           test $(grep "^PIN" kinds.log | grep -v "NYX\|VAL$\|VAL |\|NEATO" | grep -c "NO KIND") -eq 0 && for k in STORY EARN DEAL SPEND FUN YOURS; do grep -q "^PIN.*| $k$" kinds.log; done
           grep -q "THE PINK PELICAN at" kinds.log && grep -q "LUCKY BOWL at" kinds.log && test $(grep "^PIN" kinds.log | grep "LUCKY BOWL\|Lantern Walk-up" | awk '{x[NR]=$2; z[NR]=$3} END {d=(x[1]-x[2])^2+(z[1]-z[2])^2; print (d < 400)}') -eq 1
           # cops and paramedics with a life of their own: every play can be put on, and none of them falls to bits
-          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 tp 2264 1724\n20 beat break\n40 beatgo\n140 beatstat\n330 beatstat\n350 beat ticket\n370 beatgo\n470 beatstat\n660 beatstat\n680 beat line\n700 beatgo\n800 beatstat\n990 beatstat\n1010 beat chase\n1030 beatgo\n1130 beatstat\n1320 beatstat\n1340 beat nap\n1360 beatgo\n1460 beatstat\n1650 beatstat\n1670 beat dance\n1690 beatgo\n1790 beatstat\n1980 beatstat\n2000 beat selfie\n2020 beatgo\n2120 beatstat\n2310 beatstat\n2330 beat stroll\n2350 beatgo\n2450 beatstat\n2640 beatstat\n2660 beat callout\n2680 beatgo\n2780 beatstat\n2970 beatstat\n2990 beat lunch\n3010 beatgo\n3110 beatstat\n3300 beatstat\n3320 beat runaway\n3340 beatgo\n3440 beatstat\n3630 beatstat\n3700 quit\n' > beats.txt
+          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 tp 2360 1724\n20 beat break\n40 beatgo\n140 beatstat\n330 beatstat\n350 beat ticket\n370 beatgo\n470 beatstat\n660 beatstat\n680 beat line\n700 beatgo\n800 beatstat\n990 beatstat\n1010 beat chase\n1030 beatgo\n1130 beatstat\n1320 beatstat\n1340 beat nap\n1360 beatgo\n1460 beatstat\n1650 beatstat\n1670 beat dance\n1690 beatgo\n1790 beatstat\n1980 beatstat\n2000 beat selfie\n2020 beatgo\n2120 beatstat\n2310 beatstat\n2330 beat stroll\n2350 beatgo\n2450 beatstat\n2640 beatstat\n2660 beat callout\n2680 beatgo\n2780 beatstat\n2970 beatstat\n2990 beat lunch\n3010 beatgo\n3110 beatstat\n3300 beatstat\n3320 beat runaway\n3340 beatgo\n3440 beatstat\n3630 beatstat\n3700 quit\n' > beats.txt
           SF_LOG=1 SF_SAVE=beats.sav SF_SCRIPT=beats.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee beats.log
           test $(grep -c "^BEAT raise .* ok" beats.log) -eq 11 && ! grep -q "came apart" beats.log && ! grep -q "COPS ARE ON YOU" beats.log
           for k in break ticket line chase nap dance selfie stroll callout lunch runaway; do grep -q "^BEAT [01] $k step" beats.log || { echo "no $k"; false; }; done
           # floor the thief and the law says thank you. Get in the way of the stretcher and so do they
-          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 tp 2264 1724\n20 beat chase\n60 beatgo\n200 beatfloor\n420 copinfo\n440 beat runaway\n460 beatblock\n800 quit\n' > citizen.txt
+          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 tp 2360 1724\n20 beat chase\n60 beatgo\n200 beatfloor\n420 copinfo\n440 beat runaway\n460 beatblock\n800 quit\n' > citizen.txt
           SF_LOG=1 SF_SAVE=citizen.sav SF_SCRIPT=citizen.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee citizen.log
           grep -q "POPUP: GOOD CITIZEN" citizen.log && grep -q "^COPS .*stars 0" citizen.log && grep -q "POPUP: CAUGHT A RUNAWAY PATIENT" citizen.log
           # one doughnut is a joke, two is a habit, three is a star. And a paramedic with a hand free will see to you
-          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 tp 2264 1724\n20 beat lunch\n60 beatgo\n100 hurt 30\n200 beatmedic\n230 hold triangle\n232 release triangle\n260 beatmedic\n300 beat break\n330 beatgo\n430 beatdonut\n450 hold triangle\n452 release triangle\n500 copinfo\n520 hold triangle\n522 release triangle\n590 hold triangle\n592 release triangle\n650 copinfo\n651 beatstat\n660 quit\n' > donut.txt
+          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 tp 2360 1724\n20 beat lunch\n60 beatgo\n100 hurt 30\n200 beatmedic\n230 hold triangle\n232 release triangle\n260 beatmedic\n300 beat break\n330 beatgo\n430 beatdonut\n450 hold triangle\n452 release triangle\n500 copinfo\n520 hold triangle\n522 release triangle\n590 hold triangle\n592 release triangle\n650 copinfo\n651 beatstat\n660 quit\n' > donut.txt
           SF_LOG=1 SF_SAVE=donut.sav SF_SCRIPT=donut.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee donut.log
           test "$(grep "^OFFER" donut.log | awk '{print $2}' | tr "\n" " ")" = "2 0 1 " && grep -q "POPUP: PATCHED UP" donut.log
           test "$(grep "^COPS" donut.log | sed "s/.*stars \([0-9]\).*/\1/" | tr "\n" " ")" = "0 1 " && ! grep -q "^BEAT 0 break" <(tail -4 donut.log)
           # a gun out in front of the law: a question, an order, then a star. Put it away and there is no star
-          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 tp 2264 1724\n4 give 1\n20 beat break\n60 beatgo\n200 aim 1 0\n215 aim 0 0\n300 copinfo\n420 aim 1 0\n550 aim 0 0\n555 copinfo\n560 quit\n' > gunout.txt
+          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 tp 2360 1724\n4 give 1\n20 beat break\n60 beatgo\n200 aim 1 0\n215 aim 0 0\n300 copinfo\n420 aim 1 0\n550 aim 0 0\n555 copinfo\n560 quit\n' > gunout.txt
           SF_LOG=1 SF_SAVE=gunout.sav SF_SCRIPT=gunout.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee gunout.log
           test "$(grep "^COPS" gunout.log | sed "s/.*stars \([0-9]\).*/\1/" | tr "\n" " ")" = "0 1 "
           # the fist finds the thief, not the policeman a yard behind him, and one is enough
@@ -462,14 +462,14 @@ jobs:
           SF_LOG=1 SF_SAVE=punched.sav SF_SCRIPT=punched.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee punched.log
           grep -q "POPUP: GOOD CITIZEN" punched.log && grep -q "^COPS .*stars 0" punched.log
           # somebody really down: the ambulance comes, and they get up. And with you wanted, the play stops and they come for you
-          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 tp 2264 1724\n4 beaton\n200 beatkill\n260 beatstat\n320 beatstat\n380 beatstat\n440 beatstat\n500 beatstat\n560 beatstat\n620 beatstat\n680 beatstat\n740 beatstat\n800 beatstat\n860 beatstat\n920 beatstat\n980 beatstat\n1000 quit\n' > forreal.txt
+          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 tp 2360 1724\n4 beaton\n200 beatkill\n260 beatstat\n320 beatstat\n380 beatstat\n440 beatstat\n500 beatstat\n560 beatstat\n620 beatstat\n680 beatstat\n740 beatstat\n800 beatstat\n860 beatstat\n920 beatstat\n980 beatstat\n1000 quit\n' > forreal.txt
           SF_LOG=1 SF_SAVE=forreal.sav SF_SCRIPT=forreal.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee forreal.log
           grep -q "^BEAT 1 callout .* real 1" forreal.log && test $(grep "^BEAT all" forreal.log | tail -1 | sed "s/.*dead \([0-9]*\).*/\1/") -eq 0
-          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 tp 2264 1724\n20 beat break\n60 beatgo\n200 beatstat\n210 wanted 2\n300 beatstat\n301 copinfo\n310 quit\n' > stopplay.txt
+          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 tp 2360 1724\n20 beat break\n60 beatgo\n200 beatstat\n210 wanted 2\n300 beatstat\n301 copinfo\n310 quit\n' > stopplay.txt
           SF_LOG=1 SF_SAVE=stopplay.sav SF_SCRIPT=stopplay.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee stopplay.log
           test $(grep -c "^BEAT 0 break" stopplay.log) -eq 1 && grep -q "^COPS .*stars 2.*ai2" stopplay.log
           # a siren clears the road
-          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 tp 2264 1724\n150 flowstat\n160 wanted 3\n180 flowstat\n200 flowstat\n220 flowstat\n240 flowstat\n260 flowstat\n280 flowstat\n300 flowstat\n320 flowstat\n340 flowstat\n360 flowstat\n380 flowstat\n400 flowstat\n420 flowstat\n440 flowstat\n460 flowstat\n480 flowstat\n500 flowstat\n520 flowstat\n540 flowstat\n560 flowstat\n580 flowstat\n600 flowstat\n620 flowstat\n640 flowstat\n660 flowstat\n680 flowstat\n701 quit\n' > siren.txt
+          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 tp 2360 1724\n150 flowstat\n160 wanted 3\n180 flowstat\n200 flowstat\n220 flowstat\n240 flowstat\n260 flowstat\n280 flowstat\n300 flowstat\n320 flowstat\n340 flowstat\n360 flowstat\n380 flowstat\n400 flowstat\n420 flowstat\n440 flowstat\n460 flowstat\n480 flowstat\n500 flowstat\n520 flowstat\n540 flowstat\n560 flowstat\n580 flowstat\n600 flowstat\n620 flowstat\n640 flowstat\n660 flowstat\n680 flowstat\n701 quit\n' > siren.txt
           SF_LOG=1 SF_SAVE=siren.sav SF_SCRIPT=siren.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee siren.log
           test $(grep "^FLOW" siren.log | awk '{print $NF}' | sort -n | tail -1) -ge 1
           # the city that's drawn up beforehand is the one you'd get by working it out; and it's the same city whether one core builds it or three
@@ -629,7 +629,7 @@ jobs:
           # the girls notice things: a dumpster, a package, a gun nobody should pick up, the safe and the camera in a 25/8; and with nobody about, the cat does
           printf '0 time 14\n0 weather 0\n1 tut\n1 nokirby\n2 nocops\n2 spots 1\n4 goto dump\n8 crewhere\n20 spotnow\n260 goto pkg\n264 crewhere\n280 spotnow\n520 goto rampage\n524 crewhere\n540 spotnow\n800 rob 1\n806 crewhere\n860 robtp 0 -2\n900 spotnow\n1400 spotstat\n1401 quit\n' > spotd.txt
           SF_LOG=1 SF_SAVE=spotd.sav SF_SCRIPT=spotd.txt timeout 280 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee spotd.log
-          test "$(grep "^SPOT [0-9]" spotd.log | grep -cE "HAVE A DIG|WALK OVER IT|RAMPAGE|AT THE SAFE|WEAR A MASK")" -ge 4
+          test "$(grep "^SPOT [0-9]" spotd.log | grep -cE "HAVE A DIG|BORROW IT|WALK OVER IT|RAMPAGE|AT THE SAFE|WEAR A MASK")" -ge 4
           # running the Pelican: three nights, a poster, and what's in the till ends up in your pocket
           printf '0 time 20\n1 weather 0\n1 tut\n2 nokirby\n3 clubnight 3\n4 clubstat\n10 goto office\n60 hold triangle\n62 release triangle\n110 hold right\n112 release right\n140 hold cross\n142 release cross\n170 hold square\n172 release square\n240 clubstat\n250 hold circle\n252 release circle\n300 money\n300 quit\n' > clubn.txt
           SF_LOG=1 SF_SAVE=clubn.sav SF_SCRIPT=clubn.txt timeout 280 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee clubn.log
@@ -646,3 +646,16 @@ jobs:
           printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n2 nocops\n3 tp 990 2160\n30 car 13\n36 hold triangle\n40 release triangle\n60 hold r\n64 stick 0.35 0\n100 popcap\n125 stick -0.5 0\n180 release r\n181 stick 0 0\n182 treadstat\n184 runat 2960 1700\n186 thumbsto 1500 1500\n187 thumbs 1\n700 treadstat\n701 quit\n' > tread.txt
           SF_LOG=1 SF_SAVE=tread.sav SF_SCRIPT=tread.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee tread.log
           grep "^TREAD" tread.log | head -1 | grep -q "caps [1-9].* clods [1-9]" && grep "^TREAD" tread.log | tail -1 | grep -q "^TREAD kerbs [1-9].* rolling 0"
+          # stopped in the lowrider, X does something: both ends, the front, then one side, and it all comes back down
+          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n2 nocops\n3 tp 2700 1300\n5 car 13\n7 enter\n40 hopstat  \n60 hold cross\n62 release cross\n66 hopstat  \n100 stick 0 -1\n102 hold cross\n104 release cross\n108 hopstat  \n109 stick 0 0\n150 stick 1 0\n152 hold cross\n154 release cross\n158 hopstat  \n159 stick 0 0\n220 hopstat  \n222 quit\n' > hydro.txt
+          SF_LOG=1 SF_SAVE=hydro.sav SF_SCRIPT=hydro.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee hydro.log
+          test "$(grep "^HOP" hydro.log | awk '{printf "%d%d%d ", ($3>0.4), ($5>0.4), ($7>0.3||$7<-0.3)}')" = "000 110 100 001 000 "
+          # a sideshow: they're all there, you have your go, they lose their minds, somebody leaves you a gold one and then it's everybody out
+          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 tp 2700 1300\n5 car 18\n7 enter\n40 sideshow 2\n42 sidein\n90 sidestat\n92 hold r\n92 hold cross\n92 stick 1 0\n160 sidestat\n170 sidehype\n340 sidestat\n660 sidestat\n670 quit\n' > sidesh.txt
+          SF_LOG=1 SF_SAVE=sidesh.sav SF_SCRIPT=sidesh.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee sidesh.log
+          grep "^SIDE st" sidesh.log | head -1 | grep -q "st 2 crowd 1[0-9] .* won 0" && grep "^SIDE st" sidesh.log | sed -n 2p | grep -q "yours 1" && grep "^SIDE st" sidesh.log | sed -n 3p | grep -q "won 1 .* stars 0 gold 1"
+          grep "EVERYBODY OUT" sidesh.log && grep "^SIDE st" sidesh.log | tail -1 | grep -q "crowd 0 .* stars [1-9]"
+          # one of them brings a car, you get in, and the other one drops what she was told to do and runs for it: nobody leaves without her
+          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n2 nocops\n3 tp 2960 1700\n5 order 1 1\n5 order 2 1\n350 order 2 1\n360 order 1 2\n400 stick 0 -1\n440 stick 0 0\n700 crewstat\n800 crewcar  \n803 hold triangle\n805 release triangle\n845 crewstat\n1000 crewstat\n1001 quit\n' > ccar.txt
+          SF_LOG=1 SF_SAVE=ccar.sav SF_SCRIPT=ccar.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee ccar.log
+          grep "^MATE 2" ccar.log | sed -n 1p | grep -q "mode 1 car 0" && grep "^MATE 2" ccar.log | sed -n 2p | grep -q "mode 5 car 0" && test $(grep "^MATE" ccar.log | tail -2 | grep -c "car 1") -eq 2

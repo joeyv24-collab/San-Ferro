@@ -1,6 +1,7 @@
 // Phase 6 hub: the open world's activities plug in here. Shared pieces live here too:
 // the comic list menu any shop can open, sprint stamina, world markers, and the save blob.
 #include "tread.h"
+#include "sideshow.h"
 #include "wham.h"
 #include "walkin.h"
 #include "club.h"
@@ -153,7 +154,7 @@ bool update(float dt, const Input &in) {
     cable::update(dt);
     flow::update(dt, in);
     bool used = false; { bool busy = jobs::active() || rob::active() || extras::busy() || cable::riding() || heists::active(); const bool was = story::active(); used = story::update(dt, in, busy || events::active()); if (was && !story::active()) used = true; /* the press that finishes a job doesn't open the next door along */ events::update(dt, busy || story::active()); }
-    boats::update(dt); club::update(dt); errands::update(dt); web::update(dt); kirby::update(dt); beat::update(dt);
+    sideshow::update(dt, jobs::active() || rob::active() || extras::busy() || cable::riding() || heists::active() || story::active() || events::active() || P.passenger); boats::update(dt); club::update(dt); errands::update(dt); web::update(dt); kirby::update(dt); beat::update(dt);
     if (!used && (in.pressed & B_TRIANGLE) && P.car < 0 && P.downT <= 0) {
         if (beat::tri()) used = true;
         else if (cable::tryBoard()) used = true;
@@ -178,7 +179,7 @@ void drawWorld(float t) {
     flushMarkers();
 }
 void drawHUD() {
-    if (!modal()) beat::hud(FRAME);
+    if (!modal()) beat::hud(FRAME); if (!jobs::active() && !story::active() && !events::active()) sideshow::hud();
     if (!jobs::active() && !extras::busy() && !rob::active()) { if (farm::raiding()) farm::hud(); else events::hud(); }
     if (!jobs::active() && !extras::busy() && !rob::active() && !events::active() && !farm::raiding()) story::hud();
     flow::hud(); if (P.car < 0) arms::hud(); pit::hud(); extras::hud(); hundredHUD(); tattoo::hud(); gangs::hud(); heists::hud(); bags::hud();
@@ -207,7 +208,7 @@ static void (*blipAdd)(float, float, RGB, const char *);
 static void blipThunk(float x, float z, RGB c, const char *ch) { blipAdd(x, z, c, ch); }
 void blips(void (*add)(float x, float z, RGB c, const char *ch)) {
     blipAdd = add;
-    web::blips(blipThunk); stage::blips(blipThunk); club::blips(blipThunk); pit::blips(blipThunk); gangs::blips(blipThunk); heists::blips(blipThunk); wallet::blips(blipThunk); bags::blips(blipThunk); tattoo::blips(blipThunk); extras::blips(blipThunk); biz::blips(blipThunk); farm::blips(blipThunk); cable::blips(blipThunk); boats::blips(blipThunk);
+    web::blips(blipThunk); sideshow::blips(blipThunk); stage::blips(blipThunk); club::blips(blipThunk); pit::blips(blipThunk); gangs::blips(blipThunk); heists::blips(blipThunk); wallet::blips(blipThunk); bags::blips(blipThunk); tattoo::blips(blipThunk); extras::blips(blipThunk); biz::blips(blipThunk); farm::blips(blipThunk); cable::blips(blipThunk); boats::blips(blipThunk);
 }
 int markers(float *xz, RGB *col, int max) { int n = extras::markers(xz, col, max); n += events::markers(xz + n * 2, col + n, max - n); n += farm::markers(xz + n * 2, col + n, max - n); return n + story::markers(xz + n * 2, col + n, max - n); }
 void onKill(float x, float z) { extras::onKill(x, z); pit::onKill(x, z); }
@@ -224,7 +225,7 @@ bool debug(const char *s) {
 #ifndef __vita__
     if (wires::debug(s)) return true;
 #endif
-    return tread::debug(s) || wham::debug(s) || club::debug(s) || spot::debug(s) || walkin::debug(s) || rideme::debug(s) || stage::debug(s) || beat::debug(s) || crew::debug(s) || arms::debug(s) || web::debug(s) || kirby::debug(s) || pit::debug(s) || comic::debug(s) || controls::debug(s) || flow::debug(s) || events::debug(s) || story::debug(s) || home::debug(s) || wallet::debug(s) || heists::debug(s) || gangs::debug(s) || bags::debug(s) || tattoo::debug(s) || extras::debug(s) || biz::debug(s) || farm::debug(s) || errands::debug(s) || mart::debug(s) || ledger::debug(s) || cable::debug(s) || boats::debug(s);
+    return tread::debug(s) || sideshow::debug(s) || wham::debug(s) || club::debug(s) || spot::debug(s) || walkin::debug(s) || rideme::debug(s) || stage::debug(s) || beat::debug(s) || crew::debug(s) || arms::debug(s) || web::debug(s) || kirby::debug(s) || pit::debug(s) || comic::debug(s) || controls::debug(s) || flow::debug(s) || events::debug(s) || story::debug(s) || home::debug(s) || wallet::debug(s) || heists::debug(s) || gangs::debug(s) || bags::debug(s) || tattoo::debug(s) || extras::debug(s) || biz::debug(s) || farm::debug(s) || errands::debug(s) || mart::debug(s) || ledger::debug(s) || cable::debug(s) || boats::debug(s);
 }
 // ---------------------------------------------------------------- save blob: tagged sections, so any piece can grow later
 void save(std::vector<uint8_t> &out) {

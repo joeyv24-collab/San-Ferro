@@ -58,6 +58,7 @@ struct Animator {
         if (armFor != M.bones.size()) { armFor = M.bones.size(); armMask = 0; for (size_t i = 0; i < M.bones.size(); i++) { const char *n = M.bones[i].name; if (!strncmp(n, "upper_arm.R", 11) || !strncmp(n, "forearm.R", 9) || !strncmp(n, "hand.R", 6) || !strncmp(n, "shoulder.R", 10)) armMask |= 1ull << i; } }
         for (size_t i = 0; i < M.bones.size(); i++) if (armMask >> i & 1) { BonePose &q = p; Quat a = q.q[i], c = b.q[i]; const float d = a.x * c.x + a.y * c.y + a.z * c.z + a.w * c.w; if (d < 0) c = {-c.x, -c.y, -c.z, -c.w}; Quat r = {a.x + (c.x - a.x) * w, a.y + (c.y - a.y) * w, a.z + (c.z - a.z) * w, a.w + (c.w - a.w) * w}; const float l = 1 / sqrtf(r.x * r.x + r.y * r.y + r.z * r.z + r.w * r.w); q.q[i] = {r.x * l, r.y * l, r.z * l, r.w * l}; q.o[i] = q.o[i] + (b.o[i] - q.o[i]) * w; }
     }
+    static bool fresh(int n, int &last) { const bool up = n > last; last = n; return up; }   // something new has happened to her. A count that's gone down is a new body (a hospital, a swap), not an order
     void play(int c, float rate, float blend) { cross(blend); full = c; fullT = 0; fullRate = rate; part = -1; }
     // a cycle's phase is driven by the ground covered, so feet don't skate whatever the speed or leg length
     static void add(const Model &M, BonePose &p, float &sum, int c, float ph, float w) {
@@ -85,7 +86,7 @@ struct Animator {
 
         // ---- events
         bool lost = in.down || in.dead;
-        if (in.hitN != lastHit) {
+        if (fresh(in.hitN, lastHit)) {
             lastHit = in.hitN; hurtT = 0;
             if (!lost || in.stagger) {
                 static const int FRONT[4] = {HITL, HITR, HITGUT, HITR}; const int c = fabsf(wrapAngle(in.hitDir)) < PI * 0.6f ? FRONT[in.hitN & 3] : HITBK;
@@ -102,11 +103,11 @@ struct Animator {
             float L = M.len(id[full]);
             if (fullT > L || (fullT > L * 0.72f && in.speed > 0.5f)) { cross(0.14f); full = -1; lying = false; }   // run out of it if she's already moving
         }
-        if (in.punchN != lastPunch) { lastPunch = in.punchN; play(in.punchKind == 2 ? PUNCHX : in.punchKind == 1 ? PUNCHR : PUNCHL, 1.f, 0.05f); guardT = 1.1f; }
-        if (in.rollN != lastRoll) { lastRoll = in.rollN; play(ROLL, 1.05f, 0.05f); }
-        if (in.oneN != lastOne) { lastOne = in.oneN; play(in.oneClip, 1.f, swing(in.oneClip) ? 0.035f : 0.07f); if (swing(in.oneClip)) chopT = 0; }
-        if (in.bitN != lastBit) { lastBit = in.bitN; part = in.bitClip; partT = 0; if (swing(part)) { cross(0.04f); chopT = 0; if (full == RUNSTART || full == PIVOT || swing(full)) full = -1; } }
-        if (in.turnN != lastTurn) { lastTurn = in.turnN; if (!lost && !in.aiming && !in.hold && !in.crouch && in.extra < 0 && (full < 0 || full == RUNSTART || full == PIVOT)) { play(PIVOT, 1.f, 0.07f); sprintT = jogT = 0; } }
+        if (fresh(in.punchN, lastPunch)) { lastPunch = in.punchN; play(in.punchKind == 2 ? PUNCHX : in.punchKind == 1 ? PUNCHR : PUNCHL, 1.f, 0.05f); guardT = 1.1f; }
+        if (fresh(in.rollN, lastRoll)) { lastRoll = in.rollN; play(ROLL, 1.05f, 0.05f); }
+        if (fresh(in.oneN, lastOne)) { lastOne = in.oneN; play(in.oneClip, 1.f, swing(in.oneClip) ? 0.035f : 0.07f); if (swing(in.oneClip)) chopT = 0; }
+        if (fresh(in.bitN, lastBit)) { lastBit = in.bitN; part = in.bitClip; partT = 0; if (swing(part)) { cross(0.04f); chopT = 0; if (full == RUNSTART || full == PIVOT || swing(full)) full = -1; } }
+        if (fresh(in.turnN, lastTurn)) { lastTurn = in.turnN; if (!lost && !in.aiming && !in.hold && !in.crouch && in.extra < 0 && (full < 0 || full == RUNSTART || full == PIVOT)) { play(PIVOT, 1.f, 0.07f); sprintT = jogT = 0; } }
         if (in.speed > 8.6f) sprintT += dt; else if (in.speed > 6.6f) sprintT = std::max(0.f, sprintT - 2 * dt);
         if (in.speed > 5.f) jogT += dt;
         tired = clampf(tired + (in.speed > 8.6f ? dt / 7 : -dt / (in.speed < 0.5f ? 5.5f : 9.f)), 0, 1);
@@ -188,7 +189,11 @@ struct Animator {
             if (partT < L) { BonePose d; M.sample(d, id[part], partT); M.mix(p, d, swing(part) || part == THROW ? smooth((L - partT) / 0.20f) : took(part) ? (1 - smooth(partT / L)) * 0.85f : smooth(partT / 0.07f) * smooth((L - partT) / std::min(0.22f, L * 0.4f)), true); } else part = -1;
         }
         if (full >= 0) {
-            fullT += dt * fullRate; int a = id[full]; float L = M.len(a);
+            fullT += dt * fullRate;
+            if (in.speed > 1.2f && !lying && !floored && (full == IDLE || full == PICKUP || full == WHISTLE || full == HAIL || full == SHAKEOFF || full == DROPBAG || full == HELPUP || full == SEND || full == BECKON || full == SHOUT || full == WINDED || full == MASKON || full == MASKOFF || full == JAM)) { if (full != IDLE && full != WINDED && part < 0) { part = full; partT = fullT; } cross(0.12f); full = -1; }   // walked off in the middle of it: the top half can finish, the legs are busy
+        }
+        if (full >= 0) {
+            int a = id[full]; float L = M.len(a);
             bool hold = lying || floored; bool roll = full == ROLL || full == SLIDE || full == GRAB || full == SHOVE || full == FRISK || full == SLEEPER, run = full == RUNSTOP || took(full) || full == PUNCHL || full == PUNCHR || full == PUNCHX || (swing(full) && fullT > 0.22f), stop = full == JOGSTOP && in.speed > 2.6f;
             if (!hold && (fullT >= L || (run && in.speed > 1.5f && fullT > L * 0.5f) || stop || (in.aiming && !roll && fullT > 0.1f) || in.extra >= 0 || in.busted)) { if (full == RUNSTART || full == PIVOT || full == SLIDE) phase = 0.04f; else if (full == ROLL) phase = 0.0f; cross(full == RUNSTART || full == PIVOT ? 0.08f : 0.13f); full = -1; }
             else M.sample(p, a, fullT);
@@ -270,5 +275,5 @@ struct Animator {
         hairP.z = clampf(hairP.z, -0.34f, 0.05f); hairP.x = clampf(hairP.x, -0.26f, 0.26f);
         M.sway = hairP;
     }
-    void respawn() { full = -1; part = -1; lying = false; pend = 0; carry.left = 0; tired = 0; aimW = 0; sprintT = 0; stillT = 1; }
+    void respawn() { lastPunch = lastRoll = lastHit = lastTurn = lastOne = lastBit = 0; full = -1; part = -1; lying = false; pend = 0; carry.left = 0; tired = 0; aimW = 0; sprintT = 0; stillT = 1; }
 };

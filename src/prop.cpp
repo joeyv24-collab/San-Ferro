@@ -65,8 +65,8 @@ int atHouse(float x, float z) { for (size_t i = 0; i < houses.size(); i++) if (n
 int atGarage(float x, float z) { for (size_t i = 0; i < houses.size(); i++) if (houses[i].owned && houses[i].garage && near(x, z, houses[i].gx, houses[i].gz, 4.5f)) return (int)i; return -1; }
 int atSpray(float x, float z) { for (size_t i = 0; i < sprays.size(); i++) if (near(x, z, sprays[i].x, sprays[i].z, 6.f)) return (int)i; return -1; }
 bool atDealership(float x, float z) { return near(x, z, dealershipX, dealershipZ, 2.2f); }
-int registerCost(int t) { static const int c[] = {800, 700, 2500, 1000, 0, 1500, 1300, 500, 900, 0, 0, 0, 1800, 1600, 400, 2200, 900, 6000}; return c[t]; }
-int sellValue(int t) { static const int c[] = {450, 350, 1800, 600, 0, 900, 750, 300, 550, 0, 0, 0, 1300, 1150, 250, 1600, 650, 4200}; return c[t]; }
+int registerCost(int t) { static const int c[] = {800, 700, 2500, 1000, 0, 1500, 1300, 500, 900, 0, 0, 0, 1800, 1600, 400, 2200, 900, 6000, 1500, 700, 2500, 2400, 1100}; return c[t]; }
+int sellValue(int t) { static const int c[] = {450, 350, 1800, 600, 0, 900, 750, 300, 550, 0, 0, 0, 1300, 1150, 250, 1600, 650, 4200, 1200, 450, 2000, 1900, 700}; return c[t]; }
 int lastHouse() { return lastH; }
 
 void spawnPV(int i, float x, float z, float h) {

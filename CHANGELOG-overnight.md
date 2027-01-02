@@ -581,3 +581,36 @@ Found by looking at pictures of robots playing, every few seconds:
 453. Markers for the girls, races and jumps were still in meters. Commas at home, in the stash, on Val's stage and in the tattoo shop. The story page doesn't write over itself on Couch Surfing.
 454. The robots that test the game had been spending most of their day in the apartment. They get out more now.
 455. The girls' markers keep off the texts, the messages on the left and the name of the place you've just driven into. The dark bar in the menus keeps up when you hold a direction.
+
+## From the play test (January 1, late)
+
+456. The press that gets you out of the house can't put you straight back in, and next to the door the door wins over the save spot.
+457. The log says more: how many frames came late in each ten seconds, and where the worst one's time went.
+
+## The Bay (January 2, small hours)
+
+458. Five new cars that belong here. The LeSofa, a big old sedan in candy paint on rims that never stop turning. The Virtue, a hybrid with a kayak and nine bumper stickers. The Shuttle, which says NOT A BUS on the roof. The Wayno, which drives itself. The Landlord, a van somebody lives in, with a tarp, a solar panel and tomatoes. All five are for sale on LemonLot and can be painted gold.
+459. Every neighborhood has its own traffic and its own cars at the curb: lowriders and scrapers in Mission Flats, vans people live in out at Outer Nowhere, Waynos downtown, shuttles around Market South.
+460. Hydraulics. Stopped in an El Suave, X makes it hop, and the stick picks which end or side goes up. Keep tapping and it goes higher. Other people's do it at red lights.
+461. Sideshows. After half past nine at night there are three on the map. Cars block the junction, two scrapers go round in the middle and everybody films it. Drive in and do donuts until they lose their minds, somebody leaves you a gold LeSofa, and then the police turn up. No money in it.
+462. Waynos drive slowly and now and then stop dead with their hazards on to think. Pull the door open and there's nobody to throw out.
+463. Electric cars sound electric: a whine that follows the wheels, no gears, no starter.
+464. The manure tanker could turn up red and the red fire engine brown, if the other one had been seen first. Each has its own paint now.
+465. Cars that come in one color, or only a few, are built once each instead of ten times, which saves memory.
+466. The cars and people at a sideshow turn up one at a time while you're still down the street, so it never costs a frame, and there are fewer passers-by while it's on.
+467. The "holding fire on cops" label gets out of the way of the girls' messages.
+
+## From the play test (January 2, night)
+
+468. Sprinting: left and right always answer. Once the camera had swung round behind you, small moves of the stick were being ignored completely. Now any move of the thumb turns her by that much right then, a new direction is read straight off the screen, and holding it to one side keeps her coming round.
+469. After WASTED or BUSTED she walked about without moving her legs for a couple of seconds. Same when one of the girls turned up from home. Both fixed, and hailing or picking something up no longer freezes the legs of somebody who's already walking.
+470. Steering in cars is about twice as quick and works at any speed: the stick turns the car, that way, straight away. Full lock flat out scrubs off speed until the corner's makeable. X swings the back round even when you're too slow for a slide.
+471. Steering against a slide turns you the other way at once. Before, the car carried on round the first way for up to half a second. Tapping the gas still holds a slide if you mean it.
+472. Nose against a wall, she comes round along it instead of sitting there pushing.
+473. Holding circle for nitro into a wall no longer switched the engine off and hid you under the dashboard.
+474. A knock from another car never starts a slide by itself.
+475. The girls stick with you. Get in a car and anybody near enough runs for it, even if she'd been told to wait, and whoever's driving holds on for her. After a swap they follow instead of standing where you left them. Told to wait and you go a long way off, they come after you.
+476. Picked up by one of them, the other one comes too.
+477. Front wheels on full lock stay under the car instead of sticking out on white plates.
+478. The little black box next to a dollar figure was your bags. It's a picture of a bag now, it says IN YOUR BAG, and it goes away after a few seconds.
+479. The boxes next to the wanted stars are police cars now, crossed out as you wreck them.

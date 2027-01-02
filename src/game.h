@@ -533,7 +533,7 @@ uint32_t ridingIn(int i);          // the car she's sitting in, 0 if she's on fo
 bool armedPartnerNear(float x, float z, float r);
 int partnerAt(float x, float z, float r);
 void react(int e); bool downedNear(float x, float z); bool debug(const char *s);
-void onEnterCar(int carIdx);
+void onEnterCar(int carIdx); void pileIn(uint32_t id); bool stillComing(uint32_t id);
 void onExitCar();
 void onRespawn();
 void sendHome();

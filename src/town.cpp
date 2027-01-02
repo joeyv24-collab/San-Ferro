@@ -289,14 +289,13 @@ static void duck(Art &a, float k, bool ink) { (void)k; RGB y = rgb(255, 210, 40)
 struct Wayno { Car c; int site; bool cone; }; static std::vector<Wayno> cabs;
 static void makeCabs() {
     cabs.clear(); for (size_t i = 0; i < S.size(); i++) {
-        const Site &s = S[i]; auto add = [&](float a, float b, float yaw, bool cone) { V3 p = local(s, a, b); Wayno w; w.site = (int)i; w.cone = cone; w.c.type = CAR_PICO; w.c.color = 2; w.c.x = p.x; w.c.z = p.z; w.c.y = p.y; w.c.h = w.c.lastH = heading(s, yaw); w.c.id = 0x7A000000u + (uint32_t)cabs.size(); cabs.push_back(w); };
+        const Site &s = S[i]; auto add = [&](float a, float b, float yaw, bool cone) { V3 p = local(s, a, b); Wayno w; w.site = (int)i; w.cone = cone; w.c.type = CAR_WAYNO; w.c.color = 2; w.c.x = p.x; w.c.z = p.z; w.c.y = p.y; w.c.h = w.c.lastH = heading(s, yaw); w.c.id = 0x7A000000u + (uint32_t)cabs.size(); cabs.push_back(w); };
         if (s.kind == ROBOTAXI) add(0, 0.1f, PI / 2 + (s.var & 1 ? 0.16f : -0.13f), true);
         if (s.kind == STANDOFF) { float cz = s.hd * 0.18f; add(0, cz + 4.6f, PI, false); add(0, cz - 4.6f, 0, true); add(4.6f, cz, -PI / 2, false); add(-4.6f, cz, PI / 2, false); }
     }
 }
 static void drawCab(Wayno &w) {
-    w.c.blink = 0; drawCar(w.c); float hgt = CAR_TYPES[w.c.type].hgt; Art a(&dyn, 0, m4trans(w.c.x, w.c.y, w.c.z) * m4roty(w.c.h)); a.at(m4trans(0, hgt - 0.02f, -0.15f)); a.box(-0.42f, 0, -0.4f, 0.42f, 0.14f, 0.4f, rgb(40, 40, 50)); a.at(m4trans(0, hgt + 0.12f, -0.15f) * m4roty(clk * 5)); a.box(-0.2f, 0, -0.2f, 0.2f, 0.34f, 0.2f, rgb(30, 32, 40)); a.box(-0.13f, 0.08f, 0.2f, 0.13f, 0.27f, 0.22f, rgb(90, 220, 240)); a.home();
-    a.text("WAYNO", {0, hgt + 0.0f, -0.78f}, {1, 0, 0}, {0, 0.1f, -1}, 0.3f, rgb(30, 140, 150)); for (int sd = -1; sd <= 1; sd += 2) a.text("WAYNO", {sd * (CAR_TYPES[w.c.type].wid / 2 + 0.05f), 0.52f, 0}, {0, 0, (float)-sd}, {0, 1, 0}, 0.36f, rgb(30, 140, 150));
+    w.c.blink = 0; drawCar(w.c); Art a(&dyn, 0, m4trans(w.c.x, w.c.y, w.c.z) * m4roty(w.c.h));
     if (w.cone) { a.at(m4trans(0.05f, 0.92f, 1.28f) * m4rotx(-0.08f)); a.box(-0.3f, 0, -0.3f, 0.3f, 0.07f, 0.3f, rgb(240, 98, 40)); a.cyl({0, 0.07f, 0}, 0.24f, 0.05f, 0.8f, 7, rgb(240, 98, 40)); a.cyl({0, 0.36f, 0}, 0.185f, 0.13f, 0.18f, 7, rgb(252, 250, 242)); a.home(); }
     if (fmodf(clk + (w.c.id & 7) * 0.13f, 0.9f) < 0.46f) for (int sd = -1; sd <= 1; sd += 2) for (int e = -1; e <= 1; e += 2) { V3 p = a.w({sd * 0.72f, 0.72f, e * 1.8f}); lights.push_back({p, 0.95f, rgb(255, 150, 20), 255}); lights.push_back({p, 0.42f, rgb(255, 220, 130), 255}); }
 }
