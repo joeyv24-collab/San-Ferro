@@ -86,7 +86,7 @@ static void strike(Scene &s, bool hot) {   // everybody back to ordinary life. h
     if (!s.kind) return;
     for (auto &p : peds::list) if (p.sc && p.sc / 8 == s.sn) {
         const bool lying = p.full == C_LIE || p.full == C_LIETHUMB || p.full == C_JOLT || p.full == C_DAZE; p.sc = 0; p.hands = 0; p.full = p.upc = -1; p.goSp = 0; p.ev = p.ev == 2 ? 0 : p.ev; if (p.lift > 0) { p.lift = 0; p.y = world::height(p.x, p.z); }
-        if (p.state != PED_SCENE) continue; if (p.inT > 0) { p.stateT = -999; continue; }
+        if (p.state != PED_SCENE) continue; if (p.inT > 0) { p.gone = true; continue; }
         if (p.cop) { p.state = hot ? PED_COP_CHASE : p.copCar && carById(p.copCar) ? PED_COP_RETURN : PED_WALK; p.shootT = 0.9f; p.stateT = 0; }
         else if (hot || lying) { p.state = PED_FLEE; p.stateT = 5; p.fleeX = P.x; p.fleeZ = P.z; } else { p.state = PED_WALK; p.dir = s.s.d; }
     }
@@ -94,7 +94,7 @@ static void strike(Scene &s, bool hot) {   // everybody back to ordinary life. h
     s.kind = NONE; s.bed = s.load = false;
 }
 static void vanish(Scene &s) {   // nobody's looking: take the set away
-    for (auto &p : peds::list) if (p.sc && p.sc / 8 == s.sn) { p.sc = 0; if (p.state == PED_SCENE) p.stateT = -999; }
+    for (auto &p : peds::list) if (p.sc && p.sc / 8 == s.sn) { p.sc = 0; if (p.state == PED_SCENE) p.gone = true; }
     for (int i = 0; i < 2; i++) if (Car *c = car(s, i)) if (!c->driven && c->trunk.empty() && !c->job && c != (P.car >= 0 ? &cars[P.car] : 0)) removeCar((int)(c - &cars[0]));
     s.kind = NONE; s.bed = s.load = false;
 }
@@ -233,7 +233,7 @@ static bool medic(Scene &s) {
         else if (s.step == 1) {
             const float d = dist(k->x, k->z, hx, hz); if (k->ai != AI_CREW) return false; k->pullOver = k->goMode == 1 && s.t > 0.3f && k->pullOver; s.stuck = fabsf(carSpeed(*k)) < 1.2f ? s.stuck + s.dt : 0; if (k->goMode == 0 && d < 34 && s.stuck > 3.5f) k->goMode = 1; if (k->goMode == 0 && d < 8.5f) { k->goMode = 1; k->pullOver = true; }
             if (s.t > 24 && d > 26) { float sx, sy, x, z; spot(s.s, along(s.s, hx, hz) - 5, 5.6f, x, z); if (world::cellAt(x, z) == world::C_ROAD && !screenAt({x, world::height(x, z), z}, sx, sy) && !screenAt({k->x, k->y, k->z}, sx, sy)) { k->x = x; k->z = z; k->h = s.s.h; k->y = world::height(x, z); k->vx = k->vz = 0; k->goMode = 1; } else if (s.t > 50) return false; }
-            if (k->goMode == 1 && fabsf(carSpeed(*k)) < 0.6f && d < 40) { k->siren = false; k->flash = true; k->hasDriver = false; k->vx = k->vz = 0; const float W = CAR_TYPES[k->type].wid / 2 + 1.2f; for (int q = 0; q < 2; q++) { const float sd = q ? -1.f : 1.f; Ped &m = hire(s, q, MEDIC, k->x + cosf(k->h) * W * sd, k->z - sinf(k->h) * W * sd, k->h); m.look = m.look * 2 + q; if (q) m.hands = 4; peds::outOf(m, *k, sd); } next(s); } }
+            if (k->goMode == 1 && fabsf(carSpeed(*k)) < 0.6f && d < 40) { k->siren = false; k->flash = true; k->hasDriver = false; k->vx = k->vz = 0; const float W = CAR_TYPES[k->type].wid / 2 + 1.2f; for (int q = 0; q < 2; q++) { const float sd = q ? -1.f : 1.f; Ped &m = hire(s, q, MEDIC, k->x + cosf(k->h) * W * sd, k->z - sinf(k->h) * W * sd, k->h); m.look = (m.look & 0x3FFFFFFF) * 2 + q; if (q) m.hands = 4; peds::outOf(m, *k, sd); } next(s); } }
         else if (s.step == 2) { if (!a || !b) return false; if (at(s, 0.6f)) { send(*a, hx + cx * 1.5f, hz + cz * 1.5f, 5.4f); send(*b, hx - cx * 1.5f, hz - cz * 1.5f, 5.0f); say(s, A, "STAND BACK! WE'VE SEEN THE SHOW!"); }
             if (s.t > 0.8f && there(*a) && there(*b)) { face(*a, hx, hz); face(*b, hx, hz); pose(*a, C_CPR); pose(*b, C_KNEEL, -1, 0); next(s); } else if (s.t > 14) { a->x = hx + cx * 1.5f; a->z = hz + cz * 1.5f; b->x = hx - cx * 1.5f; b->z = hz - cz * 1.5f; a->goSp = b->goSp = 0; } }
         else if (s.step == 3) { if (!a || !b) return false; if (c->state != PED_SCENE) return false; if (at(s, 2.4f)) { pose(*b, C_ZAP, -1, 3); say(s, B, s.tries ? "CLEAR! AGAIN!" : "CLEAR!", 1.1f); } if (at(s, 3.22f)) { pose(*c, C_JOLT); fx::sparks({hx, c->y + 0.7f, hz}); audio::punch(true, hx, hz); pose(*a, C_KNEEL); if (Ped *d = up_(s, D)) pose(*d, -1, C_LISTEN); }
@@ -247,7 +247,7 @@ static bool medic(Scene &s) {
         else if (s.step == 9 || s.step == 11) {   // B pushes, the bed's a yard and a half in front
             if (!a || !b) return false; float tx = hx + cx * 1.7f, tz = hz + cz * 1.7f; if (s.step == 11) rear(*k, 0.6f, tx, tz); const float dx = tx - s.bx, dz = tz - s.bz, l = sqrtf(dx * dx + dz * dz); if (l > 0.35f && s.t < 14) { const float v = std::min(2.7f, 0.5f + l), h = atan2f(dx, dz); s.bh = wrapAngle(s.bh + clampf(wrapAngle(h - s.bh), -2.6f * s.dt, 2.6f * s.dt)); bedAt(s, s.bx + dx / l * v * s.dt, s.bz + dz / l * v * s.dt, s.bh); s.roll += v * s.dt; }
             send(*b, s.bx - sinf(s.bh) * 2.1f, s.bz - cosf(s.bh) * 2.1f, 3.6f); if (l <= 0.4f || s.t >= 14) { b->goSp = 0; b->wantH = s.bh; } if (s.step == 11) { onBed(s, *c, C_LIETHUMB); send(*a, s.bx + cosf(s.bh) * 1.6f, s.bz - sinf(s.bh) * 1.6f, 3.4f); if (at(s, 1.6f)) say(s, C, "DO I GET THE SIREN?"); if (at(s, 3.4f)) say(s, A, "SIREN'S EXTRA."); }
-            if (l <= 0.4f || s.t >= 14) { if (s.step == 9) { next(s); pose(*c, C_GETUPB); } else { c->stateT = -999; c->sc = 0; s.bed = false; audio::door(true, k->x, k->z); pose(*a, -1); pose(*b, -1); next(s, 7); } } }
+            if (l <= 0.4f || s.t >= 14) { if (s.step == 9) { next(s); pose(*c, C_GETUPB); } else { c->gone = true; c->sc = 0; s.bed = false; audio::door(true, k->x, k->z); pose(*a, -1); pose(*b, -1); next(s, 7); } } }
         else if (s.step == 10) { if (!a || !b) return false; if (at(s, 0.7f)) { onBed(s, *c, C_LIETHUMB); say(s, C, "THIS IS NICER THAN MY APARTMENT."); } if (s.t > 2.6f) next(s); }
         else if (s.step == 12) { s.gx = k->x; s.gz = k->z; if (dist(k->x, k->z, P.x, P.z) > 125 || s.t > 60) { driveOff(*k); s.kind = NONE; } }
         break; }
@@ -316,7 +316,7 @@ static int offer() {   // 1: the box on the bonnet's in reach. 2: a paramedic wi
     if (P.health < jobs::maxHealth() - 6) for (auto &p : peds::list) if (p.medic && p.state == PED_SCENE && there(p) && p.inT <= 0 && p.full != C_CPR && p.full != C_ZAP && dist(p.x, p.z, P.x, P.z) < 2.6f) return 2;
     return 0;
 }
-const char *prompt() { static float tick = 0; static int o = 0; if ((tick -= 1 / 30.f) <= 0) { tick = 0.15f; o = offer(); } return o == 1 ? "TRIANGLE: TAKE A DONUT" : o == 2 ? "TRIANGLE: GET PATCHED UP ($40)" : 0; }
+const char *prompt() { static float tick = 0; static int o = 0; if ((tick -= FRAME) <= 0) { tick = 0.15f; o = offer(); } return o == 1 ? "TRIANGLE: TAKE A DONUT" : o == 2 ? "TRIANGLE: GET PATCHED UP ($40)" : 0; }
 bool tri() {
     const int o = offer(); if (!o) return false;
     if (o == 1) {

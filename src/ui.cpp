@@ -74,7 +74,7 @@ static const int SHOP_PRICES[] = {2500, 4000, 5000, 7000, 6000, 18000};
 static const int NSHOP = 6, KIT = 5000;
 
 void update(const Input &in) {
-    if (noteT > 0) noteT -= 1 / 30.f;
+    if (noteT > 0) noteT -= FRAME;
     uint32_t p = in.pressed;
     bool up = p & B_UP, down = p & B_DOWN, left = p & B_LEFT, right = p & B_RIGHT, ok = p & B_CROSS, back = p & B_CIRCLE;
     int step = (in.held & (B_L | B_R)) ? 5 : 1;
@@ -332,7 +332,7 @@ void draw() {
     static Mode lastMode = NONE; static int lastTab = -1;
     if (mode != lastMode) { openT = 0; selY = -1; lastMode = mode; }
     if (tab != lastTab) { selY = -1; lastTab = tab; }
-    frameNo++; animT += 1 / 30.f; openT += 1 / 30.f;
+    frameNo++; animT += FRAME; openT += FRAME;
     if (selY >= 0) selY = lerpf(selY, selTY, 0.4f);
     char a[96], b[64];
     if (mode == PDA) {

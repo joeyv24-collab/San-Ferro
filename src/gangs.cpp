@@ -487,7 +487,7 @@ void hud() {
     }
     // whose turf: a small tag under the district banner when it changes hands
     const int d = districtHere(); static int was = -2; static float t = 0, in_ = 0; const bool cross = d >= 0 && d < MAXD && own[d] < NGANGS && heat[own[d]] > 0.5f; if (d != was) { was = d; t = 5; }
-    const bool up = d >= 0 && d < MAXD && P.car < 0 && !story::upHigh() && !bannerUp() && (t > 0 || cross); if (!bannerUp() && t > 0) t -= 1 / 30.f; in_ = clampf(in_ + (up ? 1 : -1) / 6.f, 0, 1);   // when you walk into it, and for as long as they're looking for you
+    const bool up = d >= 0 && d < MAXD && P.car < 0 && !story::upHigh() && !bannerUp() && (t > 0 || cross); if (!bannerUp() && t > 0) t -= FRAME; in_ = clampf(in_ + (up ? 7 : -7) * FRAME, 0, 1);   // when you walk into it, and for as long as they're looking for you
     if (in_ > 0.01f && d >= 0 && d < MAXD) {
         snprintf(b, sizeof b, cross ? "%s TURF. THEY KNOW YOU" : "%s TURF", own[d] == CREW_TURF ? "YOUR" : NAMES[own[d]]); const float w = textWidth(b, 1.6f) + 26, x = SCREEN_W - w * hud::easeOut(in_), y = 288; hud::slant2D(x - 3, y - 3, w + 20, 30, 7, hud::INK, 255); hud::slant2D(x, y, w + 14, 24, 6, rgb(43, 35, 31), 255); hud::slant2D(x, y, 8, 24, 6, COLS[own[d]], 255); text2D(x + 16, y + 6, b, 1.6f, cross ? rgb(255, 120, 100) : rgb(236, 226, 206), 255, 0, false);
     }

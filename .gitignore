@@ -2,3 +2,4 @@ build/
 san-ferro-desktop
 *.ppm
 tools/__pycache__/
+assets/plan.bin

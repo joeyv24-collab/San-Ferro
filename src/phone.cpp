@@ -34,7 +34,7 @@ void openTrade() {
     std::stable_sort(deals.begin(), deals.end(), [](const Deal &a, const Deal &b) { return a.k > b.k; });
 }
 void updateTrade(const Input &in, bool &close) {
-    static float rep = 0; int n = (int)deals.size(), mv = in.pressed & B_UP ? -1 : in.pressed & B_DOWN ? 1 : 0; if (fabsf(in.ly) > 0.6f) { if ((rep -= 1 / 30.f) <= 0) { mv = in.ly > 0 ? 1 : -1; rep = 0.18f; } } else rep = 0; if (!n) return; if (mv) { cur = (cur + mv + n) % n; audio::ui(0); } if (cur < first) first = cur; if (cur > first + 6) first = cur - 6;
+    static float rep = 0; int n = (int)deals.size(), mv = in.pressed & B_UP ? -1 : in.pressed & B_DOWN ? 1 : 0; if (const int q = stickRep(in.ly, rep)) mv = q; if (!n) return; if (mv) { cur = (cur + mv + n) % n; audio::ui(0); } if (cur < first) first = cur; if (cur > first + 6) first = cur - 6;
     if (in.pressed & B_CROSS) { auto &d = econ::dealers[deals[cur].dealer]; ui::waypoint = true; ui::wpX = d.x; ui::wpZ = d.z; showPopup("WAYPOINT SET"); close = true; }
     if (in.pressed & B_SQUARE) for (int i = 0; i < econ::CREW; i++) if (i != econ::who && !errands::out(i)) { close = true; errands::open(i); break; }
 }

@@ -64,7 +64,7 @@ static bool start(int e) {
     return false;
 }
 static void ram(Car &g) {   // passengers with SMGs
-    static float cl[64]; float &c = cl[g.id & 63]; c -= 1 / 30.f; float d = dist(g.x, g.z, P.x, P.z);
+    static float cl[64]; float &c = cl[g.id & 63]; c -= FRAME; float d = dist(g.x, g.z, P.x, P.z);
     if (d < 34 && c <= 0 && g.hasDriver && !g.wrecked && weapons::clearShot(g.x, g.z, P.x, P.z, g.y + 1.5f)) { weapons::fire(weapons::W_PISTOL, g.x, g.z, g.y + 1.8f, atan2f(P.x - g.x, P.z - g.z), weapons::BY_COP, g.id, 0.16f); c = 1.3f; }
 }
 void update(float dt, bool busy) {
@@ -101,7 +101,7 @@ void update(float dt, bool busy) {
             near_ = me && !P.passenger && d < 13 ? near_ + dt : std::max(0.f, near_ - dt);
             if (near_ > 1.1f) { if (wallet::total() < stake) { finish("\"COME BACK WITH SOME MONEY\""); break; } if (!road(P.x, P.z, 420, 700, x, z)) { finish(0); break; } phase = 1; timer = 3; c->ai = AI_RACE; c->hasDriver = false; c->goX = x; c->goZ = z; route(x, z); showPopup("FIRST TO THE FLAG TAKES THE POT"); }
         } else if (phase == 1) {
-            snprintf(line, sizeof line, "READY... %d", (int)ceilf(std::max(0.f, timer))); c->vx *= 0.85f; c->vz *= 0.85f; if (me) { me->vx *= 0.85f; me->vz *= 0.85f; }
+            snprintf(line, sizeof line, "READY... %d", (int)ceilf(std::max(0.f, timer))); const float hold = powf(0.85f, dt * 60); c->vx *= hold; c->vz *= hold; if (me) { me->vx *= hold; me->vz *= hold; }
             if (timer <= 0) { phase = 2; timer = 110; c->hasDriver = true; showPopup("GO!"); audio::ui(1); }
         } else {
             float a = dist(P.x, P.z, x, z), b = dist(c->x, c->z, x, z); snprintf(line, sizeof line, "%s   %dM TO THE FLAG", a < b ? "YOU'RE AHEAD" : "HE'S AHEAD", (int)a);

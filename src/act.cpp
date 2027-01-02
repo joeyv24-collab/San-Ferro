@@ -82,7 +82,7 @@ static void menuUpdate(const Input &in) {
     static float rep = 0; int n = (int)mItems.size();
     int mv = 0;
     if (in.pressed & B_UP) mv = -1; if (in.pressed & B_DOWN) mv = 1;
-    if (fabsf(in.ly) > 0.6f) { rep -= 1 / 30.f; if (rep <= 0) { mv = in.ly > 0 ? 1 : -1; rep = 0.18f; } } else rep = 0;
+    if (const int q = stickRep(in.ly, rep)) mv = q;
     if (mv && n) { mCur = (mCur + mv + n) % n; audio::ui(0); }
     if (mMirror) { if (fabsf(in.rx) > 0.15f) mirrorYaw = wrapAngle(mirrorYaw + in.rx * 3.2f / 30); if (in.touches > 0 && in.tx > 640) { static float tx = 0; static double at = 0; const double now = plat_time(); if (now - at < 0.15) mirrorYaw = wrapAngle(mirrorYaw + (in.tx - tx) * 0.012f); tx = in.tx; at = now; } }
     if (mSides && (in.pressed & (B_L | B_R))) { void (*f)(int) = mSides; menuOn = false; audio::ui(0); f(in.pressed & B_R ? 1 : -1); return; }
@@ -92,7 +92,7 @@ static void menuUpdate(const Input &in) {
     } else if (in.pressed & (B_CIRCLE | B_TRIANGLE)) { menuOn = false; MenuFn f = mFn; f(-1); }
 }
 static void menuDraw() {
-    static kit::Slide sl; static int frame = 0; frame++; mOpenT += 1 / 30.f; mClock += 1 / 30.f; mirrorCheerT += 1 / 30.f; if (mMirror) mMirror(mCur, mClock); begin2D();
+    static kit::Slide sl; static int frame = 0; frame++; mOpenT += FRAME; mClock += FRAME; mirrorCheerT += FRAME; if (mMirror) mMirror(mCur, mClock); begin2D();
     const float w = 580, rowH = 38; const int n = (int)mItems.size(), show = std::min(n, 9); const float h = 92 + rowH * show, x = mMirror ? 34 : SCREEN_W / 2 - w / 2, y0 = SCREEN_H / 2 - h / 2 + 10, y = y0 + kit::sheet(x, y0, w, h, mTitle.c_str(), mOpenT * (mMirror ? 9 : 1), 0, !mMirror);
     const int first = std::max(0, std::min(mCur - 4, n - 9)); sl.step(y + 42 + (mCur - first) * rowH, frame); kit::bar(sl, x + 12, w - 24, rowH - 4, mClock);
     for (int i = first; i < n && i < first + 9; i++) {
@@ -136,8 +136,13 @@ static void hundredHUD() {
 // ---------------------------------------------------------------- dispatch
 void init() { gangs::init(); tattoo::init(); extras::init(); biz::init(); cable::init(); boats::init(); wallet::init(); heists::init(); farm::init(); }
 bool modal() { return comic::active() || story::talking() || menuOn || tattoo::active() || heists::active() || farm::active() || errands::active() || mart::active() || stage::active() || club::active(); }
+void whichModal() {
+#ifndef __vita__
+    printf("MODAL"); if (comic::active()) printf(" %s", "comic::active()"); if (story::talking()) printf(" %s", "story::talking()"); if (menuOn) printf(" %s", "menuOn"); if (tattoo::active()) printf(" %s", "tattoo::active()"); if (heists::active()) printf(" %s", "heists::active()"); if (farm::active()) printf(" %s", "farm::active()"); if (errands::active()) printf(" %s", "errands::active()"); if (mart::active()) printf(" %s", "mart::active()"); if (stage::active()) printf(" %s", "stage::active()"); if (club::active()) printf(" %s", "club::active()"); printf("\n"); fflush(stdout);
+#endif
+}
 void updateModal(const Input &in, float dt) { if (comic::active()) comic::update(in, dt); else if (story::talking()) story::updateTalk(in); else if (stage::active()) stage::updateModal(in, dt); else if (club::active()) club::updateModal(in, dt); else if (menuOn) menuUpdate(in); else if (farm::active()) farm::updateModal(in, dt); else if (errands::active()) errands::updateModal(in, dt); else if (mart::active()) mart::updateModal(in, dt); else if (tattoo::active()) tattoo::update(in, dt); else if (heists::active()) heists::updateModal(in, dt); }
-void drawModal() { if (comic::active()) { comic::draw(); return; } if (stage::active()) { stage::draw(); if (story::talking()) story::drawTalk(1 / 30.f); return; } if (club::active()) { club::draw(); return; } if (tattoo::active()) tattoo::draw(); if (heists::active()) heists::draw(); if (farm::active()) farm::draw(); if (errands::active()) errands::draw(); if (mart::active()) mart::draw(); if (menuOn) menuDraw(); if (story::talking()) story::drawTalk(1 / 30.f); }
+void drawModal() { if (comic::active()) { comic::draw(); return; } if (stage::active()) { stage::draw(); if (story::talking()) story::drawTalk(FRAME); return; } if (club::active()) { club::draw(); return; } if (tattoo::active()) tattoo::draw(); if (heists::active()) heists::draw(); if (farm::active()) farm::draw(); if (errands::active()) errands::draw(); if (mart::active()) mart::draw(); if (menuOn) menuDraw(); if (story::talking()) story::drawTalk(FRAME); }
 bool riding() { return cable::riding(); }
 bool frozen() { return extras::digging() || gangs::drilling(); }
 void ride(const Input &in, float dt) { cable::ride(in, dt); }
@@ -172,7 +177,7 @@ void drawWorld(float t) {
     flushMarkers();
 }
 void drawHUD() {
-    if (!modal()) beat::hud(1 / 30.f);
+    if (!modal()) beat::hud(FRAME);
     if (!jobs::active() && !extras::busy() && !rob::active()) { if (farm::raiding()) farm::hud(); else events::hud(); }
     if (!jobs::active() && !extras::busy() && !rob::active() && !events::active() && !farm::raiding()) story::hud();
     flow::hud(); if (P.car < 0) arms::hud(); pit::hud(); extras::hud(); hundredHUD(); tattoo::hud(); gangs::hud(); heists::hud(); bags::hud();

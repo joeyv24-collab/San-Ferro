@@ -334,7 +334,7 @@ void save(ByteW &w) {
 void load(ByteR &r) {
     int n = r.get<int>(); if (!r.ok) return;
     for (int i = 0; i < n && r.ok; i++) { uint8_t o = r.get<uint8_t>(), u = r.get<uint8_t>(); float e = r.get<float>(); if (r.ok && i < NB) { list[i].owned = o; list[i].upgraded = u; list[i].earned = e; } }
-    for (int c = 0; c < econ::CREW; c++) for (int k = 0; k < 3; k++) { uint8_t v = r.get<uint8_t>(); if (r.ok) look[c][k] = v; }
+    for (int c = 0; c < econ::CREW; c++) for (int k = 0; k < 3; k++) { uint8_t v = r.get<uint8_t>(); static const int most[3] = {NSH, NPA, NHA}; if (r.ok) look[c][k] = v < most[k] ? v : 0; }
     for (int k = 0; k < 3; k++) { uint16_t v = r.get<uint16_t>(); if (r.ok) ownedLook[k] = v | 1; }
     for (int c = 0; c < econ::CREW; c++) for (int k = 0; k < 3; k++) ownedLook[k] |= 1 << look[c][k];   // older saves: whatever you're wearing is yours
 }

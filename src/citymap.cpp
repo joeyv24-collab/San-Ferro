@@ -244,6 +244,14 @@ void streets(int (*districtAt)(float, float), bool (*blocked)(float, float)) {
             printf("  %s %s: junction %.0f deg %d, other drive %.0f\n", d.name, k ? "end" : "start", nd, deg(bx, bz), od); }
     }
 }
+void plan(std::vector<uint8_t> &o) {
+    auto put = [&](const void *d, size_t n) { o.insert(o.end(), (const uint8_t *)d, (const uint8_t *)d + n); }; put(V, sizeof V); put(Hh, sizeof Hh); uint16_t n = 0; for (auto &d : drives) n += d.kind == D_STUB; put(&n, 2); for (auto &d : drives) if (d.kind == D_STUB) { const uint16_t k = (uint16_t)d.p.size(); put(&k, 2); put(d.p.data(), k * sizeof(V2)); }
+}
+bool plan(const uint8_t *&p, const uint8_t *e, size_t rest) {   // nothing's touched till it's sure that it's all there
+    const uint8_t *q = p + sizeof V + sizeof Hh; if (e - p < (long)(sizeof V + sizeof Hh + 2)) return false; uint16_t n, k; memcpy(&n, q, 2); q += 2; std::vector<Drive> st;
+    for (int i = 0; i < n; i++) { if (e - q < 2) return false; memcpy(&k, q, 2); q += 2; if (k < 2 || e - q < (long)(k * sizeof(V2))) return false; Drive d; d.name = ""; d.kind = D_STUB; d.loop = d.traffic = false; d.half = 7.5f; d.p.resize(k); memcpy((void *)d.p.data(), q, k * sizeof(V2)); q += k * sizeof(V2); finish(d); st.push_back(d); }
+    if ((size_t)(e - q) != rest) return false; memcpy(V, p, sizeof V); memcpy(Hh, p + sizeof V, sizeof Hh); drives.insert(drives.end(), st.begin(), st.end()); p = q; return true;
+}
 const Sight sights[] = {{"THE FERRY BUILDING", 3363, 1238}, {"THE BALLPARK", 3413, 1684}, {"PIER 69", 2952, 700}, {"GOLDEN BRIDGE", 1160, 450}, {"BAY BRIDGE", 3790, 1448}, {"ALCATRASH", 2590, 212}, {"PLEASURE ISLAND", 4160, 1250},
     {"VISTA POINT", 1240, 60}, {"THE RAINBOW TUNNEL", 1420, 26}, {"THE WINDMILL", 330, 2164}, {"THE GLASSHOUSE", 1564, 2136}, {"STOWAWAY LAKE", 1096, 2136}, {"THE BISON PADDOCK", 760, 2160}, {"THE BANDSHELL", 1360, 2136}, {"THE TEA GARDEN", 1290, 2142},
     {"LAKE MERCEDES", 760, 3740}, {"THE CLIFF RESTAURANT", 206, 1716}, {"FERRO CREEK", 3400, 2744}, {"THE OLD RACETRACK", 1376, 3554}, {"PARK MERCEDES", 1112, 3856}};

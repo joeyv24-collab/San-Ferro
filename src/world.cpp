@@ -51,6 +51,7 @@ static uint8_t *cells, *dists;
 static float *H;          // (NC+1)^2 vertex heights
 static float gateZ0 = 150, gateZ1 = 752, bayX0 = 3500, bayX1 = 4050, bayX2 = 4296;   // shores of the two bridges
 static uint8_t *cut;      // a water cell with land on two sides gets its inner corner filled, so the coast runs at an angle instead of in steps (1 NW 2 NE 3 SE 4 SW)
+static uint8_t *seaD;     // metres to the nearest shore / 4, per cell (0 = land): sea.inc
 static uint8_t *over;     // a drive's asphalt covers (part of) this cell
 using city::reserved;
 const int NFAC = 5;   // flats, brick, works, glass, stucco
@@ -60,7 +61,7 @@ static GLuint miniTex, facadeTex[NFAC][2], litTex[NFAC], waterTex, glintTex, glo
 // ground materials: each a tiling detail texture multiplied by the vertex colour
 enum { G_ASPHALT, G_PAVING, G_GRASS, G_GRAVEL, G_PLANKS, G_SAND, G_ROOF, NGT };
 static GLuint groundTex[NGT];
-static float GROUND_SCALE[NGT] = {6.f, 4.f, 8.f, 6.f, 4.f, 8.f, 6.f};   // metres per texture repeat
+static const float GROUND_SCALE[NGT] = {16.f, 8.f, 12.f, 8.f, 4.f, 12.f, 12.f};   // metres per texture repeat
 static std::vector<Spawn> spawns, pickupSpawns;
 
 struct Hill { float x, z, r, h; };
@@ -123,7 +124,7 @@ void wants() {
     wantTexture("water"); wantTexture("glint"); for (int s = 0; s < NFAC; s++) { char n[24]; snprintf(n, sizeof n, "front%d", s); wantTexture(n, 1, 2); wantTexture(n, 2, 4); snprintf(n, sizeof n, "glow%d", s); wantTexture(n); }
     for (const char *n : {"asphalt", "paving", "grass", "gravel", "planks", "sand", "roof"}) wantTexture(n); wantTextures();
 }
-static void genTextures() {
+void paint() {   // the textures: nothing that's laid out or built needs them, only drawing does
     static uint8_t px[64 * 64 * 4];
 
     // ---- ground detail textures (values near white: they tint, not replace)
@@ -133,7 +134,9 @@ static void genTextures() {
         tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty);
         return (h(ix, iy) * (1 - tx) + h(ix + 1, iy) * tx) * (1 - ty) + (h(ix, iy + 1) * (1 - tx) + h(ix + 1, iy + 1) * tx) * ty;
     };
+    static const char *GN[NGT] = {"asphalt", "paving", "grass", "gravel", "planks", "sand", "roof"};
     for (int m = 0; m < NGT; m++) {
+        if ((groundTex[m] = paintedTexture(GN[m]))) continue;   // the hand-painted set: worn asphalt, cracked slabs, stained brick. What follows is for when it's gone missing
         for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) {
             uint8_t *p = &px[(y * 64 + x) * 4];
             float n1 = noise(x, y, m * 7 + 1, 8), n2 = noise(x, y, m * 7 + 2, 32), spk = (hash2(x, y, m + 50) & 255) / 255.f;
@@ -182,16 +185,12 @@ static void genTextures() {
     glowTex = makeTexture(32, 32, px, true, false);
     for (int i = 0; i < 32 * 32; i++) { float a = px[i * 4 + 3] / 255.f; px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = (uint8_t)(255 * std::min(1.f, a * 1.9f)); px[i * 4 + 3] = 255; }   // the same, as brightness: for light that multiplies what it falls on
     poolTex = makeTexture(32, 32, px, true, false);
-    // the hand-painted set, if it's there: worn asphalt, cracked slabs, stained brick
-    static const char *GN[NGT] = {"asphalt", "paving", "grass", "gravel", "planks", "sand", "roof"}; static const float GS[NGT] = {16, 8, 12, 8, 4, 12, 12};
-    for (int m = 0; m < NGT; m++) if (GLuint t = paintedTexture(GN[m])) { glDeleteTextures(1, &groundTex[m]); groundTex[m] = t; GROUND_SCALE[m] = GS[m]; }
 }
 
-void init() {
-    cells = (uint8_t *)calloc(NC * NC, 1); dists = (uint8_t *)calloc(NC * NC, 1);
-    H = (float *)calloc((NC + 1) * (NC + 1), sizeof(float));
+#include "plan.inc"
+static void seaInit();
+static void lay() {   // everything from scratch: see plan.inc for when
     // 1. land / water, from the traced outline (citymap.cpp)
-    city::init();
     { uint8_t row[NC]; for (int cz = 0; cz < NC; cz++) { city::landRow(cz * CELL + 4.f, row, NC, CELL); for (int cx = 0; cx < NC; cx++) C(cx, cz) = row[cx] ? C_LOT : C_WATER; } }
     // 1b. Ferro Creek: a narrow channel cut in from the east shore. Cross streets bridge it, except two dead-end
     // streets with stunt ramps for jumping the gap.
@@ -233,7 +232,6 @@ void init() {
     });
     for (int cz = (int)CRK_Z0 / CELL; cz * CELL < CRK_Z1; cz++) for (int cx = 0; cx < NC; cx++) if (creekWater(cx * CELL + 4.f, cz * CELL + 4.f) && C(cx, cz) != C_WATER && !city::v(cx * CELL / BLOCK, 28)) C(cx, cz) = C_WATER;   // no street there after all: no bridge
     std::vector<float> ed(NC * NC, 1e9f); std::vector<uint8_t> ek(NC * NC, 0xFF);
-    over = (uint8_t *)calloc(NC * NC, 1);
     for (auto &d : city::drives) for (size_t i = 0; i + 1 < d.p.size(); i++) {
         V2 a = d.p[i], b = d.p[i + 1]; float R = d.half + 22, ux = b.x - a.x, uz = b.z - a.z, l2 = std::max(1e-4f, ux * ux + uz * uz);
         for (int cz = std::max(0, (int)((std::min(a.z, b.z) - R) / CELL)); cz <= std::min(NC - 1, (int)((std::max(a.z, b.z) + R) / CELL)); cz++)
@@ -326,7 +324,6 @@ void init() {
       auto deep = [&](int vx, int vz) { for (int k = 0; k < 4; k++) { int cx = vx - (k & 1), cz = vz - (k >> 1); if (cx < 0 || cz < 0 || cx >= NC || cz >= NC) return true; uint8_t t = C(cx, cz); if (t == C_WATER || t == C_BRIDGE || t == C_PIER) return true; } return false; };
       for (int vz = 0; vz <= NC; vz++) for (int vx = 0; vx <= NC; vx++) { int k = vz * (NC + 1) + vx; if (near[k] < 15 && !deep(vx, vz)) H[k] = want[k]; } }
     // 5c. bevel the shoreline
-    cut = (uint8_t *)calloc(NC * NC, 1);
     { auto dry = [&](int cx, int cz) { uint8_t t = C(cx, cz); return t != C_WATER && t != C_PIER && t != C_BRIDGE; }; auto wet = [&](int cx, int cz) { return C(cx, cz) == C_WATER; };
       for (int cz = 1; cz < NC - 1; cz++) for (int cx = 1; cx < NC - 1; cx++) if (wet(cx, cz) && !creekWater(cx * CELL + 4.f, cz * CELL + 4.f)) {
         bool n = dry(cx, cz - 1), s = dry(cx, cz + 1), w = dry(cx - 1, cz), e = dry(cx + 1, cz); if (n + s + w + e != 2 || (n && s) || (w && e)) continue;
@@ -356,7 +353,7 @@ void init() {
         }
     }
     if (const char *f = getenv("SF_MAPDUMP")) if (FILE *o = fopen(f, "wb")) { fprintf(o, "P6 %d %d 255\n", MM, MM); for (int i = 0; i < MM * MM; i++) fwrite(&mm[i * 4], 1, 3, o); fclose(o); }
-    genTextures();
+    seaInit();
 }
 static void mapAlleys(std::vector<uint8_t> &mm);
 GLuint minimap() {   // made the first time it's wanted: by then everybody knows where the alleys go
@@ -372,11 +369,16 @@ bool nearestCell(float x, float z, int type, float maxR, float &ox, float &oz) {
     int bx = 0, bz = 0;   // outwards in rings, stopping once nothing further out can be nearer. Ties go to the first in reading order
     for (int r = 0; r <= R; r++) {
         if (found) { const float in = (r - 1) * CELL + 4.f; if (r > 1 && in * in > best) break; }
-        for (int dz = -r; dz <= r; dz++) { const int iz = cz + dz; if (iz < 0 || iz >= NC) continue; const int st = dz == -r || dz == r || !r ? 1 : 2 * r; const uint8_t *row = &cells[iz * NC]; for (int dx = -r; dx <= r; dx += st) {
-            const int ix = cx + dx; if (ix < 0 || ix >= NC || row[ix] != type) continue;
+        auto look = [&](int ix, int iz) {
             const float px = ix * CELL + 4.f, pz = iz * CELL + 4.f, d = (px - x) * (px - x) + (pz - z) * (pz - z);
             if (d < best || (d == best && (iz < bz || (iz == bz && ix < bx)))) { best = d; bx = ix; bz = iz; ox = px; oz = pz; found = true; }
-        } }
+        };
+        const int x0 = std::max(0, cx - r), x1 = std::min(NC - 1, cx + r);
+        for (int dz = -r; dz <= r; dz++) {
+            const int iz = cz + dz; if (iz < 0 || iz >= NC) continue; const uint8_t *row = &cells[iz * NC];
+            if (dz == -r || dz == r) { for (int ix = x0; ix <= x1; ix++) { const void *q = memchr(row + ix, type, x1 - ix + 1); if (!q) break; ix = (int)((const uint8_t *)q - row); look(ix, iz); } }   // top and bottom of the ring: most of the time there's none at all
+            else { if (cx - r >= 0 && cx - r < NC && row[cx - r] == type) look(cx - r, iz); if (cx + r >= 0 && cx + r < NC && row[cx + r] == type) look(cx + r, iz); }
+        }
     }
     return found;
 }
@@ -2327,6 +2329,7 @@ static void build_() { while (jobStep < STEP_UPLOAD && !hurry_.load(std::memory_
 static bool withBuilder() { return baton.load(std::memory_order_acquire); }
 static void takeBack() { if (!withBuilder()) return; hurry_.store(true, std::memory_order_relaxed); while (withBuilder()) par::rest(); hurry_.store(false, std::memory_order_relaxed); }   // it finishes the bit it's on, a few milliseconds at most
 void halt() { takeBack(); builder = 0; }
+void hold() { takeBack(); }   // whoever asks is about to change something a street might be looking at
 static void giveOut() { if (builder < 0) { builder = !stepLog && par::hire(build_) ? 1 : 0; } if (!builder || jobI < 0 || jobStep >= STEP_UPLOAD || withBuilder()) return; signsReady(); baton.store(true, std::memory_order_release); par::callBuilder();
     static const bool step_ = plat_fixed_step() && !getenv("SF_FREE"); if (step_) while (withBuilder()) par::rest(); }   // test runs: the same thing on the same frame every time
 static void genChunk(int ci, int cj) {   // whole chunk now (teleports, start-up)
@@ -2389,6 +2392,10 @@ int loadedChunks() { int n = 0; for (auto &c : chunks) n += c.loaded; return n; 
 static float lastSX = -1, lastSZ = -1, velX = 0, velZ = 0;
 static float reach(int i, int j, float x, float z) { float dx = std::max(0.f, std::max(i * CHUNK - x, x - (i + 1) * CHUNK)), dz = std::max(0.f, std::max(j * CHUNK - z, z - (j + 1) * CHUNK)); return sqrtf(dx * dx + dz * dz); }   // how far a chunk's nearest edge is
 bool ready(float x, float z) { int i = (int)(x / CHUNK), j = (int)(z / CHUNK); return i < 0 || j < 0 || i >= NCH || j >= NCH || chunks[j * NCH + i].loaded; }
+// "I'll be somewhere else in a moment": called every frame till it happens (the WASTED card, the fail card, the wipe over to somebody across town). With nothing to do
+// here the builder starts on there, and what it's built isn't let go of: so when the picture comes back there's a city in it
+static float expX = 0, expZ = 0; static uint32_t expT = 0; static bool expected() { return expT && frameNo - expT < 3; }
+void expect(float x, float z) { expX = x; expZ = z; expT = frameNo; }
 void stream(float x, float z, bool all) {
     frameNo++;
     int ci = (int)(x / CHUNK), cj = (int)(z / CHUNK), R = 3;
@@ -2403,6 +2410,7 @@ void stream(float x, float z, bool all) {
     const float NEED = 240, KEEP = 330;   // the camera never sees past ~200 m: load what's close to where we are or where we're headed, keep a margin so turning round is free
     auto near = [&](int i, int j, float r) { return reach(i, j, x, z) < r || reach(i, j, px, pz) < r; };
     int bestD = 1 << 30, bi = -1, bj = -1, urgentD = 1 << 30;
+    if (all) { takeBack(); if (jobI >= 0 && near(jobI, jobJ, NEED)) genChunk(jobI, jobJ); }   // don't throw away one that's half built
     for (int j = cj - R; j <= cj + R; j++) for (int i = ci - R; i <= ci + R; i++) {
         if (i < 0 || j < 0 || i >= NCH || j >= NCH || !near(i, j, NEED)) continue;
         Chunk &c = chunks[j * NCH + i]; c.used = frameNo;
@@ -2421,16 +2429,19 @@ void stream(float x, float z, bool all) {
         double budget = urgentD == 0 ? 0.026 : urgentD == 1 ? 0.009 : 0.004;   // never a visible stall: see the switch transition in main.cpp
         double t0 = plat_time();
         do { if (jobStepOnce()) break; } while (plat_time() - t0 < budget);
-    } else if (jobI >= 0 && !near(jobI, jobJ, KEEP)) dropJob();   // out of range
+    } else if (!all && expected()) ahead(expX, expZ, 0.003);
+    else if (jobI >= 0 && !near(jobI, jobJ, KEEP)) dropJob();   // out of range
 kept:
+    const bool soon = !all && expected();
     for (int j = 0; j < NCH; j++) for (int i = 0; i < NCH; i++) {
         Chunk &c = chunks[j * NCH + i];
-        if (c.loaded && !near(i, j, KEEP)) freeChunk(c);
+        if (c.loaded && !near(i, j, soon ? NEED : KEEP) && !(soon && reach(i, j, expX, expZ) < NEED)) freeChunk(c);   // (room for both: the margin round here goes first)
     }
 }
 // While somebody's waiting for something else (the card, at start-up): the blocks round (x, z), nearest first, one after another
-void ahead(float x, float z) {
-    if (withBuilder()) return; if (jobI >= 0) { if (jobStep < STEP_UPLOAD) giveOut(); if (withBuilder()) return; while (!jobStepOnce()) {} }
+void ahead(float x, float z, double most) {   // most: seconds to spend hanging one up
+    if (jobI >= 0 && reach(jobI, jobJ, x, z) >= 240) dropJob();   // that was for somewhere else
+    if (withBuilder() || !signsHere()) return; if (jobI >= 0) { if (jobStep < STEP_UPLOAD) giveOut(); if (withBuilder()) return; const double t0 = plat_time(); while (!jobStepOnce()) if (plat_time() - t0 > most) return; }
     float best = 240; int bi = -1, bj = -1; for (int j = std::max(0, (int)(z / CHUNK) - 2); j <= std::min(NCH - 1, (int)(z / CHUNK) + 2); j++) for (int i = std::max(0, (int)(x / CHUNK) - 2); i <= std::min(NCH - 1, (int)(x / CHUNK) + 2); i++) { Chunk &c = chunks[j * NCH + i]; c.used = frameNo; if (c.loaded) continue; const float d = reach(i, j, x, z); if (d < best) { best = d; bi = i; bj = j; } }
     if (bi >= 0) { jobBegin(bi, bj); giveOut(); }
 }
@@ -2525,6 +2536,7 @@ void roadAudit() {
         freeChunk(c); }
     printf("INROAD total %d\n", n);
 }
+void signCount() { int b = 0; long n = 0; for (auto &c : chunks) if (c.loaded) { b++; n += c.sign[0].n + c.sign[1].n; } printf("SIGNS %ld corners on %d blocks\n", n, b); }
 void worldHash(bool all) {
     minimap(); printf("HASH cells %016llx dists %016llx H %016llx over %016llx cut %016llx\n", (unsigned long long)fnv(cells, NC * NC), (unsigned long long)fnv(dists, NC * NC), (unsigned long long)fnv(H, (NC + 1) * (NC + 1) * 4), (unsigned long long)fnv(over, NC * NC), (unsigned long long)fnv(cut, NC * NC));
     uint64_t a = 1, t = 1; for (int j = 0; j < NC / 12; j++) for (int i = 0; i < NC / 12; i++) { const Alley &q = alleyOf(i, j); const float f[5] = {(float)q.on, q.on ? (float)q.ns : 0, q.on ? q.c : 0, q.on ? q.a0 : 0, q.on ? q.a1 : 0}; a = fnv(f, sizeof f, a); } for (auto &s : town::sites()) { const float f[10] = {s.x, s.z, s.hw, s.hd, (float)s.dir, s.x0, s.z0, s.x1, s.z1, s.y}; t = fnv(f, sizeof f, t); const int k[3] = {s.kind, s.var, (int)s.seed}; t = fnv(k, sizeof k, t); }
@@ -2558,7 +2570,7 @@ static void drawSigns() {   // the same quads by day and, additively, lit up at 
 }
 void draw(V3 cam, float night) {
     (void)night; signFar = cam.y - height(cam.x, cam.z) > 46;
-    waterT += 1 / 60.f;
+    waterT += FRAME;
     eyeP = cam; computeVisible();
     drawn = 0;
     // opaque first, then ground and facades, then the sea (depth test rejects whatever the land already covers)

@@ -142,7 +142,8 @@ void card(const char *name, RGB c, int glyph, const char *t, int k, int n, int s
     if (skip > 0) rect2D(x + 2, y + h_ - 3, (W - 4) * clampf(skip, 0, 1), 3, col); else if (foot) text2D(x + W - textWidth(foot, 1.05f) - 2, y + h_ + 5, foot, 1.05f, rgb(235, 222, 200), 190, 0);
 }
 void arrow(V3 p, RGB c, float t) {   // bouncing over whoever, or whatever, it means
-    float sx, sy; if (!toScreen(p, sx, sy) || sx < -40 || sy < -40 || sx > SCREEN_W + 40 || sy > SCREEN_H + 40) return; const float o = sy - 16 - 5 * fabsf(sinf(t * 5)); VtxVec v; auto tri = [&](float r, float dy, RGB q) { v.push_back({sx - r, o - r * 1.15f + dy, 0, 0, 0, q.r, q.g, q.b, 255}); v.push_back({sx + r, o - r * 1.15f + dy, 0, 0, 0, q.r, q.g, q.b, 255}); v.push_back({sx, o + dy, 0, 0, 0, q.r, q.g, q.b, 255}); };
+    float sx, sy; if (!toScreen(p, sx, sy) || sx < -40 || sy < -40 || sx > SCREEN_W + 40 || sy > SCREEN_H + 40) return; const float o = sy - 16 - 5 * fabsf(sinf(t * 5)); if ((sx < 344 && o > 116 && o < cardLow + 24) || (sx < 252 && o > 356) || (o < 62 && fabsf(sx - SCREEN_W / 2) < 270)) return;   // not over the words, the map or the goal
+    VtxVec v; auto tri = [&](float r, float dy, RGB q) { v.push_back({sx - r, o - r * 1.15f + dy, 0, 0, 0, q.r, q.g, q.b, 255}); v.push_back({sx + r, o - r * 1.15f + dy, 0, 0, 0, q.r, q.g, q.b, 255}); v.push_back({sx, o + dy, 0, 0, 0, q.r, q.g, q.b, 255}); };
     tri(15, 4, hud::INK); tri(10.5f, 0, c); drawArrays(v.data(), (int)v.size());
 }
 void draw() {
@@ -152,12 +153,12 @@ void draw() {
 }
 // ---------------------------------------------------------------- the page in the phone
 bool menu(const Input &in) {   // true: off you go, shut the phone
-    const uint32_t p = in.pressed; if (p & B_UP) sel = (sel + N - 1) % N; if (p & B_DOWN) sel = (sel + 1) % N; static float rep = 0; if (fabsf(in.ly) > 0.6f) { if ((rep -= 1 / 30.f) <= 0) { sel = (sel + (in.ly > 0 ? 1 : N - 1)) % N; audio::ui(0); rep = 0.2f; } } else rep = 0;
+    const uint32_t p = in.pressed; if (p & B_UP) sel = (sel + N - 1) % N; if (p & B_DOWN) sel = (sel + 1) % N; static float rep = 0; if (const int q = stickRep(in.ly, rep)) { sel = (sel + N + q) % N; audio::ui(0); }
     static bool was = false; const bool t = in.touches > 0; bool go = (p & B_CROSS) != 0; if (t && !was) { if (in.tx < 350 && in.ty > 84 && in.ty < 84 + N * ROW) { sel = (int)((in.ty - 84) / ROW); audio::ui(0); } else if (in.tx > 640 && in.ty > 440 && in.ty < 500) go = true; } was = t;
     if (!go) return false; start(sel); float x, z; if (place(sel, x, z)) { ui::waypoint = true; ui::wpX = x; ui::wpZ = z; audio::waypoint(0); } return true;
 }
 void drawPage() {
-    inT += cur < 0 ? 1 / 30.f : 0; for (int i = 0; i < N; i++) {
+    inT += cur < 0 ? FRAME : 0; for (int i = 0; i < N; i++) {
         const float y = 84 + i * ROW; const bool on = i == sel, dn = (done >> i) & 1; if (on) { hud::slant2D(31, y - 2, 318, 32, 5, hud::INK, 255); hud::slant2D(33, y, 314, 28, 5, hud::ORANGE, 255); } VtxVec v; hud::bCircle(v, 52, y + 14, 12, hud::INK, 255, 18); hud::bCircle(v, 52, y + 14, 10.5f, dn ? rgb(96, 224, 128) : LS[i].c, 255, 18); drawArrays(v.data(), (int)v.size()); VtxVec m; miAdd(m, LS[i].icon, 52, y + 14, 16, miInk(dn ? rgb(96, 224, 128) : LS[i].c), 255); miDraw(m);
         text2D(74, y + 7, LS[i].name, 2.05f, on ? rgb(255, 255, 255) : rgb(235, 222, 200), 255, 0, false); if (dn) text2D(338 - textWidth("GOT IT", 1.4f), y + 9, "GOT IT", 1.4f, on ? rgb(255, 255, 255) : rgb(96, 224, 128), 255, 0, false);
     }

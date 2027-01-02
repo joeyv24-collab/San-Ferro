@@ -537,3 +537,23 @@ Everything in the city that scored 8 or lower got another go.
 426. **Getting hit has a whole-body animation, and the game holds still on the moment it lands.** A jab snaps the head back and opens the chest; a right hand whips them round over their own feet; one in the stomach folds them in half; one from behind sends them stumbling forward. Two down, one to go and they stand there woozy with their guard round their knees.
 427. **Four ways to go down instead of one.** Spun round on to their face, knocked clean off their feet, straight back, or nobody home: they stand there swaying for a second and go over like a tree.
 428. The girls take punches the same way, and a bat puts them on their back properly.
+
+## The big check (January 1)
+
+Found by robots playing thousands of minutes with a checker watching every bit of memory, then by going through every mission step by step: dying, leaving, swapping girls and losing the car at each one.
+
+429. **Menus, pop-ups, messages and the wipe ran at double speed on a real Vita**, and store guards fired twice as often as they should. They were timed by the frame on a 30 a second test machine, and the Vita does 60. Everything's timed by the clock now.
+430. **Possible crashes fixed.** A roadblock with spikes at four stars or more, the gunboats in Silent Retreat, races, and starting a side job in a fire engine could all read memory that had just been thrown away. That whole kind of mistake can't happen any more: the lists of cars and people never move.
+431. **Your own car isn't wrecked any more** if you've parked where a mission wants to put its car. It gets moved over, with everything in the trunk.
+432. People who were shooting at you when you failed a mission go home. They used to stay, and shoot you in the next try as well.
+433. A card that came up in the middle of the wipe between places could freeze the game for good.
+434. Saving halfway through the bank job lost the bag. Failing Open House left whoever was with you waiting outside forever. Drift setups on your 21st car and up weren't saved.
+435. Nothing sits on top of what people are saying any more: messages wait their turn, and plaques, markers and arrows keep off the speech, the cards, the money and the map. The police searchlight doesn't white everybody out.
+436. **The first streets you woke up in could be missing their shop signs** on a real Vita: they were being built before the signs had come off the memory card.
+437. **Saves are sealed.** If one goes bad on the memory card, the game notices and opens the one before it instead.
+
+And then the speed, with the same city and the same pictures, dot for dot:
+
+438. **Starting up is about three times quicker** (measured here with a pretend memory card, not on a Vita yet). The files are squeezed (25 MB to read before the title is now 7), the city's layout is worked out beforehand instead of every time, and the streets go up on another core while the girls load, and behind the title screen.
+439. **No more freeze after WASTED, BUSTED or a failed mission.** The streets you're going to are built while the card's up. It used to stop dead for about a second.
+440. Switching to somebody across town starts building her streets the moment you pick her, so there's less waiting behind the wipe.

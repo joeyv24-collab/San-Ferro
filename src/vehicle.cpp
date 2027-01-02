@@ -791,7 +791,7 @@ static void seated(MeshBuilder &m, const Cab &q, float x, RGB hair, RGB top, boo
     if (!back) { const float sd = x > 0 ? 1.f : -1.f, z0 = (q.mid + q.b1) / 2 - 0.10f; shape([&](float u, float v) { return V3{sd * (lerpf(q.wb, q.wt, v) + e), lerpf(q.yb, q.yt, v), z0 - 0.10f * v + u}; }, 1.15f, sd > 0, hr, tp); }   // their own side
 }
 // Kirby, watching where you've been: ears, eyes, and a bit of whisker in the back window. No back window, and she's up on the dash
-static bool s_cat = false; static float s_catT = 0; void setCat(bool in) { s_cat = in; s_catT += 1 / 30.f; }
+static bool s_cat = false; static float s_catT = 0; void setCat(bool in) { s_cat = in; s_catT += FRAME; }
 static void seatedCat(MeshBuilder &m, const Cab &q, float lean) {
     const bool back = q.b0 < 0; const float e = 0.030f, w = 1.05f, x0 = back ? lean * 0.6f : -q.wb * 0.46f, bob = 0.02f * sinf(s_catT * 1.7f), turn = 0.035f * sinf(s_catT * 0.9f); auto at = [&](float u, float v, float o) { v += 0.02f + bob * (v > 0.3f); const float X = x0 * lerpf(1, q.wt / q.wb, v) + u * w; return back ? V3{X, lerpf(q.yb, q.yt, v) + e + o, lerpf(q.b0, q.t0, v) - e - o} : V3{X, lerpf(q.yb, q.yt, v) + e + o, lerpf(q.b1, q.t1, v) + e + o}; };
     auto tri = [&](V3 a, V3 b, V3 c, RGB k) { if (back) m.tri(b, a, c, k); else m.tri(a, b, c, k); m.tri(c, b, a, k); }; auto disc = [&](float cx, float cy, float rx, float ry, RGB k, float o) { for (int i = 0; i < 10; i++) { const float a = i * PI / 5, b = a + PI / 5; tri(at(cx, cy, o), at(cx + cosf(a) * rx, cy + sinf(a) * ry, o), at(cx + cosf(b) * rx, cy + sinf(b) * ry, o), k); } };

@@ -466,10 +466,10 @@ bool update(const Input &in, float dt, float camYaw) {
             else if (j == J_VIG && !c.cop) showPopup("NOT A REAL COP CAR");
             else { if (j == J_VIG && police::stars() == 1) police::reset(); begin(j, c); }   // deputized: one star forgiven
         }
-        if (c.type == CAR_ENGINE) {
+        if (P.car >= 0 && cars[P.car].type == CAR_ENGINE) {   // (not c: starting a job can put more cars in the list, and move this one)
             float fx = sinf(camYaw), fz = cosf(camYaw), rx = -cosf(camYaw), rz = sinf(camYaw);
             float m = sqrtf(in.rx * in.rx + in.ry * in.ry);
-            if (m > 0.4f) hose(c, atan2f(rx * in.rx - fx * in.ry, rz * in.rx - fz * in.ry), dt);
+            if (m > 0.4f) hose(cars[P.car], atan2f(rx * in.rx - fx * in.ry, rz * in.rx - fz * in.ry), dt);
         }
     }
     // perks
@@ -557,7 +557,7 @@ int markers(float *xz, RGB *col, int max) {
 }
 void drawWorld(float t) {
     // fires burn every frame, job or not (a job fire can outlive its job)
-    static float acc; acc += 1 / 30.f; bool emit = acc > 0.05f; if (emit) acc = 0;
+    static float acc; acc += FRAME; bool emit = acc > 0.05f; if (emit) acc = 0;
     for (auto &c : cars) if (c.fireHP > 0 && emit) {
         float dx = c.x - P.x, dz = c.z - P.z; if (dx * dx + dz * dz > 200 * 200) continue;
         float s = 1.2f + c.fireHP / 50.f;

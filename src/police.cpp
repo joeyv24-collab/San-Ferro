@@ -395,7 +395,7 @@ static void updateBlocks(float dt) {
     bool ns = bx < 16 && bz >= 16, ew = bz < 16 && bx >= 16;
     if (!ns && !ew) return;                            // not mid-block: skip intersections
     float cx = ns ? floorf(x / 96) * 96 + 8 : x, cz = ew ? floorf(z / 96) * 96 + 8 : z;   // road centre line
-    Block b; b.t = 0; int n = 0;
+    Block b; b.t = 0; int n = 0; const float yx = pc.x, yz = pc.z;   // where you are, before two more cars turn up and the list moves
     for (int s = -1; s <= 1; s += 2) {
         Car c; c.type = CAR_CRUISER; c.cop = true; c.ai = AI_IDLE; c.hasDriver = false; c.lights = true;
         c.x = cx + (ns ? s * 3.4f : 0); c.z = cz + (ew ? s * 3.4f : 0);
@@ -407,7 +407,7 @@ static void updateBlocks(float dt) {
         peds::spawnCops(cars[idx], 1);
     }
     if (n == 2 && stars() >= 4) {   // spikes laid across the road 20 m before the cars, on your side
-        float dx = pc.x - cx, dz = pc.z - cz;
+        float dx = yx - cx, dz = yz - cz;
         float ux = ns ? 0.f : (dx > 0 ? 1.f : -1.f), uz = ns ? (dz > 0 ? 1.f : -1.f) : 0.f;
         b.strip = true; b.sx = cx + ux * 20; b.sz = cz + uz * 20; b.sh = ns ? PI / 2 : 0;   // strip runs across the road
     }
@@ -471,8 +471,8 @@ void drawAir(float t, float night) {
     { float gy = world::height(heli.x, heli.z), up = std::min(heli.y - gy, 30.f), kx, kz; weather::shadowDir(kx, kz); disc(heli.x + kx * up, heli.z + kz * up, 4, rgb(0, 0, 0), (uint8_t)(120 * weather::sun())); }
     drawArrays(g.data(), (int)g.size()); g.clear();
     glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-    disc(heli.spotX, heli.spotZ, 14, rgb(255, 250, 220), (uint8_t)(60 + night * 140));
-    disc(heli.spotX, heli.spotZ, 7, rgb(255, 255, 240), (uint8_t)(40 + night * 120));
+    disc(heli.spotX, heli.spotZ, 14, rgb(255, 246, 206), (uint8_t)(34 + night * 62));   // bright enough to know you're in it, not so bright that you can't see who's hitting you
+    disc(heli.spotX, heli.spotZ, 7, rgb(255, 250, 226), (uint8_t)(18 + night * 36));
     drawArrays(g.data(), (int)g.size());
     glDepthMask(GL_TRUE); glDisable(GL_BLEND); glDisable(GL_TEXTURE_2D);
 }

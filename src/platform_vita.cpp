@@ -1,5 +1,6 @@
 #ifdef __vita__
 #include "platform.h"
+#include "seal.h"
 #include "gl_api.h"
 #include "logq.h"
 #include "sysdlg.h"
@@ -117,7 +118,7 @@ bool plat_write_save_later(int slot, const void *d, int n) {
 }
 int plat_read_save(int slot, void *d, int max) {
     while (saving_) sceKernelDelayThread(2000);
-    static const char *EXT[3] = {"dat", "new", "bak"}; for (const char *e : EXT) { FILE *f = fopen(saveName(slot, e), "rb"); if (!f) continue; const int n = (int)fread(d, 1, max, f); fclose(f); if (n >= 4 && !memcmp(d, "SFS", 3)) return n; } return 0;   // the last two only if it went flat in the middle of the swap
+    static const char *EXT[3] = {"dat", "new", "bak"}; return seal::pick(d, [&](int k) { FILE *f = fopen(saveName(slot, EXT[k]), "rb"); if (!f) return 0; const int n = (int)fread(d, 1, max, f); fclose(f); return n; });   // the last two only if it went flat in the middle of the swap
 }
 void plat_clock(int t[5]) { SceDateTime q; memset(&q, 0, sizeof q); sceRtcGetCurrentClockLocalTime(&q); t[0] = q.year; t[1] = q.month; t[2] = q.day; t[3] = q.hour; t[4] = q.minute; }
 int plat_battery() { return scePowerIsBatteryCharging() ? -1 : scePowerGetBatteryLifePercent(); }

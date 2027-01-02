@@ -119,8 +119,8 @@ void init() {
             for (float lz = -L.d + 0.5f; lz <= -0.5f && ok; lz += 2) for (float lx = -L.w / 2 + 0.5f; lx <= L.w / 2 - 0.5f; lx += 2) {
                 L.floorY = 0; V3 p = L.at(lx, lz);
                 if (world::cellAt(p.x, p.z) != world::C_LOT || (any && city::reserved(p.x, p.z))) { ok = false; break; }
-                float y = world::height(p.x, p.z); gmin = std::min(gmin, y); gmax = std::max(gmax, y);
             }
+            for (float lz = -L.d + 0.5f; lz <= -0.5f && ok; lz += 2) for (float lx = -L.w / 2 + 0.5f; lx <= L.w / 2 - 0.5f; lx += 2) { const V3 p = L.at(lx, lz); const float y = world::height(p.x, p.z); gmin = std::min(gmin, y); gmax = std::max(gmax, y); }   // (looking up how high it is costs more: only once it fits)
             if (!ok || gmax - gmin > steep) continue;
             L.floorY = gmax + 0.02f;
             float x0, z0, x1, z1; roomRect(L, x0, z0, x1, z1, 8);
@@ -382,7 +382,7 @@ static void walkTo(Npc &n, float tx, float tz, float sp, float dt) {
     float px, pz; if (world::collide(n.x, n.z, 0.35f, 0.5f, world::height(n.x, n.z), px, pz)) { n.x += px; n.z += pz; }
 }
 static void npcFire(Npc &n, int w, float cool) {
-    if ((n.fireT -= 1 / 30.f) > 0) return;
+    if ((n.fireT -= FRAME) > 0) return;
     if (hostageHeld()) return;   // nobody risks the hostage
     float h = atan2f(P.x - n.x, P.z - n.z);
     if (!weapons::clearShot(n.x, n.z, P.x, P.z, world::height(n.x, n.z) + 1.4f)) return;

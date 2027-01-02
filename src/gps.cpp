@@ -12,7 +12,8 @@ int gpsRuns = 0;   // test harness: how often the whole city's been searched
 namespace gps {
 static const int N = 48; static const float S = 96, O = 8;
 struct Link { int to; float w; };
-static std::vector<V2> pt; static std::vector<std::vector<Link>> links; static std::vector<int> path; static int from = -1; static float lx, lz; static int lastNear = -1;
+static std::vector<V2> pt; static std::vector<std::vector<Link>> links; struct Way { int to; float w; }; static std::vector<Way> ways; static std::vector<int> wayAt;   // the same links in one piece, for the big search: node i's are wayAt[i] to wayAt[i + 1]
+ static std::vector<int> path; static int from = -1; static float lx, lz; static int lastNear = -1;
 static bool street(float x, float z) { return world::drivable(world::cellAt(x, z)); }
 static void join(int a, int b) { float dx = pt[a].x - pt[b].x, dz = pt[a].z - pt[b].z, w = sqrtf(dx * dx + dz * dz); links[a].push_back({b, w}); links[b].push_back({a, w}); }
 static void build() {
@@ -35,6 +36,7 @@ static void build() {
             if (bk >= 0) join(f + i, bk);   // an end that runs into another drive
         }
     }
+    ways.clear(); wayAt.assign(1, 0); for (auto &l : links) { for (auto &q : l) ways.push_back({q.to, q.w}); wayAt.push_back((int)ways.size()); }
 }
 static int nearest(float x, float z) {
     int best = -1; float bd = 260 * 260; for (size_t i = 0; i < pt.size(); i++) { float dx = pt[i].x - x, dz = pt[i].z - z, d = dx * dx + dz * dz; if (d < bd && !links[i].empty()) { bd = d; best = (int)i; } } return best;
@@ -54,7 +56,8 @@ static const Field &fieldFrom(int node) {
     static Field F[10]; static unsigned clock_ = 0; Field *o = &F[0]; for (auto &q : F) { if (q.node == node) { q.used = ++clock_; return q; } if (q.used < o->used) o = &q; }
     o->node = node; o->used = ++clock_; auto &far = o->far; auto &prev = o->prev; far.assign(pt.size(), 1e9f); prev.assign(pt.size(), -1); static std::vector<std::pair<float, int>> h; h.clear(); auto cmp = [](const std::pair<float, int> &p, const std::pair<float, int> &q) { return p.first > q.first; }; far[node] = 0; h.push_back({0.f, node});
     while (!h.empty()) { std::pop_heap(h.begin(), h.end(), cmp); auto t = h.back(); h.pop_back(); if (t.first > far[t.second]) continue;
-        for (auto &l : links[t.second]) { float w = t.first + l.w; if (prev[t.second] >= 0) { V2 u = pt[prev[t.second]], v = pt[t.second], q = pt[l.to]; float c = (v.x - u.x) * (q.x - v.x) + (v.z - u.z) * (q.z - v.z), m = sqrtf(((v.x - u.x) * (v.x - u.x) + (v.z - u.z) * (v.z - u.z)) * ((q.x - v.x) * (q.x - v.x) + (q.z - v.z) * (q.z - v.z))); if (c < m * 0.8f) w += 6; }   // corners cost a little
+        const V2 v = pt[t.second]; const int was = prev[t.second]; const float ix = was >= 0 ? v.x - pt[was].x : 0, iz = was >= 0 ? v.z - pt[was].z : 0, il = 0.64f * (ix * ix + iz * iz);   // the way we came in
+        for (int i = wayAt[t.second], e = wayAt[t.second + 1]; i < e; i++) { const Way &l = ways[i]; float w = t.first + l.w; if (w >= far[l.to]) continue; if (was >= 0) { const V2 q = pt[l.to]; const float ox = q.x - v.x, oz = q.z - v.z, c = ix * ox + iz * oz; if (c < 0 || c * c < il * (ox * ox + oz * oz)) w += 6; }   // corners cost a little
             if (w < far[l.to]) { far[l.to] = w; prev[l.to] = t.second; h.push_back({w, l.to}); std::push_heap(h.begin(), h.end(), cmp); } } }
     gpsRuns++; return *o;
 }

@@ -86,7 +86,8 @@ namespace controls { bool menu(const Input &in); void leave(); bool debug(const 
 namespace flow { void update(float dt, const Input &in); void hud(); void vit(float x, float y); void save(ByteW &w); void load(ByteR &r); int bestCombo(); bool debug(const char *s); }
 namespace story {   // open() and sold() are in game.h
 bool hands(); bool camera(float &x, float &z, float &h); void horn();   // SELECT in a car, while there's a job on: whatever that does on this one
-void strip(const char *nm, RGB c, const char *text, const char *how, float in); int howFar(); bool apart();   // how far it's got: 0 to 3. And: those two aren't speaking
+void strip(const char *nm, RGB c, const char *text, const char *how, float in); extern float stripBox[3]; extern int stripAge;   // where it is (left, right, top), and how many frames ago that was
+ int howFar(); bool apart();   // how far it's got: 0 to 3. And: those two aren't speaking
 bool valsOut();   // Val's stood somewhere with a job for you: there's only one of her
 bool active(); bool speaking(); bool talking(); void updateTalk(const Input &in); void drawTalk(float dt); void opening(); bool update(float dt, const Input &in, bool busy); void homeTick(float dt); void homeHud(); int markers(float *xz, RGB *col, int max); bool letter(int i, float &x, float &z, const char *&ch, const char *&name, const char *&sub); bool target(float &x, float &z, const char *&goal);
 void drawWorld(float t); void hud(); bool titled(); const char *title(); bool down(bool busted); void card(); const char *prompt(); int tradeRow(); const char *tradeTip(); bool menu(const Input &in); void drawPage(); void save(ByteW &w); void load(ByteR &r); const char *status(); void autoStart(bool on); bool debug(const char *s);

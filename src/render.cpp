@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <ctype.h>
+#include "squeeze.h"
 #include "platform.h"
 #include <algorithm>
 
@@ -291,28 +292,35 @@ GLuint makeTexture(int w, int h, const void *rgba, bool linear, bool repeat) {
 
 // The painted sheets live in one file. Whoever knows what they'll need says so (wantTexture) and the reader thread fetches the file once, unpacks and shrinks
 // them while the city's being laid out; what's left for paintedTexture() is handing it to the graphics chip. One nobody mentioned is read on its own, on the spot
-struct Sheet_ { char name[13]; uint16_t w, h; long at; }; static std::vector<Sheet_> sheets;
+struct Sheet_ { char name[13]; uint16_t w, h; long at, z; }; static std::vector<Sheet_> sheets;
 struct Pic { char name[13]; int sx, sy, w = 0, h = 0; std::vector<uint8_t> px; int batch; }; static std::vector<Pic *> pics; static int batches = 0, ticket[4] = {-1, -1, -1, -1};
+static bool header(const uint8_t *h, long &at) {   // a name, how big it is, and how many bytes it was squeezed into (tools/squeeze.py)
+    Sheet_ s; memcpy(s.name, h, 12); s.name[12] = 0; memcpy(&s.w, h + 12, 2); memcpy(&s.h, h + 14, 2); uint32_t z; memcpy(&z, h + 16, 4); if (!s.w || !s.h || s.w > 512 || s.h > 512 || z > 1u << 20) return false; s.at = at + 20; s.z = z; at = s.at + s.z; sheets.push_back(s); return true;
+}
 static void index_(const uint8_t *d, long n) {
-    if (!sheets.empty() || n < 8 || memcmp(d, "SFTX", 4)) return; uint32_t c; memcpy(&c, d + 4, 4); long at = 8;
-    for (uint32_t i = 0; i < c && i < 64 && at + 16 <= n; i++) { Sheet_ s; memcpy(s.name, d + at, 12); s.name[12] = 0; memcpy(&s.w, d + at + 12, 2); memcpy(&s.h, d + at + 14, 2); s.at = at + 16; if (s.w > 512 || s.h > 512) break; at = s.at + (long)s.w * s.h * 3; if (at > n) break; sheets.push_back(s); }
+    if (!sheets.empty() || n < 8 || memcmp(d, "SFTZ", 4)) return; uint32_t c; memcpy(&c, d + 4, 4); long at = 8;
+    for (uint32_t i = 0; i < c && i < 64 && at + 20 <= n; i++) { if (!header(d + at, at)) break; if (at > n) { sheets.pop_back(); break; } }
 }
 static void unpack(Pic &p, const uint8_t *rgb, int W, int H) {   // three bytes to four, averaged down where it's seen from high up (it stands in for mipmaps)
     const int sx = p.sx, sy = p.sy, w = W / sx, h = H / sy, div = sx * sy; p.w = w; p.h = h; p.px.resize((size_t)w * h * 4); const bool glow = !strncmp(p.name, "glow", 4), glint = !strncmp(p.name, "glint", 5); uint8_t *o = p.px.data();
-    if (div == 1) for (size_t i = 0, k = (size_t)w * h; i < k; i++, rgb += 3, o += 4) { if (glint) { o[0] = o[1] = o[2] = 255; o[3] = rgb[0]; } else { o[0] = rgb[0]; o[1] = rgb[1]; o[2] = rgb[2]; o[3] = 255; } }   // glint: white, cut out by its own brightness
+    int sh = 0; while (1 << sh < div) sh++;   // (rgb has a byte to spare at the end: they're picked up four at a time)
+    if (glint) for (size_t i = 0, k = (size_t)w * h; i < k; i++, rgb += 3, o += 4) { o[0] = o[1] = o[2] = 255; o[3] = rgb[0]; }   // white, cut out by its own brightness
+    else if (div == 1) for (size_t i = 0, k = (size_t)w * h; i < k; i++, rgb += 3, o += 4) { uint32_t c; memcpy(&c, rgb, 4); c |= 0xFF000000u; memcpy(o, &c, 4); }
+    else if (div == 1 << sh && div <= 16) for (int y = 0; y < h; y++) for (int x = 0; x < w; x++, o += 4) { uint32_t rb = 0, g = 0; for (int j = 0; j < sy; j++) { const uint8_t *q = rgb + ((size_t)(y * sy + j) * W + x * sx) * 3; for (int i = 0; i < sx; i++, q += 3) { uint32_t c; memcpy(&c, q, 4); rb += c & 0x00FF00FF; g += c >> 8 & 0xFF; } } const uint32_t c = (rb >> sh & 0x00FF00FF) | (g >> sh & 0xFF) << 8 | 0xFF000000u; memcpy(o, &c, 4); }   // red and blue in one go
     else for (int y = 0; y < h; y++) for (int x = 0; x < w; x++, o += 4) { unsigned r = 0, g = 0, b = 0; for (int j = 0; j < sy; j++) { const uint8_t *q = rgb + ((size_t)(y * sy + j) * W + x * sx) * 3; for (int i = 0; i < sx; i++, q += 3) { r += q[0]; g += q[1]; b += q[2]; } } o[0] = (uint8_t)(r / div); o[1] = (uint8_t)(g / div); o[2] = (uint8_t)(b / div); o[3] = 255; }
     if (glow) {   // sixteen windows, and each knows when it goes dark: the alpha is its place in the queue (see world::drawNight)
         static const uint8_t RANK[16] = {5, 12, 1, 9, 14, 3, 10, 7, 0, 8, 15, 4, 11, 6, 2, 13}; const int s = p.name[4] - '0'; for (int y = 0; y < h; y++) { uint8_t *q = p.px.data() + (size_t)y * w * 4 + 3; for (int c = 0; c < 4; c++) { const uint8_t a = (uint8_t)(8 + 15.5f * RANK[((y * 4 / h) * 4 + c + s * 5) & 15]); for (int x = (c * w + 3) / 4; x < ((c + 1) * w + 3) / 4; x++) q[x * 4] = a; } } }
 }
 static const Sheet_ *sheet(const char *name) { for (auto &s : sheets) if (!strcmp(s.name, name)) return &s; return 0; }
-static void getSheet(void *f, Pic &p, std::vector<uint8_t> &tmp) { if (const Sheet_ *s = sheet(p.name)) { tmp.resize((size_t)s->w * s->h * 3); if (plat_pread(f, s->at, tmp.data(), (long)tmp.size()) == (long)tmp.size()) unpack(p, tmp.data(), s->w, s->h); } }
+static bool sheetOut(Pic &p, const Sheet_ &s, const uint8_t *z, std::vector<uint8_t> &tmp) { const long k = (long)s.w * s.h * 3; tmp.resize(k + 1); if (squeeze::out(z, s.z, tmp.data(), k) != k) return false; unpack(p, tmp.data(), s.w, s.h); return true; }
+static void getSheet(void *f, Pic &p, std::vector<uint8_t> &tmp) { if (const Sheet_ *s = sheet(p.name)) { std::vector<uint8_t> z(s->z); if (plat_pread(f, s->at, z.data(), s->z) == s->z) sheetOut(p, *s, z.data(), tmp); } }
 static void openIndex(void *f) {   // just the headers
-    if (!sheets.empty()) return; uint8_t h[16]; uint32_t c = 0; if (plat_pread(f, 0, h, 8) != 8 || memcmp(h, "SFTX", 4)) return; memcpy(&c, h + 4, 4); long at = 8;
-    for (uint32_t i = 0; i < c && i < 64; i++) { if (plat_pread(f, at, h, 16) != 16) break; Sheet_ s; memcpy(s.name, h, 12); s.name[12] = 0; memcpy(&s.w, h + 12, 2); memcpy(&s.h, h + 14, 2); s.at = at + 16; if (s.w > 512 || s.h > 512) break; at = s.at + (long)s.w * s.h * 3; sheets.push_back(s); }
+    if (!sheets.empty()) return; uint8_t h[20]; uint32_t c = 0; if (plat_pread(f, 0, h, 8) != 8 || memcmp(h, "SFTZ", 4)) return; memcpy(&c, h + 4, 4); long at = 8;
+    for (uint32_t i = 0; i < c && i < 64; i++) if (plat_pread(f, at, h, 20) != 20 || !header(h, at)) break;
 }
 static void batch(void *arg) {   // (reader thread)
     const int b = (int)(intptr_t)arg; int n = 0; for (Pic *p : pics) n += p->batch == b;
-    if (n > 12) { long len = 0; uint8_t *d = (uint8_t *)plat_read("tex.bin", &len); if (!d) return; index_(d, len); for (Pic *p : pics) if (p->batch == b) if (const Sheet_ *s = sheet(p->name)) unpack(*p, d + s->at, s->w, s->h); free(d); return; }   // most of the file: have the lot in one go
+    if (n > 12) { long len = 0; uint8_t *d = (uint8_t *)plat_read("tex.bin", &len); if (!d) return; index_(d, len); std::vector<uint8_t> tmp; for (Pic *p : pics) if (p->batch == b) if (const Sheet_ *s = sheet(p->name)) if (s->at + s->z <= len) sheetOut(*p, *s, d + s->at, tmp); free(d); return; }   // most of the file: have the lot in one go
     void *f = plat_open("tex.bin"); if (!f) return; openIndex(f); std::vector<uint8_t> tmp; for (Pic *p : pics) if (p->batch == b) getSheet(f, *p, tmp); plat_close(f);
 }
 void wantTexture(const char *name, int sx, int sy) { Pic *p = new Pic; strncpy(p->name, name, 12); p->name[12] = 0; p->sx = sx; p->sy = sy; p->batch = batches; pics.push_back(p); }

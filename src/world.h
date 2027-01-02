@@ -22,7 +22,8 @@ struct Box { float x0, z0, x1, z1, top; };
 struct Spawn { float x, z, heading; int type; uint32_t seed; };
 struct Lamp { V3 p; };
 
-void init();
+void init();                     // the city, laid out
+void paint();                    // and its textures
 uint8_t cellAt(float x, float z);
 int districtAt(float x, float z);
 const char *districtName(int d);
@@ -36,7 +37,7 @@ bool ready(float x, float z);              // is the ground there built yet?
 void spikeReport(); void spikeReset();
 void stream(float x, float z, bool all);  // keep chunks around a point loaded
 void draw(V3 cam, float night);
-const uint8_t *rawCells(int &n); uint64_t hillKey(); void halt(); void ahead(float x, float z); void wants(); void wantSigns(); void worldHash(bool chunks); void sunStat(); void roadAudit();                          // test harness
+const uint8_t *rawCells(int &n); uint64_t hillKey(); void halt(); void ahead(float x, float z, double most = 1); void hold(); void expect(float x, float z); void wants(); void wantSigns(); void worldHash(bool chunks); void signCount(); void sunStat(); void roadAudit();                          // test harness
 void shadowMark(int what);               // stencil for shadows: 2 the city's, 1 cars and people, 0 finished
 void lightPool(float x, float y, float z, float r, RGB c, float k);   // light for the next drawNight to cast: k 0..1
 void lightFan(const V3 *p, const RGB *c, int n);                    // the same as loose triangles, one colour per corner

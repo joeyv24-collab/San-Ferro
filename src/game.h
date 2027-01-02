@@ -32,6 +32,9 @@ extern int day;
 void showPopup(const char *s); bool screenAt(V3 p, float &x, float &y); int lockedPed(); extern float aimPush;   // where that is on the screen (false: it's not on it); who she's got her gun on (-1)
 enum { EM_CHEER, EM_LAUGH, EM_SHRUG, EM_SURPRISE, EM_WAVE, EM_CROSS, EM_THINK, EM_FLIP, NEMOTES };
 void playerEmote(int e); float emoteLen(int e); bool bannerUp();   // the district's name is across the screen
+inline int stickRep(float v, float &rep) {   // the stick as a D-pad: one row straight away, a breath, then a row at a time for as long as it's held
+    if (fabsf(v) < 0.6f) { rep = 0; return 0; } const int d = v > 0 ? 1 : -1; if (rep == 0) { rep = 0.3f; return d; } if ((rep -= FRAME) > 0) return 0; rep = 0.11f; return d;
+}
 struct TapHold { float t = -1; bool done = false;   // one button, two jobs. 1: it was a tap (when it's let go). 2: it's a hold (the moment it's been down long enough, once)
     int step(bool press, bool held, float dt, float need) { if (press) { t = 0; done = false; } if (t < 0) return 0; if (held) { t += dt; if (!done && t >= need) { done = true; return 2; } return 0; } t = -1; return done ? 0 : 1; }
     bool thinking() const { return t >= 0 && !done; } };
@@ -82,7 +85,8 @@ struct Ped {
     uint8_t ev = 0;     // 1: the purse snatcher (events.cpp): never stops running from you
     float hs = 1e9f;    // drawn heading: eases toward h so snap turns read as a turn
     float downT = 0, punchT = 9, air = 0, headTurn = 0; uint8_t fall = 0, punchN = 0;   // how long they've been down, which way they went (0 back, 1 front, 2 shot; and from a punch: 3 spun round, 4 off their feet, 5 stood there a second first), last swing
-    float takeT = 9; uint8_t take = 0; bool snap = false;   // the punch they're taking: how long ago, which clip, and it's only just landed
+    float takeT = 9; uint8_t take = 0; bool gone = false;   // off home, whatever he was in the middle of: not there next frame
+    bool snap = false, fell = false;   // the punch they're taking: how long ago, which clip, and it's only just landed
     float stunT = 0, windT = 0, kx = 0, kz = 0; uint8_t daze = 0; bool flung = false, paid = false;   // fists (peds.cpp): seeing stars, winding one up, being shoved, how many they've taken, sent flying by you
     int was = 0; float heldT = 0, bargeT = 0, outT = 0, outS = 1; bool back = false, sleepy = false; uint32_t outCar = 0;   // moves.cpp: by the neck and for how long, being walked backwards, asleep; knocked aside; climbing out of a car
     uint16_t sc = 0; int8_t full = -1, upc = -1; uint8_t hands = 0; bool medic = false; float clipT = 0, goX = 0, goZ = 0, goSp = 0, wantH = 1e9f, lift = 0, inT = 0;   // beat.cpp: whose play they're in, what they're doing in it, what's in their hands, where they're off to, lying on something, getting into a car
@@ -487,7 +491,7 @@ int product(int g);                                         // the good a gang m
 }
 // ------------------------------------------------ the crew (phase 5)
 namespace crew { void debugSwap(int t); void march(int i, float x, float z, float h, float sp); }
-namespace story { bool onMap(int icon); enum { U_ROB, U_DEAL, U_STAGE, U_JOBS, U_RACE, U_SNEAK, U_CAT, U_SPRAY, U_GUNS, U_TURF, U_DEN, U_COP, U_LAB, U_BOAT, U_PIT, U_BANK }; bool open(int what); void sold(int n); bool lawless(); bool asCat(); bool upHigh(); void backdrop(); bool saints(); bool halfPrice(); bool noFees(); bool favor(); void carSold(uint32_t id); bool lesson(); bool harness(); }   // has the story got that far yet? and: that much not-oregano just went
+namespace story { bool onMap(int icon); void unpack(bool on); enum { U_ROB, U_DEAL, U_STAGE, U_JOBS, U_RACE, U_SNEAK, U_CAT, U_SPRAY, U_GUNS, U_TURF, U_DEN, U_COP, U_LAB, U_BOAT, U_PIT, U_BANK }; bool open(int what); void sold(int n); bool lawless(); bool asCat(); bool upHigh(); void backdrop(); bool saints(); bool halfPrice(); bool noFees(); bool favor(); void carSold(uint32_t id); bool lesson(); bool harness(); }   // has the story got that far yet? and: that much not-oregano just went
 namespace controls { void apply(Input &in, float dt); uint32_t phys(uint32_t job); const char *label(uint32_t job, bool driving); bool sprintToggles(); void glyphs(bool game); }
 namespace guide {   // HOW TO: every racket in town, a step at a time (guide.cpp)
 extern uint32_t done, offered; int count(); bool on(); void start(int lesson); void watch(); extern float cardLow; void card(const char *name, RGB c, int key, const char *t, int k, int n, int state, float slide, float skip, const char *foot); void arrow(V3 p, RGB c, float t); void update(const Input &in, float dt); void draw(); bool menu(const Input &in); void drawPage(); bool debug(const char *s);
@@ -572,7 +576,7 @@ float rampH(float x, float z);                     // stunt ramps raise the grou
 bool canSprint();
 void sprintBoost(float sec); float sprintMul(); void breath(float k);     // an energy drink: no getting tired, and a bit quicker
 bool riding();                                     // on a cable car
-bool frozen();                                     // a stick minigame owns the sticks
+void whichModal(); bool frozen();                                     // a stick minigame owns the sticks
 void ride(const Input &in, float dt);
 void stats(char out[][48], int &n);                // PDA stats lines
 void withMirror(void (*draw)(int cur, float t), int at); void onSides(void (*fn)(int dir)); void mirrorCheer(); extern float mirrorYaw, mirrorCheerT;   // after openMenu: somebody to look at while you choose, and where the cursor starts

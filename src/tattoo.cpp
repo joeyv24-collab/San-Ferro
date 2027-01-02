@@ -186,7 +186,7 @@ static void customer(float x, float y, float s, int look, float mood) {   // moo
 }
 void draw() {
     if (!on) return;
-    begin2D(); static float t = 0; t += 1 / 30.f; const float half = CS / 2 + 26; char b[96]; const RGB NEON = rgb(255, 60, 170), P1 = rgb(26, 14, 38);
+    begin2D(); static float t = 0; t += FRAME; const float half = CS / 2 + 26; char b[96]; const RGB NEON = rgb(255, 60, 170), P1 = rgb(26, 14, 38);
     // the booth: tiles, a shelf of inks, a lamp
     rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(18, 10, 26), 255); for (int i = 0; i < 16; i++) for (int k = 0; k < 9; k++) if ((i + k) & 1) rect2D(i * 60, k * 62, 60, 62, P1, 255); hud::slant2D(0, SCREEN_H - 6, SCREEN_W, 6, 0, NEON, 255);
     grad2D(CX - 460, 0, 460, SCREEN_H, rgb(255, 180, 200), 0, 70, 20, 0); grad2D(CX, 0, 480, SCREEN_H, rgb(255, 180, 200), 70, 0, 0, 20);

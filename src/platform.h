@@ -16,7 +16,9 @@ void plat_poll(Input &in);
 void plat_swap();
 double plat_time();          // seconds
 bool plat_quit();
-bool plat_fixed_step();      // test harness runs deterministic 30 fps
+bool plat_fixed_step();      // test harness: every frame's FIXED long, whatever the clock says
+inline float FIXED = 1 / 30.f;   // SF_STEP=60 runs the same test the way a Vita does, 20 the way a struggling one would
+inline float FRAME = 1 / 30.f;   // how long the last frame really took. Anything that counts a frame at a time counts in these, or it runs double speed on a Vita
 void *plat_load(const char *asset, long *size); // asset path relative to assets/. Yours to free
 void *plat_read(const char *asset, long *size); // the same, straight off the card: see fetch.h
 void *plat_open(const char *asset); long plat_pread(void *file, long at, void *into, long n); void plat_close(void *file);   // a piece of one

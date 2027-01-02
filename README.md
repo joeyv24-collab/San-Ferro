@@ -3,7 +3,13 @@
 A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
 *GTA: Chinatown Wars*, set in San Ferro, a fictional San Francisco.
 
-## Hits, crashes and money (this version)
+## The big check (this version)
+
+- **Bugs:** a whole day of robots and checkers. Possible crashes at four stars, in races and in Silent Retreat are fixed, menus don't run at double speed on the real thing any more, your parked car's safe from missions, and nothing covers up what people are saying. The full list's in `CHANGELOG-overnight.md`, 429 on.
+- **Loading:** about three times quicker to the title, and no freeze after WASTED or BUSTED.
+- **If you change anything in `assets/`**, run `python3 tools/squeeze.py` afterwards: the game's built from `packed/`. If you change how the city's laid out, run `SF_PLAN=write ./san-ferro-desktop` first.
+
+## Hits, crashes and money
 
 General polish, starting with the things you do all the time.
 
@@ -105,7 +111,7 @@ All 24 missions, start to finish. START, then R for **STORY**: left and right ch
 
 - **The people** (`src/cast.cpp`, built by `tools/cast.py`) - 39 kinds of San Ferran, each a proper rounded body with a 15-bone skeleton, put together from about 180 pieces (bottoms, tops, heads, things to carry) and hundreds of colours, so no two look the same. Cops, the SWOT team, FYI agents, soldiers, gangs, shop clerks and bank staff have their own clothes. Two clean tones like a comic panel and an ink outline that stays about a pixel wide.
 - **In-betweens** - `Carry` in `src/model.h` hands each bone's leftover movement to the next clip, so nothing fades or pops. `src/animator.h` adds leaning, breath and eyes on top. Clips for the sisters are written in `tools/clips.py` and put into the models by `tools/addclips.py`.
-- **Swapping a model** - put a different `assets/nexa.mdl` (or `neato`, `nyx`) in place, same bone names. Missing clips are borrowed from Neato's and refitted to its proportions (`Model::adopt`), its height is matched, and the mask is sized to its hair.
+- **Swapping a model** - put a different `assets/nexa.mdl` (or `neato`, `nyx`) in place, same bone names. Then `python3 tools/squeeze.py`. Missing clips are borrowed from Neato's and refitted to its proportions (`Model::adopt`), its height is matched, and the mask is sized to its hair.
 - **How they move** - 52 clips from `tools/cast_clips.py`, blended by how fast they're really going: several walks, a jog, a run, a panic. They chat with their hands, laugh, text, phone, dance, cower, put their hands up, get knocked down either way and get up again. Umbrellas come out in the rain. Four breeds of dog.
 - **What they cost** - no more than the old ones: vertices that move together share one matrix, colours come from a small table per person, faces only up close, and the lot goes to the screen in two draws. People built into the scenery (sunbathers, audiences, the wedding) are a lighter version in `src/people.inc`.
 - **In Blender** - `blender -b --factory-startup --python tools/cast_blend.py -- assets/cast.bin "San Ferro People.blend" sheet.png` builds a file with everybody dressed, rigged and named, and every move as an action.

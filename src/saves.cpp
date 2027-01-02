@@ -44,7 +44,7 @@ static void ourselves(const char *why) {   // the console's let us down. Ours fr
     plat_log("save menu: doing it ourselves, %s (%s)", why, sysdlg::trouble()); if (getenv("SF_LOG")) printf("SAVES ourselves: %s\n", why); broke = true; sysdlg::ours(true); at = 0; syT = 0; sy = wrote && !failed ? SY_LETGO : SY_SETTLE;
 }
 bool update(const Input &in) {
-    if (!isOpen) return true; const double now = plat_time(); const float dt = plat_fixed_step() ? 1 / 30.f : clampf((float)(now - last), 0.001f, 0.05f); last = now; syT += dt; sysdlg::input(in, dt); int q = -1; bool used = false;
+    if (!isOpen) return true; const double now = plat_time(); const float dt = plat_fixed_step() ? FIXED : clampf((float)(now - last), 0.001f, 0.05f); last = now; syT += dt; sysdlg::input(in, dt); int q = -1; bool used = false;
     if (!sysdlg::mine()) { escT = (in.held & B_L) && (in.held & B_R) ? escT + dt : 0; if (escT > 1.5f && sy < SY_BUSY) { escT = 0; ourselves("you asked"); sysdlg::strike(9); return false; } }   // nothing on the screen? hold L and R
     if (sy == SY_SETTLE) { if (sysdlg::settled() || syT > 5) { sy = SY_LABELS; syT = 0; } return false; }
     if (sy == SY_LABELS) {

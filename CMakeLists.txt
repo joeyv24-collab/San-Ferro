@@ -24,7 +24,7 @@ set_source_files_properties(src/cast.cpp src/model.cpp src/render.cpp src/weathe
 
 add_executable(${PROJECT_NAME}
   src/main.cpp src/render.cpp src/citymap.cpp src/world.cpp src/model.cpp src/vehicle.cpp
-  src/traffic.cpp src/cast.cpp src/par.cpp src/fetch.cpp src/mapicons.cpp src/boot.cpp src/saves.cpp src/sysdlg.cpp src/wear.cpp src/guide.cpp src/taxi.cpp src/rideme.cpp src/beat.cpp
+  src/traffic.cpp src/cast.cpp src/par.cpp src/fetch.cpp src/squeeze.cpp src/mapicons.cpp src/boot.cpp src/saves.cpp src/sysdlg.cpp src/wear.cpp src/guide.cpp src/taxi.cpp src/rideme.cpp src/beat.cpp
   src/peds.cpp src/police.cpp src/fx.cpp src/weapons.cpp src/arms.cpp src/wham.cpp src/web.cpp src/pit.cpp src/kirby.cpp src/econ.cpp src/prop.cpp src/ui.cpp src/jobs.cpp src/rob.cpp src/crew.cpp src/wheels.cpp src/tutorial.cpp src/act.cpp src/controls.cpp src/flow.cpp src/events.cpp src/story.cpp src/stage.cpp src/gps.cpp src/farm.cpp src/sets.cpp src/texts.cpp src/errands.cpp src/ledger.cpp src/phone.cpp src/cine.cpp src/walkin.cpp src/club.cpp src/spot.cpp
   src/look.cpp src/sneak.cpp src/wires.cpp src/moves.cpp src/comic.cpp src/tattoo.cpp src/extras.cpp src/biz.cpp src/cable.cpp src/boats.cpp src/gangs.cpp src/bags.cpp src/home.cpp src/wallet.cpp src/heists.cpp src/gas.cpp src/mart.cpp src/audio.cpp src/radio.cpp src/weather.cpp src/town.cpp src/townart.cpp src/platform_vita.cpp)
 
@@ -42,26 +42,27 @@ vita_create_vpk(${PROJECT_NAME}.vpk ${VITA_TITLEID} eboot.bin
   NAME ${VITA_APP_NAME}
   FILE sce_sys/icon0.png sce_sys/icon0.png
   FILE sce_sys/pic0.png sce_sys/pic0.png
-  FILE assets/boot.bin assets/boot.bin
-  FILE assets/save.bin assets/save.bin
+  FILE packed/boot.bin assets/boot.bin
+  FILE packed/plan.bin assets/plan.bin
+  FILE packed/save.bin assets/save.bin
   FILE assets/slot/0.png assets/slot/0.png
   FILE assets/slot/1.png assets/slot/1.png
   FILE assets/slot/2.png assets/slot/2.png
   FILE assets/slot/3.png assets/slot/3.png
   FILE assets/slot/4.png assets/slot/4.png
   FILE assets/slot/5.png assets/slot/5.png
-  FILE assets/wear.bin assets/wear.bin
+  FILE packed/wear.bin assets/wear.bin
   FILE sce_sys/livearea/contents/bg.png sce_sys/livearea/contents/bg.png
   FILE sce_sys/livearea/contents/startup.png sce_sys/livearea/contents/startup.png
   FILE sce_sys/livearea/contents/template.xml sce_sys/livearea/contents/template.xml
-  FILE assets/neato.mdl assets/neato.mdl
-  FILE assets/cast.bin assets/cast.bin
-  FILE assets/kirby.bin assets/kirby.bin
-  FILE assets/nyx.mdl assets/nyx.mdl
-  FILE assets/nexa.mdl assets/nexa.mdl
-  FILE assets/font.bin assets/font.bin
-  FILE assets/tex.bin assets/tex.bin
-  FILE assets/pix.bin assets/pix.bin
+  FILE packed/neato.mdl assets/neato.mdl
+  FILE packed/cast.bin assets/cast.bin
+  FILE packed/kirby.bin assets/kirby.bin
+  FILE packed/nyx.mdl assets/nyx.mdl
+  FILE packed/nexa.mdl assets/nexa.mdl
+  FILE packed/font.bin assets/font.bin
+  FILE packed/tex.bin assets/tex.bin
+  FILE packed/pix.bin assets/pix.bin
   FILE assets/signs.bin assets/signs.bin
   FILE assets/snd.bin assets/snd.bin
   FILE assets/radio.bin assets/radio.bin

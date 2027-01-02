@@ -1,5 +1,6 @@
 #include "fetch.h"
 #include "platform.h"
+#include "squeeze.h"
 #include <atomic>
 #include <string.h>
 #include <stdlib.h>
@@ -22,7 +23,7 @@ namespace fetch {
 enum { ASKED = 1, HERE, TAKEN }; static const int N = 48;
 struct Slot { char name[24]; void (*fn)(void *) = 0; void *arg = 0; void *d = 0; long n = 0; std::atomic<int> st{0}; };
 void (*meanwhile)() = 0; static Slot slot[N]; static int used = 0; static bool helper = false;   // only the main thread adds to the list, only the reader works down it
-static void run(Slot &s) { if (s.fn) s.fn(s.arg); else s.d = plat_read(s.name, &s.n); s.st.store(HERE, std::memory_order_release); }
+static void run(Slot &s) { if (s.fn) s.fn(s.arg); else s.d = squeeze::open(plat_read(s.name, &s.n), &s.n); s.st.store(HERE, std::memory_order_release); }
 #ifdef __vita__
 static int body(SceSize, void *) { for (int i = 0; i < N; i++) { sleepTillWoken(); run(slot[i]); } return 0; }
 #else
@@ -48,4 +49,4 @@ static int find(const char *a) { for (int i = 0; i < used; i++) if (!slot[i].fn 
 bool coming(const char *a) { const int i = find(a); return i >= 0 && !done(i); }
 void *take(const char *a, long *n) { const int i = find(a); if (i < 0) return 0; wait(i); Slot &s = slot[i]; void *d = s.d; if (n) *n = s.n; s.d = 0; s.st.store(TAKEN, std::memory_order_release); return d; }
 }
-void *plat_load(const char *asset, long *size) { if (void *d = fetch::take(asset, size)) return d; return plat_read(asset, size); }
+void *plat_load(const char *asset, long *size) { if (void *d = fetch::take(asset, size)) return d; long n = 0; void *d = squeeze::open(plat_read(asset, &n), &n); if (size) *size = n; return d; }

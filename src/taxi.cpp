@@ -78,7 +78,7 @@ void busyButton() { holdT = -1; }
 const char *prompt() {
     if (st == RIDING) return hintT > 0 && police::stars() == 0 ? "X: SKIP THE RIDE   TRIANGLE: GET OUT" : 0; if (P.car >= 0) return 0; Car *c = st ? carById(id) : 0;
     if (c && d2p(c->x, c->z) < 10.5f && carSpeed(*c) < 3) { if (!app) return "TRIANGLE: GET IN THE CAB"; static char b[64]; snprintf(b, sizeof b, "TRIANGLE: GET IN WITH %s", rideme::who()); for (char *q = b + 9; *q; q++) *q = (char)toupper(*q); return b; } if (st) return 0;
-    static float seen = 0, tick = 0; static bool near_ = false; tick -= 1 / 30.f; if (tick <= 0) { tick = 0.3f; Car *f = police::stars() ? 0 : freeCab(26); near_ = f != 0; } if (!near_) { seen = 0; return 0; } seen += 1 / 30.f;
+    static float seen = 0, tick = 0; static bool near_ = false; tick -= FRAME; if (tick <= 0) { tick = 0.3f; Car *f = police::stars() ? 0 : freeCab(26); near_ = f != 0; } if (!near_) { seen = 0; return 0; } seen += FRAME;
     return seen < 4 ? "HOLD TRIANGLE: HAIL THE CAB" : 0;
 }
 bool blip(float &x, float &z) { Car *c = st && st != RIDING ? carById(id) : 0; if (!c) return false; x = c->x; z = c->z; return true; }

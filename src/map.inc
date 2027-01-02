@@ -28,7 +28,7 @@ static void pinsUpdate() {
 }
 static float viewX = 2304, viewZ = 2304; static bool tapGo = false;   // the middle of what's on screen; a finger tapped the icon that was already picked
 static void mapInput(const Input &in) {
-    pinsUpdate(); const uint32_t p = in.pressed; const float dt = 1 / 30.f, px = mapPx(), mag = sqrtf(in.lx * in.lx + in.ly * in.ly); static bool lockedOn = false; static float zoomed = 0;
+    pinsUpdate(); const uint32_t p = in.pressed; const float dt = FRAME * 2, px = mapPx(), mag = sqrtf(in.lx * in.lx + in.ly * in.ly); static bool lockedOn = false; static float zoomed = 0;
     if (fabsf(in.ry) > 0.25f) { mapWant = clampf(mapWant - in.ry * dt * 1.1f, 0, 1); zoomed = 0.2f; } if (p & B_SQUARE) mapWant = mapWant > 0.7f ? 0 : mapWant > 0.3f ? 1.f : 0.5f; if (zoomed > 0) zoomed -= dt;
     auto near_ = [&](float reach) { int b = -1; float bd = reach * reach; for (int i = 0; i < (int)pins.size(); i++) if (shown(pins[i])) { float dx = (pins[i].x - mapX) * px, dz = (pins[i].z - mapZ) * px, d = dx * dx + dz * dz + pins[i].pri * 12; if (d < bd) { bd = d; b = i; } } return b; };
     static bool down = false, drag = false; static float tx0 = 0, ty0 = 0, tx = 0, ty = 0, slideX = 0, slideZ = 0; const bool touching = in.touches > 0, onMap = in.tx > MX && in.tx < MX + MW && in.ty > MY && in.ty < MY + MH;
@@ -40,7 +40,7 @@ static void mapInput(const Input &in) {
         down = false; if (!drag) { const float wx = clampf(viewX + (tx - MX - MW / 2) / px, 0, world::SIZE), wz = clampf(viewZ + (ty - MY - MH / 2) / px, 0, world::SIZE); int b = -1; float bd = 24; for (int i = 0; i < (int)pins.size(); i++) if (shown(pins[i])) { const float d = hypotf((pins[i].x - wx) * px, (pins[i].z - wz) * px); if (d < bd) { bd = d; b = i; } }
             const float gx = b >= 0 ? pins[b].x : wx, gz = b >= 0 ? pins[b].z : wz; if (b >= 0 && fabsf(mapX - gx) < 3 && fabsf(mapZ - gz) < 3) tapGo = true; else audio::ui(0); mapX = gx; mapZ = gz; lockedOn = true; }
     }
-    if (!down && drag) { mapX = clampf(mapX + slideX, 0, world::SIZE); mapZ = clampf(mapZ + slideZ, 0, world::SIZE); slideX *= 0.86f; slideZ *= 0.86f; if (fabsf(slideX) + fabsf(slideZ) < 0.4f) drag = false; if (mag > 0.15f) drag = false; }
+    if (!down && drag) { mapX = clampf(mapX + slideX, 0, world::SIZE); mapZ = clampf(mapZ + slideZ, 0, world::SIZE); { const float k = powf(0.86f, FRAME * 60); slideX *= k; slideZ *= k; } if (fabsf(slideX) + fabsf(slideZ) < 0.4f) drag = false; if (mag > 0.15f) drag = false; }
     const bool fingers = down && drag;
     if (mag > 0.15f) {   // a little sticky as it passes over something
         const float sp = 330.f / px * dt * mag * (near_(11) >= 0 ? 0.5f : 1.f); mapX = clampf(mapX + in.lx * sp, 0, world::SIZE); mapZ = clampf(mapZ + in.ly * sp, 0, world::SIZE); lockedOn = false;

@@ -28,6 +28,7 @@ extern const float PARK_X0, PARK_Z0, PARK_X1, PARK_Z1;
 enum { GN = 49 };
 bool v(int bx, int bz); bool h(int bx, int bz);
 void streets(int (*districtAt)(float, float), bool (*blocked)(float, float));   // lay the grid, prune dead ends, join it to the drives
+void plan(std::vector<uint8_t> &o); bool plan(const uint8_t *&p, const uint8_t *e, size_t rest);   // the streets, as streets() left them: out to a file, and back in again (see plan.inc; rest: what has to come after them)
 float driveDist(float x, float z, int *di = 0, float *s = 0, float maxR = 60, bool stubs = true);   // to the nearest centre line; 1e9 if none within maxR
 void at(const Drive &d, float s, float &x, float &z, float &hx, float &hz);     // point and direction at distance s
 struct Pier { float x0, z0, x1, z1; bool vert; int num, kind; };   // kind 0 open wharf, 1 long shed, 2 the fun one with the wheel

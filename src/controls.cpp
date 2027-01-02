@@ -34,7 +34,7 @@ static void reset() { for (auto &m : map_) for (int i = 0; i < 6; i++) m[i] = i;
 
 // the CONTROLS page of the PDA. true = it used the press
 bool menu(const Input &in) {
-    blink += 1 / 30.f; uint32_t p = in.pressed;
+    blink += FRAME; uint32_t p = in.pressed;
     if (waiting) {
         if (p & (B_START | B_SELECT)) { waiting = false; return true; }
         for (int b = 0; b < 6; b++) if (p & BIT[b]) {

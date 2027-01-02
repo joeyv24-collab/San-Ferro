@@ -16,10 +16,11 @@ static void unpackSigns(void *) {
             at += 778 + k;
         }
         if (!ok) { px.clear(); hf.clear(); break; }
-        for (int y = 0; y < 512; y++) { const uint8_t *p = &px[y * 2 * 4096]; uint8_t *o = &hf[y * 2048]; for (int x = 0; x < 512; x++, p += 8, o += 4) for (int c = 0; c < 4; c++) o[c] = (uint8_t)((p[c] + p[c + 4] + p[c + 4096] + p[c + 4100] + 2) >> 2); }
+        for (int y = 0; y < 512; y++) { const uint8_t *p = &px[y * 2 * 4096]; uint8_t *o = &hf[y * 2048]; for (int x = 0; x < 512; x++, p += 8, o += 4) { uint32_t a, b, c, d; memcpy(&a, p, 4); memcpy(&b, p + 4, 4); memcpy(&c, p + 4096, 4); memcpy(&d, p + 4100, 4); const uint32_t M = 0x00FF00FF, e = ((a & M) + (b & M) + (c & M) + (d & M) + 0x00020002) >> 2 & M, f_ = ((a >> 8 & M) + (b >> 8 & M) + (c >> 8 & M) + (d >> 8 & M) + 0x00020002) >> 2 & M, w = e | f_ << 8; memcpy(o, &w, 4); } }   // the mean of four, two colours at a time
     }
     free(f);
 }
+static bool signsHere() { return signJob >= 0 && fetch::done(signJob); }   // has the reader got them? Not one street's started before: it would go up with its shop signs missing
 void wantSigns() { if (signJob < 0) signJob = fetch::job(unpackSigns, 0); }
 static void loadSigns() {
     wantSigns(); fetch::wait(signJob); for (int page = 0; page < 2; page++) for (int k = 0; k < 2; k++) { auto &p = signPx[page][k]; if (p.empty()) continue; signTex[page][k] = makeTexture(1024 >> k, 1024 >> k, p.data(), true, false); std::vector<uint8_t>().swap(p); }

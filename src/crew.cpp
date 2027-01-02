@@ -982,7 +982,7 @@ const char *ridePrompt() {
 }
 bool chauffeur(uint32_t carId) { for (int i = 0; i < econ::CREW; i++) if (partner(i) && M[i].driving && M[i].carId == carId && M[i].chauffeur) return true; return false; }
 int bagMate() {   // bags on somebody, both standing still, nothing bigger to press it for
-    static float s = 0, last = 0; if (minutes != last) { s = P.car < 0 && P.speed < 0.4f ? s + 1 / 30.f : 0; last = minutes; } if (P.car >= 0 || s < 0.35f || police::stars() > 0) return -1; const int i = partnerAt(P.x, P.z, 1.6f); if (i < 0 || (econ::carry[i].empty() && econ::mine().empty())) return -1;
+    static float s = 0, last = 0; if (minutes != last) { s = P.car < 0 && P.speed < 0.4f ? s + FRAME : 0; last = minutes; } if (P.car >= 0 || s < 0.35f || police::stars() > 0) return -1; const int i = partnerAt(P.x, P.z, 1.6f); if (i < 0 || (econ::carry[i].empty() && econ::mine().empty())) return -1;
     for (auto &c : cars) if (!c.wrecked && c.type != CAR_TRAM && dist(c.x, c.z, P.x, P.z) < 4.6f) return -1; return i;
 }
 const char *prompt() {
@@ -1067,7 +1067,7 @@ void drawHUD() {
 bool stripUp = false;
 // ---- over the street: what she's just agreed to, who's off the edge and which way, who's on the floor and for how long, who's got it coming
 static void pie(float x, float y, float r, float k, RGB c, uint8_t a) { const int N = 28; for (int i = 0; i < N; i++) { const float f = i / (float)N; if (f >= k) break; const float a0 = -PI / 2 + f * 2 * PI, a1 = -PI / 2 + std::min(k, (i + 1) / (float)N) * 2 * PI; hud::quad2D(x + cosf(a0) * r, y + sinf(a0) * r, x + cosf(a1) * r, y + sinf(a1) * r, x + cosf(a1) * (r - 5), y + sinf(a1) * (r - 5), x + cosf(a0) * (r - 5), y + sinf(a0) * (r - 5), c, a); } }
-static void drawMarks() {
+static void drawMarks() { story::stripAge++;
     const float t = fmodf(minutes * 2.0f, 1000.f), under = std::max(215.f, guide::cardLow > 0 ? guide::cardLow + 24 : 0.f); guide::cardLow = 0; float sx, sy;
     if (Ped *q = marked()) if (markOrder && screenAt({q->x, q->y + 4.6f, q->z}, sx, sy)) {   // him
         const float b = 3 * sinf(minutes * 9), y = sy - 6 + b; hud::quad2D(sx - 15, y - 16, sx + 15, y - 16, sx + 1, y + 5, sx - 1, y + 5, hud::INK, 255); hud::quad2D(sx - 10, y - 13, sx + 10, y - 13, sx + 0.5f, y + 0.5f, sx - 0.5f, y + 0.5f, rgb(255, 78, 62), 255); }
@@ -1082,8 +1082,8 @@ static void drawMarks() {
         if (on || (d < 16 && m.downT <= 0) || (m.downT <= 0 && d > 260)) continue;
         // off the edge: her letter, pushed up against the side she's on
         const float cy = cameraYaw(), dx = wx - P.x, dz = wz - P.z, u = -dx * cosf(cy) + dz * sinf(cy), v = -(dx * sinf(cy) + dz * cosf(cy)), l = sqrtf(u * u + v * v) + 1e-3f, ux = u / l, uy = v / l; float k = std::min(438.f / std::max(0.05f, fabsf(ux)), (uy < 0 ? 186.f : 196.f) / std::max(0.05f, fabsf(uy))), x = 480 + ux * k, y = 262 + uy * k;
-        if (x < 262 && y > 290) { if (ux * ux > uy * uy * 2) y = 290; else x = 262; } if (x > 640 && y < 150) y = 150; if (x < (under > 216 ? 352 : 330) && y < under) y = under;   // not over the map, the money or the bars
-        static float px[econ::CREW], py[econ::CREW]; px[i] = x; py[i] = y; for (int k = 0; k < i; k++) if (k != me() && M[k].inWorld && hypotf(px[k] - x, py[k] - y) < 34) { if (fabsf(uy) * 438 > fabsf(ux) * 190) x += x < 480 ? 36 : -36; else y += y < 262 ? 44 : -44; if (x < (under > 216 ? 352 : 330) && y < under) { y = under; if (hypotf(px[k] - x, py[k] - y) < 34) x += 38; } px[i] = x; py[i] = y; }   // both that way: side by side
+        if (x < 262 && y > 290) { if (ux * ux > uy * uy * 2) y = 290; else x = 262; } if (x > 640 && y < 150) y = 150; if (x > 800 && y < 286) y = 286; if (rob::active() && x > 250 && x < 730 && y < 132) y = 132; if (x < (under > 216 ? 352 : 330) && y < under) y = under; if (story::stripAge < 3 && x > story::stripBox[0] - 18 && x < story::stripBox[1] + 18 && y > story::stripBox[2] - 30) y = story::stripBox[2] - 30;   // not over the map, the money or the bars
+        static float px[econ::CREW], py[econ::CREW]; px[i] = x; py[i] = y; for (int k = 0; k < i; k++) if (k != me() && M[k].inWorld && hypotf(px[k] - x, py[k] - y) < 34) { if (fabsf(uy) * 438 > fabsf(ux) * 190 || (story::stripAge < 3 && y > story::stripBox[2] - 40)) x = px[k] + (x > px[k] || (x == px[k] && x < 480) ? 40 : -40); else y += y < 262 ? 44 : -44; if (x < (under > 216 ? 352 : 330) && y < under) { y = under; if (hypotf(px[k] - x, py[k] - y) < 34) x += 38; } if (x < 262 && y > 290) x = px[k] + 40; px[i] = x; py[i] = y; }   // both that way: side by side
         const bool dn = m.downT > 0; const float s = dn ? 1.15f + 0.12f * sinf(minutes * 14) : 1; const RGB c0 = dn ? rgb(255, 78, 62) : m.col; hud::quad2D(x + ux * 26 * s, y + uy * 26 * s, x + ux * 9 - uy * 13 * s, y + uy * 9 + ux * 13 * s, x, y, x + ux * 9 + uy * 13 * s, y + uy * 9 - ux * 13 * s, hud::INK, 255); hud::quad2D(x + ux * 21 * s, y + uy * 21 * s, x + ux * 8 - uy * 9 * s, y + uy * 8 + ux * 9 * s, x, y, x + ux * 8 + uy * 9 * s, y + uy * 8 - ux * 9 * s, c0, 255);
         circle2D(x, y, 15 * s, hud::INK, 255, 22); circle2D(x, y, 12.5f * s, c0, 255, 22); text2D(x - textWidth(ini, 2.1f) / 2 + 1, y - 7, ini, 2.1f, rgb(255, 255, 255), 255, 0, false);
         char b[12]; if (dn) snprintf(b, sizeof b, "%d", (int)m.downT + 1); else snprintf(b, sizeof b, "%dM", (int)(d * 0.5f)); if (dn || d > 30) text2D(x - textWidth(b, 1.5f) / 2, y + (uy > 0.5f ? -32 : 20), b, 1.5f, dn ? rgb(255, 120, 100) : rgb(255, 255, 255));
@@ -1093,9 +1093,9 @@ static void drawMarks() {
 void drawHUDInner() {
     drawMarks();
     // crew strip, top-left under the health bar: who's out, their health, their bags
-    static float sf = 0, st = 6; static int lw = -1; if (lw != me()) { lw = me(); st = 5; } st -= 1 / 30.f; bool need = st > 0 || P.health < jobs::maxHealth() * 0.5f || holdFire;
+    static float sf = 0, st = 6; static int lw = -1; if (lw != me()) { lw = me(); st = 5; } st -= FRAME; bool need = st > 0 || P.health < jobs::maxHealth() * 0.5f || holdFire;
     for (int i = 0; i < econ::CREW; i++) if (i != me() && M[i].inWorld && !M[i].hang) need = true;
-    if (hud::fadeTo(sf, need, 1 / 30.f, 5, 1.5f) < 0.01f) { stripUp = false; return; }
+    if (hud::fadeTo(sf, need, FRAME, 5, 1.5f) < 0.01f) { stripUp = false; return; }
     stripUp = true;   // on your own, nothing wrong: nothing to show
     float x = 250, y = SCREEN_H - 36 + 50 * (1 - hud::easeOut(sf));   // bottom row, right of the radar
     for (int i = 0; i < econ::CREW; i++) {
@@ -1118,9 +1118,9 @@ void drawHUDInner() {
             rect2D(x + 30, y + 18, bw, 4, rgb(16, 13, 11));
             rect2D(x + 30, y + 18, bw * clampf(hp, 0, 1), 4, m.downT > 0 ? rgb(255, 60, 60) : hp < 0.35f ? rgb(255, 170, 60) : rgb(120, 220, 120)); }
         int nb = (int)econ::carry[i].size();
-        { static int was[econ::CREW] = {}; static float pop[econ::CREW] = {}; if (nb != was[i]) { pop[i] = 1; was[i] = nb; } pop[i] = std::max(0.f, pop[i] - 1 / 18.f); for (int q = 0; q < std::min(nb, 2); q++) kit::wheelsBag(x + w - 15 - q * 26, y - 7 - 7 * sinf(pop[i] * PI), 0.70f, q ? rgb(96, 140, 96) : rgb(214, 128, 60)); }   // sat on top of her name
+        { static int was[econ::CREW] = {}; static float pop[econ::CREW] = {}; if (nb != was[i]) { pop[i] = 1; was[i] = nb; } pop[i] = std::max(0.f, pop[i] - FRAME * 2.2f); for (int q = 0; q < std::min(nb, 2); q++) kit::wheelsBag(x + w - 15 - q * 26, y - 7 - 7 * sinf(pop[i] * PI), 0.70f, q ? rgb(96, 140, 96) : rgb(214, 128, 60)); }   // sat on top of her name
         if (!out) { const int v = venueOf(i); const char *t = v >= 0 ? ven[v].tag : errands::out(i) ? "BUSY" : "HOME"; const float sz = std::min(1.3f, 1.3f * (w - 44 - textWidth(m.name, 1.7f)) / textWidth(t, 1.3f)); text2D(x + w - 6 - textWidth(t, sz), y + 6, t, sz, rgb(134, 123, 105)); }
-        else if (!mine && m.mode != M_FOLLOW && m.downT <= 0) { const char *t = m.mode == M_WAIT ? "WAIT" : m.mode == M_GUARD ? "GUARD" : m.mode == M_DRIVER ? "DRIVE" : m.mode == M_BOARD ? "CAR" : m.mode == M_LOOT ? "LOOT" : m.mode == M_FETCH ? "BAG" : "BYE"; float room = w - 36 - textWidth(m.name, 1.7f), sz = std::min(1.4f, 1.4f * room / textWidth(t, 1.4f)); text2D(x + w - 4 - textWidth(t, sz), y + 5, t, sz, rgb(211, 194, 165)); }
+        else if (!mine && m.mode != M_FOLLOW && m.downT <= 0) { const char *t = m.mode == M_WAIT ? "WAIT" : m.mode == M_GUARD ? "GUARD" : m.mode == M_DRIVER ? "DRIVE" : m.mode == M_BOARD ? "CAR" : m.mode == M_LOOT ? "LOOT" : m.mode == M_FETCH ? "BAG" : "BYE"; float room = w - 44 - textWidth(m.name, 1.7f), sz = std::min(1.4f, 1.4f * room / textWidth(t, 1.4f)); text2D(x + w - 4 - textWidth(t, sz), y + 5, t, sz, rgb(211, 194, 165)); }
         x += w + 6;
     }
     if (holdFire && police::stars() > 0) {   // the order's on: a chip so you don't forget

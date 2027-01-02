@@ -34,11 +34,16 @@ static const RGB HATC[] = {rgb(245, 215, 120), rgb(250, 250, 245), rgb(250, 120,
 static const RGB DOGC[] = {rgb(230, 200, 140), rgb(60, 45, 35), rgb(240, 240, 235), rgb(160, 100, 50), rgb(40, 40, 42)};
 enum { ACT_NONE, ACT_CHAT, ACT_PHONE, ACT_GAWK };
 static float s_clock = 0, s_dt = 1 / 60.f;
+static void roomy() {   // the same as the cars: the list never moves
+#ifndef SF_HARSH
+    if (list.capacity() < 320) list.reserve(320);
+#endif
+}
 Ped &spawnGang(float x, float z, int gang, int weapon) {
     Ped p; p.x = x; p.z = z; p.y = world::height(x, z); p.h = rnd() * 2 * PI; p.state = PED_GANG;
     p.look = rand(); p.gang = gang; p.postX = x; p.postZ = z; p.hp = 60; p.lastHp = 60; p.weapon = (uint8_t)weapon; p.shootT = 0.5f + rnd();
     if (weapon == weapons::W_BAT) { p.foe = 1; p.hp = p.lastHp = 80; }
-    list.push_back(p); return list.back();
+    roomy(); list.push_back(p); return list.back();
 }
 // A flat bit of roof looking down on the street near here, not too high to hit back at. From a pavement, go towards the buildings; how tall is the first one?
 bool rooftop(float x, float z, float r, float &ox, float &oz, float &oy, float &h) {
@@ -57,7 +62,7 @@ static void addPed(float x, float z, int state) {
     p.look = rand(); p.dir = rand() & 3;
     { uint32_t k = hash32((uint32_t)p.look * 7u + 3u); p.tough = k % 5 == 0; p.armed = p.tough && (k >> 8) % 4 == 0; }   // 1 in 5 won't take it lying down; 1 in 20 carries
     if (state == PED_WALK && hash32(p.look) % 11 == 0) { p.dog = true; p.dogX = x - sinf(p.h) * 1.5f; p.dogZ = z - cosf(p.h) * 1.5f; p.dogH = p.h; }
-    list.push_back(p);
+    roomy(); list.push_back(p);
 }
 static void pickDir(Ped &p) {
     int opts[4], n = 0, back = (p.dir + 2) & 3;
@@ -157,7 +162,7 @@ static void move(Ped &p, float mx, float mz, float dt, bool collide, float turn 
 static void knock(Ped &p, float vx, float vz, float up, bool dead) {
     if (dead && p.state != PED_DEAD) { act::onKill(p.x, p.z); if (p.gang >= 0) gangs::onKill(p); }
     { bool was = p.state == PED_DOWN || p.state == PED_DEAD; float sp2 = vx * vx + vz * vz; if (!was) { p.downT = 0; p.fall = dead && sp2 < 9 && up < 2 ? 2 : sinf(p.h) * vx + cosf(p.h) * vz > 0 ? 1 : 0; } }
-    p.takeT = 9; p.snap = false; p.thud = up > 1.8f; p.airT = up / 11 + 0.02f; p.turns = (uint8_t)clampf(floorf(p.airT * 7 / (2 * PI) + (up > 4.8f ? 0.75f : 0.5f)), 0, 3); if (!p.thud && up > 0) audio::bodyFall(p.x, p.z); p.koed = false; p.state = dead ? PED_DEAD : PED_DOWN; p.vx = vx; p.vz = vz; p.vy = up; p.stateT = dead ? 25 : 3.5f;
+    p.takeT = 9; p.snap = p.fell = false; p.thud = up > 1.8f; p.airT = up / 11 + 0.02f; p.turns = (uint8_t)clampf(floorf(p.airT * 7 / (2 * PI) + (up > 4.8f ? 0.75f : 0.5f)), 0, 3); if (!p.thud && up > 0) audio::bodyFall(p.x, p.z); p.koed = false; p.state = dead ? PED_DEAD : PED_DOWN; p.vx = vx; p.vz = vz; p.vy = up; p.stateT = dead ? 25 : 3.5f;
     p.y += 0.1f;
 }
 void flung(float x, float z, float vx, float vz) {   // the driver who was just hauled out lands on the road
@@ -189,7 +194,7 @@ static void floorHim(Ped &p, float dx, float dz, float force, float up) {
 }
 void flingPed(Ped &p, float vx, float vz, float up, bool dead) { if (p.state == PED_HELD) p.state = PED_WALK; p.windT = p.stunT = 0; p.act = ACT_NONE; knock(p, vx, vz, up, dead); p.flung = true; }
 void shove(Ped &p, float dx, float dz) { if (p.state == PED_HELD) p.state = PED_WALK; p.fall = 1; floorHim(p, dx, dz, 7.5f, 2.6f); p.fall = 1; p.sleepy = false; }
-void toSleep(Ped &p) { p.state = PED_DOWN; p.stateT = 80; p.downT = 5; p.lie = 1; p.vx = p.vz = p.vy = 0; p.sleepy = true; p.tough = false; p.speed = 0; p.air = 0; p.back = false; }
+void toSleep(Ped &p) { p.fell = p.state == PED_DOWN && !p.sleepy; p.state = PED_DOWN; p.stateT = 80; p.sleepy = true; p.tough = false; p.speed = 0; p.back = false; if (!p.fell) { p.downT = 5; p.lie = 1; p.vx = p.vz = p.vy = 0; p.air = 0; } }   // knocked out: he still has to get to the floor
 int standing(float x, float z, float r) { int n = 0; for (auto &p : list) if (hostile(p) && p.state != PED_DOWN && p.state != PED_DEAD && (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z) < r * r) n++; return n; }
 static int downs = 0, fallAs = -1;
 void forceFall(int how) { fallAs = how; }   // test harness
@@ -774,7 +779,7 @@ void update(float dt) {
     // remove: far away, dead for a while, or cops who got back in their car
     list.erase(std::remove_if(list.begin(), list.end(), [&](const Ped &p) {
         float dx = p.x - px, dz = p.z - pz, d2 = dx * dx + dz * dz;
-        if (p.stateT < -900) return true;
+        if (p.gone || p.stateT < -900) return true;
         if (p.state == PED_DEAD && p.stateT <= 0 && d2 > 50 * 50) return true;
         bool keep = p.cop && (p.state == PED_COP_CHASE);
         return !keep && d2 > 150.f * 150.f;
@@ -887,7 +892,7 @@ static void person(Ped &p, bool detail, float ink) {
     } else if (p.state == PED_HELD) {
         if (p.sleepy) { a.full = C_LIMP; a.fullT = p.heldT; a.speed = 0; } else if (p.heldT < 0.34f) { a.full = C_GRABBED; a.fullT = p.heldT; a.speed = 0; } else if (p.speed < 0.3f) { a.full = C_HELD; a.fullT = p.heldT; a.speed = 0; } else { a.up = C_HELD; a.upT = p.heldT; a.back = p.back; }
     } else if (p.bargeT > 0 && !down) { a.full = C_STAGGER; a.fullT = 0.62f - p.bargeT; a.speed = 0;
-    } else if (down && p.sleepy) { a.full = C_LIMP; a.fullT = 9; if (p.stateT < 1.6f) { a.full = C_GETUPB; a.fullT = 1.6f - p.stateT; }
+    } else if (down && p.sleepy && !p.fell) { a.full = C_LIMP; a.fullT = 9; if (p.stateT < 1.6f) { a.full = C_GETUPB; a.fullT = 1.6f - p.stateT; }
     } else if (down) {
         a.full = FALL[p.fall]; a.fullT = p.downT * FALLRATE; a.snap = p.snap; p.snap = false; float g = len(onBack(p) ? C_GETUPB : C_GETUPF) / 1.5f;
         if (p.state == PED_DOWN && p.stateT < g) { a.full = onBack(p) ? C_GETUPB : C_GETUPF; a.fullT = (g - p.stateT) * 1.5f; }

@@ -191,10 +191,17 @@ Car *carById(uint32_t id) {
     while (lo < hi) { size_t mid = (lo + hi) >> 1; if (cars[mid].id < id) lo = mid + 1; else hi = mid; }
     return lo < cars.size() && cars[lo].id == id ? &cars[lo] : 0;
 }
-int addCar(const Car &c) { cars.push_back(c); cars.back().id = nextCarId++; return (int)cars.size() - 1; }
+int addCar(const Car &c) {
+#ifndef SF_HARSH
+    if (cars.capacity() < 320) cars.reserve(320);   // more than there ever are: so the list stays put, and nobody's left holding a car that's moved
+#endif
+    cars.push_back(c); cars.back().id = nextCarId++; return (int)cars.size() - 1; }
 void removeCar(int i) {
     if (i == P.car) return;
     cars.erase(cars.begin() + i);
+#ifdef SF_HARSH
+    cars.shrink_to_fit();   // test builds: everything moves, so anybody still holding on to one gets caught
+#endif
     if (P.car > i) P.car--;
 }
 void hurtPlayer(float dmg, float fx, float fz, float knock) {
@@ -253,6 +260,7 @@ static void carCollisions() {
     }
 }
 static void enterCar(int best);
+static char lastCmd[40]; static int cmdAge = 999;   // test harness: what it was last told to do, and how many frames ago
 static void debugCmd(const char *s);
 #ifndef __vita__
 // test harness: how well is everybody driving? Seconds, speed, bumps, crashes, time on the pavement, time stood still, and anybody stuck for good
@@ -277,10 +285,21 @@ void debugTeleport(float x, float z) { char t[64]; snprintf(t, sizeof t, "tp %.1
 void debugEnterCar(int idx) { enterCar(idx); }
 static int dbgTris = 0, dbgDraws = 0;
 static void debugCmd(const char *s) {
+    snprintf(lastCmd, sizeof lastCmd, "%s", s); cmdAge = 0;
     float a, b; static float harnessV = 22; char w[32];
     { char t[64]; snprintf(t, sizeof t, "%s", s); int n = (int)strlen(t); while (n > 0 && t[n - 1] == ' ') t[--n] = 0; if (act::debug(t) || town::debug(t) || sneak::debug(t) || moves::debug(t)) return; }
 #ifndef __vita__
     if (!strncmp(s, "aimeter", 7)) { meterPrint(); return; }
+    if (!strncmp(s, "outcar", 6)) { leaveCar(); return; }
+    if (!strncmp(s, "mark ", 5)) { printf("MARK %s\n", s + 5); fflush(stdout); return; }
+    if (!strncmp(s, "sane", 4)) {   // test harness: is anything in the city not a number, somewhere that isn't a place, or left over from something that's finished
+        int bad = 0; auto no = [&](const char *w, int i) { printf("INSANE %s %d\n", w, i); bad++; }; auto ok = [](float v, float lim = 9000) { return v == v && fabsf(v) < lim; };
+        if (!ok(P.x) || !ok(P.y) || !ok(P.z) || !ok(P.h, 50) || !ok(P.health, 1000)) no("you", 0); if (P.car >= (int)cars.size()) no("your car", P.car); if (P.health <= 0 && gameState == ST_PLAY) no("dead and walking", 0);
+        for (size_t i = 0; i < cars.size(); i++) { const Car &c = cars[i]; if (!ok(c.x, 20000) || !ok(c.y) || !ok(c.z) || !ok(c.h, 50) || !ok(c.vx) || !ok(c.vz) || !ok(c.spin, 500)) no("car", (int)i); for (size_t j = 0; j < i; j++) if (cars[j].id == c.id) no("two cars with one id", c.id); if (c.y < -40 || c.y > 300) no("car height", (int)c.y); }
+        for (size_t i = 0; i < peds::list.size(); i++) { const Ped &p = peds::list[i]; if (!ok(p.x) || !ok(p.y) || !ok(p.z) || !ok(p.h, 50) || !ok(p.hp, 5000)) no("ped", (int)i); if (!story::active() && p.ev == 2 && p.state != PED_DEAD && !pit::on()) no("somebody from a job", p.state); if (p.y < -40 || p.y > 300) no("ped height", (int)p.y); }
+        if (cars.size() > 160) no("cars", (int)cars.size()); if (peds::list.size() > 160) no("peds", (int)peds::list.size()); if (money < 0 || wallet::bank < 0) no("money", money); for (int w = 0; w < weapons::NW; w++) if (weapons::inv.ammo[w] < 0 || weapons::inv.ammo[w] > 99999) no("ammo", w); if (rob::vaultKey && !story::active()) no("vault key", 0); if (rob::doug && !story::active()) no("doug", 0);
+        for (int i = 0; i < econ::CREW; i++) if (econ::carry[i].size() > econ::MAX_CARRY) no("bags", i); act::whichModal(); printf("SANE bad %d cars %d peds %d state %d ui %d modal %d home %d car %d hold %d\n", bad, (int)cars.size(), (int)peds::list.size(), gameState, ui::active(), act::modal(), home::active(), P.car, P.hold); fflush(stdout); return;
+    }
 #endif
     if (!strcmp(s, "tris  ")) { printf("TRIS %.0f %.0f: %d in %d\n", P.x, P.z, dbgTris, dbgDraws); return; }
     if (sscanf(s, "tp %f %f", &a, &b) == 2) {
@@ -300,6 +319,7 @@ static void debugCmd(const char *s) {
     else if (!strcmp(s, "bakeplan  ")) { if (const char *f = getenv("SF_BAKE")) town::bakePlan(f); }
     else if (sscanf(s, "slide %f %f", &a, &b) == 2) { P.x = a; P.z = b; P.y = world::height(a, b); P.car = -1; }   // there, but without waiting for the streets to be built
     else if (!strcmp(s, "worldhash  ")) world::worldHash(true);
+    else if (!strcmp(s, "signcount  ")) world::signCount();
     else if (!strcmp(s, "taxistat  ")) taxi::debug();
     else if (sscanf(s, "brawl %f", &a) == 1) { int n = (int)a, k = 0; for (auto &q : peds::list) if (k < n && !q.cop && q.gang < 0 && !q.dog && q.state != PED_DEAD) { float an = P.h + (k - (n - 1) / 2.f) * 0.8f; q = Ped(q); q.x = P.x + sinf(an) * 5; q.z = P.z + cosf(an) * 5; q.tough = true; q.armed = false; q.state = PED_FIGHT; q.stateT = 30; q.shootT = 0.3f * k; q.lie = 0; k++; } }
     else if (!strcmp(s, "brawlstat  ")) { int f = 0, d = 0, w = 0, st = 0; for (auto &q : peds::list) { f += q.state == PED_FIGHT; d += q.state == PED_DOWN; w += q.windT > 0; st += q.stunT > 0; } printf("BRAWL fight %d down %d wind %d stun %d hp %.0f focus %.2f\n", f, d, w, st, P.health, weapons::focus); }
@@ -1015,9 +1035,9 @@ static void updatePlayer(const Input &in0, float dt) {
     for (auto &c : cars) c.bump = 0;
     { PROF_SCOPE(P_CARFX); updateCarsFx(dt); }
 }
+static V2 takenTo(bool busted) { return busted ? V2{3270.f, 1388.f} : V2{2640.f, 1718.f}; }   // the station, the hospital: where the map says they are
 static void respawn(bool busted) {
-    float deathX = P.x, deathZ = P.z;
-    float tx = busted ? 3270.f : 2640.f, tz = busted ? 1388.f : 1718.f;   // where the map says they are
+    float deathX = P.x, deathZ = P.z; const V2 to = takenTo(busted); const float tx = to.x, tz = to.z;
     // nearest sidewalk to the station / hospital
     float bx = tx, bz = tz;
     for (int r = 0; r < 200; r += 4) {
@@ -1912,7 +1932,7 @@ int main() {
     par::init();
     glEnableClientState(GL_VERTEX_ARRAY); glEnableClientState(GL_TEXTURE_COORD_ARRAY); glEnableClientState(GL_COLOR_ARRAY);
     glViewport(0, 0, SCREEN_W, SCREEN_H);
-    fetch::begin(); fetch::ahead("font.bin"); fetch::ahead("boot.bin"); world::wants(); for (const char *f : {"wear.bin", "cast.bin", "neato.mdl", "nyx.mdl", "nexa.mdl"}) fetch::ahead(f); world::wantSigns(); fetch::ahead("snd.bin");   // in the order they'll be missed
+    fetch::begin(); fetch::ahead("font.bin"); fetch::ahead("boot.bin"); fetch::ahead("plan.bin"); world::wantSigns(); world::wants(); for (const char *f : {"wear.bin", "cast.bin", "neato.mdl", "nyx.mdl", "nexa.mdl"}) fetch::ahead(f); fetch::ahead("snd.bin");   // in the order they'll be missed
     initFont(); boot::begin();
     double tb0 = plat_time();
     plat_log("boot: world");
@@ -1926,9 +1946,11 @@ int main() {
     act::init(); world::minimap(); gps::warm();   // and the map, now it's settled where the alleys are
     double tb6 = plat_time(); boot::step(0.46f); bool loaded = false;
     int slot = prop::newest(); const bool titled = !getenv("SF_SCRIPT") || getenv("SF_TITLE"); if (const char *fs = getenv("SF_SLOT")) slot = atoi(fs);   // test: that one
-    auto wake = [&](int h, bool pop) { auto &q = prop::houses[h]; P.x = q.x; P.z = q.z + 1.2f; P.y = world::height(P.x, P.z); camX = P.x; camZ = P.z; camY = P.y; world::stream(P.x, P.z, true); if (pop) showPopup(loaded ? "WELCOME BACK" : "WELCOME TO SAN FERRO"); };
+    auto wake = [&](int h, bool pop) { auto &q = prop::houses[h]; P.x = q.x; P.z = q.z + 1.2f; P.y = world::height(P.x, P.z); camX = P.x; camZ = P.z; camY = P.y; if (pop || !fetch::meanwhile) world::stream(P.x, P.z, true); if (pop) showPopup(loaded ? "WELCOME BACK" : "WELCOME TO SAN FERRO"); };
     int near_ = 0; { prop::Peek q; if (slot >= 0 && prop::peek(slot, q)) near_ = q.house; }
-    static float hx_, hz_; { auto &q = prop::houses[near_ >= 0 && near_ < (int)prop::houses.size() ? near_ : 0]; hx_ = q.x; hz_ = q.z; } if (!plat_fixed_step() || getenv("SF_FREE")) fetch::meanwhile = [] { world::ahead(hx_, hz_); };   // waiting for the card? There's a street to be built
+    // From here till somebody presses a button there's a builder on another core putting up the streets round the last bed they slept in. It wants feeding: whenever we've a moment
+    static float hx_, hz_; static double most_; { auto &q = prop::houses[near_ >= 0 && near_ < (int)prop::houses.size() ? near_ : 0]; hx_ = q.x; hz_ = q.z; } most_ = 1; if (!plat_fixed_step() || getenv("SF_FREE")) { fetch::meanwhile = [] { world::ahead(hx_, hz_, most_); }; fetch::meanwhile(); }
+    world::paint(); boot::step(0.50f);
     plat_log("boot: neato.mdl"); wear::init();
     cast::load(); if (getenv("SF_LOG")) printf("CAST %d kinds\n", cast::ready() ? cast::recipes() : 0); models[0].load("neato.mdl");
     boot::step(0.58f); plat_log("boot: nyx.mdl"); models[1].load("nyx.mdl");
@@ -1957,11 +1979,11 @@ int main() {
     double tb3 = plat_time();
     boot::step(0.84f); plat_log("boot: audio"); audio::init(); boot::step(0.90f); plat_log("boot: audio done");
     double tb4 = plat_time();
-    fetch::meanwhile = 0;
     if (getenv("SF_SCRIPT")) { comic::autoStart(false); walkin::autoStart(false); spot::autoStart(false); }   // test runs start in the street
     if (const char *fq = getenv("SF_FORCEQ")) g_quality = atoi(fq);   // test: pin the quality level
     sets::wants(); for (const char *f : {"kirby.bin", "pix.bin", "save.bin"}) fetch::ahead(f);   // and the odds and ends the first few minutes will want
-    if (titled) { wake(near_, false); boot::step(1.f); slot = boot::title(slot); }   // the block round your last bed's built while the bar fills, so CONTINUE is straight in
+    if (titled) { wake(near_, false); boot::step(1.f); most_ = 0.003; plat_log("boot: title after %.0fms", (plat_time() - tb0) * 1000); if (prof::on()) printf("TITLE after %.0fms\n", (plat_time() - tb0) * 1000); slot = boot::title(slot); }   // the last of the block round your bed goes up while you're looking at the title, a few milliseconds a frame, so CONTINUE is straight in
+    fetch::meanwhile = 0; world::hold();
     if (slot >= 0) loaded = prop::load(slot);
     { const int h = loaded ? prop::lastHouse() : 0; wake(h >= 0 && h < (int)prop::houses.size() ? h : 0, true); }
     spawnCars();
@@ -1978,8 +2000,8 @@ int main() {
         static double perfU = 0, perfR = 0, perfMax = 0; static long perfD = 0, perfT = 0; static int perfN = 0; double tFrame0 = now;
         lgDraws += perfDraws; lgTris += perfTris;   // last frame's counters, for the log
         dbgTris = perfTris; dbgDraws = perfDraws; perfDraws = perfTris = 0;
-        float dt = plat_fixed_step() ? 1 / 30.f : (float)clampf((float)(now - last), 0.001f, 0.05f);
-        frameNo++; wham::update(dt); hitStopWait -= dt; if (hitStop > 0) { hitStop -= dt; dt *= 0.06f; } dt *= wham::rate();
+        float dt = plat_fixed_step() ? FIXED : (float)clampf((float)(now - last), 0.001f, 0.05f);
+        FRAME = dt; frameNo++; wham::update(dt); hitStopWait -= dt; if (hitStop > 0) { hitStop -= dt; dt *= 0.06f; } dt *= wham::rate();
         animDt = dt;
         fps = lerpf(fps, 1.f / std::max(0.001f, (float)(now - last)), 0.05f);
         double lgFrame = now - last;
@@ -2004,19 +2026,25 @@ int main() {
             if (u != wUi) { wUi = u; plat_log("[%.1f] menu %d", now - tb0, u); }
             if ((int)home::active() != wHome) { wHome = home::active(); plat_log("[%.1f] safehouse %d", now - tb0, wHome); }
         }
+#ifndef __vita__
+        { static const float slow_ = getenv("SF_SLOW") ? (float)atof(getenv("SF_SLOW")) : 0; if (slow_ > 0) {   // every frame that took the game's own thread longer than this many milliseconds, and who in it
+            static double was = 0, ws[prof::NSLOT]; static int n = 0; timespec q; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &q); const double now_ = q.tv_sec + q.tv_nsec * 1e-9, ms = (now_ - was) * 1000; n++; static const char *N_[prof::NSLOT] = {"player", "rob", "crew", "act", "peds", "police", "fx", "weapons", "econ", "stream", "traffic", "carcol", "carfx", "peddraw", "pedbuild", "update"};
+            if (was > 0 && ms > slow_) { printf("SLOW frame %d %.2fms update %.2f state %d menu %d stars %d pos %.0f %.0f", n, ms, (prof::slots()[prof::P_UPDATE].sum - ws[prof::P_UPDATE]) * 1000, gameState, home::active(), police::stars(), P.x, P.z); for (int i = 0; i < prof::NSLOT; i++) { const double d = (prof::slots()[i].sum - ws[i]) * 1000; if (d > slow_ * 0.15f) printf(" %s %.2f", N_[i], d); } printf(" [%s %d ago]", lastCmd, cmdAge); act::whichModal(); } cmdAge++;
+            for (int i = 0; i < prof::NSLOT; i++) ws[i] = prof::slots()[i].sum; clock_gettime(CLOCK_THREAD_CPUTIME_ID, &q); was = q.tv_sec + q.tv_nsec * 1e-9; } }
+#endif
         if (in.debug[0]) debugCmd(in.debug);
-        if (aimX != 0 || aimY != 0) { in.rx = aimX; in.ry = aimY; } if (footWay) followArrows(in, 1 / 30.f);
+        if (aimX != 0 || aimY != 0) { in.rx = aimX; in.ry = aimY; } if (footWay) followArrows(in, FRAME);
         guide::watch();
         if (home::active()) {   // inside a safehouse: its own little scene; the city waits
             if (ui::active()) ui::update(in); else if (act::modal()) act::updateModal(in, dt); else { home::update(in, dt); story::homeTick(dt); }
-            prop::tick(plat_fixed_step() ? 1 / 30.f : clampf((float)lgFrame, 0.001f, 0.05f)); audio::update(); home::draw(); if (prop::savedT > 0 && !ui::active() && !act::modal()) { begin2D(); drawSaved(); end2D(); } if (!ui::active() && !act::modal()) story::homeHud(); ui::draw(); act::drawModal(); plat_swap();
+            prop::tick(plat_fixed_step() ? FIXED : clampf((float)lgFrame, 0.001f, 0.05f)); audio::update(); home::draw(); if (prop::savedT > 0 && !ui::active() && !act::modal()) { begin2D(); drawSaved(); end2D(); } if (!ui::active() && !act::modal()) story::homeHud(); ui::draw(); act::drawModal(); plat_swap();
             clock_ += dt;
             continue;
         }
         if (!ui::active() && !act::modal() && !wheels::active()) controls::apply(in, dt);   // from here on 'cross' means 'the button for the job cross does'
         if (story::asCat()) { if (in.pressed & B_TRIANGLE) audio::cat(3, P.x, P.z); in.held &= B_CROSS | B_START; in.pressed &= B_CROSS | B_START; in.rx = in.ry = 0; }   // she hasn't got thumbs
         if (trMode == 1 || trMode == 2) memset(&in, 0, sizeof in); else if (trMode == 3) { in.pressed &= ~(B_START | B_SQUARE | B_RIGHT); in.held &= ~B_UP; }   // no menus under the wipe
-        bool menu = ui::active() || act::modal() || wheels::active(); float realDt = plat_fixed_step() ? 1 / 30.f : clampf((float)lgFrame, 0.001f, 0.05f);
+        bool menu = ui::active() || act::modal() || wheels::active(); float realDt = plat_fixed_step() ? FIXED : clampf((float)lgFrame, 0.001f, 0.05f);
         prop::tick(realDt);
         if (menu) { if (ui::active()) ui::update(in); else if (act::modal()) act::updateModal(in, dt); else wheels::update(in, realDt); memset(&in, 0, sizeof in); dt = 0; animDt = 0; }
         else {
@@ -2031,7 +2059,8 @@ int main() {
                 radio::update(in, dt);
             }
         }
-        if (!menu && transit(realDt)) { menu = true; memset(&in, 0, sizeof in); dt = 0; animDt = 0; }
+        if (menu) { if (trMode != 0) transit(realDt); }   // a card can come up halfway through a wipe. It used to wait for the wipe, and the wipe for it
+        else if (transit(realDt)) { menu = true; memset(&in, 0, sizeof in); dt = 0; animDt = 0; }
         if (!menu && walkin::on()) { const float k = walkin::step(in, realDt); memset(&in, 0, sizeof in); dt *= k; animDt *= k; }
         clock_ += dt;
         if (gameState != ST_PLAY) { memset(&in, 0, sizeof in); stateT += dt; if (stateT > 4) respawn(gameState == ST_BUSTED); }
@@ -2085,7 +2114,7 @@ int main() {
         cine::update(dt, in, menu || P.aimT > 0 || rob::active()); if (P.car < 0) P.hide = false; else P.crouch = P.dip = false;
         updateCamera(dt);
         audio::update();
-        { PROF_SCOPE(P_STREAM); double ts0 = plat_time(); if (trMode != 1) world::stream(camX, camZ, false); double ts1 = plat_time(); spawnCars(); double ts2 = plat_time(); lgStream = (ts1 - ts0) * 1000; lgSpawn = (ts2 - ts1) * 1000; }
+        { PROF_SCOPE(P_STREAM); double ts0 = plat_time(); if (gameState != ST_PLAY) { const V2 to = takenTo(gameState == ST_BUSTED); world::expect(to.x, to.z); } if (trMode == 1) world::ahead(P.x, P.z, 0.003); else world::stream(camX, camZ, false); double ts1 = plat_time(); spawnCars(); double ts2 = plat_time(); lgStream = (ts1 - ts0) * 1000; lgSpawn = (ts2 - ts1) * 1000; }
         prof::frame();
         int d = world::districtAt(P.x, P.z);
         if (d != lastDistrict && d >= 0) { lastDistrict = d; snprintf(popup, sizeof popup, "%s", world::districtName(d)); districtT = 3.5f; }

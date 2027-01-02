@@ -223,7 +223,7 @@ static void backendInit() { const char *p = getenv("SF_AUDIO_WAV"); if (!p) retu
 static double lastT = -1;
 static void backendFrame() {
     if (!wav) return;
-    double now = plat_time(), dt = plat_fixed_step() ? 1 / 30.0 : (lastT < 0 ? 1 / 30.0 : now - lastT);
+    double now = plat_time(), dt = plat_fixed_step() ? (double)FIXED : (lastT < 0 ? 1 / 30.0 : now - lastT);
     lastT = now; if (dt > 0.1) dt = 0.1;
     wavAcc += dt * RATE; int16_t b[BLOCK * 2]; for (int i = 0; i < 12 && radioFill(); i++) {}
     while (wavAcc >= 1) { int n = wavAcc > BLOCK ? BLOCK : (int)wavAcc; mix(b, n); fwrite(b, 4, n, wav); wavBytes += n * 4; wavAcc -= n; }
@@ -263,7 +263,7 @@ static void flat(int fx, float vol, float pitch = 1, int duckPc = 0) { if (on) {
 static void close(int fx, float vol, float pitch = 1, float send = 0.3f) { if (on) push(variant(fx), vol, vol, pitch, 1, envSend * send * vol, false, 0); }   // yours: feet, hands, your own car
 
 static void arrive() { static bool been = false; if (been) return; been = true; loadBank(); bankUp.store(nBank > 0, std::memory_order_release); plat_log("audio: %d sounds", nBank); }   // fifteen megabytes: the music and the title don't wait for them
-void init() { if (!plat_fixed_step()) for (int i = (int)(fmod(plat_time() * 1e6, 4000)); i > 0; i--) rnd01(); loadRadio(); backendInit(); wantTrack = -1; if (plat_fixed_step() || !fetch::coming("snd.bin")) arrive(); plat_log("audio: %d stations", (int)stations.size()); }
+void init() { if (!plat_fixed_step()) for (int i = (int)(fmod(plat_time() * 1e6, 4000)); i > 0; i--) rnd01(); loadRadio(); backendInit(); wantTrack = -1; if ((plat_fixed_step() && !getenv("SF_FREE")) || !fetch::coming("snd.bin")) arrive(); plat_log("audio: %d stations", (int)stations.size()); }
 void shot(int w, float x, float z) {
     float gl, gr; const float d = place(x, z, 14, 260, gl, gr); const int F = w == weapons::W_SMG ? F_smg : w == weapons::W_SHOTGUN ? F_shotgun : w == weapons::W_RIFLE ? F_rifle : w == weapons::W_MAGNUM ? F_magnum : w == weapons::W_MINIGUN ? F_mini : w == weapons::W_ROCKET ? F_rocket : F_pistol;
     if (d > 62) { at(w == weapons::W_SHOTGUN ? F_shotgun_far : F_pistol_far, x, z, 1.5f, 40, 300, jitter(0.07f), 20); return; }
@@ -401,7 +401,7 @@ static void traffic_(float dt) {   // somebody's always got something to say abo
 
 void update() {
     if (!bankUp.load(std::memory_order_relaxed) && !fetch::coming("snd.bin")) arrive();
-    static double lt = -1; const double now = plat_time(); const float dt = plat_fixed_step() || lt < 0 ? 1 / 30.f : clampf((float)(now - lt), 0.f, 0.1f); lt = now; clock_ += dt; if (cardT > 0) cardT -= dt; if (!on) return;
+    static double lt = -1; const double now = plat_time(); const float dt = plat_fixed_step() || lt < 0 ? FIXED : clampf((float)(now - lt), 0.f, 0.1f); lt = now; clock_ += dt; if (cardT > 0) cardT -= dt; if (!on) return;
     for (float *t : {&cashCool, &crunchCool, &punchCool, &hitCool, &hoseT, &scrT, &scrapeT, &statT, &starCool, &uiCool, &textCool, &sawT, &flameT}) *t -= dt;
     const bool wheel = wheels::active(), menu = ui::active() || act::modal() || titleOn, still = menu || wheel; static bool wheelWas = false, menuWas = false; if (wheel && !wheelWas) flat(F_wheel_open, 0.6f); if (ui::active() != menuWas) flat(ui::active() ? F_ui_open : F_ui_close, 0.5f); wheelWas = wheel; menuWas = ui::active();
     if (lastMoney >= 0 && money > lastMoney && cashCool <= 0) { flat(F_cash, 0.45f); cashCool = 0.3f; } else if (lastMoney >= 0 && money < lastMoney && menu && cashCool <= 0) { flat(F_buy, 0.45f); cashCool = 0.3f; } lastMoney = money;

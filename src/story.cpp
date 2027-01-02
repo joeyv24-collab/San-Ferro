@@ -82,6 +82,16 @@ static void places() {
     places2();
     if (!prop::houses.empty()) home_ = {prop::houses[0].x, prop::houses[0].z, 0, true};
 }
+static void makeRoom(float x, float z, float r) {   // somebody's parked where a job wants a car. Yours, or one with your things in it, gets pushed along the street; anybody else's just isn't there
+    for (int i = (int)cars.size() - 1; i >= 0; i--) {
+        Car &c = cars[i]; if (i == P.car || dist(c.x, c.z, x, z) >= r) continue; if (c.personal < 0 && c.trunk.empty() && !c.job && c.ai != AI_CREW) { removeCar(i); continue; } bool ok = false;
+        for (int k = 0; k < 96 && !ok; k++) {
+            const float a = k * 2.4f, d = r + 2 + k * 0.28f, nx = x + cosf(a) * d, nz = z + sinf(a) * d, y = world::height(nx, nz); const int cell = world::cellAt(nx, nz); float px, pz; if ((cell != world::C_ROAD && cell != world::C_PLAZA && k < 64) || world::isWater(nx, nz) != isBoat(c.type) || world::collide(nx, nz, 2.3f, 0.7f, y, px, pz)) continue;
+            ok = dist(nx, nz, P.x, P.z) > 3; for (auto &o : cars) ok &= &o == &c || dist(o.x, o.z, nx, nz) > 5.5f; if (ok) { c.x = nx; c.z = nz; if (!isBoat(c.type)) c.y = y; c.vx = c.vz = 0; }
+        }
+        if (!ok) removeCar(i);   // no room at all: it's gone home, with everything still in it
+    }
+}
 static int kid() { return econ::who == NYX ? NEATO : NYX; }   // whichever of them you're not
 
 // ---------------------------------------------------------------- things people say on the way: a strip along the bottom, one line after another
@@ -224,14 +234,14 @@ static void unroute() { if (gps) ui::waypoint = false; gps = false; }
 static void route() { float x, z; if (cur >= 0 && ST[cur][step].at(x, z)) { if (dist(x, z, P.x, P.z) < 45) { unroute(); return; } if (!ui::waypoint || gps) { ui::waypoint = true; ui::wpX = x; ui::wpZ = z; gps = true; } } else unroute(); }
 static void clean() {
     if (const Job *j = job()) if (j->over) j->over(); armed_ = false; unroute(); sub = 0; letGo(); rob::doug = false; extras::raceOff(); wake = 0; for (auto &d : drops) d.ok = false;
-    for (auto &p : peds::list) if (p.ev == 2) { p.ev = 0; if (p.state != PED_DEAD) { p.alert = false; p.stateT = -1000; } }   // the ones still standing go home
-    if (Car *c = car()) c->job = 0; ride = 0; if (cur == HOSP) gangs::calm();
+    for (auto &p : peds::list) if (p.ev == 2) { p.ev = 0; if (p.state != PED_DEAD) { p.alert = false; p.gone = true; } }   // the ones still standing go home
+    if (Car *c = car()) c->job = 0; ride = 0; if (cur == HOSP) gangs::calm(); if (cur == OPENH) crew::hold(false);   // told to wait outside. They'd have waited all week
 }
 static void begin(int m) {
     places(); clean(); hud::npops = 0; cur = m; step = 0; stepT = t_ = okT = slide = 0; titleT = 4.2f; scenePlayed = false; soldN = 0; awayT = 0; again = -1; nDrop = woke = 0; soldIt = sceneOver = barry_.ok = false; ate[0] = ate[1] = ate[2] = 0; stage::result(); police::reset(); P.health = jobs::maxHealth();
     const Spot &s = at_[m]; if (dist(P.x, P.z, s.x, s.z) > 9 || P.car >= 0) { if (P.car >= 0) leaveCar(); P.x = s.x; P.z = s.z; P.y = world::height(P.x, P.z); P.h = s.h; P.speed = 0; cut(); } sx0 = P.x; sz0 = P.z;
     if (m == HOSP) {
-        weapons::inv.cur = weapons::W_FISTS; if (minutes > 360) day++; minutes = 170; for (int i = (int)cars.size() - 1; i >= 0; i--) if (i != P.car && dist(cars[i].x, cars[i].z, ride_.x, ride_.z) < 7) { cars[i].x += 400; cars[i].wrecked = true; }   // somebody's in his space
+        weapons::inv.cur = weapons::W_FISTS; if (minutes > 360) day++; minutes = 170; makeRoom(ride_.x, ride_.z, 7);   // somebody's in his space
         Car c; c.type = CAR_VELA; c.color = 9; c.x = ride_.x; c.z = ride_.z; c.y = world::height(c.x, c.z); c.h = 0; c.ai = AI_NONE; c.job = 10; c.health = 100; c.armor = 3; c.wired = true; ride = cars[addCar(c)].id;   // he had it done in case of fans
         for (int i = 0; i < 2; i++) { const float x = doorway.x + (i ? 3.4f : -3.4f), z = doorway.z + 1.2f; Ped &p = peds::spawnGang(x, z, 4, weapons::W_FISTS); p.ev = 2; p.big = 1.16f; p.look = i ? cast::GROOM : cast::BESTMAN; p.hp = p.lastHp = i ? 60 : 30; p.h = atan2f(P.x - x, P.z - z); p.post = -5; }
         for (int i = 0; i < econ::CREW; i++) if (crew::partner(i)) crew::sendOut(i); chat(C_OUT, 4.6f);
@@ -243,15 +253,15 @@ static void begin(int m) {
         float bd = 1e18f; d1 = d2 = -1; for (int i = 0; i < (int)econ::dealers.size() && i < econ::NDEALERS; i++) { const float d = dist(econ::dealers[i].x, econ::dealers[i].z, s.x, s.z); if (d > 45 && d < bd) { bd = d; d1 = i; } } if (d1 >= 0) econ::dealers[d1].found = true;
     } else if (m == PAST) {
         ride = 0; float bd = 1e9f; int bi = -1; for (int i = 0; i < (int)cars.size(); i++) { const Car &c = cars[i]; if (c.hasDriver || c.ai != AI_NONE || c.personal >= 0 || c.job || c.wrecked || i == P.car || isBoat(c.type) || c.cop) continue; const float d = dist(c.x, c.z, s.x, s.z); if (d < 55 || d > 190) continue; const float k = fabsf(d - 110); if (k < bd) { bd = k; bi = i; } }
-        Car c; if (bi >= 0) { c.x = cars[bi].x; c.z = cars[bi].z; c.h = cars[bi].h; cars[bi].x += 900; cars[bi].wrecked = true; } else { Car g; if (traffic::laneSpawn(60, 160, g)) { c.x = g.x + cosf(g.h) * 2.6f; c.z = g.z - sinf(g.h) * 2.6f; c.h = g.h; } else { c.x = ride_.x; c.z = ride_.z; } }
+        Car c; if (bi >= 0) { c.x = cars[bi].x; c.z = cars[bi].z; c.h = cars[bi].h; removeCar(bi); } else { Car g; if (traffic::laneSpawn(60, 160, g)) { c.x = g.x + cosf(g.h) * 2.6f; c.z = g.z - sinf(g.h) * 2.6f; c.h = g.h; } else { c.x = ride_.x; c.z = ride_.z; } }
         c.type = CAR_VELA; c.color = 1; c.y = world::height(c.x, c.z); c.ai = AI_NONE; c.job = 10; c.health = 100; c.armor = 2.4f; c.locked = true; ride = cars[addCar(c)].id; col0 = 1; bd = 1e18f; for (auto &q : prop::sprays) { const float d = dist(q.x, q.z, c.x, c.z); if (d < bd) { bd = d; spray = {q.x, q.z, 0, true}; } }
     } else if (m == AMATEUR) { stage::open(300);
     } else if (m == HOT) {
-        Car c; c.type = CAR_PICO; c.color = 0; float x = s.x, z = s.z, h = 0; { Car g; float a, b; if (world::nearestCell(s.x, s.z + 6, world::C_ROAD, 60, a, b)) { x = a; z = b; } (void)g; h = PI / 2; } for (int i = (int)cars.size() - 1; i >= 0; i--) if (i != P.car && dist(cars[i].x, cars[i].z, x, z) < 7) { cars[i].x += 700; cars[i].wrecked = true; }
+        Car c; c.type = CAR_PICO; c.color = 0; float x = s.x, z = s.z, h = 0; { Car g; float a, b; if (world::nearestCell(s.x, s.z + 6, world::C_ROAD, 60, a, b)) { x = a; z = b; } (void)g; h = PI / 2; } makeRoom(x, z, 7);
         c.x = x; c.z = z; c.h = h; c.y = world::height(x, z); c.ai = AI_NONE; c.job = 10; c.health = 100; c.armor = 2.4f; c.wired = true; ride = cars[addCar(c)].id; float cx = x, cz = z; for (int i = 0; i < 3; i++) { drops[i].ok = false; for (int k = 0; k < 40 && !drops[i].ok; k++) { const float a = rnd() * 2 * PI, r = 110 + rnd() * 120; float ox, oz, rx, rz; if (!world::nearestCell(cx + cosf(a) * r, cz + sinf(a) * r, world::C_WALK, 30, ox, oz) || !world::nearestCell(ox, oz, world::C_ROAD, 9, rx, rz)) continue; bool far_ = true; for (int j = 0; j < i; j++) far_ &= dist(ox, oz, drops[j].x, drops[j].z) > 70; if (far_) drops[i] = {ox, oz, atan2f(rx - ox, rz - oz), true}; } if (drops[i].ok) { cx = drops[i].x; cz = drops[i].z; } else nDrop++; }
     } else if (m == SUNDAY) {
         Car c; c.type = CAR_THUNDER; c.color = 5; float x = s.x, z = s.z, h = 0; int best = -1; chemist.ok = false; float bd = 1e18f; for (int k = 0; k < rob::layoutCount(); k++) { const rob::Layout &q = rob::layout(k); if (q.type == rob::BANK || q.type == rob::JEWEL) continue; const float d = fabsf(dist(q.x, q.z, s.x, s.z) - 850); if (d < bd) { bd = d; best = k; } } if (best >= 0) { rob::frontRoad(best, chemist.x, chemist.z, chemist.h); chemist.ok = true; }
-        { V3 a; float b; if (chemist.ok && extras::planRace(s.x, s.z, chemist.x, chemist.z, a, b)) { x = a.x; z = a.z; h = b; } } for (int i = (int)cars.size() - 1; i >= 0; i--) if (i != P.car && dist(cars[i].x, cars[i].z, x, z) < 9) { cars[i].x += 700; cars[i].wrecked = true; }
+        { V3 a; float b; if (chemist.ok && extras::planRace(s.x, s.z, chemist.x, chemist.z, a, b)) { x = a.x; z = a.z; h = b; } } makeRoom(x, z, 9);
         c.x = x; c.z = z; c.h = h; c.y = world::height(x, z); c.ai = AI_NONE; c.job = 10; c.health = 100; c.armor = 3; c.wired = true; ride = cars[addCar(c)].id;
     } else if (m == HOUSECAT) {
         if (minutes < 21 * 60 + 30 && minutes > 5 * 60) minutes = 22 * 60 + 40; if (gems >= 0) { rob::fresh(gems); const rob::Layout &q = rob::layout(gems); V3 a = q.at(q.bx, -q.d - 1.2f), b = q.at(-4.0f, -2.9f); back_ = {a.x, a.z, 0, true}; case_ = {b.x, b.z, q.floorY, true}; } weapons::inv.cur = weapons::W_FISTS;
@@ -259,7 +269,7 @@ static void begin(int m) {
     if (const Job *j = job()) { ride = 0; j->start(); }
     failed = -1; plat_log("mission %d begins", m); route();
 }
-static void go() { const int m = launching; launching = -1; begin(m); }
+static void go() { const int m = launching; launching = -1; if (m >= 0) begin(m); }
 static void launch(int m, bool scene) { launching = m; if (scene) comic::play(SCENE[m], go); else go(); }
 void opening() { launch(HOSP, true); }   // a new game
 // ---------------------------------------------------------------- the three of them, in between (comic3.inc). Once each, the first time you get there
@@ -372,7 +382,7 @@ void drawWorld(float t) {
     if (playing()) people(); else setGuest(0, {}, {}); if (const Job *j = job()) { if (j->world) j->world(t); } else scenery(t);
     if (cur == HOT) if (Car *c = car()) if (!c->wrecked) {   // the bowl on the roof. It steams
         MeshBuilder &m = act::mesh(); const float y = c->y + CAR_TYPES[c->type].hgt - 0.05f, sx = sinf(c->h), cx = cosf(c->h); const V3 o = {c->x - sx * 0.1f, y, c->z - cx * 0.1f}; m.cylinder(o, 0.34f, 0.74f, 0.42f, 10, rgb(214, 50, 44)); m.cylinder({o.x, y + 0.42f, o.z}, 0.78f, 0.78f, 0.06f, 10, rgb(255, 214, 90)); m.cylinder({o.x, y + 0.46f, o.z}, 0.64f, 0.5f, 0.12f, 10, rgb(255, 226, 150));
-        for (int i = 0; i < 2; i++) m.obox({o.x + cx * (0.12f + i * 0.2f) + sx * 0.3f, y + 0.68f, o.z - sx * (0.12f + i * 0.2f) + cx * 0.3f}, 0.04f, 0.04f, 0.75f, c->h + 0.12f * i, rgb(150, 84, 40)); static float puff = 0; if ((puff -= 1 / 30.f) < 0) { puff = 0.35f; fx::dust({o.x, y + 0.9f, o.z}); }
+        for (int i = 0; i < 2; i++) m.obox({o.x + cx * (0.12f + i * 0.2f) + sx * 0.3f, y + 0.68f, o.z - sx * (0.12f + i * 0.2f) + cx * 0.3f}, 0.04f, 0.04f, 0.75f, c->h + 0.12f * i, rgb(150, 84, 40)); static float puff = 0; if ((puff -= FRAME) < 0) { puff = 0.35f; fx::dust({o.x, y + 0.9f, o.z}); }
     }
     if (cur == HOUSECAT && (step == 3 || step == 4) && L.inside && (step == 3 || stepT < 1.2f)) { const M4 M = m4trans(case_.x, case_.h + 1.12f, case_.z) * m4roty(rob::layout(gems).h + PI + 0.4f); kirby::drawAt(M, kirby::SITTING, t, 1); }   // on a hundred thousand dollars' worth of glass
     float x, z; const char *a, *b, *c; const float k = 0.88f + 0.12f * sinf(t * 4);
@@ -385,8 +395,10 @@ static void badge(float x, float y, const char *ch, float s) {   // a boss's let
 }
 static int wrap(const char *s, float size, float w, char out[][72], int max) { return chatWrap(s, size, w, out, max); }
 static void goalBar() { char b[80]; const char *o = goal(b, sizeof b); if (!*o) return; const float w = std::max(240.f, textWidth(o, 2.2f) + 44), x = SCREEN_W / 2 - w / 2; hud::panel2D(x, 14, w, 38, 8, rgb(35, 29, 25), 225); hud::slant2D(x, 14, 8, 38, 8, HOT_, 255); text2D(x + 24, 23, o, 2.2f, rgb(255, 255, 255), 255, 0.08f); }
+float stripBox[3]; int stripAge = 99;
 void strip(const char *nm, RGB c, const char *text, const char *how, float in) {   // somebody talking, along the bottom; and, in small, what to press about it. Clear of the minimap
     char row[2][72]; const int n = wrap(text, 2.5f, 600, row, 2); float w = 0; for (int i = 0; i < n; i++) w = std::max(w, chatWidth(row[i], 2.5f)); const float hw = how && *how ? textWidth(how, 1.6f) : 0; w = std::max(w, hw); const float nw = textWidth(nm, 1.8f) + 14, y = SCREEN_H - 118 - (n - 1) * 23 - (hw > 0 ? 20 : 0) + (1 - in) * 14, x = 598 - w / 2; const uint8_t A = (uint8_t)(255 * in);
+    stripBox[0] = x - 14; stripBox[1] = x + w + 14; stripBox[2] = y - 24; stripAge = 0;
     rect2D(x - 14, y - 6, w + 28, 32 + (n - 1) * 23 + (hw > 0 ? 21 : 0), rgb(21, 17, 15), (uint8_t)(215 * in)); rect2D(x - 14, y - 24, nw, 18, c, A); text2D(x - 7, y - 21, nm, 1.8f, hud::INK, A, 0, false); for (int i = 0; i < n; i++) chat2D(x, y + i * 23, row[i], 2.5f, rgb(255, 255, 255), A); if (hw > 0) text2D(x, y + n * 23 + 4, how, 1.6f, rgb(255, 196, 84), A, 0, false);
 }
 static void speech() { if (sub && st > 0 && st < readTime(sub[si].text)) strip(nameOf(sub[si].who), colorOf(sub[si].who), sub[si].text, 0, 1); }
@@ -406,7 +418,7 @@ void hud() {
     if (titleT <= 2.6f && (!rob::active() || cur == CLOSING)) goalBar();
     if (cur == PAST && (step == 2 || step == 3) && inRide()) { const float x = SCREEN_W / 2 - 130; hud::panel2D(x, 58, 260, 24, 6, rgb(35, 29, 25), 220); text2D(x + 12, 64, wake > 0.7f ? "BARRY: STIRRING" : wake > 0.3f ? "BARRY: SNORING" : "BARRY: ASLEEP", 1.6f, rgb(255, 255, 255), 255, 0, false); rect2D(x + 134, 66, 114, 8, rgb(80, 66, 58)); rect2D(x + 134, 66, 114 * clampf(wake, 0, 1), 8, wake > 0.7f ? rgb(255, 80, 60) : rgb(255, 206, 72)); }
     if (titleT > 0) {   // LAST CALL, down in the corner the way they do it
-        const float in = hud::easeBack((4.2f - titleT) / 0.4f), out = clampf(titleT / 0.4f, 0, 1), s = 6.4f, w = textWidth(CH[cur].name, s), x = SCREEN_W - 40 - w * in, y = SCREEN_H - 196; const uint8_t a = (uint8_t)(255 * out); hud::slant2D(x - 34, y - 14, w + 120, 72, 14, hud::INK, (uint8_t)(225 * out)); hud::slant2D(x - 34, y + 54, w + 120, 5, 1, HOT_, a); hud::comicText(x, y, CH[cur].name, s, HOT_, a, 0.2f); text2D(x + 4, y + 66, CH[cur].boss, 2.f, rgb(255, 255, 255), a, 0.1f);
+        const float in = hud::easeBack((4.2f - titleT) / 0.4f), out = clampf(titleT / 0.4f, 0, 1), s = std::min(6.4f, 6.4f * 590 / textWidth(CH[cur].name, 6.4f)), w = textWidth(CH[cur].name, s),   /* clear of the little map, however long it is */ x = SCREEN_W - 40 - w * in, y = SCREEN_H - 196; const uint8_t a = (uint8_t)(255 * out); hud::slant2D(x - 34, y - 14, w + 120, 72, 14, hud::INK, (uint8_t)(225 * out)); hud::slant2D(x - 34, y + 54, w + 120, 5, 1, HOT_, a); hud::comicText(x, y, CH[cur].name, s, HOT_, a, 0.2f); text2D(x + 4, y + 66, CH[cur].boss, 2.f, rgb(255, 255, 255), a, 0.1f);
     }
 }
 void homeHud() { if (cur < 0) return; begin2D(); goalBar(); card(); end2D(); }
@@ -417,15 +429,17 @@ static void launch(int m, bool scene);
 bool talking() { return screen_ != S_NONE; }
 static const char *bucks(int v) { static char b[4][24]; static int k = 0; char *o = b[k = (k + 1) & 3]; if (v >= 1000000) snprintf(o, 24, "$%d,%03d,%03d", v / 1000000, v / 1000 % 1000, v % 1000); else if (v >= 1000) snprintf(o, 24, "$%d,%03d", v / 1000, v % 1000); else snprintf(o, 24, "$%d", v); return o; }
 void updateTalk(const Input &in) {
-    scrT += 1 / 30.f; if (scrT < 0.5f) return;
+    if (screen_ == S_FAIL && failed >= 0) world::expect(at_[failed].x, at_[failed].z);   // where going again would put you
+    scrT += FRAME; if (scrT < 0.5f) return;
     if (screen_ == S_PASS) { if (in.pressed & (B_CROSS | B_CIRCLE | B_START | B_TRIANGLE)) { if (scrT < 2.6f) { scrT = 2.6f; return; } audio::ui(1); screen_ = S_NONE; if (fresh_) { float w = 1.5f; for (int i = 1; i < NM; i++) if ((NEEDS[i] & fresh_) && offered(i)) { { const bool me = NEWS[i].who == econ::who; texts::send(me ? NEATO : NEWS[i].who, me ? NEWS2[i] : NEWS[i].text, w); } w += 2.5f; } fresh_ = 0; } if (chapter) { const int c = chapter; chapter = 0; if (c == 1) comic::play(13, [] { showPopup("THAT'S CHAPTER ONE. CHAPTER TWO'S CALLED \"PAID\""); }); else if (c == 2) comic::play(22, [] { showPopup("THAT'S CHAPTER TWO. CHAPTER THREE'S CALLED \"OWED\""); }); else comic::play(31, theEnd); } else if (between >= 0) { const int b = between; between = -1; told |= 1 << (b - 35); comic::play(b, b == 37 ? [] { biz::gift(); } : (void (*)())0); } else if (shown == GRADU && !(passed >> LASTC & 1)) launch(LASTC, true); } return; }
     if (in.pressed & (B_CROSS | B_TRIANGLE)) { audio::ui(1); screen_ = S_NONE; launching = failed; go(); } else if (in.pressed & (B_CIRCLE | B_START)) { audio::ui(2); screen_ = S_NONE; failed = -1; }
 }
 static void homeli(float x, float y, float w, float k) {   // the app. Somebody's looked at it again
-    const int cn = count(); const bool usual = passed == (1u << cn) - 1; const int n = usual || shown < CH3 ? cn : shown + 1, to = PRICE[n], from = PRICE[std::max(0, n - 1)], why_ = shown == ENCORE ? 1 : shown == WATER ? 2 : shown == TIPS ? 3 : shown == GRADU ? 4 : shown == LASTC ? 5 : 0; const bool less = to < from; const int v = k >= 1 ? to : from + (int)((to - from) * hud::easeOut(clampf(k, 0, 1)) / 1000) * 1000; hud::panel2D(x, y, w, 74, 6, rgb(255, 244, 222), 255); hud::slant2D(x + 2, y, w + 2, 22, 2, HOT_, 255); { VtxVec q; miAdd(q, MI_HOUSE, x + 18, y + 11, 16, rgb(255, 255, 255), 255); miDraw(q); } text2D(x + 32, y + 4, "HOMELI", 1.9f, rgb(255, 255, 255), 255, 0.1f, false); { const char *s = "YOUR HOME IS OUR HOME"; text2D(x + w - 10 - textWidth(s, 1.2f), y + 7, s, 1.2f, rgb(255, 236, 214), 255, 0, false); }
+    const int cn = count(); const bool usual = passed == (1u << cn) - 1; const int n = usual || shown < CH3 ? cn : shown + 1, to = PRICE[n], from = fresh_ ? PRICE[std::max(0, n - 1)] : to, why_ = shown == ENCORE ? 1 : shown == WATER ? 2 : shown == TIPS ? 3 : shown == GRADU ? 4 : shown == LASTC ? 5 : 0; const bool less = to < from; const int v = k >= 1 ? to : from + (int)((to - from) * hud::easeOut(clampf(k, 0, 1)) / 1000) * 1000; hud::panel2D(x, y, w, 74, 6, rgb(255, 244, 222), 255); hud::slant2D(x + 2, y, w + 2, 22, 2, HOT_, 255); { VtxVec q; miAdd(q, MI_HOUSE, x + 18, y + 11, 16, rgb(255, 255, 255), 255); miDraw(q); } text2D(x + 32, y + 4, "HOMELI", 1.9f, rgb(255, 255, 255), 255, 0.1f, false); { const char *s = "YOUR HOME IS OUR HOME"; text2D(x + w - 10 - textWidth(s, 1.2f), y + 7, s, 1.2f, rgb(255, 236, 214), 255, 0, false); }
     text2D(x + 14, y + 30, "THE LUCKY BOWL BUILDING", 1.35f, rgb(120, 100, 84), 255, 0, false); text2D(x + 14, y + 44, bucks(v), 3.6f, k < 1 && fmodf(scrT, 0.16f) < 0.08f ? HOT_ : less || to < 100 ? rgb(34, 140, 66) : rgb(150, 30, 34), 255, 0, false);
     if (why_ == 5) { const char *q = WHY[5]; const float qw = textWidth(q, 4.4f), cx = x + w - qw / 2 - 40, cy = y + 46; if (k > 0.2f) { hud::slant2D(cx - qw / 2 - 14, cy - 20, qw + 28, 42, 9, rgb(206, 40, 40), 255); hud::slant2D(cx - qw / 2 - 10, cy - 16, qw + 20, 34, 8, rgb(255, 244, 222), 255); text2D(cx - qw / 2, cy - 14, q, 4.4f, rgb(206, 40, 40), 255, 0.1f, false); } return; }
     if (k >= 1 && less) { char b[40]; snprintf(b, sizeof b, "-%s", bucks(from - to)); const float bw = textWidth(b, 1.7f); const RGB g = rgb(34, 140, 66); hud::quad2D(x + w - bw - 38, y + 48, x + w - bw - 31, y + 60, x + w - bw - 24, y + 48, x + w - bw - 31, y + 48, g, 255); hud::quad2D(x + w - bw - 24, y + 48, x + w - bw - 31, y + 60, x + w - bw - 38, y + 48, x + w - bw - 31, y + 48, g, 255); text2D(x + w - bw - 18, y + 46, b, 1.7f, g, 255, 0, false); text2D(x + w - 18 - textWidth(WHY[why_], 1.2f), y + 33, WHY[why_], 1.2f, rgb(120, 100, 84), 255, 0, false); return; }
+    if (from == to) return;   // you've done this one before. Nobody looks twice
     if (k >= 1) { char b[40]; snprintf(b, sizeof b, "+%s", bucks(to - from)); const float bw = textWidth(b, 1.7f); hud::quad2D(x + w - bw - 38, y + 60, x + w - bw - 24, y + 60, x + w - bw - 31, y + 48, x + w - bw - 31, y + 48, rgb(206, 40, 40), 255); text2D(x + w - bw - 18, y + 46, b, 1.7f, rgb(206, 40, 40), 255, 0, false); text2D(x + w - 18 - textWidth("SOMEBODY LOOKED", 1.2f), y + 33, "SOMEBODY LOOKED", 1.2f, rgb(120, 100, 84), 255, 0, false); }
 }
 void drawTalk(float) {
@@ -470,7 +484,7 @@ const char *status() { static char b[44]; for (int i = 0; i < NM; i++) if (!(pas
 // ---------------------------------------------------------------- save, and the test harness
 static const uint32_t V2 = 0x32595453, V3_ = 0x33595453;   // the old prototype's saves don't have it, and start the story from the top
 void save(ByteW &w) { w.put(V3_); w.put(passed); w.put((uint8_t)byStory); w.put(base); w.put((uint8_t)favors); w.put(told); }
-void load(ByteR &r) { if (cur >= 0) { clean(); cur = -1; } screen_ = S_NONE; failed = again = launching = -1; passed = 0; byStory = false; const uint32_t v = r.get<uint32_t>(); if ((v != V2 && v != V3_) || !r.ok) return; const uint32_t p = r.get<uint32_t>(); const uint8_t b = r.get<uint8_t>(); const int c = r.get<int>(); if (r.ok) { passed = v == V3_ ? p : (p & 1) | (p >> 1 & 1) << STARTER | (p >> 2 & 1) << BLEND; byStory = b; base = c; } favors = 0; rentDay = -1; if (r.ok && r.p < r.e) favors = r.get<uint8_t>() > 0; told = 0; between = -1; if (r.ok && r.p < r.e) { const uint8_t q = r.get<uint8_t>(); if (r.ok) told = q; } }
+void load(ByteR &r) { if (cur >= 0) { clean(); cur = -1; } screen_ = S_NONE; failed = again = launching = -1; chapter = 0; fresh_ = 0; barry_.ok = false; titleT = okT = 0; passed = 0; byStory = false; const uint32_t v = r.get<uint32_t>(); if ((v != V2 && v != V3_) || !r.ok) return; const uint32_t p = r.get<uint32_t>(); const uint8_t b = r.get<uint8_t>(); const int c = r.get<int>(); if (r.ok) { passed = v == V3_ ? p : (p & 1) | (p >> 1 & 1) << STARTER | (p >> 2 & 1) << BLEND; byStory = b; base = c; } favors = 0; rentDay = -1; if (r.ok && r.p < r.e) favors = r.get<uint8_t>() > 0; told = 0; between = -1; if (r.ok && r.p < r.e) { const uint8_t q = r.get<uint8_t>(); if (r.ok) told = q; } }
 void autoStart(bool) {}
 bool debug(const char *s) {
     int a; if (sscanf(s, "storyspot %d", &a) == 1 && a >= 0 && a < NM) { places(); debugTeleport(at_[a].x + 5, at_[a].z + 3); return true; } if (sscanf(s, "stopnear %d", &a) == 1 && a >= 0 && a < 3) { const Spot &d = drops[a]; Car *c = car(); if (c && d.x) { c->x = d.x + sinf(d.h) * 6 - 11; c->z = d.z + cosf(d.h) * 6; c->h = PI / 2; c->vx = c->vz = 0; P.x = c->x; P.z = c->z; } return true; } if (!strcmp(s, "barry")) { barry_ = {P.x + 3, P.z, 0, true}; return true; }

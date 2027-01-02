@@ -288,12 +288,12 @@ static void line_up(Race &r, bool tt) {
     trial = tt; cpIdx = 1; raceT = 0; countT = 3; finishers = 0; nRacers = 0;
     Car &me = cars[P.car];
     float hx = r.cps[1].x - r.cps[0].x, hz = r.cps[1].z - r.cps[0].z, hl = sqrtf(hx * hx + hz * hz); hx /= hl; hz /= hl;
-    me.x = r.cps[0].x + hx * 4; me.z = r.cps[0].z + hz * 4; me.h = atan2f(hx, hz); me.vx = me.vz = 0; me.y = world::height(me.x, me.z);
+    me.x = r.cps[0].x + hx * 4; me.z = r.cps[0].z + hz * 4; me.h = atan2f(hx, hz); me.vx = me.vz = 0; me.y = world::height(me.x, me.z); const float gx = me.x, gz = me.z, gh = me.h;   // not through 'me' once they start turning up: the list moves
     if (!tt) {
         for (int k = 0; k < 3; k++) {
             Car c; c.type = k == 0 ? CAR_VELA : k == 1 ? CAR_FEROCE : CAR_VELA; c.color = (k * 3 + 1) % 10;
             float side = (k % 2 ? 1 : -1) * 3.2f, back = -6.f * (k / 2 + 1) + (k == 0 ? 6 : 0);
-            c.x = me.x - hz * side + hx * back; c.z = me.z + hx * side + hz * back; c.h = me.h; c.y = world::height(c.x, c.z);
+            c.x = gx - hz * side + hx * back; c.z = gz + hx * side + hz * back; c.h = gh; c.y = world::height(c.x, c.z);
             c.ai = AI_RACE; c.hasDriver = false; c.goX = r.cps[1].x; c.goZ = r.cps[1].z; c.health = 160; traffic::initLane(c);
             racers[nRacers++] = {cars[addCar(c)].id, 1, false, 0};
         }
@@ -533,7 +533,7 @@ void hud() {
         const int n = (int)r.cps.size() - 1, at = std::min(cpIdx, n); char q[32]; if (trial) snprintf(q, sizeof q, "PAR %.0f", par(r)); else snprintf(q, sizeof q, "%s OF %d", racePosition() == 1 ? "1ST" : racePosition() == 2 ? "2ND" : racePosition() == 3 ? "3RD" : "LAST", nRacers + 1);
         const RGB c = trial ? raceT < par(r) * 0.8f ? rgb(130, 226, 130) : raceT < par(r) ? rgb(255, 206, 64) : rgb(255, 96, 80) : racePosition() == 1 ? rgb(130, 226, 130) : rgb(255, 140, 60); const hud::Card k = hud::task2D(trial ? "TIME TRIAL" : raceOn == SPECIAL ? "THE PHARMACY RUN" : "STREET RACE", c, q, 340, 40); snprintf(b, sizeof b, "%d:%04.1f", (int)raceT / 60, fmodf(raceT, 60)); text2D(k.x + 20, k.y + 9, b, 2.9f, rgb(255, 255, 255), 255, 0.08f, false); snprintf(b, sizeof b, "%d/%d", at, n); const float bw = textWidth(b, 1.8f); text2D(k.x + k.w - 14 - bw, k.y + 14, b, 1.8f, rgb(214, 196, 166), 255, 0, false); hud::meter2D(k.x + 142, k.y + 16, k.w - 170 - bw, 9, at / (float)std::max(1, n), c);
         if (countT > 0 || goT > 0) {   // each one lands and shrinks; GO goes
-            const bool go = countT <= 0; if (go) goT -= 1 / 30.f; const float f = go ? 1 - goT / 0.9f : ceilf(countT) - countT, z = go ? 11 + 7 * hud::easeOut(f * 3) + 10 * clampf(f - 0.6f, 0, 1) : 13 - 4 * hud::easeOut(clampf(f * 4, 0, 1)); const uint8_t al = go ? (uint8_t)(255 * clampf((1 - f) * 3, 0, 1)) : 255; snprintf(b, sizeof b, go ? "GO!" : "%d", (int)ceilf(countT)); hud::comicText(SCREEN_W / 2 - textWidth(b, z) / 2, SCREEN_H / 2 - 60 - z * 3.5f, b, z, go ? rgb(130, 240, 130) : rgb(255, 230, 90), al, 0.15f);
+            const bool go = countT <= 0; if (go) goT -= FRAME; const float f = go ? 1 - goT / 0.9f : ceilf(countT) - countT, z = go ? 11 + 7 * hud::easeOut(f * 3) + 10 * clampf(f - 0.6f, 0, 1) : 13 - 4 * hud::easeOut(clampf(f * 4, 0, 1)); const uint8_t al = go ? (uint8_t)(255 * clampf((1 - f) * 3, 0, 1)) : 255; snprintf(b, sizeof b, go ? "GO!" : "%d", (int)ceilf(countT)); hud::comicText(SCREEN_W / 2 - textWidth(b, z) / 2, SCREEN_H / 2 - 60 - z * 3.5f, b, z, go ? rgb(130, 240, 130) : rgb(255, 230, 90), al, 0.15f);
         }
     }
     if (rampActive >= 0) {

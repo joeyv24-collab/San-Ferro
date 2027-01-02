@@ -2,6 +2,7 @@
 // scripted mode (SF_SCRIPT=file) used for automated screenshots.
 #ifndef __vita__
 #include "platform.h"
+#include "seal.h"
 #include "gl_api.h"
 namespace r2d { extern bool pending; void flush(); }   // render.cpp: draw any pending 2D batch
 #include <malloc.h>
@@ -52,13 +53,14 @@ bool plat_init() {
     XMapWindow(dpy, win);
     GLXContext ctx = glXCreateContext(dpy, vi, 0, True);
     glXMakeCurrent(dpy, win, ctx);
+    const int rate = getenv("SF_STEP") ? std::max(10, atoi(getenv("SF_STEP"))) : 30; FIXED = 1.f / rate;
     if (const char *sf = getenv("SF_SCRIPT")) {
         FILE *f = fopen(sf, "r");
         char line[256];
         while (f && fgets(line, sizeof line, f)) {
             char op[32] = "", a[64] = "", b[64] = ""; int fr;
             if (line[0] == '#' || sscanf(line, "%d %31s %63s %63s", &fr, op, a, b) < 2) continue;
-            script.push_back({fr, op, a, b});
+            script.push_back({fr * rate / 30, op, a, b});   // written in thirtieths of a second
         }
         if (f) fclose(f);
     }
@@ -84,7 +86,9 @@ void plat_poll(Input &in) {
     uint32_t h = 0;
     if (!script.empty()) {
         while (sp < script.size() && script[sp].frame <= frame) {
-            Cmd &c = script[sp++];
+            Cmd &c = script[sp];
+            if (c.op == "release" && (s_held & btnOf(c.a)) && !(prevH & btnOf(c.a))) break;   // at 20 a second a quick tap lands on one frame: let it be seen first
+            sp++;
             if (c.op == "stick") { s_lx = atof(c.a.c_str()); s_ly = atof(c.b.c_str()); }
             else if (c.op == "rstick") { s_rx = atof(c.a.c_str()); s_ry = atof(c.b.c_str()); }
             else if (c.op == "touch") { s_touch = true; s_tx = atof(c.a.c_str()); s_ty = atof(c.b.c_str()); }
@@ -131,7 +135,7 @@ void plat_log(const char *fmt, ...) {
 }
 bool plat_fixed_step() { return !script.empty(); }
 static void card(long n) { static const float mb = getenv("SF_CARD") ? (float)atof(getenv("SF_CARD")) : 0; if (mb > 0) usleep((useconds_t)(n / mb)); }   // test: a memory card this many megabytes a second fast
-static FILE *asset_(const char *asset) { const char *root = getenv("SF_ASSETS"); char path[512]; snprintf(path, sizeof path, "%s/%s", root ? root : "assets", asset); return fopen(path, "rb"); }
+static FILE *asset_(const char *asset) { const char *root = getenv("SF_ASSETS"); char path[512]; snprintf(path, sizeof path, "%s%s%s", root ? root : "", root ? "/../packed/" : "packed/", asset); if (FILE *f = fopen(path, "rb")) return f; snprintf(path, sizeof path, "%s/%s", root ? root : "assets", asset); return fopen(path, "rb"); }   // squeezed, as the handheld has them (tools/squeeze.py)
 void *plat_open(const char *asset) { return asset_(asset); }
 long plat_pread(void *h, long at, void *into, long n) { FILE *f = (FILE *)h; card(n); return fseek(f, at, SEEK_SET) ? 0 : (long)fread(into, 1, n, f); }
 void plat_close(void *h) { fclose((FILE *)h); }
@@ -145,7 +149,7 @@ static std::string savePath(int slot) { const char *p = getenv("SF_SAVE"); std::
 static bool putSave(int slot, const void *d, int n) { std::string p = savePath(slot), t = p + ".new", b = p + ".bak"; FILE *f = fopen(t.c_str(), "wb"); if (!f) return false; const bool ok = (int)fwrite(d, 1, n, f) == n; if (fclose(f) || !ok) return false; remove(b.c_str()); rename(p.c_str(), b.c_str()); return !rename(t.c_str(), p.c_str()); }
 bool plat_write_save_later(int slot, const void *d, int n) { return putSave(slot, d, n); }
 bool plat_write_save(int slot, const void *d, int n) { return putSave(slot, d, n); }
-int plat_read_save(int slot, void *d, int max) { const std::string p = savePath(slot); static const char *EXT[3] = {"", ".new", ".bak"}; for (const char *e : EXT) { FILE *f = fopen((p + e).c_str(), "rb"); if (!f) continue; const int n = (int)fread(d, 1, max, f); fclose(f); if (n >= 4 && !memcmp(d, "SFS", 3)) return n; } return 0; }
+int plat_read_save(int slot, void *d, int max) { const std::string p = savePath(slot); static const char *EXT[3] = {"", ".new", ".bak"}; return seal::pick(d, [&](int k) { FILE *f = fopen((p + EXT[k]).c_str(), "rb"); if (!f) return 0; const int n = (int)fread(d, 1, max, f); fclose(f); return n; }); }
 void plat_clock(int t[5]) { time_t n = time(0); const tm *q = localtime(&n); t[0] = q->tm_year + 1900; t[1] = q->tm_mon + 1; t[2] = q->tm_mday; t[3] = q->tm_hour; t[4] = q->tm_min; }
 int plat_battery() { return 70; }
 #endif

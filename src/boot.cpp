@@ -3,6 +3,7 @@
 #include "hud.h"
 #include "audio.h"
 #include "act.h"
+#include "fetch.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -36,13 +37,13 @@ static void bar(float k, uint8_t a) {
 void begin() { load(); step(0); }
 void step(float k) {
     barK = k; clear(); begin2D(); if (ok) { quad(L[CITY], 0, 0, 1, 255); quad(L[GIRLS], 0, 0, 1, 255); quad(L[NAME], 0, 0, 1, 255); } else text2D(48, 440, "SAN FERRO", 6, rgb(255, 255, 255), 255, 0.2f);
-    bar(k, 255); end2D(); plat_swap();
+    bar(k, 255); end2D(); plat_swap(); if (fetch::meanwhile) fetch::meanwhile();
 }
 int title(int newest) {
     prop::Peek pk; const bool back = newest >= 0 && prop::peek(newest, pk); int pick = back ? newest : -1; bool listing = false, asking = false, up = true; int row = 0; bool tw = true; static const char *ROW[3] = {"CONTINUE", "LOAD GAME", "NEW GAME"};
     audio::title(true); float T = 0, out = -1; double last = plat_time(); VtxVec B; Input in; char line[96]; if (back) { char cash[24]; const int m = pk.money + pk.bank; if (m >= 1000) snprintf(cash, sizeof cash, "$%d,%03d", m / 1000, m % 1000); else snprintf(cash, sizeof cash, "$%d", m); snprintf(line, sizeof line, "%sDAY %d   %s", newest == 0 ? "AUTOSAVE   " : "", pk.day + 1, cash); } else snprintf(line, sizeof line, "A NEW START. NO WITNESSES.");
     while (!plat_quit()) {
-        memset(&in, 0, sizeof in); plat_poll(in); const double now = plat_time(); const float dt = plat_fixed_step() ? 1 / 30.f : clampf((float)(now - last), 0.001f, 0.05f); last = now; T += dt;
+        memset(&in, 0, sizeof in); plat_poll(in); const double now = plat_time(); const float dt = plat_fixed_step() ? FIXED : clampf((float)(now - last), 0.001f, 0.05f); last = now; T += dt; if (fetch::meanwhile) fetch::meanwhile();   // the street you'll wake up in is still going up behind this
         if (listing) {
             if (saves::update(in)) { listing = false; up = false; if (saves::picked() != -2) { pick = saves::picked(); out = 0; audio::ui(3); } } else if (!saves::system()) { saves::draw(); audio::update(); plat_swap(); continue; }   // the fridge fills the screen. The console's own goes over the top of all this
             in.pressed = 0; in.touches = 0;

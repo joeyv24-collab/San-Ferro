@@ -1,8 +1,7 @@
 // The bay. Colour is depth: turquoise over the shallows, deep blue out in the middle. The surface heaves a few centimetres, and that is
 // all the surf needs: foam is a set of shallow ramps round the shore, and the water climbs up and down them. Included by world.cpp.
-static uint8_t *seaD;   // metres to the nearest shore / 4, per cell (0 = land)
 static void seaInit() {
-    seaD = (uint8_t *)calloc(NC * NC, 1); std::vector<int> q; q.reserve(NC * NC / 2); auto wet = [](uint8_t t) { return t == C_WATER || t == C_BRIDGE; };
+    std::vector<int> q; q.reserve(NC * NC / 2); auto wet = [](uint8_t t) { return t == C_WATER || t == C_BRIDGE; };
     for (int i = 0; i < NC * NC; i++) if (wet(cells[i])) seaD[i] = 255; else q.push_back(i);
     for (size_t h = 0; h < q.size(); h++) { int i = q[h], x = i % NC, z = i / NC, d = seaD[i]; if (d >= 60) continue; for (int k = 0; k < 8; k++) { static const int DX[8] = {1, -1, 0, 0, 1, 1, -1, -1}, DZ[8] = {0, 0, 1, -1, 1, -1, 1, -1}; int X = x + DX[k], Z = z + DZ[k]; if (X < 0 || Z < 0 || X >= NC || Z >= NC) continue; int j = Z * NC + X, nd = d + (k < 4 ? 2 : 3); if (nd < seaD[j]) { seaD[j] = nd; q.push_back(j); } } }
 }
@@ -16,7 +15,6 @@ static RGB seaColor(float d, float patch) {
 }
 static float heave(float x, float z) { return 0.034f * sinf(waterT * 1.15f + x * 0.043f + z * 0.031f) + 0.016f * sinf(waterT * 1.9f - x * 0.11f + z * 0.13f); }
 static void drawWater() {
-    if (!seaD) seaInit();
     float rx0 = viewX - viewR - 40, rz0 = viewZ - viewR - 40, rx1 = viewX + viewR + 40, rz1 = viewZ + viewR + 40, a0, b0, a1, b1; if (cull::groundRect(-0.5f, 0.5f, a0, b0, a1, b1)) { rx0 = std::max(rx0, a0 - 1); rz0 = std::max(rz0, b0 - 1); rx1 = std::min(rx1, a1 + 1); rz1 = std::min(rz1, b1 + 1); }
     if (rx1 <= rx0 || rz1 <= rz0) return; const float area = (rx1 - rx0) * (rz1 - rz0); const int step = area < 14000 ? 1 : area < 60000 ? 2 : area < 240000 ? 4 : 8; const float T = CELL * step;
     const int i0 = (int)floorf(rx0 / T), i1 = (int)floorf(rx1 / T), j0 = (int)floorf(rz0 / T), j1 = (int)floorf(rz1 / T), W = i1 - i0 + 2, Hn = j1 - j0 + 2;

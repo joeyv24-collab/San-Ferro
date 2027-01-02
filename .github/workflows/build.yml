@@ -163,7 +163,7 @@ jobs:
           SF_SAVE=biz.sav SF_SCRIPT=biz2.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee biz.log
           grep -q "CAR WASH ok 1 owned 1" biz.log
           # the wardrobe: Neato and Nyx both dye, and so does the stand-in's hair; buying in the mirror sticks, costs what it says once, and the black in their hair isn't touched
-          grep -q "OUTFIT neato 1 nyx 1 nexa 1" biz.log && grep -q "FILE assets/wear.bin" CMakeLists.txt
+          grep -q "OUTFIT neato 1 nyx 1 nexa 1" biz.log && grep -q "FILE packed/wear.bin" CMakeLists.txt
           if python3 -c "import numpy" 2>/dev/null; then cp assets/wear.bin wear.was && python3 tools/wear.py && cmp assets/wear.bin wear.was; fi
           printf '0 time 13\n1 tut\n2 money 1000\n3 swapto 1\n40 money 1000\n60 openhair\n80 hold down\n82 release down\n90 hold down\n92 release down\n100 hold cross\n102 release cross\n140 wearstat\n150 hold up\n152 release up\n160 hold up\n162 release up\n170 hold cross\n172 release cross\n200 wearstat\n210 hold down\n212 release down\n220 hold down\n222 release down\n230 hold cross\n232 release cross\n260 wearstat\n261 quit\n' > dye.txt
           SF_LOG=1 SF_SAVE=dye.sav SF_SCRIPT=dye.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee dye.log
@@ -277,7 +277,7 @@ jobs:
           printf '60 hold right\n62 release right\n70 hold cross\n72 release cross\n100 hold down\n102 release down\n112 hold down\n114 release down\n130 hold cross\n132 release cross\n150 hold cross\n152 release cross\n170 hold cross\n172 release cross\n260 gohome\n300 quit\n' > slots2.txt
           SF_TITLE=1 SF_SAVE=slots.sav SF_SCRIPT=slots2.txt timeout 100 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee slots2.log
           python3 -c "import struct; f=lambda n: struct.unpack('<i', open(n,'rb').read()[4:8])[0]; assert (f('slots.sav'), f('slots.sav.2'), f('slots.sav.auto')) == (1111, 2222, 2222)"
-          grep -q "FILE assets/save.bin" CMakeLists.txt
+          grep -q "FILE packed/save.bin" CMakeLists.txt
           # HOW TO: the hostage lesson, start to finish; and the first hold-up brings its card up by itself
           printf '0 time 13\n2 rob 1\n4 give 1\n5 lesson 1\n30 robtp 2.8 -1.6\n60 aimclerk\n120 rstick 0 0\n125 guidego 1.1 0\n130 hold square\n132 release square\n150 guidestat\n200 robtp 0 4\n250 guidestat\n300 hold square\n302 release square\n380 guidestat\n381 quit\n' > howto.txt
           SF_LOG=1 SF_SAVE=howto.sav SF_SCRIPT=howto.txt timeout 100 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee howto.log
@@ -287,7 +287,7 @@ jobs:
           grep -q "GUIDE cur 0 " howto2.log
           # starting up: the splash the console wants (960 x 544, 256 colours), the title waits for a button, and the game's there behind it
           python3 -c "import struct; d=open('sce_sys/pic0.png','rb').read(); assert struct.unpack('>IIBBBBB', d[16:29]) == (960, 544, 8, 3, 0, 0, 0)"
-          grep -q "FILE sce_sys/pic0.png" CMakeLists.txt && grep -q "FILE assets/boot.bin" CMakeLists.txt
+          grep -q "FILE sce_sys/pic0.png" CMakeLists.txt && grep -q "FILE packed/boot.bin" CMakeLists.txt
           printf '100 hold start\n102 release start\n103 shot title.ppm\n160 padstat\n161 quit\n' > title.txt
           SF_TITLE=1 SF_SAVE=title.sav SF_SCRIPT=title.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee title.log
           grep -q "^PADSTAT" title.log && test -s title.ppm
@@ -479,6 +479,20 @@ jobs:
           test "$A" = "$(wh SF_PLANFRESH=1)" && test "$A" = "$(wh SF_ONECORE=1)"
           printf '1 tut\n5 tpw 2264 1724\n50 tpw 1784 3388\n95 tpw 3092 2404\n140 tpw 700 2200\n185 worldhash\n187 quit\n' > whf.txt
           test "$A" = "$(SF_FREE=1 SF_PACE=6 SF_SAVE=whf.sav SF_SCRIPT=whf.txt timeout 200 xvfb-run -a -s '-screen 0 960x544x24' ./san-ferro-desktop | grep '^HASH\|^CHUNK' | md5sum)"
+          # what the handheld reads is squeezed, and the city's laid out beforehand: are they still the same files, and still the same city?
+          python3 tools/squeeze.py --check
+          SF_PLAN=check SF_SAVE=pl.sav SF_SCRIPT=wh.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee plan.log | grep "^PLAN"
+          grep -q "^PLAN same" plan.log && for f in $(grep -o "FILE packed/[a-z.]*" CMakeLists.txt | cut -d' ' -f2); do test -s $f; done
+          # a slow memory card, and everybody working at once: the street you wake up in has still got its shop signs
+          printf '40 hold start\n44 release start\n100 signcount\n102 quit\n' > slowcard.txt
+          sg() { env "$@" SF_TITLE=1 SF_SAVE=sc.sav SF_SCRIPT=slowcard.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | grep "^SIGNS"; }
+          B=$(sg SF_X=1); echo "$B"; echo "$B" | grep -q "SIGNS [1-9]" && test "$B" = "$(sg SF_FREE=1 SF_CARD=25)" && test "$B" = "$(sg SF_FREE=1 SF_CARD=400)"
+          # a save that's rotted on the card: the one before it opens instead. And one from before saves were sealed still opens
+          printf '5 money 777\n8 save\n12 money 888\n16 save\n20 quit\n' > rot.txt; printf '5 wearstat\n8 quit\n' > rot2.txt
+          rt() { SF_LOG=1 SF_SAVE=rot.sav SF_SCRIPT=$1 timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | grep "^WEAR" || true; }
+          rt rot.txt; rm -f rot.sav.auto*; rt rot2.txt | grep -q "cash 888"; cp rot.sav rot.was
+          python3 -c "d=bytearray(open('rot.sav','rb').read()); d[900]^=64; open('rot.sav','wb').write(d)"; rt rot2.txt | grep -q "cash 777"
+          python3 -c "d=open('rot.was','rb').read(); open('rot.sav','wb').write(d[:-8])"; rt rot2.txt | grep -q "cash 888"
           # Kirby in a fight: one of them off his feet at a time, and she never finishes anybody. The rest are yours
           printf '0 time 13\n1 weather 0\n1 tut\n3 tpw 2264 1724\n100 brawl 3\n104 kcount\n116 kcount\n128 kcount\n140 kcount\n140 brawlstat\n152 kcount\n164 kcount\n176 kcount\n188 kcount\n200 kcount\n212 kcount\n224 kcount\n236 kcount\n248 kcount\n260 kcount\n272 kcount\n284 kcount\n296 kcount\n308 kcount\n320 kcount\n332 kcount\n344 kcount\n356 kcount\n368 kcount\n380 kcount\n392 kcount\n404 kcount\n416 kcount\n428 kcount\n440 kcount\n452 kcount\n464 kcount\n476 kcount\n488 kcount\n501 quit\n' > kfight.txt
           SF_LOG=1 SF_SAVE=kfight.sav SF_SCRIPT=kfight.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee kfight.log

@@ -1,6 +1,7 @@
 // Safehouses, garages, Pay 'n' Spray (respray / register / sell), the car
 // dealership, personal (registered) vehicles, and save/load.
 #include "web.h"
+#include "seal.h"
 #include "game.h"
 #include "world.h"
 #include "citymap.h"
@@ -203,8 +204,8 @@ struct Label { uint32_t magic, seq; int32_t bank; uint32_t learnt; uint16_t year
 static uint32_t seq = 0; int mySlot = 1;
 int progress() { return (int)(ui::complete() * 100); }   // how much of San Ferro you've had, out of 100: the same sum as the STATS page
 static std::vector<uint8_t> boxed(int h) {
-    std::vector<uint8_t> d = pack(h); Label l; memset(&l, 0, sizeof l); l.magic = 0x314c4253; l.seq = ++seq; l.bank = wallet::bank; l.learnt = guide::done | guide::offered << 16; int t[5]; plat_clock(t); l.year = (uint16_t)t[0]; l.mon = (uint8_t)t[1]; l.d = (uint8_t)t[2]; l.h = (uint8_t)t[3]; l.m = (uint8_t)t[4];
-    l.who = (uint8_t)econ::who; l.cat = (uint8_t)ledger::latest; l.pct = (uint8_t)progress(); l.district = (uint8_t)std::max(0, world::districtAt(P.x, P.z)); const uint8_t *q = (const uint8_t *)&l; d.insert(d.end(), q, q + sizeof l); return d;
+    story::unpack(true); std::vector<uint8_t> d = pack(h); story::unpack(false); Label l; memset(&l, 0, sizeof l); l.magic = 0x314c4253; l.seq = ++seq; l.bank = wallet::bank; l.learnt = guide::done | guide::offered << 16; int t[5]; plat_clock(t); l.year = (uint16_t)t[0]; l.mon = (uint8_t)t[1]; l.d = (uint8_t)t[2]; l.h = (uint8_t)t[3]; l.m = (uint8_t)t[4];
+    l.who = (uint8_t)econ::who; l.cat = (uint8_t)ledger::latest; l.pct = (uint8_t)progress(); l.district = (uint8_t)std::max(0, world::districtAt(P.x, P.z)); const uint8_t *q = (const uint8_t *)&l; d.insert(d.end(), q, q + sizeof l); seal::close(d); return d;
 }
 static uint8_t file[1 << 16];
 static bool label(const uint8_t *d, int n, Label &l) { if (n < (int)sizeof l + 32) return false; memcpy(&l, d + n - sizeof l, sizeof l); return l.magic == 0x314c4253; }
@@ -248,7 +249,7 @@ bool load(int slot) {
     uint32_t owned = r.get<uint32_t>();
     int np = r.get<int>(); if (np < 0 || np > 64) return false;
     std::vector<PV> pv;
-    for (int i = 0; i < np; i++) { PV v{}; v.type = r.get<int>(); v.color = r.get<int>(); v.house = r.get<int>(); v.alive = true; v.trunk = r.bags(); pv.push_back(v); }
+    for (int i = 0; i < np; i++) { PV v{}; auto in = [&](int lo, int hi) { const int k = r.get<int>(); return k < lo || k >= hi ? 0 : k; }; v.type = in(0, NCARTYPES); v.color = in(0, 256); v.house = in(-1, (int)houses.size()); v.alive = true; v.trunk = r.bags(); pv.push_back(v); }
     int st[econ::NGOODS] = {0}; for (int g = 0; g < 6; g++) st[g] = r.get<int>();
     int cap = r.get<int>();
     std::vector<Bag> cr[econ::CREW]; for (int c = 0; c < econ::CREW; c++) cr[c] = r.bags();
@@ -275,13 +276,14 @@ bool load(int slot) {
                 for (int g = 6; g < econ::NGOODS; g++) { int k = q.get<int>(); if (q.ok) st[g] = std::max(0, k); } for (auto &v : pv) more(v.trunk); for (int c = 0; c < econ::CREW; c++) more(cr[c]); if (q.ok) r = q; } }
         } else { r = r2; r.ok = true; }
     }
-    money = m; minutes = mi; day = dy; P.health = hp > 0 ? hp : 100; lastH = h;
+    money = std::max(0, m); minutes = mi >= 0 && mi < 1440 ? mi : 480; day = std::max(0, dy); P.health = hp > 0 ? hp : 100; lastH = h;
     for (size_t i = 0; i < houses.size() && i < 32; i++) houses[i].owned = ((owned >> i) & 1) || houses[i].price == 0;   // the free ones are yours whatever an older save says
     pvs = pv;
     memcpy(econ::stash, st, sizeof st); econ::bagCap = cap > 0 ? cap : 25;
     for (int c = 0; c < econ::CREW; c++) econ::carry[c] = cr[c];
     econ::who = whoLoaded;
     memcpy(weapons::inv.ammo, am, sizeof am); weapons::inv.cur = cw >= 0 && cw < weapons::NW ? cw : 0; arms::load(r.p, r.e); web::load(r.p, r.e);
+    { auto sane = [](int &k) { k = std::max(0, std::min(k, 9999)); }; for (int w = 0; w < weapons::NW; w++) sane(weapons::inv.ammo[w]); for (int &k : econ::stash) sane(k); for (auto &c : econ::carry) for (auto &b : c) for (int &k : b.goods) sane(k); for (auto &v : pvs) for (auto &b : v.trunk) for (int &k : b.goods) sane(k); if (econ::bagCap > 500) econ::bagCap = 25; }   // (the last of a save that was damaged before they were sealed)
     for (int i = 0; i < econ::NCAMS; i++) econ::camDead[i] = cams[i];
     for (size_t i = 0; i < econ::dealers.size() && i < fd.size(); i++) econ::dealers[i].found = fd[i];
     soldToday = sT; soldDay = sD;
