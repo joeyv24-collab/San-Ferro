@@ -440,7 +440,7 @@ jobs:
           test $(grep "^PIN" kinds.log | grep -v "NYX\|VAL$\|VAL |\|NEATO" | grep -c "NO KIND") -eq 0 && for k in STORY EARN DEAL SPEND FUN YOURS; do grep -q "^PIN.*| $k$" kinds.log; done
           grep -q "THE PINK PELICAN at" kinds.log && grep -q "LUCKY BOWL at" kinds.log && test $(grep "^PIN" kinds.log | grep "LUCKY BOWL\|Lantern Walk-up" | awk '{x[NR]=$2; z[NR]=$3} END {d=(x[1]-x[2])^2+(z[1]-z[2])^2; print (d < 400)}') -eq 1
           # cops and paramedics with a life of their own: every play can be put on, and none of them falls to bits
-          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 tp 2360 1724\n20 beat break\n40 beatgo\n140 beatstat\n330 beatstat\n350 beat ticket\n370 beatgo\n470 beatstat\n660 beatstat\n680 beat line\n700 beatgo\n800 beatstat\n990 beatstat\n1010 beat chase\n1030 beatgo\n1130 beatstat\n1320 beatstat\n1340 beat nap\n1360 beatgo\n1460 beatstat\n1650 beatstat\n1670 beat dance\n1690 beatgo\n1790 beatstat\n1980 beatstat\n2000 beat selfie\n2020 beatgo\n2120 beatstat\n2310 beatstat\n2330 beat stroll\n2350 beatgo\n2450 beatstat\n2640 beatstat\n2660 beat callout\n2680 beatgo\n2780 beatstat\n2970 beatstat\n2990 beat lunch\n3010 beatgo\n3110 beatstat\n3300 beatstat\n3320 beat runaway\n3340 beatgo\n3440 beatstat\n3630 beatstat\n3700 quit\n' > beats.txt
+          printf '0 time 13\n1 weather 0\n1 tut\n2 nokirby\n3 tp 2360 1724\n20 beat break\n40 beatgo\n140 beatstat\n330 beatstat\n350 beat ticket\n370 beatgo\n470 beatstat\n660 beatstat\n680 beat line\n700 beatgo\n800 beatstat\n990 beatstat\n1010 beat chase\n1030 beatgo\n1130 beatstat\n1320 beatstat\n1340 beat nap\n1360 beatgo\n1460 beatstat\n1650 beatstat\n1670 beat dance\n1690 beatgo\n1790 beatstat\n1980 beatstat\n2000 beat selfie\n2020 beatgo\n2120 beatstat\n2310 beatstat\n2330 beat stroll\n2350 beatgo\n2450 beatstat\n2640 beatstat\n2660 beat callout\n2680 beatgo\n2780 beatstat\n2970 beatstat\n2990 beat lunch\n3010 beatgo\n3110 beatstat\n3300 beatstat\n3302 tp 2360 1724\n3320 beat runaway\n3340 beatgo\n3440 beatstat\n3630 beatstat\n3700 quit\n' > beats.txt
           SF_LOG=1 SF_SAVE=beats.sav SF_SCRIPT=beats.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee beats.log
           test $(grep -c "^BEAT raise .* ok" beats.log) -eq 11 && ! grep -q "came apart" beats.log && ! grep -q "COPS ARE ON YOU" beats.log
           for k in break ticket line chase nap dance selfie stroll callout lunch runaway; do grep -q "^BEAT [01] $k step" beats.log || { echo "no $k"; false; }; done
@@ -567,7 +567,7 @@ jobs:
           SF_LOG=1 SF_SAVE=wayout.sav SF_SCRIPT=wayout.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee wayout.log
           grep "^POS car" wayout.log | tail -1 | awk '{d = ($3 - 904) ^ 2 + ($4 - 2700) ^ 2; exit !(d > 10000)}'
           # two stars and a girl at the wheel: still moving, still in the car
-          printf '0 time 13\n0 weather 0\n1 tut\n1 nokirby\n3 tp 1160 900\n4 crewhere\n6 car 0\n8 enter\n60 wp 1500 1500\n62 order 1 2\n100 wanted 2\n102 aimeter\n1500 pos\n1501 aimeter\n1502 quit\n' > getawy.txt
+          printf '0 time 13\n0 weather 0\n1 tut\n1 nokirby\n3 tp 1160 900\n4 crewhere\n6 car 0\n8 enter\n60 wp 1500 1500\n62 order 1 2\n100 wanted 2\n102 aimeter\n560 pos\n1501 aimeter\n1502 quit\n' > getawy.txt
           SF_LOG=1 SF_SAVE=getawy.sav SF_SCRIPT=getawy.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee getawy.log
           grep -q "^POS car" getawy.log && grep "^DRIVE CREW" getawy.log | tail -1 | awk '{exit !($6 > 12)}'
           # ---- chapters two and three
@@ -589,7 +589,7 @@ jobs:
           grep -q "GUNBOAT 0" flam.log && grep -q "aboard 5 sent 1" flam.log
           grep "^STORY" flam.log | tail -1 | grep -q "cur 13 step 2"
           # nine thousand gallons: all five show homes, then park it upwind
-          printf '0 time 15\n1 weather 0\n1 tut\n2 nokirby\n3 storydone fffff\n5 mission 20\n150 storycar\n180 storyauto 1\n185 storygo\n240 storystat\n260 storynear 40\n380 nocops\n410 storynear 80\n530 nocops\n560 storynear 120\n680 nocops\n710 storynear 160\n830 nocops\n860 storynear 200\n980 nocops\n1010 storynear 240\n1130 nocops\n1160 storystat\n1170 storygo\n1172 nocops\n1200 nocops\n1280 storystat\n1780 storystat\n1781 quit\n' > tank.txt
+          printf '0 time 15\n1 weather 0\n1 tut\n2 nokirby\n3 storydone fffff\n5 mission 20\n150 storycar\n180 storyauto 1\n185 storygo\n240 storystat\n260 storynear 40\n380 nocops\n410 storynear 80\n530 nocops\n560 storynear 120\n680 nocops\n710 storynear 160\n830 nocops\n860 storynear 200\n980 nocops\n1010 storynear 240\n1130 nocops\n1160 storystat\n1170 storygo\n1172 nocops\n1200 nocops\n1280 storystat\n1290 storygo\n1292 nocops\n1320 nocops\n2000 storystat\n2001 quit\n' > tank.txt
           SF_LOG=1 SF_SAVE=tank.sav SF_SCRIPT=tank.txt timeout 280 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee tank.log
           grep "^STORY" tank.log | head -1 | grep -q "cur 20 step 2 " && grep "^STORY" tank.log | tail -1 | grep -q "cur -1 step 5 passed 1fffff "
           # four in the morning: eight of them out of bed, and the last song outside your own front door

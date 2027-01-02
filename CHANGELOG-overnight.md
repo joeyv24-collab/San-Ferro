@@ -641,3 +641,4 @@ Found by looking at pictures of robots playing, every few seconds:
 501. The sea lions have moved to the middle of their harbor and you can't drive through them any more. The line on the map goes round piers instead of through them.
 502. Boats don't have turn signals.
 503. Val has her own picture on the save menu. Games saved as her showed Neato.
+504. Something in the Water: a show home you've parked right up against counts when you spray it. It used to miss.
