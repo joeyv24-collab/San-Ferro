@@ -71,7 +71,7 @@ All 24 missions, start to finish. START, then R for **STORY**: left and right ch
 - **Under a SPRAY & PRAY the roof rolls back** so you can see your car.
 - **Val's stage:** the pink shoe on the map, outside the Pelican. Left stick keeps her up. X spin, TRIANGLE climb, SQUARE hang, CIRCLE floor, L listen. The front row show what they want. Different moves in a row pay more. **R takes a bow and keeps the money;** fall and it's Richie's. Better nights open worse costumes.
 - **Kirby's yours from the start,** but in STORY OPENS IT she stays at home till Lionel gives her his old partner's harness.
-- **Val's in the third slot now.** Her body's `assets/nexa.mdl` (the file kept its old name), made from the model you sent with `tools/val.py` and `tools/wear.py`, and she's an outline in the scenes (`tools/art/val.png`, `valshoe.png`).
+- **Val's in the third slot now.** Her body's `assets/val.mdl`, made from the model you sent with `tools/val.py` and `tools/wear.py`, and she's an outline in the scenes (`tools/art/val.png`, `valshoe.png`).
 - **ALL OPEN / STORY OPENS IT** on the STORY page still decides whether the city's all there or opens up a mission at a time. ALL OPEN is how it starts.
 
 ## The home stretch
@@ -136,7 +136,7 @@ All 24 missions, start to finish. START, then R for **STORY**: left and right ch
 
 - **The people** (`src/cast.cpp`, built by `tools/cast.py`) - 39 kinds of San Ferran, each a proper rounded body with a 15-bone skeleton, put together from about 180 pieces (bottoms, tops, heads, things to carry) and hundreds of colours, so no two look the same. Cops, the SWOT team, FYI agents, soldiers, gangs, shop clerks and bank staff have their own clothes. Two clean tones like a comic panel and an ink outline that stays about a pixel wide.
 - **In-betweens** - `Carry` in `src/model.h` hands each bone's leftover movement to the next clip, so nothing fades or pops. `src/animator.h` adds leaning, breath and eyes on top. Clips for the sisters are written in `tools/clips.py` and put into the models by `tools/addclips.py`.
-- **Swapping a model** - put a different `assets/nexa.mdl` (or `neato`, `nyx`) in place, same bone names. Then `python3 tools/squeeze.py`. Missing clips are borrowed from Neato's and refitted to its proportions (`Model::adopt`), its height is matched, and the mask is sized to its hair.
+- **Swapping a model** - put a different `assets/val.mdl` (or `neato`, `nyx`) in place, same bone names. Then `python3 tools/squeeze.py`. Missing clips are borrowed from Neato's and refitted to its proportions (`Model::adopt`), its height is matched, and the mask is sized to its hair.
 - **How they move** - 52 clips from `tools/cast_clips.py`, blended by how fast they're really going: several walks, a jog, a run, a panic. They chat with their hands, laugh, text, phone, dance, cower, put their hands up, get knocked down either way and get up again. Umbrellas come out in the rain. Four breeds of dog.
 - **What they cost** - no more than the old ones: vertices that move together share one matrix, colours come from a small table per person, faces only up close, and the lot goes to the screen in two draws. People built into the scenery (sunbathers, audiences, the wedding) are a lighter version in `src/people.inc`.
 - **In Blender** - `blender -b --factory-startup --python tools/cast_blend.py -- assets/cast.bin "San Ferro People.blend" sheet.png` builds a file with everybody dressed, rigged and named, and every move as an action.
@@ -383,7 +383,7 @@ Like GTA 6 and Chinatown Wars, the city is the point. All of this is on the rada
 
 ## Phase 5: the crew
 
-Three playable characters, the three sisters: **NEATO**, **NYX** (short, black+yellow) and **VAL** (tall, purple). Each has their own model (`assets/neato.mdl`, `nyx.mdl`, `nexa.mdl`). Names and colours live in `src/crew.cpp`.
+Three playable characters, the three sisters: **NEATO**, **NYX** (short, black+yellow) and **VAL** (tall, purple). Each has their own model (`assets/neato.mdl`, `nyx.mdl`, `val.mdl`). Names and colours live in `src/crew.cpp`.
 
 **The crew wheel.** D-pad → opens it and stops time. Point with a stick: ✕ her, □ both of them, △ play as her, L / R changes girl. **D-pad → twice** gives the obvious order without opening it. Hold L and press D-pad → to send them where you're facing, or at whoever you're aiming at. Switching far away (150 m+) while wanted, with no cop in sight, leaves the heat with the old character. Clockwise from the top:
 

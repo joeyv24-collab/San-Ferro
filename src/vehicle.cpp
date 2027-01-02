@@ -921,9 +921,7 @@ void updateWheels(float dt, float cx, float cz) {
         }
     }
 }
-#ifndef __vita__
-float dbgLock = 0;
-#endif
+float dbgLock = 0;   // test: front wheels held over
 void drawWheels() { if (!wheelMB.v.empty()) { glDisable(GL_TEXTURE_2D); drawArrays(wheelMB.v.data(), (int)wheelMB.v.size()); } }
 void drawCarShadow(const Car &c) {   // the body with its corners off, and the cabin on top of it
     if (isBike(c.type)) { bikeShadow(c); return; }
