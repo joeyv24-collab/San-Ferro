@@ -104,7 +104,7 @@ void update(float dt, bool busy) {
             snprintf(line, sizeof line, "READY... %d", (int)ceilf(std::max(0.f, timer))); const float hold = powf(0.85f, dt * 60); c->vx *= hold; c->vz *= hold; if (me) { me->vx *= hold; me->vz *= hold; }
             if (timer <= 0) { phase = 2; timer = 110; c->hasDriver = true; showPopup("GO!"); audio::ui(1); }
         } else {
-            float a = dist(P.x, P.z, x, z), b = dist(c->x, c->z, x, z); snprintf(line, sizeof line, "%s   %dM TO THE FLAG", a < b ? "YOU'RE AHEAD" : "HE'S AHEAD", (int)a);
+            float a = dist(P.x, P.z, x, z), b = dist(c->x, c->z, x, z); char far_[16]; hud::away(far_, sizeof far_, a); snprintf(line, sizeof line, "%s   %s TO THE FLAG", a < b ? "YOU'RE AHEAD" : "HE'S AHEAD", far_);
             if (c->wrecked || c->health <= 0) { win(stake, "HE'S WRECKED - YOU WIN BY DEFAULT"); break; }
             if (a < 16 && me) { win(stake * 2, "YOU WIN!"); break; }
             if (b < 16) { wallet::pay(stake); finish("HE BEAT YOU - THAT'S HIS MONEY NOW"); break; }

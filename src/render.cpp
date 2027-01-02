@@ -488,6 +488,9 @@ static Vtx *glyphs(Vtx *o, float x, float y, const char *s, float size, RGB c, u
     return o;
 }
 static void textRun(float x, float y, const char *s, float size, RGB c, uint8_t a, float skew, int how) {   // how: 0 plain, 1 ink then letters, 2 the ink shape in one colour
+#ifdef SF_HARSH
+    if (const char *d = strchr(s, '$')) { int k = 0; while (d[1 + k] >= '0' && d[1 + k] <= '9') k++; static char seen[64][40]; static int ns = 0; if (k > 3 && ns < 64) { bool had = false; for (int i = 0; i < ns; i++) had |= !strncmp(seen[i], s, 8); if (!had) { snprintf(seen[ns++], 40, "%s", s); printf("NOCOMMA %s\n", s); } } }   // big money without its comma
+#endif
     int n = glyphCount(s) * 6 * (how == 1 ? 2 : 1);
     if (!n) return;
     static VtxVec tmp;

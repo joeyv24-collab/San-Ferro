@@ -1667,7 +1667,7 @@ static void drawRadar() {
         V2 d = {0, 1}; if (way.turning) d = way.turn; else wayAt(3, d); const float ax = d.x * rx + d.z * rz, ay = -(d.x * fx + d.z * fz), ox = x + 18, oy = y + h / 2;   // the way it'll look on the screen, not left and right
         for (int pass = 0; pass < 2; pass++) { const float e = pass ? 0 : 1.8f, t = 2.6f + e; const RGB q = pass ? rgb(255, 255, 255) : hud::INK; auto P2 = [&](float f, float r, float &X, float &Y) { X = ox + ax * f - ay * r; Y = oy + ay * f + ax * r; }; float a, b, c, d2, e2, f2, g, h2; P2(-9 - e, -t, a, b); P2(-9 - e, t, c, d2); P2(3, t, e2, f2); P2(3, -t, g, h2); hud::bQuad(B, a, b, c, d2, e2, f2, g, h2, q, 255); P2(11 + e * 1.6f, 0, a, b); P2(0 - e, 8 + e * 1.3f, c, d2); P2(0 - e, 0, e2, f2); P2(0 - e, -8 - e * 1.3f, g, h2); hud::bQuad(B, a, b, c, d2, e2, f2, g, h2, q, 255); }
         drawArrays(B.data(), (int)B.size()); B.clear(); char b[24], total[24]; far_(way.left, total, sizeof total); const float tw = textWidth(total, 1.6f); text2D(x + w - 9 - tw, y + 5, total, 1.6f, rgb(255, 214, 170), 255, 0, false);
-        if (way.turning) far_(way.turnD, b, sizeof b); else snprintf(b, sizeof b, "STRAIGHT AHEAD"); text2D(x + 40, y + 4, b, 1.9f, rgb(255, 255, 255), 255, 0, false); const char *n = way.turning && way.road[0] ? way.road : way.turning ? "THEN THAT WAY" : "NO MORE TURNS"; text2D(x + 40, y + 20, n, std::min(1.35f, 1.35f * (w - 48) / textWidth(n, 1.35f)), rgb(222, 203, 176), 255, 0, false);
+        if (way.turning) far_(way.turnD, b, sizeof b); else snprintf(b, sizeof b, "STRAIGHT AHEAD"); text2D(x + 40, y + 4, b, std::min(1.9f, 1.9f * (w - 56 - tw) / textWidth(b, 1.9f)), rgb(255, 255, 255), 255, 0, false); const char *n = way.turning && way.road[0] ? way.road : way.turning ? "THEN THAT WAY" : "NO MORE TURNS"; text2D(x + 40, y + 20, n, std::min(1.35f, 1.35f * (w - 48) / textWidth(n, 1.35f)), rgb(222, 203, 176), 255, 0, false);
     }
 }
 void star2D(float cx, float cy, float r, RGB c, uint8_t a) {
@@ -1847,7 +1847,7 @@ static void drawHUD(float dt) {
     HP(0);
     const char *pr = prompt(); static float prA = 0, prUp = 0; static char prT[96] = "";   // GTA 6: prompts live bottom-right, white words with the real button
     if (pr) snprintf(prT, sizeof prT, "%s", pr);
-    if (hud::fadeTo(prA, pr != 0, dt, 8, 6) > 0.01f) hud::drawPrompt(SCREEN_W - 24, SCREEN_H - (crew::stripUp ? 74 : 42), prT, 2.5f, (uint8_t)(255 * prA), 2);
+    if (hud::fadeTo(prA, pr != 0, dt, 8, 6) > 0.01f) hud::drawPrompt(SCREEN_W - 24, SCREEN_H - (crew::stripUp ? 74 : 42), prT, 2.5f, (uint8_t)(255 * (pr && texts::showing() ? std::min(prA, clampf(prUp / 17 - 1, 0, 1)) : prA)), 2);   // (once the messages have moved up out of its way)
     prUp += ((pr ? crew::stripUp ? 66 : 34 : 0) - prUp) * clampf(12 * dt, 0, 1); texts::floor(SCREEN_H - prUp - 12);
     // cash only shows when it matters: it changed, you can spend it, or you've just started
     static float cashF = 1, cashT = 7; static int lastBank = -1; if (hud::moneyT > 0 || wallet::bank != lastBank || pr) { cashT = std::max(cashT, 4.f); lastBank = wallet::bank; } cashT -= dt;
@@ -2217,7 +2217,8 @@ int main() {
         cull::off();
         hudClear = ui::active() || wheels::active() || act::modal(); ledger::update();
         if (story::upHigh()) { begin2D(); story::backdrop(); end2D(); }
-        if (walkin::on()) { drawWords(dt); begin2D(); walkin::hud(); end2D(); } else if (cine::letterbox() > 0.01f && !hudClear && !hideHUD) { begin2D(); cine::hud(); spot::hud(); end2D(); texts::draw(dt); rideme::hud(dt); } else if (!hideHUD && !hudClear) { drawWords(dt); controls::glyphs(true); drawHUD(dt); town::hud(dt); HP(7); crew::drawHUD(); texts::draw(dt); rideme::hud(dt); HP(8); controls::glyphs(false); }
+        if (walkin::on()) { drawWords(dt); begin2D(); walkin::hud(); end2D(); } else if (cine::letterbox() > 0.01f && !hudClear && !hideHUD) { begin2D(); cine::hud(); spot::hud(); end2D(); texts::draw(dt); rideme::hud(dt); } else if (!hideHUD && !hudClear) { drawWords(dt); controls::glyphs(true); drawHUD(dt); town::hud(dt); HP(7); if (playing()) { crew::drawHUD(); texts::draw(dt); rideme::hud(dt); } HP(8);   // (nothing over WASTED and BUSTED: messages wait)
+        controls::glyphs(false); }
         ui::draw(); wheels::draw(realDt); drawTransit(); if (prop::savedT > 0) { begin2D(); drawSaved(); end2D(); }
         HP(9);
         act::drawModal();

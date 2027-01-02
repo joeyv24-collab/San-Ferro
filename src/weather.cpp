@@ -397,20 +397,15 @@ bool drawGrade(const M4 &view, float hour) {
         g[j * (GX + 1) + i] = {x, y, 0, 0, 0, (uint8_t)(cr * vf), (uint8_t)(cg * vf), (uint8_t)(cb * vf), 255};
         if (two) { Vtx &q = gs[j * (GX + 1) + i]; q = g[j * (GX + 1) + i]; const float k = (q.r * 0.3f + q.g * 0.59f + q.b * 0.11f) * lum0; q.r = (uint8_t)std::min(255.f, lerpf(q.r, sh.r * k, hk)); q.g = (uint8_t)std::min(255.f, lerpf(q.g, sh.g * k, hk)); q.b = (uint8_t)std::min(255.f, lerpf(q.b, sh.b * k, hk)); }
     }
-    static VtxVec v, vs; v.clear(); vs.clear(); v.reserve(GX * GY * 6); vs.reserve(GX * GY * 6);
-    for (int j = 0; j < GY; j++) for (int i = 0; i < GX; i++) {
-        const Vtx &a = g[j * (GX + 1) + i], &b = g[j * (GX + 1) + i + 1], &c = g[(j + 1) * (GX + 1) + i + 1], &d = g[(j + 1) * (GX + 1) + i];
-        if (two) { const Vtx *G = gs; const int k = j * (GX + 1) + i; quad(vs, G[k], G[k + 1], G[k + GX + 2], G[k + GX + 1]); }
-        auto white = [](const Vtx &q) { return q.r >= 254 && q.g >= 254 && q.b >= 254; };
-        if (white(a) && white(b) && white(c) && white(d)) continue;      // identity: save the fill
-        v.push_back(a); v.push_back(b); v.push_back(c); v.push_back(a); v.push_back(c); v.push_back(d);
-    }
-    if (v.empty() && vs.empty()) return false;
+    static uint16_t all[GX * GY * 6], some[GX * GY * 6]; static bool laid = false; if (!laid) { laid = true; uint16_t *o = all; for (int j = 0; j < GY; j++) for (int i = 0; i < GX; i++) { const int k = j * (GX + 1) + i; for (int q : {k, k + 1, k + GX + 2, k, k + GX + 2, k + GX + 1}) *o++ = (uint16_t)q; } }
+    int n = 0; auto white = [](const Vtx &q) { return q.r >= 254 && q.g >= 254 && q.b >= 254; };
+    for (int c = 0; c < GX * GY; c++) { const uint16_t *q = all + c * 6; if (white(g[q[0]]) && white(g[q[1]]) && white(g[q[2]]) && white(g[q[5]])) continue; memcpy(some + n, q, 6 * sizeof(uint16_t)); n += 6; }   // identity: save the fill
+    if (!n && !two) return false;
     begin2D(); glBlendFunc(GL_DST_COLOR, GL_ZERO);
     if (two) {   // the sun and the shade each get their own colour: whatever stands where the city's shadows fell is in the shade too
-        glEnable(GL_STENCIL_TEST); glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP); glStencilFunc(GL_NOTEQUAL, 0, 0xFF); drawArrays(vs.data(), (int)vs.size()); sfSync(); glStencilFunc(GL_EQUAL, 0, 0xFF);
+        glEnable(GL_STENCIL_TEST); glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP); glStencilFunc(GL_NOTEQUAL, 0, 0xFF); drawIndexedTex(gs, all, GX * GY * 6); glStencilFunc(GL_EQUAL, 0, 0xFF);
     }
-    drawArrays(v.data(), (int)v.size()); sfSync(); if (two) glDisable(GL_STENCIL_TEST);
+    drawIndexedTex(g, some, n); if (two) glDisable(GL_STENCIL_TEST);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     end2D();
     return true;

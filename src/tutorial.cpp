@@ -52,7 +52,7 @@ void draw() {
     Step s = S[shown]; static const uint32_t JOB[N] = {B_CROSS, B_CIRCLE, B_SQUARE, B_TRIANGLE, B_CROSS, 0, 0, 0}; if (JOB[shown]) s.key = controls::label(JOB[shown], shown == 4);
     bool ok = (mask >> shown) & 1; float k = clampf(inT / 0.25f, 0, 1); k = 1 - (1 - k) * (1 - k);
     float x = 22 - 330 * (1 - k), y = 118, w = 286, h = kwOf(s.key) < 60 ? 80 : 102; RGB col = ok ? rgb(96, 224, 128) : rgb(255, 206, 64);
-    hud::panel2D(x, y, w, h, 8, rgb(43, 35, 31), 232); hud::slant2D(x + 6, y, w + 2, 22, 2, col, 255);
+    hud::cardAt(y + h); hud::panel2D(x, y, w, h, 8, rgb(43, 35, 31), 232); hud::slant2D(x + 6, y, w + 2, 22, 2, col, 255);
     text2D(x + 16, y + 5, s.title, 1.9f, rgb(29, 23, 21), 255, 0.1f, false);
     int n = 0; for (int i = 0; i < N; i++) n += (mask >> i) & 1; char b[16]; snprintf(b, sizeof b, "%d/%d", n, (int)N); text2D(x + w - textWidth(b, 1.7f) - 4, y + 6, b, 1.7f, rgb(29, 23, 21), 255, 0, false);
     if (ok) { hud::comicText(x + w / 2 - textWidth("NICE", 4) / 2, y + 40, "NICE", 4.f, col, 255, 0.15f, false); return; }

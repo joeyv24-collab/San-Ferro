@@ -571,3 +571,12 @@ And then the speed, with the same city and the same pictures, dot for dot:
 And the speed run and bug search at the end, which every pass gets from here on:
 
 448. **The minimap costs a fifth of what it did** when it redraws the streets round you, which was the biggest single thing going on while you drove. Same map, dot for dot. Driving costs about 7% less overall.
+449. The color wash over the picture sends about a tenth of what it did to the graphics chip. Same picture, dot for dot.
+
+Found by looking at pictures of robots playing, every few seconds:
+
+450. **Nothing overlaps down the left side any more.** Old messages give way when there's a card above them, a girl's marker keeps off whatever's being said, and STRAIGHT AHEAD fits next to the distance. HOLD SELECT: HIDE is inside its card. Two girls' markers side by side don't run their distances together, they keep off the bar at the top, and a button to press waits for the texts to move up out of its way.
+451. **WASTED and BUSTED have the screen to themselves.** Texts that come in while it's up wait until you're back on your feet.
+452. A Ride Me driver talking to you makes room when one of the girls is texting at the same time.
+453. Markers for the girls, races and jumps were still in meters. Commas at home, in the stash, on Val's stage and in the tattoo shop. The story page doesn't write over itself on Couch Surfing.
+454. The robots that test the game had been spending most of their day in the apartment. They get out more now.

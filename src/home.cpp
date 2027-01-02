@@ -393,7 +393,7 @@ void draw() {
     hud::slant2D(-6, 18, 412, 36, 12, hud::ORANGE, 255);
     hud::comicText(18, 22, house >= 0 ? prop::houses[house].name : "SAFEHOUSE", 2.6f, rgb(255, 255, 255), 255, 0.2f, false);
     if (theme >= 0) text2D(18, 96, THEME_NAME[theme], 1.6f, rgb(221, 202, 172), 255, 0, false);
-    snprintf(b, sizeof b, "$%d", money); text2D(SCREEN_W - textWidth(b, 3) - 18, 20, b, 3, rgb(120, 255, 140));
+    hud::dollars(b, sizeof b, money); text2D(SCREEN_W - textWidth(b, 3) - 18, 20, b, 3, rgb(120, 255, 140));
     hud::drawPopups(FRAME, SCREEN_H - 120, SCREEN_W - 26);
     snprintf(b, sizeof b, "PLAYING: %s", crew::name(econ::who)); text2D(18, 70, b, 2, crew::color(econ::who), 255, 0, false);
     const char *pr2 = 0;
@@ -410,7 +410,7 @@ void draw() {
     end2D();
 }
 bool debug(const char *s) {
-    if (!strcmp(s, "leavehome")) { if (on) leave(0); return true; } 
+    if (!strcmp(s, "leavehome")) { if (on && !ui::active() && !act::modal()) leave(0); return true; } 
     if (!strcmp(s, "gohome")) { auto &h = prop::houses[0]; debugTeleport(h.x, h.z); enter(0); return true; }
     int hn; if (sscanf(s, "gohome %d", &hn) == 1) { if (hn >= 0 && hn < (int)prop::houses.size()) { auto &h = prop::houses[hn]; debugTeleport(h.x, h.z); enter(hn); printf("ROOM house %d theme %s\n", hn, THEME_NAME[theme]); } return true; }
     int x, z;

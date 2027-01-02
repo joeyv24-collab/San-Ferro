@@ -123,7 +123,7 @@ static void updateStunts(float dt) {
             } else if (airT > 1.1f && d > 18) {
                 int cash = (int)(d * 2 + airT * 30); wallet::earn(cash);
                 char b[64]; snprintf(b, sizeof b, "%s STUNT BONUS +$%d", airT > 2 ? "INSANE" : "SWEET", cash); showPopup(b);
-            } else if (airRamp >= 0 && !ramps[airRamp].done) { char b[64]; snprintf(b, sizeof b, "%.0fM - NOT FAR ENOUGH, FASTER!", d); showPopup(b); if (getenv("SF_LOG")) printf("STUNT air %.2f d %.1f\n", airT, d); }
+            } else if (airRamp >= 0 && !ramps[airRamp].done) { char b[64]; char far_[16]; hud::away(far_, sizeof far_, d); snprintf(b, sizeof b, "%s - NOT FAR ENOUGH, FASTER!", far_); showPopup(b); if (getenv("SF_LOG")) printf("STUNT air %.2f d %.1f\n", airT, d); }
         }
     }
 }

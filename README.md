@@ -9,6 +9,7 @@ A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
 - **The road:** curbs bump, dirt flies, old cars puff, fast ones pop, and hubcaps roll off in a hard hit.
 - **The phone:** pages slide, hold a direction to keep going, tap a page's name to go to it, and the money page shows everything you've got.
 - **Feet, miles and commas** everywhere.
+- **Nothing overlaps:** cards, messages, markers and prompts keep out of each other's way, and WASTED has the screen to itself.
 - **Every pass ends with a speed run and a bug search** from now on. The minimap's a fifth of the work it was.
 
 ## The big check

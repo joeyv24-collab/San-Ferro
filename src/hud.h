@@ -103,14 +103,18 @@ inline void pushPopup(const char *s) {
     snprintf(p.text, sizeof p.text, "%s", s);
     p.type = popType(s); p.t = 0; p.life = 3.f + strlen(s) * 0.025f; p.y = -1; p.pulse = 0;
 }
+inline float cardLow_ = 0, popTop = 1e9f, popRight = 0; inline int cardAge = 9, taskAge = 9;   // taskAge: frames since there was a task2D up. The lesson's card above them, and the space they're taking up themselves
+inline void cardAt(float low) { cardLow_ = low; cardAge = 0; }
 inline void drawPopups(float dt, float baseY, float x0, bool left = false) {   // x0: the left edge, or the right one
+    const float top = left && ++cardAge <= 2 ? cardLow_ + 5 : 0; taskAge++; popTop = 1e9f; popRight = 0;
     static const RGB col[3] = {{255, 255, 255}, {150, 224, 110}, {255, 116, 84}}, acc[3] = {{255, 190, 60}, {96, 176, 70}, {214, 50, 28}};
     int w = 0; for (int i = 0; i < npops; i++) { pops[i].t += dt; if (pops[i].t < pops[i].life) pops[w++] = pops[i]; } npops = w; float y = baseY;
     for (int i = npops - 1; i >= 0; i--) {   // newest at the bottom, older ones stack upward; long ones take two lines
         Pop &p = pops[i]; p.pulse = std::max(0.f, p.pulse - dt * 3); float size = 1.95f; char a1[72], a2[72] = ""; snprintf(a1, sizeof a1, "%s", p.text);
         if (textWidth(a1, size) > 370) { int n = (int)strlen(a1), best = -1; for (int k = 1; k < n; k++) if (a1[k] == ' ' && (best < 0 || abs(k - n / 2) < abs(best - n / 2))) best = k; if (best > 0) { snprintf(a2, sizeof a2, "%s", a1 + best + 1); a1[best] = 0; } }
-        float tw = std::max(textWidth(a1, size), textWidth(a2, size)); if (tw > 420) { size *= 420 / tw; tw = 420; } float h = a2[0] ? 47 : 27; y -= h + 5; p.y = p.y < 0 ? y : p.y + (y - p.y) * clampf(16 * dt, 0, 1);
-        float in = easeOut(p.t / 0.2f), out = clampf((p.life - p.t) / 0.2f, 0, 1), off = (1 - in) * 60 + (1 - out) * 40, bw = tw + 26, x = left ? x0 - off : x0 - bw + off; uint8_t a = (uint8_t)(255 * clampf(p.t / 0.1f, 0, 1) * out);
+        float tw = std::max(textWidth(a1, size), textWidth(a2, size)); if (tw > 420) { size *= 420 / tw; tw = 420; } float h = a2[0] ? 47 : 27; y -= h + 5; if (y < top && i < npops - 1) break;   // no room: the oldest give way
+        p.y = p.y < 0 ? y : p.y + (y - p.y) * clampf(16 * dt, 0, 1);
+        float in = easeOut(p.t / 0.2f), out = clampf((p.life - p.t) / 0.2f, 0, 1), off = (1 - in) * 60 + (1 - out) * 40, bw = tw + 26, x = left ? x0 - off : x0 - bw + off; popTop = std::min(popTop, p.y); popRight = std::max(popRight, x + bw); uint8_t a = (uint8_t)(255 * clampf(p.t / 0.1f, 0, 1) * out);
         rect2D(x, p.y, bw, h, rgb(24, 18, 16), (uint8_t)(a * 0.84f)); rect2D(x, p.y, 5, h, p.pulse > 0.5f ? rgb(255, 255, 255) : acc[p.type], a); text2D(x + 15, p.y + 7, a1, size, col[p.type], a, 0, false); if (a2[0]) text2D(x + 15, p.y + 27, a2, size, col[p.type], a, 0, false);
     }
 }
@@ -225,7 +229,7 @@ inline float updateStars(int s, int i, float dt) {   // returns pulse 0..1 for s
 
 // ------------------------------------------------------------ what you're in the middle of: one card at the top for every job, race, robbery and war
 struct Card { float x, y, w, h; };
-inline Card task2D(const char *title, RGB c, const char *right, float w, float body, float y = 16, float pad = 0) {   // pad: room at the end for a clock
+inline Card task2D(const char *title, RGB c, const char *right, float w, float body, float y = 16, float pad = 0) { taskAge = 0;   // pad: room at the end for a clock
     w = std::max(w, textWidth(title, 2.0f) + (right ? textWidth(right, 1.8f) + 36 + pad : 0) + 34); const float x = SCREEN_W / 2 - w / 2, h = 25 + body; panel2D(x, y, w, h, 8, rgb(43, 35, 31), 236); slant2D(x + 6, y, w + 2, 25, 2, c, 255); slant2D(x + 6, y, w + 2, 4, 1, mix(c, rgb(255, 255, 255), 0.4f), 255);
     text2D(x + 17, y + 7, title, 2.0f, INK, 255, 0.1f, false); if (right) text2D(x + w - 6 - pad - textWidth(right, 1.8f), y + 8, right, 1.8f, INK, 255, 0, false); return {x, y + 25, w, body};
 }
