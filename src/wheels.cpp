@@ -18,7 +18,7 @@ static float openT = 0, animT = 0, denyT = 0, hot[24]; static bool pointed = fal
 static WheelSlot S[24]; static int nS = 0;
 static const float PIE = 3.14159265f;
 
-static int cols() { return mode == RADIOP ? 4 : 7; }   // weapons: 7 x 3, what you swing, what you shoot, what you throw. Radio: 4 x 2
+static int cols() { return mode == RADIOP ? 5 : 7; }   // weapons: 7 x 3, what you swing, what you shoot, what you throw. Radio: 5 x 2
 static int radioWas = -1;
 bool active() { return mode != OFF; }
 int page() { return mode; }
@@ -40,7 +40,7 @@ static void fillWeapons() {   // in the order you flick through them; then the m
 }
 static int who() { int k = 0; if (tab >= 2) return econ::CREW; for (int i = 0; i < econ::CREW; i++) if (i != econ::who) { if (k == tab) return i; k++; } return econ::CREW; }
 static void fillRadio() {
-    static char vol[24]; const int n = std::min(audio::stationCount(), 6); nS = n + 2; for (int i = 0; i < n; i++) { const char *tag, *ti, *by; audio::radioAbout(i, tag, ti, by); S[i] = {audio::stationName(i), tag, i, 0, true}; }
+    static char vol[24]; const int n = std::min(audio::stationCount(), 8); nS = n + 2; for (int i = 0; i < n; i++) { const char *tag, *ti, *by; audio::radioAbout(i, tag, ti, by); S[i] = {audio::stationName(i), tag, i, 0, true}; }
     snprintf(vol, sizeof vol, "RADIO VOLUME: %d OF 10", audio::volume(1)); S[n] = {"OFF", "JUST YOU AND THE ENGINE", 0, 0, true}; S[n + 1] = {"VOLUME", vol, 0, 0, true};
 }
 static void fill() { if (mode == RADIOP) fillRadio(); else if (mode == WEAPONS) fillWeapons(); else { nS = 8; wheelSlots(who(), S); } }
@@ -194,9 +194,9 @@ static void drawWeaponPage(float dt) {
 }
 static void drawRadioPage(float dt) {   // a dashboard's worth of buttons, each in its station's colours, and what's on along the bottom
     animT += dt; const float k = hud::easeOut(animT / 0.16f); const uint8_t A = (uint8_t)(255 * k); begin2D(); rect2D(0, 0, SCREEN_W, SCREEN_H, rgb(21, 17, 15), (uint8_t)(120 * k));
-    const float TW = 190, TH = 116, G = 12, W = TW * 4 + G * 3 + 36, X = 480 - W / 2, Y = 74 + (1 - k) * 40, H = 398; hud::frame2D(X, Y, W, H, A); hud::plate2D(X - 12, Y - 24, "RADIO", A, 3.2f); const int on = audio::stationNow(), n = nS - 2;
+    const float TW = 154, TH = 116, G = 11, W = TW * 5 + G * 4 + 36, X = 480 - W / 2, Y = 74 + (1 - k) * 40, H = 398; hud::frame2D(X, Y, W, H, A); hud::plate2D(X - 12, Y - 24, "RADIO", A, 3.2f); const int on = audio::stationNow(), n = nS - 2;
     for (int i = 0; i < nS; i++) {
-        hot[i] = approach(hot[i], i == sel ? 1.f : 0.f, 14 * dt); const bool s = i == sel, st = i < n; const RGB c = st ? radio::tint(i) : rgb(206, 189, 161); const float x = X + 18 + (i % 4) * (TW + G), y = Y + 36 + (i / 4) * (TH + G), e = 3 + 3 * hot[i];
+        hot[i] = approach(hot[i], i == sel ? 1.f : 0.f, 14 * dt); const bool s = i == sel, st = i < n; const RGB c = st ? radio::tint(i) : rgb(206, 189, 161); const float x = X + 18 + (i % 5) * (TW + G), y = Y + 36 + (i / 5) * (TH + G), e = 3 + 3 * hot[i];
         const RGB bg = s ? c : mix(rgb(62, 51, 45), c, 0.10f), fg = s ? rgb(29, 23, 21) : rgb(255, 255, 255), ic = s ? rgb(29, 23, 21) : c;
         rect2D(x - e, y - e, TW + 2 * e, TH + 2 * e, s ? rgb(255, 255, 255) : hud::INK, A); if (s) rect2D(x - 3, y - 3, TW + 6, TH + 6, hud::INK, A); rect2D(x, y, TW, TH, bg, A); hud::quad2D(x, y, x + TW * 0.45f, y, x + TW * 0.2f, y + TH, x, y + TH, mix(bg, rgb(255, 255, 255), 0.1f), A);
         if (!s) rect2D(x, y, 6, TH, c, A);

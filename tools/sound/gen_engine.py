@@ -1,5 +1,5 @@
 # engines: every cylinder fires a pressure pulse into a pipe. Loops hold the same whole number of engine cycles at every speed, so the game can run
-# all layers off one crank angle and fade between them without phasing. usage: gen_engine.py outdir
+# all layers off one crank angle and fade between them without phasing. usage: gen_engine.py outdir [names]
 import numpy as np, sys, json, wave
 from scipy.signal import lfilter, butter, sosfilt
 SR=32000; CYC=20
@@ -59,10 +59,15 @@ S={
  'truck':dict(rpms=[600,1050,1600,2200,2900],fire=even(6),uneven=.25,rough=.3,pulse=2.6,breath=.8,pipes=[(12.5,.5,.4,.8),(6.3,.4,.3,.4)],drive=1.8,body=[(120,.5),(270,.5),(640,.35)],bright=1900,valves=12,tick=.08,knock=.34,whine=[(14.3,.03),(21.7,.012)],hp=45),
  'boat': dict(rpms=[700,1600,2800,4000,5400],fire=even(6),uneven=.3,rough=.5,pulse=1.7,breath=1.2,pipes=[(8.2,.62,.45,1.0),(3.9,.5,.4,.6)],drive=2.1,body=[(190,.6),(440,.5),(980,.25)],bright=2100,valves=6,tick=.03,whine=[(6.5,.02)]),
  'ski':  dict(rpms=[1200,2600,4300,6200,8200],fire=even(6),uneven=.12,rough=.35,pulse=.8,breath=1.3,pipes=[(3.6,.62,.3,1.0),(1.9,.5,.25,.7)],drive=2.2,body=[(420,.5),(950,.5),(2100,.35)],bright=4200,valves=6,tick=.04,whine=[(12.5,.02)]),
+ 'moto': dict(rpms=[1300,3200,5800,8600,11600],fire=even(4),uneven=.08,rough=.16,pulse=.62,breath=.75,pipes=[(3.0,.62,.22,1.0),(1.7,.5,.2,.7),(6.1,.3,.35,.35)],drive=2.5,body=[(420,.45),(1050,.55),(2100,.45),(3300,.22)],bright=5600,valves=4,tick=.03,whine=[(6.3,.028)]),
+ 'twin': dict(rpms=[650,1250,2000,2900,4000],fire=[0,315],uneven=.30,rough=.55,pulse=2.4,breath=.45,pipes=[(9.2,.60,.32,1.0),(4.6,.45,.3,.6)],drive=2.4,body=[(110,.55),(260,.6),(620,.4),(1300,.2)],bright=2300,valves=4,tick=.10),
+ 'thump':dict(rpms=[1100,2400,4200,6200,8400],fire=[0],uneven=.22,rough=.55,pulse=1.5,breath=.7,pipes=[(5.0,.62,.25,1.0),(2.2,.5,.22,.7)],drive=2.7,body=[(190,.45),(560,.55),(1350,.5),(2600,.25)],bright=4200,valves=2,tick=.06),
+ 'moped':dict(rpms=[1400,2700,4300,5900,7400],fire=[0,360],uneven=.20,rough=.45,pulse=.75,breath=.55,pipes=[(2.9,.66,.3,1.0),(1.5,.5,.25,.6)],drive=1.9,body=[(640,.55),(1300,.5),(2500,.3)],bright=3900,valves=1,tick=.05),
 }
 if __name__=='__main__':
     out=sys.argv[1]; man=[]; tot=0
     for name,E in S.items():
+        if len(sys.argv)>2 and name not in sys.argv[2:]: continue
         for i,rpm in enumerate(E['rpms']):
             for load in (1,0):
                 y=engine(E,rpm,load,hash((len(name)*31+ord(name[0]),i,load))&0xffff); f=f'eng_{name}_{i}{"on" if load else "off"}.wav'; tot+=len(y)/SR

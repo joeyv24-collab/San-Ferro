@@ -1,4 +1,5 @@
 #pragma once
+#include "shade.h"
 // The people of San Ferro (tools/cast.py): wardrobe pieces on one small skeleton, mixed into outfits, posed by clips and skinned here.
 #include "render.h"
 #include "model.h"
@@ -24,6 +25,7 @@ struct Act {   // what they're doing this frame
     int up = -1; Mask mask = M_UPPER; float upT = 0, upW = 1;                     // something the arms are doing meanwhile
     int hit = -1; float hitT = 0, hitW = 0;
     float look = 0, nod = 0, hunch = 0, tumble = 0;                               // head turn, chin down, shoulders up round the ears, end over end
+    const Pose *pose = 0; const M4 *frame = 0;                                    // riding something: exactly this, in exactly that (its metres already the world's)
     bool panic = false, back = false, hot = false, snap = false; int gun = 0; bool phone = false, brolly = false; uint32_t seed = 0;   // back: walking backwards. snap: be in this pose now, don't flow into it
 };
 enum : uint32_t { CAST = 0xCA5700u, RICHIE = CAST, VAL, MO, GRAN, LIONEL, BARRY, GROOM, BESTMAN, SONNY, DEACON, ORTIZ, SAGE, CLAY, LINDA, DOUG, TEAM, BISHOP, MOM };   // looks that belong to somebody
@@ -31,9 +33,11 @@ bool load();
 bool ready();
 float len(int clip); extern const float LEG;
 const Who &who(uint32_t look, int kind = CIV, int gang = -1);
+const V3 *joints(int body);
 void begin();
 void add(const Who &w, const Act &a, Memo *m, bool detail, float ink);   // ink: outline width in model units, 0 = none
 void flush(); void kick();
+void on(const umbra::Ground &g); void shadows();   // on: the ground under whoever's added next, for their shadow. shadows: everybody's, as they stood in the last picture
 V3 dog(int breed, RGB fur, bool patch, float x, float y, float z, float h, float ph, float go, float t, float ink);   // returns the collar
 V3 hand(bool right); V3 head();   // of whoever was added last, in the world
 int recipes(); const char *recipeName(int i); const Who &sample(int recipe, uint32_t look);

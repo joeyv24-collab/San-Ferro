@@ -59,7 +59,7 @@ static struct Slide { bool on = false; float t = 0, len = 0, x = 0, z = 0, h = 0
 static bool trySlide() {
     if (P.speed < 8.2f || P.crouch) return false; const float fx = sinf(P.h), fz = cosf(P.h);
     for (auto &c : cars) {
-        const CarType &t = CAR_TYPES[c.type]; if (c.wrecked || t.hgt > 1.62f * carScale(c.type) || isBoat(c.type) || c.type == CAR_TRAM || c.vx * c.vx + c.vz * c.vz > 9) continue; const float ex = P.x - c.x, ez = P.z - c.z; if (ex * ex + ez * ez > 40) continue;
+        const CarType &t = CAR_TYPES[c.type]; if (c.wrecked || t.hgt > 1.62f * carScale(c.type) || isBoat(c.type) || isBike(c.type) || c.type == CAR_TRAM || c.vx * c.vx + c.vz * c.vz > 9) continue; const float ex = P.x - c.x, ez = P.z - c.z; if (ex * ex + ez * ez > 40) continue;
         const float s = sinf(c.h), k = cosf(c.h), lx = ex * k - ez * s, lz = ex * s + ez * k, dx = fx * k - fz * s, dz = fx * s + fz * k, W = t.wid / 2, L = t.len / 2; if (fabsf(dx) < 0.72f || lx * dx > 0) continue;   // across it, not along it
         const float gap = fabsf(lx) - W; if (gap > 1.75f || gap < 0.2f) continue; float at = lz + dz / fabsf(dx) * fabsf(lx);   // where along the car she'd cross
         const float f0 = L * 0.44f, f1 = L * 0.98f, r0 = -L * 0.98f, r1 = -L * 0.62f; const bool front = at > f0 - 0.7f && at < f1 + 0.3f, rear = c.type != CAR_PICO && at > r0 - 0.3f && at < r1 + 0.7f; if (!front && !rear) continue;
@@ -91,10 +91,11 @@ static void barge() {
 void bail(Car &c) {
     const float v = sqrtf(c.vx * c.vx + c.vz * c.vz), W = CAR_TYPES[c.type].wid / 2 + 1.1f, k = cosf(c.h), s = sinf(c.h), h = atan2f(c.vx, c.vz); float x = c.x + k * W, z = c.z - s * W, px, pz; float side = 1;
     if (world::collide(x, z, 0.5f, 0.6f, c.y, px, pz)) { x = c.x - k * W; z = c.z + s * W; side = -1; if (world::collide(x, z, 0.5f, 0.6f, c.y, px, pz)) { x += px; z += pz; } }
-    c.driven = false; c.ghostT = v > 9 ? 2.6f : 0; swingDoor(c, side, 1.6f); P.car = -1; P.x = x; P.z = z; P.y = world::height(x, z); P.crouch = false; P.punchT = 0; P.rollN++; P.h = P.rollH = wrapAngle(h + side * 0.35f); P.rollT = 0.52f; P.speed = 9; emoteOff();
+    if (isBike(c.type)) { c.tipped = v > 4; P.stepX = P.stepY = P.stepZ = 0; }
+    c.driven = false; c.ghostT = v > 9 && !isBike(c.type) ? 2.6f : 0; swingDoor(c, side, 1.6f); P.car = -1; P.x = x; P.z = z; P.y = world::height(x, z); P.crouch = false; P.punchT = 0; P.rollN++; P.h = P.rollH = wrapAngle(h + side * 0.35f); P.rollT = 0.52f; P.speed = 9; emoteOff();
     if (v > 17) { P.vx = c.vx * 0.42f; P.vz = c.vz * 0.42f; P.downT = 1.15f; P.stagger = false; P.hitDir = PI; P.rollT = 0; P.speed = 0; audio::bodyFall(P.x, P.z); }
     if (v > 12) P.health = std::max(1.f, P.health - (v - 12) * 1.15f); for (int i = 0; i < 4; i++) fx::dust({P.x + (rnd01() - 0.5f), P.y + 0.4f, P.z + (rnd01() - 0.5f)});
-    shakeCamera(0.15f); if (v > 11 && !c.wrecked) showPopup("GHOST RIDING THE WHIP");
+    shakeCamera(0.15f); if (v > 11 && !c.wrecked) showPopup(isBike(c.type) ? "YOU LET GO. IT DIDN'T" : "GHOST RIDING THE WHIP");
     crew::onExitCar();
 }
 // ---------------------------------------------------------------- every frame, before she moves

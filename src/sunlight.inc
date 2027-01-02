@@ -69,6 +69,14 @@ static void sunSlice() {
 }
 static void sunStart(Chunk &c) { sunJob = (int)(&c - chunks); sunJobT = 0; sunJobAt = sunAt(); sunJobV.clear(); }
 static void sunAdopt(Gen &g, Chunk &c, int ci, int cj) {   // the chunk's just been built: file its casters by tile
+    {   // tall ones throw theirs over the roofs next door as well as the street
+        std::vector<int> big; for (size_t i = 0; i < c.boxes.size(); i++) { const Box &b = c.boxes[i]; if ((b.x1 - b.x0) * (b.z1 - b.z0) > 45 && b.top - gridH((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2) > 4) big.push_back((int)i); }
+        for (int i : big) {
+            if (std::find(g.noRoof.begin(), g.noRoof.end(), (size_t)i) != g.noRoof.end()) continue; const Box &lo = c.boxes[i]; if (lo.x1 - lo.x0 < 4 || lo.z1 - lo.z0 < 4) continue; int clip = -1;
+            for (int j : big) { if (i == j) continue; const Box &hi = c.boxes[j]; const float d = hi.top - lo.top; if (d < 1.5f) continue; const float gx = std::max(0.f, std::max(hi.x0 - lo.x1, lo.x0 - hi.x1)), gz = std::max(0.f, std::max(hi.z0 - lo.z1, lo.z0 - hi.z1)); if (gx * gx + gz * gz > std::min(1600.f, 3.2f * d * d)) continue;
+                if (clip < 0) { g.clips.push_back({lo.x0 + 0.6f, lo.z0 + 0.6f, lo.x1 - 0.6f, lo.z1 - 0.6f}); clip = (int)g.clips.size() - 1; } g.cast.push_back({hi.x0, hi.z0, hi.x1, hi.z1, d, lo.top + 0.06f, (int16_t)clip, K_BOX}); }
+        }
+    }
     static std::vector<int> key; const float T = CHUNK / TG; int cnt[NT + 1] = {0}; key.resize(g.cast.size());
     for (size_t i = 0; i < g.cast.size(); i++) { const Caster &q = g.cast[i]; float x = q.kind == K_LEAF || q.kind == K_MAN ? q.x0 : (q.x0 + q.x1) / 2, z = q.kind == K_LEAF || q.kind == K_MAN ? q.z0 : (q.z0 + q.z1) / 2; int tx = (int)clampf((x - ci * CHUNK) / T, 0, TG - 1), tz = (int)clampf((z - cj * CHUNK) / T, 0, TG - 1); key[i] = tz * TG + tx; cnt[key[i] + 1]++; }
     for (int t = 0; t < NT; t++) cnt[t + 1] += cnt[t]; memcpy(c.castOff, cnt, sizeof cnt); c.cast.resize(g.cast.size()); for (size_t i = 0; i < g.cast.size(); i++) c.cast[cnt[key[i]]++] = g.cast[i]; c.clips = g.clips;

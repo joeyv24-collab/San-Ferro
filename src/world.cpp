@@ -3,6 +3,7 @@
 #include "fetch.h"
 #include "town.h"
 #include "world.h"
+#include "shade.h"
 #include "citymap.h"
 #include "town_art.h"
 #include "game.h"
@@ -42,6 +43,12 @@ const District DISTRICTS[] = {
 const int NDIST = sizeof(DISTRICTS) / sizeof(DISTRICTS[0]);
 // what people round here drive: vans with flowers on up in Hashbury, long low things in the Mission, candy paint and big rims in the south, whatever a start-up
 // bought itself downtown, and somebody's whole flat parked by the beach. Percent of everything on the road. 0: same as anybody
+// and what they ride. Fixies where there's coffee, scooters where there's money, a divorce outside every bar on the waterfront, and dirt bikes where nobody's going to stop you
+int localBike(int d, float k) {
+    const char *n = d >= 0 && d < NDIST ? DISTRICTS[d].name : ""; auto is = [&](const char *t) { return strstr(n, t) != 0; }; static const float W[5][5] = {{46, 24, 12, 8, 10}, {30, 44, 16, 6, 4}, {14, 12, 12, 52, 10}, {10, 12, 26, 14, 38}, {28, 26, 20, 14, 12}};
+    const int r = is("Hashbury") || is("Mission") || is("Fillmore") || is("Twin") ? 0 : is("Financial") || is("Market") || is("Nob") || is("Harbor") || is("Signal") ? 1 : is("Pier") || is("Catpatch") || is("Lantern") ? 2 : is("Bayview") || is("Outer") || is("Lakeview") || is("Sunset") ? 3 : 4;
+    k *= 100; for (int i = 0; i < 5; i++) if ((k -= W[r][i]) < 0) return CAR_NOBRAKES + i; return CAR_MOPEY;
+}
 int localCar(int d, float k, bool parked) {
     struct W { uint8_t type, pc; }; static const W T[19][5] = {
         {{CAR_VIRTUE, 12}, {CAR_WAYNO, 9}, {CAR_TOASTR, 8}, {CAR_RAGAZZA, 4}}, {{CAR_VIRTUE, 14}, {CAR_LANDLORD, 8}, {CAR_DAYDREAM, 8}, {CAR_CROUTON, 8}}, {{CAR_DAYDREAM, 14}, {CAR_LANDLORD, 12}, {CAR_VIRTUE, 10}, {CAR_CROUTON, 6}}, {{CAR_DAYDREAM, 14}, {CAR_VIRTUE, 10}, {CAR_LANDLORD, 8}, {CAR_CROUTON, 6}},

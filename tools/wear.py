@@ -33,10 +33,13 @@ plum = lambda h, s, v: (h >= 252) & (h <= 300) & (s > .33) & (v > .16)
 lilac = lambda h, s, v: (h >= 235) & (h <= 300) & (s > .16) & (v > .42)
 RULES = {'neato': [(8, TOP, yellow, None), (0, TOP, yellow, None), (5, LEGS, navy, ('foot', 'toe')), (3, HAIR, crimson, None), (4, HAIR, crimson, None)],
          'nyx': [(2, TOP, yellow, None), (2, LEGS, plum, (0.27, 0.765)), (5, HAIR, yellow, None), (6, HAIR, yellow, None), (7, HAIR, yellow, None)],
-         'nexa': [(3, HAIR, lilac, None), (4, HAIR, lambda h, s, v: lilac(h, s, v) & (v > .52), None)]}   # the stand-in for Val: only the hair, and only the light side of it
+         'val': 'val_wear.png'}   # hers was sorted out when she was put together (tools/val.py): dress, gloves and heels, hair
 out = b'SFW1' + bytes([len(RULES)])
 for name, rules in RULES.items():
     T, S, V, B, N = load(name); lab = {}; full = {}
+    if isinstance(rules, str):
+        from PIL import Image
+        lab[0] = np.asarray(Image.open(os.path.dirname(os.path.abspath(__file__)) + '/' + rules)).astype('u1'); rules = []
     for sub, what, col, notbones in rules:
         t, uv, ix = S[sub]; keep = lambda a, ix=ix, nb=notbones: not nb or ((all(nb[0] < V[i][1] < nb[1] for i in ix[a:a + 3]) and max(V[i][1] for i in ix[a:a + 3]) > 0.40) if isinstance(nb[0], float) else not all(N[B[i][0]].startswith(nb) for i in ix[a:a + 3])); m = cover(T[t].shape[:2], uv, keep) & col(*hsv(T[t])) & (T[t][..., 3] > 127); L = lab.setdefault(t, np.zeros(T[t].shape[:2], 'u1')); L[m & (L == 0)] = what
     # how bright the main colour of each is: that's the tone the dye lands on, and everything else is a shade of it

@@ -32,7 +32,8 @@ def unlock():   # NO HEADLIGHTS: somebody else's car unlocking, somebody else's 
     g=Song('ident5',60,1,'D minor'); b=g.part('beep'); b.play([[0,.07,nn('D6'),.9],[.14,.07,nn('D6'),.9]],'beep',hum=0,velh=0,gate=1).out(-22,rev=-12)
     e=g.part('engine'); e.play([[.55,.55,nn('D2'),.9,nn('D1')],[1.15,1.5,nn('A2'),1.,nn('F1')]],'reese',glide=.35,cut=900,fenv=1.5,gate=1).fx(sat,4,.3).eq(('hp',45),('pk',700,4,.8)).out(-16)
     s=g.part('siren'); ev=[[1.3+i*.3,.32,nn('A4') if i%2==0 else nn('D5'),.35+.08*i]+([nn('D5') if i%2==0 else nn('A4')] if i else []) for i in range(7)]; s.play(ev,'super',glide=.14,hum=0,gate=1).eq(('hp',500),('lp',2600)).out(-23,rev=-5); z=g.part('sweep',False); z.b=riser(g,.28,.72,5,400,7000); z.out(-24,rev=-10); rooms(g,2.4); return g.master([],4,1.3,-17)
-IDENTS=[fogbell,sideshow,crack,plugin,hopping,unlock]
+from st7 import rentcontrol,slowlane
+IDENTS=[fogbell,sideshow,crack,plugin,hopping,unlock,rentcontrol,slowlane]
 if __name__=='__main__':
     for i,f in enumerate(IDENTS):
         g=f(); g.write(f'../work/ident{i}.wav'); x=g.final; m=np.abs(x).max(0); k=np.array([20*np.log10(np.sqrt((x[:,j:j+1600]**2).mean())+1e-6) for j in range(0,x.shape[1]-1600,3200)]); print(i,g.title,f'{x.shape[1]/32000:.2f}s lufs {g.lufs:.1f} peak {20*np.log10(m.max()):.1f}',' '.join(f'{v:.0f}' for v in k))

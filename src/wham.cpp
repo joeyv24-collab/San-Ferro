@@ -31,6 +31,7 @@ void kick(float dx, float dz, float k) { kx += dx * k; kz += dz * k; const float
 // metal: sparks for a knock, glass and paint for a proper one, and the body rocks on its springs
 static float crashCool = 0;
 void crash(Car &c, V3 p, float nx, float nz, float v) {
+    if (isBike(c.type) && v > c.thrown) { c.thrown = v; c.thX = -nx; c.thZ = -nz; }   // whoever's on it: main.cpp sees to them
     if (v < 3.5f) return; const float s = sinf(c.h), k = cosf(c.h), f = nx * s + nz * k, r = nx * k - nz * s, q = std::min(v, 24.f) / 24;   // thrown back, and sideways
     c.noseV += f * q * 2.6f; c.leanV -= r * q * 3.0f; if (!c.driven) c.roll = clampf(c.roll - r * q * 0.30f, -0.3f, 0.3f);
     const float d2 = (p.x - P.x) * (p.x - P.x) + (p.z - P.z) * (p.z - P.z); if (d2 > 90 * 90) return; const bool yours = P.car >= 0 && &cars[P.car] == &c; if (crashCool > 0) return; crashCool = yours ? 0.16f : 0.07f;

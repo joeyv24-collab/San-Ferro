@@ -34,7 +34,8 @@ struct Out {
 bool blocks(float x0, float z0, float x1, float z1);     // world gen: a landmark stands here, build nothing else on it
 void build(int ci, int cj, Out &o, int step, int steps); // everything whose centre is in this chunk, a share of it per step
 void drawInk(const std::vector<int> &near); void dropInk(int i);   // comic outlines for the plots in view
-void hangInk(); const std::vector<Site> &sites(); void bakePlan(const char *file);
+void hangInk(); bool raftBox(float b[4]), rafts(float x, float z, float r, float &px, float &pz);   // the sea lions' pontoons: a boat can't go through those
+const std::vector<Site> &sites(); void bakePlan(const char *file);
 void update(float dt); void draw(float t); void drawNight(float night, float t); void hud(float dt);
 bool debug(const char *s);
 }

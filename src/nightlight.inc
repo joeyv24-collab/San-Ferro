@@ -41,7 +41,7 @@ void drawNight(float night) {
             for (auto &g : c.glows) {
                 const float r0 = g.r, y = g.p.y + 0.3f, g0 = gridH(g.p.x, g.p.z); const bool ground = fabsf(g.p.y - g0) < 0.6f, lamp = fabsf(r0 - 7.5f) < 0.01f; const float r = lamp ? 10.5f : std::min(r0 * 1.15f, 30.f);
                 if (!cull::box(g.p.x - r, y - 0.1f, g.p.z - r, g.p.x + r, y + 7.f, g.p.z + r)) continue;
-                const float on = lampOn(hash2((int)(g.p.x * 2), (int)(g.p.z * 2), 31), lampK); if (on <= 0) continue; const float big = clampf(9.f / r, 0.45f, 1);
+                const float on = lampOn(hash2((int)(g.p.x * 2), (int)(g.p.z * 2), 31), lampK); if (on <= 0) continue; if (lamp) umbra::lamp(g.p.x, g.p.z, on * lampK); const float big = clampf(9.f / r, 0.45f, 1);
                 auto H = [&](float X, float Z) { return V3{X, ground ? clampf(gridH(X, Z), g0 - r * 0.5f, g0 + r * 0.5f) + 0.35f : y, Z}; };   // pools of light lie on the hill, they don't cut into it
                 if (ground) lightQuad(poolV, lifted(H(g.p.x - r, g.p.z - r)), lifted(H(g.p.x + r, g.p.z - r)), lifted(H(g.p.x + r, g.p.z + r)), lifted(H(g.p.x - r, g.p.z + r)), cast(g.c, on * strong * (lamp ? 0.72f : r0 > 20 ? 0.60f : 0.50f * big)));
                 const float s = ground ? r * 0.62f : r; const uint8_t a = (uint8_t)(255 * on * dim * clampf(night, 0.2f, 1) * (ground ? 0.20f * big : 0.8f)); V3 q[4] = {H(g.p.x - s, g.p.z - s), H(g.p.x + s, g.p.z - s), H(g.p.x + s, g.p.z + s), H(g.p.x - s, g.p.z + s)};

@@ -139,7 +139,7 @@ jobs:
           # the sound: every effect and loop is there, the radio plays, nothing's silent and nothing clips
           printf '0 time 13\n0 weather 0\n3 tp 2696 1900\n5 car 2\n7 enter\n30 radio 2\n120 hold r\n240 release r\n300 quit\n' > sound.txt
           SF_LOG=1 SF_LOGFILE=sound.boot SF_AUDIO_LOG=1 SF_AUDIO_WAV=sound.wav SF_SAVE=sound.sav SF_SCRIPT=sound.txt timeout 120 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee sound.log
-          grep -q "6 stations" sound.boot && ! grep -q "audio: no" sound.boot && grep -q "AUDIO: car_start" sound.log
+          grep -q "8 stations" sound.boot && ! grep -q "audio: no" sound.boot && grep -q "AUDIO: car_start" sound.log
           python3 -c "import wave,struct;w=wave.open('sound.wav');n=w.getnframes();d=struct.unpack('<%dh'%(n*2),w.readframes(n))[n:];r=(sum(v*v for v in d)/len(d))**.5;print('SOUND rms',r,'peak',max(map(abs,d)));assert 700<r<9000 and max(map(abs,d))<32000"
           # phase 6: open-world activities
           printf '0 time 13\n3 goto tattoo\n5 tatshift\n6 tatauto\n100 tatauto\n200 tatauto\n300 tatauto\n400 tatauto\n500 quit\n' > tat.txt
@@ -163,7 +163,7 @@ jobs:
           SF_SAVE=biz.sav SF_SCRIPT=biz2.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee biz.log
           grep -q "CAR WASH ok 1 owned 1" biz.log
           # the wardrobe: Neato and Nyx both dye, and so does the stand-in's hair; buying in the mirror sticks, costs what it says once, and the black in their hair isn't touched
-          grep -q "OUTFIT neato 1 nyx 1 nexa 1" biz.log && grep -q "FILE packed/wear.bin" CMakeLists.txt
+          grep -q "OUTFIT neato 1 nyx 1 val 1" biz.log && grep -q "FILE packed/wear.bin" CMakeLists.txt
           if python3 -c "import numpy" 2>/dev/null; then cp assets/wear.bin wear.was && python3 tools/wear.py && cmp assets/wear.bin wear.was; fi
           printf '0 time 13\n1 tut\n2 money 1000\n3 swapto 1\n40 money 1000\n60 openhair\n80 hold down\n82 release down\n90 hold down\n92 release down\n100 hold cross\n102 release cross\n140 wearstat\n150 hold up\n152 release up\n160 hold up\n162 release up\n170 hold cross\n172 release cross\n200 wearstat\n210 hold down\n212 release down\n220 hold down\n222 release down\n230 hold cross\n232 release cross\n260 wearstat\n261 quit\n' > dye.txt
           SF_LOG=1 SF_SAVE=dye.sav SF_SCRIPT=dye.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee dye.log
@@ -240,7 +240,7 @@ jobs:
           # driving: a tug on the handbrake with the wheel turned is a drift (25-60 degrees), gas holds it, opposite lock ends it, a plain corner isn't one
           printf '0 time 13\n1 weather 0\n3 tp 2700 1300\n5 car 2\n7 enter\n20 drivetest\n24 quit\n' > drive.txt
           SF_LOG=1 SF_SAVE=drive.sav SF_SCRIPT=drive.txt timeout 60 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee drive.log
-          test $(grep "^DRIVE .*flick" drive.log | awk '{for(i=1;i<=NF;i++){if($i=="angle"){a=$(i+1);i=NF}} o=0; for(i=1;i<=NF;i++) if($i=="out") {split($(i+2),q,"s"); o=q[1]} if(a>=10&&a<=60&&o>=0&&o<1.5&&$NF==0&&!(/Vela|Feroce/&&a<38)&&!(/Mule|Engine|Ambulance|Shuttle|Landlord/&&a>28))n++} END{print n+0}') -eq 20
+          test $(grep "^DRIVE .*flick" drive.log | awk '{for(i=1;i<=NF;i++){if($i=="angle"){a=$(i+1);i=NF}} o=0; for(i=1;i<=NF;i++) if($i=="out") {split($(i+2),q,"s"); o=q[1]} if(a>=10&&a<=60&&o>=0&&o<1.5&&$NF==0&&!(/Vela|Feroce/&&a<38)&&!(/Mule|Engine|Ambulance|Shuttle|Landlord/&&a>28))n++} END{print n+0}') -eq 25
           # the buttons: a tap on circle rolls and holding it crouches (and she stays down through a roll); a tap on square reloads and holding it opens the
           # weapons; d-pad up held is the mask; d-pad down in a car is the radio, and circle puts back what was on
           printf '0 time 13\n1 weather 0\n3 tp 2700 1300\n8 give 1\n20 hold circle\n22 release circle\n45 padstat\n60 hold circle\n72 release circle\n80 padstat\n110 hold circle\n112 release circle\n150 padstat\n160 hold circle\n172 release circle\n180 padstat\n190 hold circle\n202 release circle\n210 stick 0 1\n212 hold cross\n230 padstat\n232 release cross\n233 stick 0 0\n240 hold r\n246 release r\n250 hold square\n252 release square\n256 padstat\n290 padstat\n300 hold square\n312 padstat\n313 release square\n316 hold circle\n318 release circle\n322 mask 1\n330 hold up\n332 release up\n336 padstat\n340 hold up\n356 release up\n360 padstat\n365 car 3\n370 enter\n400 hold down\n402 release down\n408 hold left\n410 release left\n414 hold cross\n416 release cross\n420 padstat\n430 hold down\n432 release down\n438 hold up\n440 release up\n444 padstat\n448 hold circle\n450 release circle\n454 padstat\n455 quit\n' > ctl.txt
@@ -458,7 +458,7 @@ jobs:
           SF_LOG=1 SF_SAVE=gunout.sav SF_SCRIPT=gunout.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee gunout.log
           test "$(grep "^COPS" gunout.log | sed "s/.*stars \([0-9]\).*/\1/" | tr "\n" " ")" = "0 1 "
           # the fist finds the thief, not the policeman a yard behind him, and one is enough
-          printf '0 time 17\n1 weather 0\n1 tut\n2 nokirby\n3 tpw 2264 1724\n4 give 0\n20 beat chase\n62 tp 2228.2 1683\n128 hold r\n131 release r\n140 hold r\n143 release r\n152 hold r\n155 release r\n164 hold r\n167 release r\n176 hold r\n179 release r\n188 hold r\n191 release r\n300 copinfo\n310 quit\n' > punched.txt
+          printf '0 time 17\n1 weather 0\n1 tut\n2 nokirby\n3 tpw 2264 1724\n4 give 0\n20 beat chase\n70 beatface\n71 hold r\n74 release r\n90 beatface\n91 hold r\n94 release r\n110 beatface\n111 hold r\n114 release r\n130 beatface\n131 hold r\n134 release r\n150 beatface\n151 hold r\n154 release r\n170 beatface\n171 hold r\n174 release r\n190 beatface\n191 hold r\n194 release r\n300 copinfo\n310 quit\n' > punched.txt
           SF_LOG=1 SF_SAVE=punched.sav SF_SCRIPT=punched.txt timeout 200 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee punched.log
           grep -q "POPUP: GOOD CITIZEN" punched.log && grep -q "^COPS .*stars 0" punched.log
           # somebody really down: the ambulance comes, and they get up. And with you wanted, the play stops and they come for you
@@ -584,7 +584,7 @@ jobs:
           SF_LOG=1 SF_SAVE=pvan.sav SF_SCRIPT=pvan.txt timeout 280 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee pvan.log
           test "$(grep "^STORY" pvan.log | awk '{print $3 $5}' | tr "\n" " ")" = "173 174 175 -16 "
           # the flamingo: a long way over the bay with five of them on it, and two boats that would rather you did not
-          printf '0 time 21\n1 weather 0\n1 tut\n2 nokirby\n3 storydone 1fff\n5 mission 13\n60 storycar\n110 storyauto 1\n1760 boatstat\n1820 boatstat\n1880 boatstat\n1890 storykill\n3050 storystat\n3300 storystat\n3301 quit\n' > flam.txt
+          printf '0 time 21\n1 weather 0\n1 tut\n2 nokirby\n3 storydone 1fff\n5 mission 13\n60 storycar\n109 boatout\n110 storyauto 1\n1760 boatstat\n1820 boatstat\n1880 boatstat\n1890 storykill\n3050 storystat\n3300 storystat\n3301 quit\n' > flam.txt
           SF_LOG=1 SF_SAVE=flam.sav SF_SCRIPT=flam.txt timeout 280 xvfb-run -a -s "-screen 0 960x544x24" ./san-ferro-desktop | tee flam.log
           grep -q "GUNBOAT 0" flam.log && grep -q "aboard 5 sent 1" flam.log
           grep "^STORY" flam.log | tail -1 | grep -q "cur 13 step 2"

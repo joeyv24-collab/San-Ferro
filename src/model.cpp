@@ -62,7 +62,9 @@ bool Model::load(const char *asset) {
         for (int i = 0; i < subs[f.sub].n; i++) { V3 v = vp[idx[o + i]]; lo = {std::min(lo.x, v.x), std::min(lo.y, v.y), std::min(lo.z, v.z)}; hi = {std::max(hi.x, v.x), std::max(hi.y, v.y), std::max(hi.z, v.z)}; }
         eyes = {(lo.x + hi.x) / 2, (lo.y + hi.y) / 2, hi.z};
     }
-    if (headBone >= 0 && faces.empty()) eyes = bones[headBone].head + V3{0, 0.06f, 0.12f};   // no painted face to go by
+    if (headBone >= 0 && faces.empty()) {   // eyes painted on with the rest of her: the front of the face is as far forward as her head goes at that height
+        eyes = bones[headBone].head + V3{0, 0.058f, 0.02f}; for (size_t i = 0; i < vp.size(); i++) if (vb[i * 4] == headBone && vw[i * 4] > 200 && fabsf(vp[i].x - eyes.x) < 0.05f && fabsf(vp[i].y - (eyes.y - 0.03f)) < 0.045f) eyes.z = std::max(eyes.z, vp[i].z);
+    }
     if (headBone >= 0) {
         std::vector<float> xs, ys, zs; for (size_t i = 0; i < vp.size(); i++) if (vb[i * 4] == headBone && vw[i * 4] > 200 && vp[i].y > eyes.y - 0.02f) { xs.push_back(fabsf(vp[i].x - eyes.x)); ys.push_back(vp[i].y - eyes.y); zs.push_back(eyes.z - vp[i].z); }
         auto pc = [](std::vector<float> &v, float q) { if (v.empty()) return 0.2f; const size_t k = std::min(v.size() - 1, (size_t)(v.size() * q)); std::nth_element(v.begin(), v.begin() + k, v.end()); return v[k]; }; fit = {pc(xs, 0.985f) + 0.030f, (pc(ys, 0.985f) + 0.03f) / 1.10f, (pc(zs, 0.985f) + 0.095f) / 2};
@@ -72,6 +74,7 @@ bool Model::load(const char *asset) {
         for (size_t i = 0; i < vp.size(); i++) if (vb[i * 4] == headBone && vw[i * 4] > 200 && vp[i].y < chin) { float k = clampf((chin - vp[i].y) / 0.62f, 0, 1.1f); hair.push_back({(uint16_t)i, k * sqrtf(k)}); }
         longHair = hair.size() > 200;
     }
+    umbra::thin(&vp[0].x, 3, (int)vp.size(), idx.data(), (int)idx.size(), 0.082f, thinV, thinI);
     sidx.resize(idx.size()); int off = 0;   // corners that share a point and a place in the picture are the same corner
     for (auto &s : subs) {
         std::unordered_map<uint64_t, uint16_t> seen; s.v0 = (int)scratch.size(); s.i0 = off;
@@ -203,6 +206,10 @@ void Model::bust(float below, std::vector<Vtx> &out, std::vector<Piece> &pieces)
     for (int si = 0; si < (int)subs.size(); si++) { const Sub &s = subs[si]; Piece p = {si, (int)out.size(), 0};
         for (int i = 0; i + 2 < s.n; i += 3) { const Vtx *v[3]; float top = -9; for (int k = 0; k < 3; k++) { v[k] = &scratch[s.v0 + sidx[s.i0 + i + k]]; top = std::max(top, v[k]->y); } if (top < below) continue; for (auto q : v) { out.push_back(*q); out.back().r = out.back().g = out.back().b = out.back().a = 255; } }
         p.count = (int)out.size() - p.first; if (p.count) pieces.push_back(p); }
+}
+void Model::shade(const M4 &m, const umbra::Ground &g) const {
+    static std::vector<V3> t; t.resize(thinV.size()); const float *a = m.m; for (size_t i = 0; i < thinV.size(); i++) { const LeanVtx &v = skinned[thinV[i]]; t[i] = {a[0] * v.x + a[4] * v.y + a[8] * v.z + a[12], a[1] * v.x + a[5] * v.y + a[9] * v.z + a[13], a[2] * v.x + a[6] * v.y + a[10] * v.z + a[14]}; }
+    umbra::solid(g, t.data(), (int)t.size(), thinI.data(), (int)thinI.size());
 }
 void Model::render(bool textured, RGB tint, uint8_t alpha) {
     if (anims.empty()) return;

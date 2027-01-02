@@ -37,6 +37,7 @@ struct AnimIn {
     float look = 0, nod = 0, lookW = 0;                           // where her eyes are: turn and dip from straight ahead, and how much she cares
     int reW = 0; float reT = 0;                                   // changing the magazine: which gun (0: no) and how far into its clip
     int extra = -1; float extraT = 0;                             // a clip the game drives directly (emotes, car doors)
+    const BonePose *ride = 0; V3 step = {0, 0, 0};                // she's on a bike: exactly this (saddle.cpp). step: getting on or off has just moved her origin this far, in her own frame and units
     bool easy = false;                                            // in no hurry: she settles into it and out of it, and can look up from it
 };
 
@@ -66,10 +67,18 @@ struct Animator {
         int a = clip::id[c]; BonePose q; M.sample(q, a, ph * M.len(a)); sum += w;
         if (sum == w) p = q; else M.mix(p, q, w / sum);
     }
+    bool wasRide = false;
+    void riding(Model &M, const AnimIn &in, float dt) {
+        BonePose p = *in.ride; const int nb = (int)M.bones.size(); aimW = approach(aimW, in.aiming ? 1.f : 0.f, (in.aiming ? 9 : 5) * dt); gun = in.weapon < 1 ? 1 : in.weapon; gunShow = aimW > 0.3f ? 1 : 0; drawT = 9; holsterT = 9; if (in.cool > lastCool + 0.02f) fireT = 0; lastCool = in.cool; fireT += dt; recoil = expf(-fireT * 13); reW = 0;
+        if (!wasRide) { wasRide = true; full = part = -1; lying = false; wasExtra = -1; moveW = crouchW = bladeW = holdW = guardT = sprintT = jogT = 0; for (BonePose *q : {&cur, &prev}) q->o[0] = q->o[0] + in.step; cross(0.30f); }   // over she goes: whatever she was doing beside it swings into the saddle
+        if (pend > 0) { carry.start(nb, cur.q, cur.o, prev.q, prev.o, dt0, p.q, p.o, pend); pend = 0; } carry.apply(nb, p.q, p.o, dt); if (dt > 1e-4f) { prev = cur; cur = p; dt0 = dt; }
+        lastHit = in.hitN; lastPunch = in.punchN; lastRoll = in.rollN; lastOne = in.oneN; lastBit = in.bitN; lastTurn = in.turnN; lx = in.x; lz = in.z; lastYaw = in.h; stillT = 1; vel = lean = leanV = {0, 0, 0}; expression(M, in, dt, false); hairSway(M, in, dt, in.speed / in.unit); M.set(cur);
+    }
     void update(Model &M, const AnimIn &in, float dt) {
         using namespace clip;
         if (M.anims.empty()) return;
         if (!started) { started = true; lx = in.x; lz = in.z; lastPunch = in.punchN; lastRoll = in.rollN; lastHit = in.hitN; lastTurn = in.turnN; lastOne = in.oneN; lastBit = in.bitN; lastYaw = in.h; M.sample(cur, id[IDLE], in.idleT); prev = cur; }
+        if (in.ride) { riding(M, in, dt); return; } if (wasRide) { wasRide = false; for (BonePose *q : {&cur, &prev}) q->o[0] = q->o[0] + in.step; cross(0.26f); aimW = 0; lx = in.x; lz = in.z; }
         float sp = in.speed / in.unit;                                   // model units a second
         // which way is she going, relative to where she's facing
         float mx = in.x - lx, mz = in.z - lz; lx = in.x; lz = in.z; float md = mx * mx + mz * mz;

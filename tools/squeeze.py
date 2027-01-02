@@ -3,7 +3,7 @@
    python3 tools/squeeze.py --check   are they still the same files? (needs nothing: GitHub runs this one)"""
 import sys, os, struct
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); A = ROOT + '/assets/'; P = ROOT + '/packed/'
-FILES = ['boot.bin', 'font.bin', 'wear.bin', 'cast.bin', 'neato.mdl', 'nyx.mdl', 'nexa.mdl', 'pix.bin', 'kirby.bin', 'save.bin', 'plan.bin']   # and tex.bin, a sheet at a time
+FILES = ['boot.bin', 'font.bin', 'wear.bin', 'cast.bin', 'neato.mdl', 'nyx.mdl', 'val.mdl', 'pix.bin', 'kirby.bin', 'save.bin', 'stage.bin', 'plan.bin']   # and tex.bin, a sheet at a time
 def squeeze(d):
     import ctypes; z = ctypes.CDLL('liblz4.so.1'); n = z.LZ4_compressBound(len(d)); o = ctypes.create_string_buffer(n); k = z.LZ4_compress_HC(d, o, len(d), n, 12); assert k > 0; return o.raw[:k]
 def blow(s, raw):

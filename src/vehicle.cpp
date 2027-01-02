@@ -2,8 +2,10 @@
 #include <cstdio>
 #include "wham.h"
 #include "vehicle.h"
+#include "shade.h"
 #include "citymap.h"
 #include "world.h"
+#include "town.h"
 #include "audio.h"
 #include "game.h"
 #include <map>
@@ -20,7 +22,7 @@ static constexpr CarType BASE[NCARTYPES] = {
     {"Ambulance",5.6f,2.15f,2.50f, 36,  9, 7.5f, 1.9f, 1.7f},
     {"Pico",    3.7f, 1.75f,1.55f, 34, 12, 9.5f, 2.6f, 0.8f},
     {"Bison",   5.4f, 2.05f,1.85f, 37, 10, 8.0f, 2.0f, 1.4f},
-    {"Squalo",  6.2f, 2.3f, 1.30f, 34, 9,  2.2f, 1.5f, 1.3f},   // speedboat: low grip = it slides on the water
+    {"Loan Shark",  6.2f, 2.3f, 1.30f, 34, 9,  2.2f, 1.5f, 1.3f},   // speedboat: low grip = it slides on the water
     {"Wavebug", 2.8f, 1.1f, 1.10f, 30, 13, 2.8f, 2.6f, 0.5f},   // jet ski
     {"Cable Car",11.6f,3.2f, 4.85f, 9,  2,  9.0f, 0.0f, 6.0f},  // runs on its rails (cable.cpp), never driven. Tall enough to stand up in: the people are nearly twice life size
     {"Thunderguts", 4.9f, 1.95f, 1.36f, 48, 15.5f, 8.2f, 2.1f, 1.15f},
@@ -34,9 +36,14 @@ static constexpr CarType BASE[NCARTYPES] = {
     {"Shuttle", 9.4f, 2.5f, 3.2f, 27, 5, 6.0f, 1.4f, 3.0f},
     {"Wayno", 4.5f, 1.92f, 1.62f, 36, 14, 9.6f, 2.3f, 1.1f},
     {"Landlord", 6.4f, 2.2f, 2.85f, 26, 5.5f, 6.6f, 1.6f, 1.9f},
+    {"Nobrakes", 1.75f, 0.56f, 1.05f, 17, 9, 9.0f, 3.1f, 0.24f},   // a fixie
+    {"Mopey", 1.95f, 0.64f, 1.25f, 27, 10, 9.0f, 2.9f, 0.34f},     // a scooter
+    {"Donor 900", 2.05f, 0.66f, 1.12f, 63, 23, 10.f, 2.6f, 0.42f}, // the fast one
+    {"Midlife", 2.50f, 0.80f, 1.36f, 47, 14, 8.6f, 2.1f, 0.55f},   // the loud one
+    {"Kneecap 250", 2.15f, 0.76f, 1.18f, 41, 17, 8.4f, 2.9f, 0.36f}, // the muddy one
 };
 static constexpr CarType grown(int t) { return {BASE[t].name, BASE[t].len * carScale(t), BASE[t].wid * carScale(t), BASE[t].hgt * carScale(t), BASE[t].top, BASE[t].accel, BASE[t].grip, BASE[t].steer, BASE[t].mass}; }
-const CarType CAR_TYPES[NCARTYPES] = {grown(0), grown(1), grown(2), grown(3), grown(4), grown(5), grown(6), grown(7), grown(8), grown(9), grown(10), grown(11), grown(12), grown(13), grown(14), grown(15), grown(16), grown(17), grown(18), grown(19), grown(20), grown(21), grown(22)};
+const CarType CAR_TYPES[NCARTYPES] = {grown(0), grown(1), grown(2), grown(3), grown(4), grown(5), grown(6), grown(7), grown(8), grown(9), grown(10), grown(11), grown(12), grown(13), grown(14), grown(15), grown(16), grown(17), grown(18), grown(19), grown(20), grown(21), grown(22), grown(23), grown(24), grown(25), grown(26), grown(27)};
 bool carTall(int t) { return BASE[t].hgt > 1.7f && t != CAR_BISON && t != CAR_SOFA; }
 static const RGB PALETTE[] = {rgb(214,46,44), rgb(32,92,200), rgb(240,240,236), rgb(44,44,56), rgb(34,150,92),
                               rgb(242,138,32), rgb(104,114,136), rgb(170,52,164), rgb(38,180,198), rgb(246,208,122)};
@@ -270,6 +277,7 @@ static void buildTruck(MeshBuilder &m, int type, RGB body) {
 }
 #include "cars2.inc"
 #include "cars3.inc"
+#include "hulls.inc"
 static int s_nWheel = 0;   // build() emits the wheels first; this is how many vertices they took
 static float wheelR(int type) { return type == CAR_SOFA ? 0.52f : type == CAR_VIRTUE ? 0.32f : type == CAR_SHUTTLE ? 0.50f : type == CAR_LANDLORD ? 0.37f : type == CAR_CROUTON ? 0.29f : type == CAR_TOASTR ? 0.36f : type == CAR_THUNDER ? 0.40f : type == CAR_SUAVE ? 0.33f : type == CAR_DAYDREAM ? 0.35f : type == CAR_ENGINE ? 0.55f : type == CAR_BISON ? 0.45f : type == CAR_PICO ? 0.33f : 0.38f; }
 static void build_(MeshBuilder &m, int type, RGB body);
@@ -307,27 +315,8 @@ static void build_(MeshBuilder &m, int type, RGB body) {
         m.box(-W - 0.16f, y, z - 0.08f, -W, y + 0.12f, z + 0.08f, body);
         m.box(W, y, z - 0.08f, W + 0.16f, y + 0.12f, z + 0.08f, body);
     };
-    if (type == CAR_SPEEDER) {                                      // speedboat: white hull, coloured deck, windshield
-        RGB hull = rgb(236, 236, 230), hullD = rgb(180, 180, 176);
-        m.box(-W, -0.35f, -L, W, 0.55f, L * 0.45f, hull);
-        m.obox({0, 0.1f, L * 0.68f}, W * 0.72f, 0.45f, L * 0.24f, 0, hull);              // tapering bow
-        m.obox({0, 0.1f, L * 0.9f}, W * 0.38f, 0.4f, L * 0.1f, 0, hull);
-        m.box(-W - 0.02f, -0.1f, -L, W + 0.02f, 0.12f, L * 0.5f, body);                  // hull stripe
-        m.box(-W + 0.12f, 0.55f, -L + 0.2f, W - 0.12f, 0.62f, L * 0.4f, body);           // deck
-        m.box(-W + 0.25f, 0.62f, L * 0.05f, W - 0.25f, 1.25f, L * 0.18f, glass);         // windshield
-        m.box(-0.55f, 0.62f, -L * 0.25f, 0.55f, 1.0f, -L * 0.05f, shade(body, 0.7f));    // seats
-        m.box(-0.35f, 0.55f, -L - 0.25f, 0.35f, 1.0f, -L + 0.05f, trim);                 // outboard
-        m.box(-W, 0.55f, -L, -W + 0.08f, 0.75f, L * 0.45f, hullD); m.box(W - 0.08f, 0.55f, -L, W, 0.75f, L * 0.45f, hullD);
-        return;
-    }
-    if (type == CAR_JETSKI) {
-        m.box(-W, -0.25f, -L, W, 0.45f, L * 0.3f, body);
-        m.obox({0, 0.05f, L * 0.62f}, W * 0.62f, 0.3f, L * 0.3f, 0, body);
-        m.box(-W * 0.45f, 0.45f, -L * 0.7f, W * 0.45f, 0.75f, L * 0.05f, rgb(30, 30, 34));   // saddle
-        m.box(-W * 0.6f, 0.45f, L * 0.1f, W * 0.6f, 0.95f, L * 0.3f, rgb(240, 240, 240));    // nose cowl
-        m.box(-W * 0.9f, 0.95f, L * 0.12f, W * 0.9f, 1.02f, L * 0.2f, rgb(30, 30, 34));      // handlebars
-        return;
-    }
+    if (type == CAR_SPEEDER) { buildSpeeder(m, body); return; }
+    if (type == CAR_JETSKI) { buildSki(m, body); return; }
     if (type == CAR_TRAM) {                                        // San Ferro cable car: a closed middle, open ends with benches back to back, poles, and a board down each side to hang off
         const RGB maroon = rgb(150, 30, 40), deep = rgb(112, 20, 32), cream = rgb(240, 226, 186), wood = rgb(140, 94, 52), plank = rgb(104, 68, 38), gold = rgb(230, 190, 70); const float c1 = L * 0.28f, F = 0.62f, U = 4.22f;   // F the floor, U under the roof
         m.box(-W + 0.12f, 0.24f, -L + 0.1f, W - 0.12f, 0.5f, L - 0.1f, trim); m.box(-W, 0.5f, -L, W, F, L, plank);
@@ -367,7 +356,7 @@ static void build_(MeshBuilder &m, int type, RGB body) {
     else buildCar(m, type, body);
 }
 void initCars() {}
-int trunkCap(int t) { static const int c[] = {2, 2, 1, 6, 2, 0, 3, 1, 4, 2, 0, 0, 2, 3, 1, 5, 5, 1, 4, 2, 6, 1, 6}; return c[t]; }
+int trunkCap(int t) { static const int c[] = {2, 2, 1, 6, 2, 0, 3, 1, 4, 2, 0, 0, 2, 3, 1, 5, 5, 1, 4, 2, 6, 1, 6, 0, 0, 0, 0, 0}; static_assert(sizeof c / sizeof c[0] == NCARTYPES, "a trunk for everything"); return c[t]; }
 float carSpeed(const Car &c) { return c.vx * sinf(c.h) + c.vz * cosf(c.h); }
 void carCircles(const Car &c, float o[2][2], float &r) {
     const CarType &t = CAR_TYPES[c.type];
@@ -379,6 +368,7 @@ void carCircles(const Car &c, float o[2][2], float &r) {
 void damageCar(Car &c, float amount) {
     if (c.wrecked || amount <= 0) return;
     c.health -= amount / CAR_TYPES[c.type].mass / c.armor * (c.ai == AI_CREW ? 0.38f : c.driven ? 0.7f : 1.f);   // a partner at the wheel of your ride counts too   // the player's ride is a bit tougher (CTW): chases last longer than a few rams
+    if (isPedal(c.type)) { c.health = std::max(c.health, 12.f); return; }   // there's nothing in it to burn
     if (c.health <= 0 && c.burnT <= 0) { c.health = 0; c.burnT = 4.f; } // catches fire, explodes when burnT runs out
 }
 // boats: no wheels, no slopes - thrust, drag, a rudder that only bites when moving, bob on the swell; land is the wall
@@ -402,12 +392,12 @@ static void updateBoat(Car &c, const CarInput &in0, float dt) {
     static float clk; clk += dt * 0.5f;
     c.y = -0.25f + sinf(clk * 3.1f + c.x * 0.05f) * 0.12f;
     c.pitch = lerpf(c.pitch, -clampf(vf / t.top, 0, 1) * 0.12f + sinf(clk * 2.3f + c.z * 0.07f) * 0.04f, clampf(4 * dt, 0, 1));
-    c.roll = lerpf(c.roll, clampf(-vr * 0.03f + yaw * 0.08f * clampf(sp / 10, 0, 1), -0.3f, 0.3f), clampf(5 * dt, 0, 1));
-    c.braking = false; c.air = false;
+    c.roll = lerpf(c.roll, clampf(-vr * 0.03f + yaw * (c.type == CAR_JETSKI ? 0.15f : 0.08f) * clampf(sp / 10, 0, 1), -0.42f, 0.42f), clampf(5 * dt, 0, 1));
+    c.braking = false; c.air = false; c.steerVis = lerpf(c.steerVis, clampf(-in.steer * 0.5f, -0.5f, 0.5f), clampf(9 * dt, 0, 1)); c.lean = c.roll;
     float circ[2][2], r; carCircles(c, circ, r);
     for (int i = 0; i < 2; i++) {
-        float px, pz;
-        if (world::collideBoat(circ[i][0], circ[i][1], r, px, pz)) {
+        float px, pz, qx, qz; bool hit = world::collideBoat(circ[i][0], circ[i][1], r, px, pz); if (town::rafts(circ[i][0] + px, circ[i][1] + pz, r, qx, qz)) { px += qx; pz += qz; hit = true; }
+        if (hit) {
             c.x += px; c.z += pz;
             float l = sqrtf(px * px + pz * pz);
             if (l > 1e-4f) {
@@ -426,8 +416,9 @@ static void updateBoat(Car &c, const CarInput &in0, float dt) {
 // pointing into the corner with the wheels spinning it goes ROUND the corner, tighter than it could with all four gripping.
 // It takes speed to get there: below about 45 km/h the handbrake just locks the back wheels and stops you, and a slide that runs out of speed
 // straightens itself. How far it goes depends on what you're driving: a low quick one hangs right out, a van steps out a bit and leans, a fire engine won't
-static const float SLIDE[] = {0.92f, 0.62f, 1.00f, 0.34f, 0.86f, 0.14f, 0.32f, 0.70f, 0.46f, 0, 0, 0, 1.00f, 0.66f, 0.55f, 0.44f, 0.36f, 0.96f, 0.98f, 0.42f, 0.12f, 0.50f, 0.24f};
-bool canSideways(int t) { return t >= 0 && t < (int)(sizeof SLIDE / sizeof SLIDE[0]) && SLIDE[t] > 0.2f; }   // there's no kit for a fire engine
+static const float REAR_UP[5] = {0.55f, 0.42f, 0.66f, 0.34f, 0.82f};   // how far back each of them will go before it's a different sort of evening
+static const float SLIDE[NCARTYPES] = {0.92f, 0.62f, 1.00f, 0.34f, 0.86f, 0.14f, 0.32f, 0.70f, 0.46f, 0, 0, 0, 1.00f, 0.66f, 0.55f, 0.44f, 0.36f, 0.96f, 0.98f, 0.42f, 0.12f, 0.50f, 0.24f, 0.62f, 0.30f, 0.42f, 0.38f, 0.92f};
+bool canSideways(int t) { return t >= 0 && t < (int)(sizeof SLIDE / sizeof SLIDE[0]) && SLIDE[t] > 0.2f && !isBike(t); }   // there's no kit for a fire engine
 static bool noWalls = false;
 // The faster she's going the less she'll hang out: all the way round at 60 km/h, a long shallow slide at 160 that opens up as the speed comes off
 static float calm(float v) { const float q = std::max(0.f, v - 17.f) / 24.f; return 1 / (1 + 0.95f * q * sqrtf(q)); }
@@ -504,6 +495,11 @@ static void drive(Car &c, const CarInput &in, const CarType &t, float slope, flo
     c.spin *= expf(-3.5f * dt); if (fabsf(c.spin) < 0.05f) c.spin = 0;
     // ---- the body on its springs: dips under braking, squats off the line, leans out of the corner
     const float acc = clampf((vf - vf0) / std::max(dt, 1e-3f), -24, 16), lat = clampf(c.yawV * sp, -20, 20), soft = 0.8f + 0.25f * m, K = 95 / m, B = 2 * 0.42f * sqrtf(K);
+    if (isBike(c.type)) {   // on two wheels she leans into it, and hard on the gas (nitro) the front comes up
+        const float up = nitro > 0 && !c.air && vf > 2.5f && fabsf(in.steer) < 0.85f ? REAR_UP[c.type - CAR_NOBRAKES] : 0.f, was = c.wheelie, want = clampf(atanf(c.yawV * sp / 19.f) * (c.drift > 0 ? 0.55f : 1.f), -0.70f, 0.70f) * (1 - 0.5f * clampf(c.wheelie / 0.4f, 0, 1));
+        c.wheelieV += ((up - c.wheelie) * (up > c.wheelie ? 26.f : 15.f) - c.wheelieV * (up > 0 ? 7.6f : 3.0f)) * dt; c.wheelie += c.wheelieV * dt; if (c.wheelie <= 0) { if (was > 0 && c.wheelieV < -0.8f) { c.noseV += 0.9f; c.bump = std::max(c.bump, 0.10f); } c.wheelie = c.wheelieV = 0; }
+        c.leanV += ((want - c.lean) * 95.f - c.leanV * 15.f) * dt; c.lean = clampf(c.lean + c.leanV * dt, -0.85f, 0.85f); c.noseV += ((-acc * 0.0036f - c.nose) * 110.f - c.noseV * 11.f) * dt; c.nose = clampf(c.nose + c.noseV * dt, -0.08f, 0.13f); return;
+    }
     c.noseV += ((-acc * 0.0042f * soft - c.nose) * K - c.noseV * B) * dt; c.nose = clampf(c.nose + c.noseV * dt, -0.13f, 0.15f); c.leanV += ((-lat * 0.0085f * soft - c.lean) * K - c.leanV * B) * dt; c.lean = clampf(c.lean + c.leanV * dt, -0.20f, 0.20f);
 }
 void updateCar(Car &c, const CarInput &in0, float dt) {
@@ -675,15 +671,16 @@ static void shape(const Car &c, VtxVec &o, int &nOut, int &nWheel) {   // the in
     for (auto &v : out.v) { v.r = 12; v.g = 8; v.b = 20; v.a = 255; v.x *= sx; v.y -= 0.03f; v.z *= sz; }
     MeshBuilder body; build(body, c.type, carColor(c)); nOut = (int)out.v.size(); nWheel = s_nWheel; out.v.insert(out.v.end(), body.v.begin(), body.v.end()); o.swap(out.v);
 }
+#include "bikes.inc"
 static const CarMesh &comboFor(const Car &c) {
     const int key = comboKey(c); auto it = combo.find(key); if (it != combo.end()) return it->second;
     CarMesh &cm = combo[key]; VtxVec o; shape(c, o, cm.nOut, cm.nWheel); cm.m.upload(o.data(), (int)o.size());
     return cm;
 }
-void warmCar(const Car &c) { if (c.type != CAR_TRAM) comboFor(c); }   // built before anybody's looking
+void warmCar(const Car &c) { if (isBike(c.type)) bikeFor(c); else if (c.type != CAR_TRAM) comboFor(c); }   // built before anybody's looking
 // ---------------------------------------------------------------- crash damage: the metal bends where it was hit
 void addDent(Car &c, float wx, float wz, float hit) {
-    if (isBoat(c.type) || c.type == CAR_TRAM || hit < 4) return;
+    if (isBoat(c.type) || c.type == CAR_TRAM || isBike(c.type) || hit < 4) return;
     const float q_ = 1 / carScale(c.type); float dx = (wx - c.x) * q_, dz = (wz - c.z) * q_, s = sinf(c.h), k = cosf(c.h), W = BASE[c.type].wid / 2, L = BASE[c.type].len / 2;
     float x = clampf(dx * k - dz * s, -W, W), z = clampf(dx * s + dz * k, -L, L);
     if (W - fabsf(x) < L - fabsf(z)) x = x > 0 ? W : -W; else z = z > 0 ? L : -L;   // out to the skin
@@ -746,7 +743,7 @@ static const CarMesh &damagedMesh(const Car &c, const CarMesh &whole) {   // a p
 }
 // ---------------------------------------------------------------- doors. Each is a slab on a hinge with some weight: it's thrown open, bounces off its stop,
 // and swings shut on its own when whoever had hold of it lets go. The Vela's go up instead of out, because of course they do
-void swingDoor(Car &c, float side, float hold) { if (isBoat(c.type) || c.type == CAR_TRAM || c.wrecked) return; const int i = side > 0 ? 0 : 1; if (c.doorA[i] < 0.02f && c.doorHold[i] <= 0) audio::door(false, c.x, c.z); c.doorHold[i] = std::max(c.doorHold[i], hold); }
+void swingDoor(Car &c, float side, float hold) { if (isBoat(c.type) || isBike(c.type) || c.type == CAR_TRAM || c.wrecked) return; const int i = side > 0 ? 0 : 1; if (c.doorA[i] < 0.02f && c.doorHold[i] <= 0) audio::door(false, c.x, c.z); c.doorHold[i] = std::max(c.doorHold[i], hold); }
 void updateDoors(float dt) {
     if (dt <= 0) return;
     for (auto &c : cars) for (int i = 0; i < 2; i++) {
@@ -807,11 +804,13 @@ void hydraulics(float dt) {
     static float beat = 0; static int n = 0; beat += dt; if (beat > 0.52f) { beat = 0; n++; for (auto &c : cars) if (c.type == CAR_SUAVE && c.ai == AI_TRAFFIC && c.hasDriver && !c.driven && fabsf(c.vx) + fabsf(c.vz) < 0.25f && c.health > 40 && c.panicT <= 0 && (c.x - P.x) * (c.x - P.x) + (c.z - P.z) * (c.z - P.z) < 45 * 45 && ((n + (int)c.id * 3) % 11) < 6) hop(c, (n + c.id) & 1 ? 0.9f : 0.f, (n + c.id) & 1 ? 0.f : 0.9f); }   // and at the lights, while they're waiting
     for (auto &c : cars) { if (!c.hopN) continue; bool up = false; c.hopT -= dt; for (int e = 0; e < 3; e++) { if (c.hopY[e] <= 0 && c.hopV[e] <= 0) continue; c.hopV[e] -= 19.f * dt; c.hopY[e] += c.hopV[e] * dt; if (c.hopY[e] <= 0) { const float v = -c.hopV[e]; c.hopY[e] = 0; c.hopV[e] = v > 2.4f ? v * 0.24f : 0; if (v > 2.4f) { audio::pump(false, c.x, c.z); if (c.driven) shakeCamera(0.02f * v / 7); } } up |= c.hopY[e] > 0 || c.hopV[e] > 0; } if (!up && c.hopT <= 0) c.hopN = 0; }
 }
-static M4 stance(const Car &c) {   // where it is and how it's sitting
+M4 stance(const Car &c) {   // where it is and how it's sitting
+    if (isBoat(c.type)) return m4trans(c.x, c.y + (c.type == CAR_SPEEDER ? 0.22f : 0.10f) + fabsf(sinf(c.pitch)) * CAR_TYPES[c.type].len * 0.45f, c.z) * m4roty(c.h) * m4rotx(c.pitch) * m4rotz(c.roll) * m4scale(carScale(c.type));
     if (!c.hopN) return m4trans(c.x, c.y, c.z) * m4roty(c.h) * m4rotx(c.pitch) * m4rotz(c.roll) * m4scale(carScale(c.type));
     const CarType &t = CAR_TYPES[c.type]; return m4trans(c.x, c.y + (c.hopY[0] + c.hopY[1] + c.hopY[2]) * 0.5f, c.z) * m4roty(c.h) * m4rotx(c.pitch - atan2f(c.hopY[0] - c.hopY[1], t.len * 0.68f)) * m4rotz(c.roll + c.hopS * atan2f(c.hopY[2], t.wid)) * m4scale(carScale(c.type));
 }
 void drawCar(const Car &c) {
+    if (isBike(c.type)) { drawBike(c); return; }
     M4 m = stance(c);
     glPushMatrix(); glMultMatrixf(m.m);
     const CarMesh &whole = comboFor(c), &cm = c.nDent ? damagedMesh(c, whole) : whole;
@@ -887,6 +886,7 @@ void updateWheels(float dt, float cx, float cz) {
     static float spinT = 0; spinT = fmodf(spinT + dt, 2 * PI * 50); bentFrame++; bentBudget = 1; wheelMB.v.clear(); int budget = g_quality ? 6 : 12; float R2 = g_quality ? 26 * 26.f : 38 * 38.f;
     for (auto &c : cars) {
         c.wheelsLive = false; float dx = c.x - cx, dz = c.z - cz;
+        if (isBike(c.type)) { bikeTick(c, dt, dx * dx + dz * dz < 90 * 90); continue; }
         if (isBoat(c.type) || c.type == CAR_TRAM || c.wrecked) continue;
         float d2 = dx * dx + dz * dz; if (d2 > R2 * 2.5f || !cull::sphere(c.x, c.y + 0.7f, c.z, CAR_TYPES[c.type].len * 0.6f)) { c.lastH = c.h; continue; }
         const CarType &t = CAR_TYPES[c.type]; float r = wheelR(c.type), v = c.vx * sinf(c.h) + c.vz * cosf(c.h);
@@ -925,11 +925,12 @@ void updateWheels(float dt, float cx, float cz) {
 float dbgLock = 0;
 #endif
 void drawWheels() { if (!wheelMB.v.empty()) { glDisable(GL_TEXTURE_2D); drawArrays(wheelMB.v.data(), (int)wheelMB.v.size()); } }
-void drawCarShadow(const Car &c) {   // the body's outline, dragged away from the sun: six sides
-    const CarType &t = CAR_TYPES[c.type]; float kx, kz; weather::shadowDir(kx, kz); const uint8_t al = (uint8_t)(56 + 8 * clampf(weather::sun(), 0, 1));
-    const float L = t.len / 2 + 0.16f, W = t.wid / 2 + 0.12f, up = c.y - world::height(c.x, c.z), h = t.hgt * 0.86f, fx = sinf(c.h), fz = cosf(c.h), rx = cosf(c.h), rz = -sinf(c.h);
-    const float bx = c.x + kx * (up + 0.25f), bz = c.z + kz * (up + 0.25f), of = (kx * fx + kz * fz) * h, or_ = (kx * rx + kz * rz) * h, fa = of < 0 ? L : -L, ra = or_ < 0 ? W : -W;   // in the car's own directions; (fa, ra): the corner nearest the sun
-    const float P[6][2] = {{fa, ra}, {fa, -ra}, {fa + of, -ra + or_}, {-fa + of, -ra + or_}, {-fa + of, ra + or_}, {-fa, ra}}; Vtx q[6], v[12]; int n = 0;
-    for (int i = 0; i < 6; i++) { const float x = bx + fx * P[i][0] + rx * P[i][1], z = bz + fz * P[i][0] + rz * P[i][1]; q[i] = {x, world::height(x, z) + 0.18f, z, 0, 0, 10, 8, 30, al}; }
-    for (int i = 1; i < 5; i++) { v[n++] = q[0]; v[n++] = q[i]; v[n++] = q[i + 1]; } drawArrays(v, n);
+void drawCarShadow(const Car &c) {   // the body with its corners off, and the cabin on top of it
+    if (isBike(c.type)) { bikeShadow(c); return; }
+    const CarType &t = CAR_TYPES[c.type]; const umbra::Ground g = umbra::under(c.x, c.z, 1, true); const Cab &q = CAB[c.type]; const bool wet_ = isBoat(c.type); const float s = sinf(c.h), k = cosf(c.h), up = c.y, L = t.len / 2 + 0.10f, W = t.wid / 2 + 0.06f, kL = L * 0.10f, kW = W * 0.24f, yb = q.wb > 0 ? q.yb : t.hgt * 0.95f; const float sx = t.wid / BASE[c.type].wid, sz = t.len / BASE[c.type].len, sy = t.hgt / BASE[c.type].hgt;
+    auto at = [&](float x, float y, float z) { return V3{c.x + k * x + s * z, up + y, c.z - s * x + k * z}; };
+    { const float X[8] = {W, W, W - kW, -W + kW, -W, -W, -W + kW, W - kW}, Z[8] = {-L + kL, L - kL, L, L, L - kL, -L + kL, -L, -L}; const bool wet = wet_; V3 lo[8], hi[8]; static const float BX[8] = {0.98f, 0.74f, 0.10f, -0.10f, -0.74f, -0.98f, -0.86f, 0.86f}, BZ[8] = {-0.2f, 0.6f, 1, 1, 0.6f, -0.2f, -1, -1}; for (int i = 0; i < 8; i++) { const float x = wet ? BX[i] * W : X[i], z = wet ? BZ[i] * L : Z[i]; lo[i] = at(x, 0.25f, z); hi[i] = at(x * 0.97f, yb * sy * (wet ? 0.72f : 1.f), z * 0.97f); } umbra::prism(g, lo, hi, 8); }
+    if (q.wb > 0) { const float X[4] = {1, 1, -1, -1}; V3 lo[4], hi[4]; for (int i = 0; i < 4; i++) { const bool f = i == 1 || i == 2; lo[i] = at(X[i] * q.wb * sx, q.yb * sy, (f ? std::max(q.b0, q.b1) : std::min(q.b0, q.b1)) * sz); hi[i] = at(X[i] * q.wt * sx, q.yt * sy, (f ? std::max(q.t0, q.t1) : std::min(q.t0, q.t1)) * sz); } umbra::prism(g, lo, hi, 4); }
+    if (wet_) { umbra::touch(g, c.x - s * L * 0.22f, c.z - k * L * 0.22f, c.h, W + 0.30f, L * 0.78f, 120, 0.62f); return; }
+    umbra::touch(g, c.x, c.z, c.h, W + 0.55f, L + 0.55f, 176 * clampf(1 - (c.y - g.y) * 0.5f, 0, 1), 0.52f);
 }

@@ -335,6 +335,8 @@ static void put(const Pix *q, float x, float y, bool flip, RGB c, uint8_t a) {  
     Vtx v[36]; int k = 0; for (int i = 1; i + 1 < n; i++) for (const PV &p : {A[0], A[i], A[i + 1]}) v[k++] = {p.x * U, p.y * U, 0, p.u, p.v, c.r, c.g, c.b, a}; if (!k) return;
     if (q) { glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, q->t); } else glDisable(GL_TEXTURE_2D); drawArrays(v, k); glDisable(GL_TEXTURE_2D);
 }
+// Val's got three faces: the one she waits with, the one she's amused with, and the one with an idea
+static const char *valFace(const char *t, bool talks) { if (!talks || !t) return "val_b"; const size_t n = strlen(t); return strpbrk(t, "!?") ? "val_c" : n % 3 ? "val" : "val_b"; }
 static float hop(float t) { return t < 0 ? 0 : t < 0.07f ? -2 : t < 0.14f ? -3 : t < 0.20f ? -1 : 0; }   // whoever starts talking
 static void panel(int i, bool now) {
     const Panel &p = pn(i); const Line &l = ln(); float k = clampf(pt[i] / 0.20f, 0, 1), in = 1 - hud::easeOut(k); int sx = (int)(in * (p.lay == LEFT ? -130 : p.lay == RIGHT ? 130 : 0)), sy = (int)(in * (p.lay == FULL ? -16 : 0)); if (p.fx & BURST && pt[i] < 0.5f) { sx += (int)(4 * sinf(pt[i] * 70) * (1 - pt[i] * 2)); sy += (int)(3 * sinf(pt[i] * 53) * (1 - pt[i] * 2)); }
@@ -343,7 +345,7 @@ static void panel(int i, bool now) {
     if (p.fx & BURST) { static const char *B[3] = {"burst0", "burst1", "burst2"}; if (const Pix *q = pix(B[(int)(T * 9) % 3])) put(q, 6 + sx, 5 + sy, false, rgb(255, 255, 255), 255); }
     bool here = false; for (int a = 0; a < 4 && p.a[a].pic >= 0; a++) here |= now && l.who == WHO[p.a[a].pic]; bool all = p.fx & (BURST | TITLE);
     for (int pass = 0; pass < 2; pass++) for (int a = 0; a < 4 && p.a[a].pic >= 0; a++) {   // whoever's talking stands in front
-        const Cast &c = p.a[a]; bool talks = here && l.who == WHO[c.pic]; if ((talks && !all) != (pass == 1)) continue; const Pix *q = pix(PIC[c.pic]); if (!q) continue;
+        const Cast &c = p.a[a]; bool talks = here && l.who == WHO[c.pic]; if ((talks && !all) != (pass == 1)) continue; const Pix *q = pix(c.pic == VAL_A ? valFace(l.text, talks) : PIC[c.pic]); if (!q) continue;
         float e = 1 - hud::easeOut(clampf((pt[i] - 0.12f - a * 0.05f) / 0.22f, 0, 1)); int x = c.x - q->w / 2 + sx + (int)(e * (p.lay == RIGHT || (p.lay == FULL && c.x > 120) ? 90 : p.lay == FULL && c.x == 120 ? 0 : -90)), y = c.y + sy + (int)(c.x == 120 && p.lay == FULL ? e * 100 : 0) + (int)(talks ? hop(lt) : 0);
         put(q, x, y, c.flip, !now ? rgb(128, 116, 140) : here && !talks && !all ? rgb(150, 136, 160) : rgb(255, 255, 255), 255);
     }

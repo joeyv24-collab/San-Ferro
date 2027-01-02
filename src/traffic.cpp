@@ -714,8 +714,14 @@ void update(float dt) {
         if (hot ? civ < 17 && cutTraffic(c) : civ < 18 && laneSpawn(140, 230, c, onDrives < 9)) {
             float k = rnd();
             c.type = k < 0.3f ? CAR_FEROCE : k < 0.42f ? CAR_PICO : k < 0.52f ? CAR_BISON : k < 0.65f ? CAR_CABBIE : k < 0.8f ? CAR_MULE : k < 0.95f ? CAR_VELA : k < 0.975f ? CAR_ENGINE : CAR_AMBULANCE; if (const int l = world::localCar(world::districtAt(c.x, c.z), rnd())) c.type = l;
-            c.color = rand() % 10; c.ai = AI_TRAFFIC;
+            float two = 0.13f;
+#ifndef __vita__
+            { static const char *e = getenv("SF_BIKES"); if (e) two = atof(e); }   // test harness: a city of nothing else
+#endif
+            if (rnd() < two && c.rib < 0) c.type = world::localBike(world::districtAt(c.x, c.z), rnd()); c.color = rand() % 10; c.ai = AI_TRAFFIC; if (isBike(c.type)) c.prop = 0;
             addCar(c);
+            if (c.type == CAR_KNEECAP && rnd() < (minutes > 1080 || minutes < 300 ? 0.7f : 0.35f)) for (int k = 1, n = 2 + rand() % 3; k < n; k++) {   // where there's one there's usually the rest of them
+                Car f = c; f.type = rnd() < 0.75f ? CAR_KNEECAP : CAR_DONOR; f.color = rand() % 10; f.x -= sinf(c.h) * 6.5f * k; f.z -= cosf(c.h) * 6.5f * k; f.y = world::height(f.x, f.z); if (world::cellAt(f.x, f.z) == world::C_ROAD && cars.size() < 90) addCar(f); }
         } else if (patrol < 2 && police::stars() == 0 && laneSpawn(150, 230, c, onDrives < 10)) {
             c.type = CAR_CRUISER; c.cop = true; c.ai = AI_TRAFFIC;
             addCar(c);
@@ -747,7 +753,7 @@ void update(float dt) {
         CarInput in = {0, 0, 0, true}; if (c.ghostT > 0 && !c.hasDriver) { c.ghostT -= dt; in = {0.35f, 0, 0.05f * sinf(c.ghostT * 3), false}; }
         bool moving = c.vx * c.vx + c.vz * c.vz > 0.01f || c.air;
         if (!c.wrecked && c.health > 0 && c.hasDriver) {
-            if (c.ai == AI_TRAFFIC) { float v = c.cop ? 13.f : c.type == CAR_WAYNO ? thinking(c) ? 0.f : 8.5f : c.type == CAR_LANDLORD || c.type == CAR_SHUTTLE ? 9.5f : 11.5f; if (sideshow::on()) v = std::min(v, sideshow::hold(c)); in = laneDrive(c, dt, false, 0, 0, v); }
+            if (c.ai == AI_TRAFFIC) { float v = c.cop ? 13.f : c.type == CAR_WAYNO ? thinking(c) ? 0.f : 8.5f : c.type == CAR_LANDLORD || c.type == CAR_SHUTTLE ? 9.5f : isPedal(c.type) ? 8.0f : c.type == CAR_DONOR || c.type == CAR_KNEECAP ? 13.f : 11.5f; if (sideshow::on()) v = std::min(v, sideshow::hold(c)); in = laneDrive(c, dt, false, 0, 0, v); }
             else if (c.ai == AI_PURSUIT) { in = pursuit(c, dt); static const bool lg = getenv("SF_LANELOG") != 0; if (lg) printf("CHASE %u %.2f pos %.1f %.1f h %.2f v %.1f why %d dir %d next %d thr %.1f br %.1f st %.2f rev %.1f you %.1f %.1f\n", c.id, tclock, c.x, c.z, c.h, carSpeed(c), c.why, c.dir, c.nextDir, in.throttle, in.brake, in.steer, c.reverseT, P.x, P.z); }
             else if (c.ai == AI_FLEE) {
                 in = flee(c, dt);

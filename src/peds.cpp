@@ -1,3 +1,4 @@
+#include "saddle.h"
 #include <initializer_list>
 // Pedestrians and cops on foot. Procedural low-poly people (CTW-scale), built
 // into one dynamic vertex batch per frame.
@@ -429,7 +430,7 @@ enum { T_NONE, T_COVER, T_DUCK, T_PEEK, T_FLANK, T_HOLD };
 static bool findCover(const Ped &p, float px, float pz, float &cx, float &cz) {   // the far side of a parked car from you, not already taken
     float bd = 13 * 13; bool any = false;
     for (auto &c : cars) {
-        if (c.driven || c.type == CAR_TRAM || isBoat(c.type) || c.vx * c.vx + c.vz * c.vz > 2 || (c.burnT > 0 && !c.wrecked)) continue;
+        if (c.driven || c.type == CAR_TRAM || isBoat(c.type) || isBike(c.type) || c.vx * c.vx + c.vz * c.vz > 2 || (c.burnT > 0 && !c.wrecked)) continue;
         float dx = c.x - p.x, dz = c.z - p.z, d2 = dx * dx + dz * dz; if (d2 > bd) continue;
         float ax = c.x - px, az = c.z - pz, l = sqrtf(ax * ax + az * az); if (l < 6 || l > 26) continue;
         float fx = sinf(c.h), fz = cosf(c.h), along = fabsf(ax * fx + az * fz) / l;   // stand off its flank or its end, whichever faces away from you
@@ -776,7 +777,7 @@ void update(float dt) {
         }
     }
     // the arrest clock: any cop touching the player keeps it running
-    if (anyCopAdjacent && !rob::hostageHeld() && !moves::holding()) P.bustT += dt; else P.bustT = std::max(0.f, P.bustT - dt * 2);
+    if (anyCopAdjacent && !rob::hostageHeld() && !moves::holding()) P.bustT += dt; else P.bustT = P.bustT < 0 ? std::min(0.f, P.bustT + dt) : std::max(0.f, P.bustT - dt * 2);
     // remove: far away, dead for a while, or cops who got back in their car
     list.erase(std::remove_if(list.begin(), list.end(), [&](const Ped &p) {
         float dx = p.x - px, dz = p.z - pz, d2 = dx * dx + dz * dz;
@@ -846,7 +847,7 @@ static void rod(V3 a, V3 b, float w, RGB c) {
 }
 static void drawDog(const Ped &p, V3 hand) {
     uint32_t L = hash32(p.look * 7u + 3u); int breed = (L >> 9) % 4; float gy = world::height(p.dogX, p.dogZ);
-    V3 nk = cast::dog(breed, DOGC[L % 5], (L & 64) != 0, p.dogX, gy, p.dogZ, p.dogH, p.dogPh, clampf(p.dogSp / 2.5f, 0, 1), s_clock + p.dogX, inkWidth(p.dogX, gy, p.dogZ) * (s_inkOn ? 1 : 0));
+    cast::on(umbra::under(p.dogX, p.dogZ)); V3 nk = cast::dog(breed, DOGC[L % 5], (L & 64) != 0, p.dogX, gy, p.dogZ, p.dogH, p.dogPh, clampf(p.dogSp / 2.5f, 0, 1), s_clock + p.dogX, inkWidth(p.dogX, gy, p.dogZ) * (s_inkOn ? 1 : 0)); cast::on(umbra::Ground());
     V3 mid = (hand + nk) * 0.5f; mid.y -= 0.30f; rod(hand, mid, 0.026f, rgb(230, 40, 50)); rod(mid, nk, 0.026f, rgb(230, 40, 50));   // the lead sags a bit
 }
 // how wide an outline has to be to come out a bit over a pixel, from wherever the camera is
@@ -930,14 +931,13 @@ static void person(Ped &p, bool detail, float ink) {
     if (!down && p.takeT < len(p.take) && p.stunT > 0 && p.outT <= 0 && p.inT <= 0) { a.full = p.take; a.fullT = p.takeT; a.speed = 0; a.up = a.hit = -1; a.phone = a.brolly = false; a.look = a.hunch = 0; a.snap = p.snap; p.snap = false; if (a.snap) p.headTurn = 0; }   // the whole of them takes it
     if (p.hitT > 0.452f) a.hot = true; if (p.hitT > 0.40f) { if (heldStill()) { const float j = (hitFrame() & 1) ? 0.07f : -0.07f; a.x += cosf(p.h) * j; a.z -= sinf(p.h) * j; } }   // the flash, and a shiver while the world's holding its breath
     p.headTurn += (a.look - p.headTurn) * clampf(s_dt * 7, 0, 1); a.look = p.headTurn;
-    add(w, a, &p.memo, detail, ink); if (p.koed && p.state == PED_DOWN && !p.sleepy && p.stateT > 0.7f && p.downT > 0.45f && detail) wham::dizzy(cast::head(), s_clock + (L & 63), clampf((p.downT - 0.45f) * 4, 0, 1)); if (p.hands) props(p, ink); if (p.foe && !(p.foe != 2 && down)) kit(p, a.full, ink);
+    { const bool cart = p.state == PED_SCENE && p.lift > 0; const float in = p.outT > 0 && !down ? 1 - smooth(clampf((0.60f - p.outT * 1.30f - 0.02f) / 0.34f, 0, 1)) : p.inT > 0 && !down ? smooth(clampf((p.inT - 0.27f) / 0.33f, 0, 1)) : 0; if (in > 0.9f || cart) on(umbra::Ground()); else { const umbra::Ground g = umbra::under(a.x, a.z, 1 - in); on(g); const float off = clampf(1 - (p.y - g.y) * 0.8f, 0, 1); if (down && p.downT > 0.3f) { const float d = onBack(p) ? -0.8f : 0.8f; umbra::touch(g, a.x + sinf(a.h) * d, a.z + cosf(a.h) * d, a.h, 0.95f, 1.7f, 100 * off); } else umbra::touch(g, a.x, a.z, a.h, 0.92f, 0.80f, 112 * off * (1 - in)); } }   // getting into a car, it goes in with them
+    add(w, a, &p.memo, detail, ink); if (p.koed && p.state == PED_DOWN && !p.sleepy && p.stateT > 0.7f && p.downT > 0.45f && detail) wham::dizzy(cast::head(), s_clock + (L & 63), clampf((p.downT - 0.45f) * 4, 0, 1)); if (p.hands) props(p, ink); if (p.foe && !(p.foe != 2 && down)) kit(p, a.full, ink); on(umbra::Ground());
 }
-struct FixShadow { float x, z, h; bool lie; }; static FixShadow s_fix[40]; static int s_nfix = 0;   // whoever was drawn last frame gets a shadow this frame, like the rest of the street
 void drawFixture(float x, float z, float h, uint32_t look, float lie, bool handsUp, int kind, int act, float y) {   // somebody who belongs to a place, not to the crowd
-    if (y < -900 && (kind == cast::CIV || look == 0xC0FFEEu) && s_nfix < 40) s_fix[s_nfix++] = {x, z, h, lie > 0 || act == cast::C_LIE || act == cast::C_LIETHUMB};
     using namespace cast; const Who &w = who(look, kind); Act a; a.x = x; a.z = z; a.y = y < -900 ? world::height(x, z) : y; a.h = h; a.scale = PLAYER_SCALE; a.t = s_clock + (hash32(look) & 1023) * 0.013f; a.seed = look;
     if (lie > 0) { a.full = hash32(look) & 1 ? C_FALLB : C_DEATH; a.fullT = 9; } else if (handsUp) { a.full = C_HANDSUP; a.fullT = a.t; } else if (act >= 0) { a.full = act; a.fullT = a.t; if (act == C_PHONE || act == C_TALKA || act == C_TALKB || act == C_LISTEN || act == C_TEXT) { a.full = -1; a.up = act; a.upT = a.t; a.phone = act == C_PHONE || act == C_TEXT; } }
-    begin(); add(w, a, 0, true, inkWidth(x, a.y, z)); flush();
+    if (y < -900) { const umbra::Ground g = umbra::under(x, z); on(g); umbra::touch(g, x, z, h, 0.92f, lie > 0 ? 1.6f : 0.80f, 108); } else on(umbra::Ground()); begin(); add(w, a, 0, true, inkWidth(x, a.y, z)); flush(); on(umbra::Ground());
 }
 bool nearestCop(float x, float z, float r, float &cx, float &cz) {
     float best = r * r; bool found = false;
@@ -977,6 +977,22 @@ static void lineup(float ink) {
     }
 }
 static bool built = false;
+// Everybody else who's out on two wheels. Most of them have a helmet
+static void riders() {
+    for (auto &c : cars) {
+        const bool wet = isBoat(c.type); if (!(wet || isBike(c.type)) || !c.hasDriver || c.driven || c.wrecked || c.ai == AI_CREW) continue; const float dx = c.x - P.x, dz = c.z - P.z, d2 = dx * dx + dz * dz; if (d2 > 110 * 110 || !cull::sphere(c.x, c.y + 1.5f, c.z, wet ? 5.f : 3.2f)) continue;
+        const M4 F = saddle::frame(c); const float ink = d2 < 60 * 60 ? inkWidth(c.x, c.y, c.z) : 0; cast::on(umbra::under(c.x, c.z));
+        for (int n = 0; n < (c.type == CAR_SPEEDER ? 2 : c.type != CAR_NOBRAKES && c.id % 5 == 2 ? 2 : 1); n++) {
+            uint32_t L = hash32(c.id * 977u + n * 31u); const cast::Who *w = &cast::who(L); for (int t = 0; t < 5 && (w->stick || w->bagR || w->tall > 1.08f); t++) { L = hash32(L); w = &cast::who(L); }
+            const float S = PLAYER_SCALE * saddle::SMALL * w->tall; saddle::Want s = saddle::seat(c, n, s_clock + n); cast::Pose ps; saddle::pose(ps, w->body, s, carScale(c.type) / S);
+            cast::Act a; a.x = c.x; a.y = c.y; a.z = c.z; a.h = c.h; a.scale = PLAYER_SCALE * saddle::SMALL; a.t = s_clock; a.pose = &ps; a.frame = &F; cast::add(*w, a, 0, d2 < 40 * 40, ink);
+            const uint32_t k = L >> 9; if (wet || k % 8 == 7 || (c.type == CAR_NOBRAKES && k % 3)) continue;   // and a lid on it
+            static const RGB LID[6] = {rgb(240, 240, 244), rgb(214, 46, 44), rgb(44, 44, 54), rgb(250, 190, 40), rgb(48, 120, 220), rgb(120, 210, 90)}; const RGB col = c.type == CAR_MIDLIFE ? rgb(40, 38, 46) : LID[k / 8 % 6]; const V3 j = cast::head(), up = norm(v3(F.m[4], F.m[5], F.m[6])), f0 = norm(v3(F.m[8], F.m[9], F.m[10])); const float q = s.look + s.twist * 0.6f; const V3 r0 = cross(up, f0), f = f0 * cosf(q) + r0 * sinf(q), r = cross(up, f), o = j + up * (0.198f * S) + f * (0.002f * S);
+            const bool open = c.type == CAR_MIDLIFE || c.type == CAR_NOBRAKES; for (int pass = ink > 0 ? 0 : 1; pass < 2; pass++) { const float e = pass ? 0 : 0.055f; static const float Y[4] = {-0.120f, 0.045f, 0.185f, 0.245f}, R[4] = {0.152f, 0.186f, 0.146f, 0.055f}; V3 p[4][8]; VtxVec &out = pass ? mb.v : s_ink; for (int y = 0; y < 4; y++) for (int i = 0; i < 8; i++) { const float t = (i + 0.5f) * PI / 4, R_ = R[y] * S + e, yy = (open && !y ? 0.01f : Y[y]) * S + (y == 3 ? e : y == 0 ? -e : 0); p[y][i] = o + up * yy + f * (cosf(t) * R_ * 1.12f) + r * (sinf(t) * R_); }
+                auto put = [&](V3 a_, V3 b_, V3 c_, RGB k_) { for (const V3 &v : {a_, b_, c_}) out.push_back({v.x, v.y, v.z, 0, 0, k_.r, k_.g, k_.b, 255}); }; for (int y = 0; y < 3; y++) for (int i = 0; i < 8; i++) { const int m = (i + 1) & 7; const bool visor = pass && !open && y == 0 && (i == 7 || i == 0 || i == 6 || i == 1); const float l = 0.72f + 0.16f * y + 0.10f * ((i + 7) % 8 < 4); const RGB k_ = !pass ? rgb(14, 8, 24) : visor ? rgb(30, 36, 56) : shade(col, std::min(1.08f, l)); put(p[y][i], p[y][m], p[y + 1][m], k_); put(p[y][i], p[y + 1][m], p[y + 1][i], k_); } for (int i = 1; i < 7; i++) put(p[3][0], p[3][i], p[3][i + 1], pass ? shade(col, 1.10f) : rgb(14, 8, 24)); }
+        }
+    }
+}
 void build() {   // before the city's drawn, so the second core can be bending limbs while the first draws streets
     built = true; mb.clear(); s_ink.clear(); cast::begin();
     if (debugLineup) lineup(inkWidth(P.x, P.y, P.z - 6));
@@ -998,6 +1014,7 @@ void build() {   // before the city's drawn, so the second core can be bending l
         if (p.dog && d2 < 110 * 110) { s_inkOn = d2 < inkD * inkD; drawDog(p, p.state == PED_DOWN || p.state == PED_DEAD ? v3(p.x, p.y + 0.3f, p.z) : hd); s_inkOn = false; }
     }
     }
+    { PROF_SCOPE(P_PEDBUILD); riders(); }
     cast::kick();
 }
 void draw() {
@@ -1011,29 +1028,5 @@ void draw() {
     cast::flush();
     if (!mb.v.empty()) drawArrays(mb.v.data(), (int)mb.v.size());
 }
-// a shadow shaped like whoever's casting it: feet, shoulders, a neck, a head, lying on the ground the way the buildings' do
-void personShadow(VtxVec &v, float x, float z, float h, float tall, bool lying, uint8_t a) {
-    static const float T[9] = {-0.03f, 0.12f, 0.40f, 0.70f, 0.785f, 0.83f, 0.87f, 0.95f, 1.03f}, W_[9] = {0.20f, 0.30f, 0.33f, 0.46f, 0.36f, 0.17f, 0.31f, 0.33f, 0.14f};
-    float dx, dz, L = tall; weather::shadowDir(dx, dz); { const float s = clampf(weather::sun(), 0, 1); a = (uint8_t)(a * (0.44f + 0.12f * s)); } if (lying) { dx = sinf(h) * 0.98f; dz = cosf(h) * 0.98f; x -= dx * tall * 0.5f + 0.25f; z -= dz * tall * 0.5f + 0.2f; L = tall; } else { float k = sqrtf(dx * dx + dz * dz); L *= std::min(k, 1.7f) * 1.1f; dx /= k; dz /= k; }
-    float q = 1.f / sqrtf(dx * dx + dz * dz), nx = dz * q, nz = -dx * q; Vtx p[9][2];
-    for (int i = 0; i < 9; i++) { float cx = x + dx * L * T[i], cz = z + dz * L * T[i], w = W_[i] * tall * (lying ? 0.36f : 0.30f); for (int k = 0; k < 2; k++) { float e = k ? w : -w, X = cx + nx * e, Z = cz + nz * e; p[i][k] = {X, world::height(X, Z) + 0.17f, Z, 0, 0, 10, 8, 30, a}; } }
-    for (int i = 0; i < 8; i++) { const Vtx k[6] = {p[i][0], p[i][1], p[i + 1][1], p[i][0], p[i + 1][1], p[i + 1][0]}; v.insert(v.end(), k, k + 6); }
-}
-void drawShadows() {
-    static VtxVec v; v.clear(); float s_shX, s_shZ; weather::shadowDir(s_shX, s_shZ);
-    for (int i = 0; i < s_nfix; i++) { const FixShadow &f = s_fix[i]; if (act::dist(f.x, f.z, P.x, P.z) < 90 && cull::sphere(f.x - 0.9f, world::height(f.x, f.z), f.z - 0.75f, 2.0f)) personShadow(v, f.x, f.z, f.h + PI, f.lie ? 3.2f : 3.2f, f.lie, 112); } s_nfix = 0;
-    for (auto &p : list) {
-        float dx = p.x - P.x, dz = p.z - P.z; if (dx * dx + dz * dz > 110 * 110) continue;
-        if (!cull::sphere(p.x - 0.9f, p.y, p.z - 0.75f, 2.0f)) continue;
-        bool lying = ((p.state == PED_DOWN || p.state == PED_DEAD) && p.downT > (p.fall == 5 ? 0.86f : 0.3f)) || (p.state == PED_SCENE && (p.full == cast::C_LIE || p.full == cast::C_LIETHUMB || p.full == cast::C_JOLT) && p.lift <= 0), low = p.duck > 0.4f || (p.state == PED_FLEE && p.cowerT > 0);
-        const float up = p.vy != 0 || p.flung ? clampf(p.y - world::height(p.x, p.z), 0, 6) : 0, in = p.outT > 0 && !lying ? 1 - smooth(clampf((0.60f - p.outT * 1.30f - 0.02f) / 0.34f, 0, 1)) : p.inT > 0 && !lying ? smooth(clampf((p.inT - 0.27f) / 0.33f, 0, 1)) : 0;   // in the air it slides away from them; getting in, it goes with them
-        personShadow(v, p.x + s_shX * up * 0.8f, p.z + s_shZ * up * 0.8f, p.h + (onBack(p) ? PI : 0), (low ? 2.0f : 3.2f) * (1 - 0.7f * in), lying, (uint8_t)(112 * (1 - in) * (1 - up * 0.07f)));
-        if (p.dog && dx * dx + dz * dz < 70 * 70) {   // and a dog-sized one
-            const float fx = sinf(p.dogH), fz = cosf(p.dogH), ox = p.dogX + s_shX * 0.45f, oz = p.dogZ + s_shZ * 0.45f; static const float E[6][2] = {{0.95f, 0.16f}, {0.95f, -0.16f}, {0.1f, -0.30f}, {-0.75f, -0.2f}, {-0.75f, 0.2f}, {0.1f, 0.30f}}; Vtx q[6];
-            for (int i = 0; i < 6; i++) { float X = ox + fx * E[i][0] + fz * E[i][1], Z = oz + fz * E[i][0] - fx * E[i][1]; q[i] = {X, world::height(X, Z) + 0.17f, Z, 0, 0, 10, 8, 30, 112}; }
-            for (int i = 1; i < 5; i++) { const Vtx k[3] = {q[0], q[i], q[i + 1]}; v.insert(v.end(), k, k + 3); }
-        }
-    }
-    drawArrays(v.data(), (int)v.size());
-}
+void drawShadows() { cast::shadows(); }   // everybody's own outline, laid on the ground (shade.cpp)
 }

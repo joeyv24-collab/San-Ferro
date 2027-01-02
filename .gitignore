@@ -3,3 +3,7 @@ san-ferro-desktop
 *.ppm
 tools/__pycache__/
 assets/plan.bin
+sanferro_save.dat
+__pycache__/
+*.pyc
+tools/sound/music/core.so

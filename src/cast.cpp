@@ -2,6 +2,7 @@
 #include "par.h"
 #include "platform.h"
 #include "game.h"
+#include "shade.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -14,7 +15,7 @@ struct HVert { int16_t p[3]; int8_t n[3]; uint8_t b0, b1, w; };
 struct SV { float x, y, z, nx, ny, nz; uint32_t slot, sh; };              // as skinned: unpacked once at load, and grouped so a whole run shares one matrix
 struct HV { float x, y, z, nx, ny, nz; };
 struct Run { uint8_t b0, b1, w, near_; uint16_t from, to; };
-struct Piece { char name[16]; uint8_t body, use; std::vector<SV> v; std::vector<uint16_t> idx; std::vector<HV> hv; std::vector<uint16_t> hidx; std::vector<Run> run, hrun; int nv = 0, ni = 0; };   // nv, ni: how much of it there is from far away
+struct Piece { char name[16]; uint8_t body, use; std::vector<SV> v; std::vector<uint16_t> idx; std::vector<HV> hv; std::vector<uint16_t> hidx, sv, sidx; std::vector<Run> run, hrun; int nv = 0, ni = 0; };   // nv, ni: how much of it there is from far away
 struct ClipD { int frames; bool loop; float fps, stride; std::vector<int16_t> key; };
 struct Recipe { char name[12]; int weight, body, flags; bool match; float t0, t1; int walk, idle; std::vector<int> bots, tops, heads; std::vector<std::pair<int, int>> ex; std::vector<RGB> pal[NSLOT]; };
 static const char *CN[NCLIP] = {"WalkM", "WalkF", "WalkS", "WalkH", "WalkO", "WalkD", "Jog", "Run", "Panic", "IdleM", "IdleF", "IdleO", "IdleHip", "IdlePhoto", "Phone", "Text", "TalkA", "TalkB", "Listen", "Laugh", "Brolly", "Carry", "Hold", "Tuck",
@@ -50,6 +51,7 @@ bool load() {
         };
         const float K = 1.f / 8192; order(rv, q.nv, q.idx, q.run, [&](const Vert &v) { q.v.push_back({v.p[0] * K, v.p[1] * K, v.p[2] * K, v.n[0] / 127.f, v.n[1] / 127.f, v.n[2] / 127.f, v.slot, std::min<uint32_t>(128, (v.sh * 113u + 64) >> 7)}); });
         order(rh, 1 << 30, q.hidx, q.hrun, [&](const HVert &v) { q.hv.push_back({v.p[0] * K, v.p[1] * K, v.p[2] * K, v.n[0] / 127.f, v.n[1] / 127.f, v.n[2] / 127.f}); });
+        if (!q.hv.empty()) umbra::thin(&q.hv[0].x, 6, (int)q.hv.size(), q.hidx.data(), (int)q.hidx.size(), 0.078f, q.sv, q.sidx);   // and a rough one, for its shadow
     }
     rec.resize(u32()); auto clipId = [&](const char *s) { for (int i = 0; i < NCLIP; i++) if (!strcmp(CN[i], s)) return i; return (int)C_IDLEM; };
     for (auto &r : rec) {
@@ -63,6 +65,7 @@ bool load() {
     ::free(d); static const char BL[4] = {'M', 'F', 'B', 'G'}; for (int b = 0; b < 4; b++) { char nm[16]; snprintf(nm, sizeof nm, "x_phone.%c", BL[b]); pPhone[b] = findPiece(nm); } pPistol = findPiece("x_pistol.M"); pSmg = findPiece("x_smg.M");
     ok = got == NCLIP && !rec.empty(); return ok;
 }
+const V3 *joints(int body) { return J[body & 3]; }
 float len(int c) { const ClipD &a = clip[c]; return a.frames ? (a.loop ? a.frames : a.frames - 1) / a.fps : 1.f; }
 // ---------------------------------------------------------------- who is this
 struct Dice { uint32_t s; uint32_t next() { s = hash32(s + 0x9e3779b9u); return s; } int of(int n) { return n > 0 ? (int)(next() % (uint32_t)n) : 0; } float f() { return (next() & 0xFFFF) / 65535.f; } };
@@ -144,10 +147,11 @@ static std::vector<VtxC, RawAlloc<VtxC>> bv, iv; static std::vector<uint16_t, Ra
 void begin();
 static const V3 SUN = {0.502f, 0.753f, 0.422f};   // render.cpp's
 // Posing is done here, on the main thread; bending the pieces to fit is a list of jobs (par.h) that the second core can be getting on with
-struct Stance { Mx m[NB]; Ramp ramp; };
+struct Stance { Mx m[NB]; Ramp ramp; umbra::Ground g; }; static umbra::Ground ground_; void on(const umbra::Ground &g) { ground_ = g; }
+struct Was { const Piece *q; size_t at; int n; umbra::Ground g; }; static std::vector<Was> was, brollies; static std::vector<V3> pts;   // a rough copy of everybody as they stood in the last picture: this one's shadows are made of them, so nobody waits for the second core
 struct PutJob { const Piece *q; int stance, nv, ni; size_t ov, oi, oiv, oii; float ink, inv; };
 static std::vector<Stance> stance; static int nStance = 0; static std::vector<PutJob> puts;
-static void strike(const Ramp &r) { if (nStance == (int)stance.size()) stance.resize(nStance + 24); Stance &s = stance[nStance++]; memcpy(s.m, M, sizeof s.m); memcpy(s.ramp, r, sizeof s.ramp); }   // hold that
+static void strike(const Ramp &r) { if (nStance == (int)stance.size()) stance.resize(nStance + 24); Stance &s = stance[nStance++]; memcpy(s.m, M, sizeof s.m); memcpy(s.ramp, r, sizeof s.ramp); s.g = ground_; }   // hold that
 void begin() { if (!puts.empty()) par::finish(); bv.clear(); iv.clear(); bi.clear(); ii.clear(); nStance = 0; puts.clear(); }
 static inline void blend(Mx &m, const Mx *M, const Run &r) {   // the run's one matrix
     const Mx &a = M[r.b0]; if (r.w == 255) { m = a; return; } const Mx &b = M[r.b1]; const float k = r.w * (1.f / 255), j = 1 - k; for (int i = 0; i < 9; i++) m.r[i] = a.r[i] * k + b.r[i] * j; m.t = {a.t.x * k + b.t.x * j, a.t.y * k + b.t.y * j, a.t.z * k + b.t.z * j};
@@ -185,10 +189,19 @@ static void put(const Piece &q, bool detail, float ink, float inv) {   // book t
 void kick() { for (int i = 0; i < (int)puts.size(); i++) par::add(putRun, 0, i); par::kick(); }   // nothing may be added after this until flush()
 void flush() {
     if (par::pending()) par::finish(); else for (int i = 0; i < (int)puts.size(); i++) putRun(0, i);
+    if (was.size() < 900) {
+        for (auto &j : puts) if (j.ink > 0 && stance[j.stance].g.a) { const Piece &q = *j.q; if (q.sidx.empty()) continue; was.push_back({&q, pts.size(), (int)q.sv.size(), stance[j.stance].g}); const VtxC *v = &iv[j.oiv]; for (uint16_t i : q.sv) pts.push_back({v[i].x, v[i].y, v[i].z}); }
+        for (auto &w : brollies) { was.push_back({0, pts.size(), w.n, w.g}); for (int i = 0; i < w.n; i++) { const VtxC &v = iv[w.at + i]; pts.push_back({v.x, v.y, v.z}); } }
+    }
+    brollies.clear();
     statV = (int)bv.size(); statI = (int)bi.size(); statInkV = (int)iv.size(); statInkI = (int)ii.size();
     if (!ii.empty()) { glDepthMask(GL_FALSE); drawIndexed(iv.data(), (int)iv.size(), ii.data(), (int)ii.size()); glDepthMask(GL_TRUE); }
     if (!bi.empty()) drawIndexed(bv.data(), (int)bv.size(), bi.data(), (int)bi.size());
     begin();
+}
+void shadows() {
+    static uint16_t straight[24]; if (!straight[1]) for (int i = 0; i < 24; i++) straight[i] = (uint16_t)i;
+    for (auto &w : was) if (w.q) umbra::solid(w.g, &pts[w.at], w.n, w.q->sidx.data(), (int)w.q->sidx.size()); else umbra::solid(w.g, &pts[w.at], w.n, straight, w.n); was.clear(); pts.clear();
 }
 static void umbrella(const Act &a, float tall, float ink) {   // open canopy over the head: eight panels in two tones, from the hand up
     static const RGB UC[] = {rgb(228, 52, 66), rgb(250, 190, 40), rgb(44, 150, 220), rgb(60, 52, 84), rgb(240, 110, 170), rgb(60, 180, 130), rgb(60, 52, 84), rgb(245, 240, 230)}; uint32_t L = hash32(a.seed ^ 77u);
@@ -198,6 +211,7 @@ static void umbrella(const Act &a, float tall, float ink) {   // open canopy ove
     for (int i = 0; i < 8; i++) { V3 p = P(i, R0, 0.07f), q = P(i + 1, R0, 0.07f), r = P(i, R1, 0.25f), s = P(i + 1, R1, 0.25f); RGB c = i & 1 ? u2 : u; auto lit = [&](V3 n) { float d = n.x * SUN.x + n.y * SUN.y + n.z * SUN.z; d /= sqrtf(dot(n, n)) + 1e-6f; return 0.70f + 0.36f * clampf(d, 0, 1); };
         uint32_t c0 = pk(shade(c, lit(cross(q - tip, p - tip)))), c1 = pk(shade(c, lit(cross(q - p, r - p)))); tri(bv, bi, tip, q, p, c0); tri(bv, bi, p, q, s, c1); tri(bv, bi, p, s, r, c1);
         if (ink > 0) { float e = ink * k; tri(iv, ii, P(i, 0, 0.12f), P(i + 1, R1 + e, 0.28f), P(i, R1 + e, 0.28f), 14 | 8 << 8 | 24 << 16 | 0xFF000000u); } }
+    if (ink > 0 && ground_.a) brollies.push_back({0, iv.size() - 24, 24, ground_});
     V3 e = {0.03f, 0, 0}; uint32_t g = pk(rgb(60, 56, 66)); tri(bv, bi, hd - e, hd + e, tip + e, g); tri(bv, bi, hd - e, tip + e, tip - e, g);
 }
 void add(const Who &w, const Act &a, Memo *m, bool detail, float ink) {
@@ -241,6 +255,7 @@ void add(const Who &w, const Act &a, Memo *m, bool detail, float ink) {
     // ---- small adjustments: where they're looking, shoulders up against the rain
     auto turn = [&](int b, float yaw, float pitch) { float cy = cosf(yaw / 2), sy = sinf(yaw / 2), cx = cosf(pitch / 2), sx = sinf(pitch / 2); p.q[b] = qmul(Quat{0, sy, 0, cy}, qmul(Quat{sx, 0, 0, cx}, p.q[b])); };
     if (a.look != 0 || a.nod != 0) turn(HEAD, a.look, a.nod); if (a.hunch != 0) { turn(CHEST, 0, a.hunch * 0.6f); turn(HEAD, 0, a.hunch); }
+    if (a.pose) { p = *a.pose; if (a.look != 0 || a.nod != 0) turn(HEAD, a.look, a.nod); }
     // ---- bones into the world
     const V3 *H = J[w.body]; V3 bp[NB]; float R[NB][9]; float ch = cosf(a.h), sh = sinf(a.h), sx = a.scale * w.wide, sy = S;
     for (int b = 0; b < NB; b++) {
@@ -253,6 +268,10 @@ void add(const Who &w, const Act &a, Memo *m, bool detail, float ink) {
         if (a.tumble != 0) { for (int c = 0; c < 3; c++) { float y = q[3 + c], z = q[6 + c]; q[3 + c] = ct * y - st * z; q[6 + c] = st * y + ct * z; } float y = t.y - py; t.y = ct * y - st * t.z + py; t.z = st * y + ct * t.z; }
         Mx &o = M[b]; for (int c = 0; c < 3; c++) { float X = q[c] * sx, Y = q[3 + c] * sy, Z = q[6 + c] * sx; o.r[c] = ch * X + sh * Z; o.r[3 + c] = Y; o.r[6 + c] = -sh * X + ch * Z; }
         float X = t.x * sx, Y = t.y * sy, Z = t.z * sx; o.t = {a.x + ch * X + sh * Z, a.y + Y, a.z - sh * X + ch * Z};
+    }
+    if (a.frame) for (int b = 0; b < NB; b++) {   // sat on something that leans, climbs and falls over
+        const float *r = R[b], *f = a.frame->m; const V3 h = H[b], t = {bp[b].x - (r[0] * h.x + r[1] * h.y + r[2] * h.z), bp[b].y - (r[3] * h.x + r[4] * h.y + r[5] * h.z), bp[b].z - (r[6] * h.x + r[7] * h.y + r[8] * h.z)}; Mx &o = M[b];
+        for (int i = 0; i < 3; i++) for (int c = 0; c < 3; c++) o.r[i * 3 + c] = (f[i] * r[c] + f[4 + i] * r[3 + c] + f[8 + i] * r[6 + c]) * S; o.t = m4xform(*a.frame, t * S);
     }
     for (int s = 0; s < 2; s++) { int b = s ? HAR : HAL; V3 e = H[b] + (H[b] - H[b - 1]) * 0.33f; const Mx &q = M[b]; handW[s] = {q.r[0] * e.x + q.r[1] * e.y + q.r[2] * e.z + q.t.x, q.r[3] * e.x + q.r[4] * e.y + q.r[5] * e.z + q.t.y, q.r[6] * e.x + q.r[7] * e.y + q.r[8] * e.z + q.t.z}; }
     // ---- colours: lit warm, shaded cool, two clear tones with a soft edge like a comic panel

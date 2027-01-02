@@ -9,10 +9,12 @@ struct CarType {
     float top, accel, grip, steer, mass;
 };
 extern const CarType CAR_TYPES[];
-enum { CAR_FEROCE, CAR_CABBIE, CAR_VELA, CAR_MULE, CAR_CRUISER, CAR_ENGINE, CAR_AMBULANCE, CAR_PICO, CAR_BISON, CAR_SPEEDER, CAR_JETSKI, CAR_TRAM, CAR_THUNDER, CAR_SUAVE, CAR_CROUTON, CAR_TOASTR, CAR_DAYDREAM, CAR_RAGAZZA, CAR_SOFA, CAR_VIRTUE, CAR_SHUTTLE, CAR_WAYNO, CAR_LANDLORD, NCARTYPES };
+enum { CAR_FEROCE, CAR_CABBIE, CAR_VELA, CAR_MULE, CAR_CRUISER, CAR_ENGINE, CAR_AMBULANCE, CAR_PICO, CAR_BISON, CAR_SPEEDER, CAR_JETSKI, CAR_TRAM, CAR_THUNDER, CAR_SUAVE, CAR_CROUTON, CAR_TOASTR, CAR_DAYDREAM, CAR_RAGAZZA, CAR_SOFA, CAR_VIRTUE, CAR_SHUTTLE, CAR_WAYNO, CAR_LANDLORD, CAR_NOBRAKES, CAR_MOPEY, CAR_DONOR, CAR_MIDLIFE, CAR_KNEECAP, NCARTYPES };
+inline bool isBike(int type) { return type >= CAR_NOBRAKES && type <= CAR_KNEECAP; }   // two wheels (bikes.inc), and somebody you can see on top (saddle.cpp)
+inline bool isPedal(int type) { return type == CAR_NOBRAKES; }                      // and no engine
 // People are drawn nearly twice life size so you can read them from up there. The cars are helped along a bit too, or they'd look like toys beside them.
 // CAR_TYPES is how big they really are in the street; the bodies are modelled at the size on the brochure and scaled when they're drawn
-constexpr float carScale(int type) { return type == CAR_TRAM || type == CAR_ENGINE || type == CAR_SHUTTLE ? 1.f : 1.18f; }
+constexpr float carScale(int type) { return type >= CAR_NOBRAKES ? 1.75f : type == CAR_JETSKI ? 1.55f : type == CAR_SPEEDER ? 1.36f : type == CAR_TRAM || type == CAR_ENGINE || type == CAR_SHUTTLE ? 1.f : 1.18f; }
 bool carTall(int type);   // you get in at the front, not behind the front wheel
 inline bool isBoat(int type) { return type == CAR_SPEEDER || type == CAR_JETSKI; }
 
@@ -61,6 +63,7 @@ struct Car {
     int16_t rib = -1; int8_t ribDir = 1; float ribS = 0;   // driving along a city::drives road: which, which way, how far along
     float evadeT = 0;      // crew getaway driver: time until they re-pick an escape line
     float hopY[3] = {0, 0, 0}, hopV[3] = {0, 0, 0}, hopT = 0, hopS = 1; uint8_t hopN = 0, hops = 0;   // hydraulics: how far up the front, the back and one side are, how fast they're going, which side it is, and how many in a row
+    float wheelie = 0, wheelieV = 0, crank = 0, prop = 1, fallen = 0, stand = 0, foot = 0, thrown = 0, thX = 0, thZ = 0; bool tipped = false;   // bikes: front wheel's in the air (radians), the pedals, leaning on its stand, on its side, rider's up off the seat
     uint8_t gnd[2] = {255, 255}, caps = 0; float rough = 0, clod = 0;   // tread.cpp: what the front and back wheels are on, and which hubcaps have gone
 };
 enum { AI_NONE, AI_TRAFFIC, AI_PURSUIT, AI_IDLE, AI_FLEE, AI_CREW, AI_GANG, AI_RACE, AI_CABLE, AI_ROUTE, AI_STORY };   // AI_STORY: story2.inc has the wheel   // AI_ROUTE: heists.cpp delivery runs (drive to goX/goZ by the rules, park)
@@ -82,7 +85,7 @@ void addDent(Car &c, float wx, float wz, float hit);   // world point of the blo
 void fixDents(Car &c);
 void updateWheels(float dt, float cx, float cz);   // nearby cars get wheels that roll and steer
 void drawWheels(); void warmCar(const Car &c); void cornerTest(int type); void hop(Car &c, float front, float back, float side = 0); void hydraulics(float dt);   // 0..1 each end, -1..1 for a side
-void drawCarShadow(const Car &c);
+void drawCarShadow(const Car &c); M4 bikeStance(const Car &c), bikeFront(const Car &c), stance(const Car &c);   // a bike's own frame, and its front end inside that
 float carSpeed(const Car &c);       // forward speed m/s
 void carCircles(const Car &c, float out[2][2], float &r);
 RGB carColor(const Car &c);

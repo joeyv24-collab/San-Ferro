@@ -614,3 +614,30 @@ Found by looking at pictures of robots playing, every few seconds:
 477. Front wheels on full lock stay under the car instead of sticking out on white plates.
 478. The little black box next to a dollar figure was your bags. It's a picture of a bag now, it says IN YOUR BAG, and it goes away after a few seconds.
 479. The boxes next to the wanted stars are police cars now, crossed out as you wreck them.
+
+## The long night (January 2, until morning)
+
+480. Val has a body of her own, and it's the one you picked from: Avery, in a purple dress and opera gloves, with Val's hair, face and clothes that change. On the street, at home, in the scenes and on the stage she's the same person.
+481. Val's act at the Pelican is pixel art again, redrawn from scratch: her, the pole, the curtain, the lights and a front row that reacts. START asks whether to keep going or walk off. Walk off and she keeps what's in her boot, but not what's still on the floor.
+482. Shadows have the right shape. People, cars, lamps, trees and buildings throw their own outline, long in the evening and short at noon. After dark, street lamps throw them too, and they swing round as you walk past.
+483. Roofs get shade from the taller buildings next door.
+484. Two new stations. RENT CONTROL 80.8 is rap beats: four of them, big drums, 808s, no words. SLOW LANE FM is R&B: three slow ones with a singing robot. Both have their own ads and idents.
+485. The map has tabs. SELECT goes to the next one: robberies, hideouts, safehouses, businesses, shops, side jobs, drug deals, rides, things to do, sights. The cursor jumps to the nearest one, the four nearest are listed with how far they are, and X sends you there. Hold SELECT and the D-pad goes either way, or just tap one.
+486. Hideouts nobody's found yet are question marks on their own tab, about where they are. Places you've robbed today say when they open again.
+487. Motorcycles and bikes. The Donor 900 (very fast), the Kneecap 250 (a dirt bike that goes sideways), the Midlife (loud, wide, has a vest), the Mopey (a scooter) and the Nobrakes (a bicycle). They're parked at the curb in twos and threes, in traffic, and on LemonLot.
+488. Everybody's drawn on them properly: hands on the bars, feet on the pegs, leaning into corners, a foot down at the lights. You can shoot from one, one hand on the bars.
+489. Hold CIRCLE for a wheelie. It counts the feet.
+490. One of the girls gets on behind you and holds on. If there's a third, she gets her own bike and follows.
+491. Kirby rides in the milk crate if there is one, and on the back or the tank if there isn't.
+492. Hit something hard and you go over the handlebars. So do they. You can knock people off, or pull them off at the lights.
+493. Dirt bikes go about in packs, more of them after dark, and now and then one goes by on its back wheel.
+494. Four new engine sounds. The bicycle hasn't got one.
+495. HOW TO has a page on two wheels, and the list fits again.
+496. At home, standing at the wardrobe gets you the wardrobe even if one of the girls is stood next to it.
+497. When one of the girls gives you a lift, she gets out too once you're there and comes along. And after a swap there's a moment before a cop who's standing next to you can arrest you.
+498. The log says what was going on when a frame came late.
+499. Boats and jet skis are new. You can see into them, and whoever's on board: her at the wheel, one of the girls next to her, the other one on the back seat with her arms out. On a jet ski the second one holds on behind. The speedboat's called the Loan Shark now.
+500. Getting off a boat, the girls get off onto the pier with you. Before, they could end up standing in the water.
+501. The sea lions have moved to the middle of their harbor and you can't drive through them any more. The line on the map goes round piers instead of through them.
+502. Boats don't have turn signals.
+503. Val has her own picture on the save menu. Games saved as her showed Neato.

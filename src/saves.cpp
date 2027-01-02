@@ -34,7 +34,7 @@ static void labelFor(int slot, sysdlg::Card &c) {
     const prop::Peek &q = info[slot]; char t[24], b[24]; clock12((int)q.minutes / 60 % 24, (int)q.minutes % 60, t, sizeof t); memset(&c, 0, sizeof c); if (slot) snprintf(c.title, sizeof c.title, "%d. Day %d, %s", slot, q.day + 1, t); else snprintf(c.title, sizeof c.title, "Autosave. Day %d, %s", q.day + 1, t);
     char pc[16] = ""; if (q.pct >= 0) snprintf(pc, sizeof pc, "   %d%% done", q.pct); snprintf(c.sub, sizeof c.sub, "%.18s   %s%s   %s", proper(prop::houses[q.house].name), money_(q.money), pc, proper(crew::name(q.who)));
     snprintf(b, sizeof b, "%s", money_(q.bank)); snprintf(c.detail, sizeof c.detail, "%s\nPlaying %s\n%s in your pocket, %s in the bank%s", proper(prop::houses[q.house].name), proper(crew::name(q.who)), money_(q.money), b, slot ? "" : "\nWritten by itself whenever you get home");
-    memcpy(c.when, q.when, sizeof c.when); if (c.when[0] < 2000) plat_clock(c.when); c.photo = (q.who == 1 ? 3 : 0) + lightOf(q);
+    memcpy(c.when, q.when, sizeof c.when); if (c.when[0] < 2000) plat_clock(c.when); c.photo = std::min(std::max(q.who, 0), 2) * 3 + lightOf(q);
     uint32_t h = 2166136261u; auto mix_ = [&](const void *p, size_t n) { for (size_t i = 0; i < n; i++) h = (h ^ ((const uint8_t *)p)[i]) * 16777619u; }; mix_(c.title, strlen(c.title)); mix_(c.sub, strlen(c.sub)); mix_(c.detail, strlen(c.detail)); mix_(&q.seq, 4); mix_(&c.photo, 4); c.key = h | 1;
 }
 static bool label(int slot) { sysdlg::Card c; if (info[slot].used) labelFor(slot, c); return sysdlg::label(slot, info[slot].used ? &c : 0); }

@@ -7,12 +7,12 @@
 namespace flow {
 static float bottle = 0.35f, pts = 0, holdT = 0, driftT = 0, airT = 0, fastT = 0, lastHp = 100, flashT = 0, paidT = 0, lossT = 0, soundT = 0; static int mult = 0, chain = 0, best = 0, paid = 0;
 static unsigned kinds = 0; static char trick[40] = ""; static uint32_t myCar = 0; static bool everUsed = false, burning = false, empty = false;
-enum { K_NEAR = 1, K_ONCOMING = 2, K_DRIFT = 4, K_AIR = 8, K_FAST = 16, K_COP = 32 };
+enum { K_NEAR = 1, K_ONCOMING = 2, K_DRIFT = 4, K_AIR = 8, K_FAST = 16, K_COP = 32, K_WHEEL = 64 };
 struct Pass { uint32_t id; float t; bool hit; }; static std::vector<Pass> passes;   // cars just missed: it only counts once you're clear of them
 struct Seen { uint32_t id; float t; }; static std::vector<Seen> seen;
 static const float HOLD = 3.6f;
 
-static float restT = 9;
+static float restT = 9, farWheel = 0;
 static void add(int kind, float p, const char *name) {
     kinds |= kind; chain++; mult = 0; for (unsigned k = kinds; k; k >>= 1) mult += k & 1; mult = std::min(8, mult + chain / 4);
     pts += p; holdT = HOLD; flashT = 1; snprintf(trick, sizeof trick, "%s", name); if (kind != K_NEAR && kind != K_ONCOMING && kind != K_COP) audio::ui(0);
@@ -29,7 +29,7 @@ void update(float dt, const Input &in) {
     if ((restT += dt) > 1.2f) bottle = std::min(1.f, bottle + dt / 16.f);
     if (P.car < 0 || P.passenger || isBoat(cars[P.car].type) || cars[P.car].type == CAR_TRAM) { if (pts > 0) bank(); driftT = airT = fastT = 0; passes.clear(); if (P.car < 0) myCar = 0; return; }
     Car &c = cars[P.car]; float sp = sqrtf(c.vx * c.vx + c.vz * c.vz), top = CAR_TYPES[c.type].top;
-    if (c.id != myCar) { myCar = c.id; lastHp = c.health; passes.clear(); driftT = 0; if (pts > 0) bank(); static int told = 0; if (told < 2 && !everUsed && (!story::lesson() || !strcmp(story::title(), "SUNDAY DRIVER"))) { told++; char b[72]; snprintf(b, sizeof b, "HOLD %s: NITRO. IT REFILLS BY ITSELF", controls::label(B_CIRCLE, true)); showPopup(b); } }
+    if (c.id != myCar) { myCar = c.id; lastHp = c.health; passes.clear(); driftT = 0; if (pts > 0) bank(); static int told_[2] = {0, 0}; int &told = told_[isBike(c.type)]; if (told < 2 && (!everUsed || isBike(c.type)) && (!story::lesson() || !strcmp(story::title(), "SUNDAY DRIVER"))) { told++; char b[72]; snprintf(b, sizeof b, isBike(c.type) ? "HOLD %s: UP ON ONE WHEEL" : "HOLD %s: NITRO. IT REFILLS BY ITSELF", controls::label(B_CIRCLE, true)); showPopup(b); } }
     if (c.health < lastHp - 3.5f) driftT = 0;
     if (c.health < lastHp - 3.5f && pts > 0) { lose(true); for (auto &p : passes) p.hit = true; }   // that was not style
     static float hurtT = 0; if (hurtT > 0) hurtT -= dt; if (c.health < lastHp - 0.4f) hurtT = 0.7f; if (hurtT > 0) for (auto &p : passes) p.hit = true;                              // a scrape isn't a miss
@@ -58,14 +58,17 @@ void update(float dt, const Input &in) {
     if (c.air) airT += dt; else { if (airT > 0.55f) { char b[40]; snprintf(b, sizeof b, "AIR %.1fs", airT); add(K_AIR, 30 + airT * 55, b); } airT = 0; }
     if (sp > top * 0.93f && !c.air) { if ((fastT += dt) > 3) { fastT = 0; add(K_FAST, 30, "FLAT OUT"); } } else fastT = std::max(0.f, fastT - dt * 2);
     if (pts > 0 && driftT <= 0 && !c.air && (holdT -= dt) <= 0) bank();
+    // the front wheel: how long it's been up, and how far that got you
+    { static float up = 0, far_ = 0; if (isBike(c.type) && c.wheelie > 0.22f) { up += dt; far_ += sp * dt; } else if (up > 0) { if (up > 1.1f && c.wheelie < 0.22f) { char b[48]; snprintf(b, sizeof b, "WHEELIE %d FT", (int)(far_ * 3.28f / 2)); add(K_WHEEL, 25 + up * 35, b); if (far_ > farWheel) { if (farWheel > 30) { snprintf(b, sizeof b, "YOUR LONGEST WHEELIE: %d FT", (int)(far_ * 3.28f / 2)); showPopup(b); } farWheel = far_; } } up = far_ = 0; } }
     // nitro
     bool want = (in.held & B_CIRCLE) && !P.hide && fabsf(c.vx * sinf(c.h) + c.vz * cosf(c.h)) > 2.5f && !c.wrecked && c.health > 0 && !c.air; if (!want) empty = false;
-    if (want && (in.pressed & B_CIRCLE) && bottle < 0.06f) { showPopup("NITRO'S EMPTY - GIVE IT A FEW SECONDS"); empty = true; }
+    if (want && (in.pressed & B_CIRCLE) && bottle < 0.06f) { showPopup(isPedal(c.type) ? "OUT OF BREATH" : "NITRO'S EMPTY - GIVE IT A FEW SECONDS"); empty = true; }
     if (want && bottle > 0 && !empty) {
-        burning = everUsed = true; restT = 0; bottle -= dt * 0.30f; if (bottle <= 0) { bottle = 0; empty = true; }
+        burning = true; if (!isBike(c.type)) everUsed = true; restT = 0; bottle -= dt * (isBike(c.type) ? 0.20f : 0.30f); if (bottle <= 0) { bottle = 0; empty = true; }
+        if (!isPedal(c.type)) {
         if ((soundT -= dt) <= 0) { soundT = 0.05f; } audio::hose(); shakeCamera(0.05f);
         float L = CAR_TYPES[c.type].len / 2, W = CAR_TYPES[c.type].wid * 0.27f, sx = sinf(c.h), cz = cosf(c.h);
-        for (int s = -1; s <= 1; s += 2) { V3 p = {c.x - sx * (L + 0.15f) + cz * W * s, c.y + 0.55f, c.z - cz * (L + 0.15f) - sx * W * s}; fx::fire(p, 0.55f); if (rand() & 1) fx::sparks(p); }
+        for (int s = -1; s <= 1; s += 2) { V3 p = {c.x - sx * (L + 0.15f) + cz * W * s, c.y + 0.55f, c.z - cz * (L + 0.15f) - sx * W * s}; if (isBike(c.type)) { if (s < 0) continue; p.y += 0.25f; } fx::fire(p, isBike(c.type) ? 0.38f : 0.55f); if (rand() & 1) fx::sparks(p); } }
     }
 }
 float boost(const Car &c) { return c.nos > 0 ? 1.f : burning && P.car >= 0 && &cars[P.car] == &c ? 1.f : 0.f; }
@@ -90,7 +93,7 @@ void hud() {
     else if (lossT > 0) { const char *s = "WIPED OUT - COMBO LOST"; text2D(cx - textWidth(s, 2.2f) / 2, 96, s, 2.2f, rgb(255, 100, 90), (uint8_t)(255 * clampf(lossT / 0.5f, 0, 1)), 0.12f); }
 }
 void vit(float x, float y) { circle2D(x - 13, y + 5, 11.5f, hud::INK, 255, 16); circle2D(x - 13, y + 5, 9.5f, rgb(50, 130, 230), 255, 16); text2D(x - 17.5f, y, "N", 1.6f, rgb(255, 255, 255), 255, 0, false); }
-void save(ByteW &w) { w.put(best); w.put(bottle); }
+void save(ByteW &w) { w.put(best); w.put(bottle); }   // (the longest wheelie lasts till you turn it off)
 void load(ByteR &r) { int b = r.get<int>(); float f = r.get<float>(); if (r.ok) { best = b; bottle = clampf(f, 0, 1); } }
 int bestCombo() { return best; }
 bool debug(const char *s) {

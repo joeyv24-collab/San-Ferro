@@ -1,6 +1,6 @@
 #pragma once
 #include <stdint.h>
-// The sound: 250 effects, loops and engines kept in memory (assets/snd.bin) and six radio stations read off the card as they play
+// The sound: 250 effects, loops and engines kept in memory (assets/snd.bin) and eight radio stations read off the card as they play
 // (assets/radio.bin), all made by tools/sound. Mixed at 32 kHz on the second core. Vita: own thread + SceAudioOut port.
 // Linux: SF_AUDIO_WAV=/path.wav records the mix (driven by the frame clock), otherwise silent.
 namespace audio {

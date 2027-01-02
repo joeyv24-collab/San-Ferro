@@ -3,7 +3,17 @@
 A personal-use PS Vita homebrew game: top-down crime sandbox in the style of
 *GTA: Chinatown Wars*, set in San Ferro, a fictional San Francisco.
 
-## The Bay (this version)
+## The long night (this version)
+
+- **Motorcycles and bikes:** the Donor 900, the Kneecap 250, the Midlife, the Mopey and the Nobrakes. They're at the curb in twos and threes, in traffic, and on LemonLot. **TRIANGLE** gets on. Hold **CIRCLE** for a wheelie. One of the girls rides behind you, the other takes her own, and Kirby gets the milk crate. Hit something hard and you come off.
+- **Boats and jet skis** you can see people on, and the girls ride along.
+- **Map tabs:** START, then **SELECT** for the next one (or tap one): robberies, hideouts, safehouses, businesses, shops, side jobs, drug deals, rides, things to do, sights. It jumps to the nearest, **X** sends you there. Hold SELECT and the D-pad goes back or forward.
+- **Two new stations:** RENT CONTROL 80.8 (rap beats, no words) and SLOW LANE FM (R&B, sung by a robot).
+- **Val's new body** everywhere she turns up, and her stage in pixel art again. **START** during the act lets her walk off.
+- **Shadows** with the right outline, including under street lamps at night.
+- **Sprinting, steering, the girls following, no legs after WASTED, front wheels, the bag icon:** all from your notes. The full list's in `CHANGELOG-overnight.md`, from 458.
+
+## The Bay
 
 - **Cars that belong here:** scrapers in candy paint on rims that never stop turning, hybrids with a kayak and too many stickers, tech shuttles, Waynos that drive themselves, and vans people live in. Each neighborhood has its own mix. All five are on LemonLot.
 - **Hydraulics:** stop in an El Suave and tap **X**. The stick picks the front, the back or a side. Keep tapping and it goes higher.
@@ -61,7 +71,7 @@ All 24 missions, start to finish. START, then R for **STORY**: left and right ch
 - **Under a SPRAY & PRAY the roof rolls back** so you can see your car.
 - **Val's stage:** the pink shoe on the map, outside the Pelican. Left stick keeps her up. X spin, TRIANGLE climb, SQUARE hang, CIRCLE floor, L listen. The front row show what they want. Different moves in a row pay more. **R takes a bow and keeps the money;** fall and it's Richie's. Better nights open worse costumes.
 - **Kirby's yours from the start,** but in STORY OPENS IT she stays at home till Lionel gives her his old partner's harness.
-- **Val's in the third slot now.** She's borrowing a body till hers is done (`assets/nexa.mdl`), and she's an outline in the scenes (`tools/art/val.png`, `valshoe.png`).
+- **Val's in the third slot now.** Her body's `assets/nexa.mdl` (the file kept its old name), made from the model you sent with `tools/val.py` and `tools/wear.py`, and she's an outline in the scenes (`tools/art/val.png`, `valshoe.png`).
 - **ALL OPEN / STORY OPENS IT** on the STORY page still decides whether the city's all there or opens up a mission at a time. ALL OPEN is how it starts.
 
 ## The home stretch
@@ -356,7 +366,7 @@ Like GTA 6 and Chinatown Wars, the city is the point. All of this is on the rada
 **Owning the city**
 - **Farms and labs** (orange on the map): two nurseries and two "cleaning suppliers" to buy. A nursery comes with a crop up: trim it yourself, or send one of the girls (about a game hour, she texts). It regrows in 12 game hours. Labs run batches and can take up to three hired hands. Rivals raid places with stock in them.
 - **Group chat, bottom right**: two bubbles at a time. Crew wheel > HANG OUT to meet up, GO SELL to send her to a dealer with a bag.
-- **Radio (`src/radio.cpp`)**: hold D-pad ↓ in a car for the next of six stations (off is one of them). Volumes are on the phone's CONTROLS page.
+- **Radio (`src/radio.cpp`)**: hold D-pad ↓ in a car for the next of eight stations. Volumes are on the phone's CONTROLS page.
 - **Sound (`src/audio.cpp`, `tools/sound`)**: every sound is synthesised by the scripts in `tools/sound` (see its README) and packed into `assets/snd.bin` and `assets/radio.bin`. `SF_AUDIO_WAV=out.wav` records what a test script sounds like.
 - **Cabs (`src/taxi.cpp`)**: a lit roof sign means it's empty. Hold △ on foot to hail the nearest one, or phone for one if there's none about. Get in, pick where to go, ride along or press ✕ to skip there. The fare depends on the distance. No cabs with the cops on you.
 - **RIDE ME (`src/rideme.cpp`)**: the rideshare app, third page on the phone. Up and down pick where, left and right pick what in: CHEAP, NORMAL, SLOW (never over twenty), SIDEWAYS (drives like the girls do when you tell them to step on it, and doesn't stop for the police) or GOLD. Prices go up in the rain, at rush hour, in the small hours and when you're wanted. Your stranger's car has a pink light on the roof and a blip on the map; △ gets you in, ✕ skips the ride. Twelve drivers, each with a car, a rating and something on their mind: □ GO ON hears the rest of it, ○ SHH shuts them up. Then you rate them (and tip, or don't), and they rate you. Under 3 stars only the cheap ones come, under 2 nobody does until you send everybody a fruit basket ($400); 4.8 and up is 15% off. Hear all twelve out for $5,000. Test harness: `rideapp 3 1`, `ridebook 3 1`, `ridewith 0`, `ridestars 2.5`, `ridestat`
@@ -373,7 +383,7 @@ Like GTA 6 and Chinatown Wars, the city is the point. All of this is on the rada
 
 ## Phase 5: the crew
 
-Three playable characters, the three sisters: **NEATO**, **NYX** (short, black+yellow) and **NEXA** (tall, lilac). Each has their own model (`assets/neato.mdl`, `nyx.mdl`, `nexa.mdl`). Names and colours live in `src/crew.cpp`.
+Three playable characters, the three sisters: **NEATO**, **NYX** (short, black+yellow) and **VAL** (tall, purple). Each has their own model (`assets/neato.mdl`, `nyx.mdl`, `nexa.mdl`). Names and colours live in `src/crew.cpp`.
 
 **The crew wheel.** D-pad → opens it and stops time. Point with a stick: ✕ her, □ both of them, △ play as her, L / R changes girl. **D-pad → twice** gives the obvious order without opening it. Hold L and press D-pad → to send them where you're facing, or at whoever you're aiming at. Switching far away (150 m+) while wanted, with no cop in sight, leaves the heat with the old character. Clockwise from the top:
 

@@ -16,6 +16,7 @@ struct Player {
     float cool = 0, hitDir = 0; int punchN = 0, punchKind = 0, hitN = 0, rollN = 0; float rollT = 0, rollH = 0, lungeT = 0, lungeX = 0, lungeZ = 0; bool stagger = false;   // for the animator: see animator.h
     bool squared = false; int emo = -1; float emoT = 0; int turnN = 0, oneN = 0, oneClip = 0, bitN = 0, bitClip = 0, hold = 0; float look = 0, nod = 0, lookW = 0;   // doubled back; a clip to play, whole body or waist up; somebody by the neck; where she's looking
     int pose = -1; float poseT = 0; int prop = 0;   // something she's busy with (home.h): the clip, how far in, and what's in her hand
+    float stepX = 0, stepY = 0, stepZ = 0;   // getting on or off a bike: where she was, from where she is now
     int extra = -1; float extraT = 0, shrink = 0, offX = 0, offZ = 0;   // partners: a clip to play right now, and how far into a car they are
     int car = -1;
     bool passenger = false;   // riding in a crew-driven car (getaway driver)
@@ -99,7 +100,6 @@ extern std::vector<Ped> list;
 void update(float dt);
 void draw();
 void drawShadows();
-void personShadow(VtxVec &v, float x, float z, float h, float tall, bool lying, uint8_t a);
 void ejectDriver(const Car &c, bool cop);    // carjacking: driver hops out
 void flung(float x, float z, float vx, float vz);
 void spawnCops(Car &c, int n); Ped &extra(float x, float z); void outOf(Ped &p, Car &c, float side);   // somebody for beat.cpp to direct; and one leg out of a car

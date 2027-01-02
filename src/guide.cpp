@@ -20,6 +20,7 @@ static bool gunIn() { return L.inside && L.armed; } static bool robbing() { retu
 static int homemade() { return econ::have(econ::G_WEED) + econ::have(econ::G_CRYSTAL); }
 static bool ownFront() { char a[40], b[40]; RGB c; for (int i = 0; i < farm::count(); i++) if (farm::line(i, a, sizeof a, b, sizeof b, c) && farm::mine(i)) return true; return false; }
 static bool workCar() { if (!inCar()) return false; const int t = cars[P.car].type; return t == CAR_CABBIE || t == CAR_AMBULANCE || t == CAR_ENGINE || t == CAR_CRUISER; }
+static bool onBike() { return inCar() && isBike(cars[P.car].type); }
 static bool outside() { return !L.inside; }
 static bool swung = false, caught = false, out_ = false; static float fed = 0;   // what this slide has had in it so far
 static void slides(const Input &in, float dt) {
@@ -93,10 +94,14 @@ static const Lesson LS[] = {
         {BLS, "AGAIN. THE MOMENT THE BACK MOVES, LET GO OF X AND STEER THE OTHER WAY", [] { return caught; }, true, B_NONE},
         {BR, "AGAIN. STEERING THE OTHER WAY, GIVE IT SHORT PRESSES. TAP, TAP, TAP: YOU STAY SIDEWAYS", [] { return fed > 0.7f; }, true, B_NONE},
         {BR, "ONE MORE. THIS TIME LET THE STICK GO STRAIGHT AND FLOOR IT", [] { return out_; }, true, B_NONE}, {0, 0, 0, false, 0}}},
+    {"TWO WHEELS", "BORROW A BIKE. BORROW SOME SKIN.", MI_CAR, rgb(110, 214, 120), {
+        {BT, "GET ON ANY BIKE. THEY'RE PARKED ALL OVER, AND NOBODY LOCKS THEM", onBike, false, B_NONE},
+        {BO, "GET IT ROLLING AND HOLD IT: UP ON ONE WHEEL", [] { return onBike() && cars[P.car].wheelie > 0.28f; }, true, B_NONE},
+        {BDOT, "SHE TURNS TIGHTER THAN A CAR AND FITS WHERE A CAR WON'T. HIT SOMETHING HARD AND YOU COME OFF, SO GET OFF FIRST", [] { return !onBike(); }, true, B_NONE}, {0, 0, 0, false, 0}}},
 };
-enum { HOLDUP, HOSTAGE, BACKDOOR, SAFE, BANKJOB, COPS, GRAB, DEAL, GROW, SISTERS, VAN, WORK, SIDEWAYS, N };
+enum { HOLDUP, HOSTAGE, BACKDOOR, SAFE, BANKJOB, COPS, GRAB, DEAL, GROW, SISTERS, VAN, WORK, SIDEWAYS, BIKES, N };
 static_assert(sizeof LS / sizeof LS[0] == N && N <= 16, "lessons");
-static const int ROW = 31; static int cur = -1, step = 0, sel = 0; static float inT = 0, okT = 0, skipT = 0, doneT = 0, quiet = 0; static bool byItself = false;
+static const int ROW = 29; static int cur = -1, step = 0, sel = 0; static float inT = 0, okT = 0, skipT = 0, doneT = 0, quiet = 0; static bool byItself = false;
 int count() { return N; } bool on() { return cur >= 0; }
 static int steps(int i) { int n = 0; while (LS[i].s[n].t) n++; return n; }
 void start(int i) { cur = i; step = 0; inT = okT = skipT = doneT = 0; byItself = false; offered |= 1u << i; whoStart = econ::who; cleanStart = rob::cleanJobs; sold_ = bought_ = home_ = met_ = farm_ = van_ = false; have0 = homemade(); swung = caught = out_ = false; fed = 0; wheels::used &= ~2; plat_log("lesson %d", i); }

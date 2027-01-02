@@ -9,7 +9,7 @@
 namespace wear {
 struct Sheet { int t = 0, w = 0, h = 0; std::vector<uint32_t> base; std::vector<uint16_t> code; uint8_t parts = 0; GLuint out[2] = {0, 0}; uint32_t key[2] = {0, 0}; };   // code: which part (1..3) << 8 | how bright; 0: hands off
 struct Girl { uint8_t ref[NPART]; std::vector<Sheet> s; };
-static Girl G[3]; static const char *FILES[3] = {"neato.mdl", "nyx.mdl", "nexa.mdl"}; bool trying = false; static std::vector<uint32_t> keep[3][4];
+static Girl G[3]; static const char *FILES[3] = {"neato.mdl", "nyx.mdl", "val.mdl"}; bool trying = false; static std::vector<uint32_t> keep[3][4];
 bool has(int who) { return who >= 0 && who < 3 && !G[who].s.empty(); }
 bool can(int who, int part) { if (has(who)) for (auto &s : G[who].s) if (s.parts >> part & 1) return true; return false; }
 void init() {

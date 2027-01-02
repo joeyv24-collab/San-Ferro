@@ -45,6 +45,10 @@ static std::vector<Hideout> hides;
 static const char *HNAME[NGANGS][2] = {{"TRIAD COUNTING HOUSE", "LANTERN MAHJONG PARLOR"}, {"SAINTS TRAP HOUSE", "MISSION CHOP SHOP"},
                                        {"DOCKERS SMUGGLING SHED", "PIER 40 LOCKUP"}, {"FOG ROW BACKROOM", "IRISH BOOKIE DEN"},
                                        {"SUITS LAUNDRY FRONT", "OFFSHORE OFFICE"}, {"HASHBURY GROW HOUSE", "HEADSHOP STOCKROOM"}};
+bool rumor(int i, float &x, float &z, const char *&where) {   // one nobody's found yet: roughly where the talk says it is, never exactly
+    if (!story::open(story::U_DEN)) return false; for (auto &h : hides) if (!h.found && i-- == 0) { const uint32_t k = (uint32_t)(h.L.x * 31 + h.L.z * 17) * 2654435761u; const float a = (k >> 8 & 1023) * 0.00614f, r = 34 + (k >> 20 & 31); x = h.L.x + sinf(a) * r; z = h.L.z + cosf(a) * r; where = world::districtName(h.district); return true; }
+    return false;
+}
 int hideoutCount() { return (int)hides.size(); }
 const rob::Layout &hideout(int i) { return hides[i].L; }
 static void roomRect(const rob::Layout &L, float &x0, float &z0, float &x1, float &z1, float pad) {

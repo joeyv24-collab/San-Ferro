@@ -21,9 +21,10 @@ while f<N:
     elif k<.92:
         b=r.choices(B,W)[0]; d=r.choice([2,2,3,6,12,30]); o.append(f"{f} hold {b}"); o.append(f"{f+d} release {b}")
     elif k<.945: o.append(f"{f} tpw {r.randrange(300,4300)} {r.randrange(300,4300)}")
-    elif k<.955: o.append(f"{f} car {r.randrange(23)}")
+    elif k<.955: o.append(f"{f} car {r.choice([r.randrange(28), r.randrange(23, 28)])}")
     elif k<.965: o.append(f"{f} wanted {r.randrange(6)}")
     elif k<.975: o.append(f"{f} gohome"); o += [f"{f+q} leavehome" for q in (240, 420, 700)]
+    elif k<.979: o.append(f"{f} {r.choice(['boat','ski','goto marina','ridepack'])}")
     elif k<.985: o.append(f"{f} wp {r.randrange(300,4300)} {r.randrange(300,4300)}")
     elif k<.99: o.append(f"{f} weather {r.randrange(6)}")
     else: o.append(f"{f} screen {r.randrange(9)}")

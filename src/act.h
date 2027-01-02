@@ -94,6 +94,7 @@ void drawWorld(float t); void hud(); bool titled(); const char *title(); bool do
 }
 namespace events { bool active(); void update(float dt, bool busy); int markers(float *xz, RGB *col, int max); void drawWorld(float t); void hud(); void save(ByteW &w); void load(ByteR &r); int count(); void autoStart(bool on); bool debug(const char *s); }
 namespace gangs {
+bool rumor(int i, float &x, float &z, const char *&where);   // the ones you haven't found, give or take a block
 void finish(); void staged(int hideout); void bare(int hideout, bool on);   // the story's putting its own people in there
 int turfGang(float x, float z);               // who runs this block (or somebody, if it's yours)
 void init(); bool update(float dt, const Input &in); void drawWorld(float t); void hud(); const char *prompt(); void blips(BlipFn f);

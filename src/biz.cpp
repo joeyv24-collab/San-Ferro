@@ -50,9 +50,9 @@ static const Look PANTS[] = {{"", {0, 0, 0}, 0}, {"DENIM", {70, 110, 170}, 90}, 
 static const Look HAIR[] = {{"", {0, 0, 0}, 0}, {"JET BLACK", {30, 26, 34}, 40}, {"PLATINUM", {245, 235, 200}, 120}, {"BUBBLEGUM", {255, 120, 200}, 90},
                             {"ELECTRIC BLUE", {40, 140, 255}, 90}, {"TOXIC GREEN", {90, 240, 80}, 90}, {"COPPER", {200, 100, 40}, 60}, {"SILVER FOX", {170, 170, 180}, 70}, {"PURPLE HAZE", {130, 60, 200}, 90},
                             {"YOUR SISTER'S BLONDE", {250, 214, 40}, 80}, {"YOUR SISTER'S RED", {168, 22, 54}, 80}, {"TRAFFIC CONE", {255, 116, 24}, 90}, {"ICE MACHINE", {150, 226, 240}, 110}};
-static const char *ORIG[3][3] = {{"SUNSHINE (HERS)", "NAVY FLARES (HERS)", "CRIMSON (HERS)"}, {"BUMBLEBEE (HERS)", "RIPPED PLUM (HERS)", "BLONDE (HERS)"}, {"HER OWN", "HER OWN", "HER OWN"}};
+static const char *ORIG[3][3] = {{"SUNSHINE (HERS)", "NAVY FLARES (HERS)", "CRIMSON (HERS)"}, {"BUMBLEBEE (HERS)", "RIPPED PLUM (HERS)", "BLONDE (HERS)"}, {"AFTER HOURS (HERS)", "OPERA GLOVES (HERS)", "INK (HERS)"}};
 static const char *nameOf(int who, int part, int i) { return !i ? ORIG[who % 3][part] : part == 2 && who == 2 && (i == 9 || i == 10) ? i == 9 ? "NYX'S BLONDE" : "NEATO'S RED" : part == 0 ? SHIRTS[i].name : part == 1 ? PANTS[i].name : HAIR[i].name; }
-static const char *partName(int who, int part) { static const char *N[2][3] = {{"SHIRTS", "PANTS", "HAIR"}, {"JACKETS", "TIGHTS", "HAIR"}}; return N[who == 1][part]; }
+static const char *partName(int who, int part) { static const char *N[3][3] = {{"SHIRTS", "PANTS", "HAIR"}, {"JACKETS", "TIGHTS", "HAIR"}, {"DRESSES", "GLOVES", "HAIR"}}; return N[who % 3][part]; }
 static const int NSH = sizeof SHIRTS / sizeof SHIRTS[0], NPA = sizeof PANTS / sizeof PANTS[0], NHA = sizeof HAIR / sizeof HAIR[0];
 static int girl = 0;                         // whose clothes these are: yours, or whoever's home or stood next to you (L and R)
 static uint8_t look[econ::CREW][3];          // shirt, pants, hair per crew member
@@ -193,8 +193,8 @@ static void wardPick(int c) {
     act::mirrorCheer(); audio::item(); openWardrobeAt(c);
 }
 static void openWardrobeAt(int at) {
-    std::vector<act::Item> it; onList.clear(); const int who = girl, cnt[3] = {NSH, NPA, NHA}; static const char *cn[2][3] = {{"SHIRT", "PANTS", "HAIR"}, {"JACKET", "TIGHTS", "HAIR"}}; static const int ORDER[3] = {2, 0, 1};   // hair first: it's what everybody asks for
-    int dyes = 0; for (int c : ORDER) if (wear::can(who, c)) for (int i = 0; i < cnt[c]; i++) if ((ownedLook[c] >> i) & 1) { act::Item x{}; snprintf(x.label, 44, "%s: %s", cn[who == 1][c], nameOf(who, c, i)); snprintf(x.right, 24, look[who][c] == i ? "ON" : ""); x.enabled = true; it.push_back(x); onList.push_back({c, i}); dyes += c == 2 && i; }
+    std::vector<act::Item> it; onList.clear(); const int who = girl, cnt[3] = {NSH, NPA, NHA}; static const char *cn[3][3] = {{"SHIRT", "PANTS", "HAIR"}, {"JACKET", "TIGHTS", "HAIR"}, {"DRESS", "GLOVES", "HAIR"}}; static const int ORDER[3] = {2, 0, 1};   // hair first: it's what everybody asks for
+    int dyes = 0; for (int c : ORDER) if (wear::can(who, c)) for (int i = 0; i < cnt[c]; i++) if ((ownedLook[c] >> i) & 1) { act::Item x{}; snprintf(x.label, 44, "%s: %s", cn[who % 3][c], nameOf(who, c, i)); snprintf(x.right, 24, look[who][c] == i ? "ON" : ""); x.enabled = true; it.push_back(x); onList.push_back({c, i}); dyes += c == 2 && i; }
     for (int k = 0; k < 2; k++) for (int i = 0; i < (k ? NGL : NHT); i++) if ((accOwned[k] >> i) & 1) { act::Item x{}; snprintf(x.label, 44, "%s", (k ? SPECS : HATS)[i].name); snprintf(x.right, 24, acc[who][k] == i ? "ON" : ""); x.enabled = true; it.push_back(x); onList.push_back({3 + k, i}); }
     if (at < 0) { at = 0; for (size_t i = 0; i < onList.size(); i++) if (onList[i].first == 2 && onList[i].second == look[who][2]) at = (int)i; }
     act::openMenu(titled("WARDROBE"), it, wardPick, hint(dyes ? "X WEAR   O DONE" : "X WEAR   O DONE   (HAIR DYE: CLIPPERZ)")); mirrored(PG_WARD, at);
@@ -354,7 +354,7 @@ bool debug(const char *s) {
     if (!strcmp(s, "accinfo")) { printf("ACC hat %d glasses %d owned %x %x key %08x\n", acc[econ::who][0], acc[econ::who][1], accOwned[0], accOwned[1], lookKey(econ::who)); return true; }
     if (sscanf(s, "hat %d", &a) == 1) { acc[econ::who][0] = (uint8_t)(a % NHT); accOwned[0] |= 1 << (a % NHT); return true; }
     if (sscanf(s, "glasses %d", &a) == 1) { acc[econ::who][1] = (uint8_t)(a % NGL); accOwned[1] |= 1 << (a % NGL); return true; }
-    if (!strcmp(s, "bizinfo")) { for (auto &q : list) printf("BIZ %s ok %d owned %d earned %.0f\n", q.name, q.ok, q.owned, q.earned); printf("OUTFIT neato %d nyx %d nexa %d\n", wear::has(0), wear::has(1), wear::has(2)); return true; }
+    if (!strcmp(s, "bizinfo")) { for (auto &q : list) printf("BIZ %s ok %d owned %d earned %.0f\n", q.name, q.ok, q.owned, q.earned); printf("OUTFIT neato %d nyx %d val %d\n", wear::has(0), wear::has(1), wear::has(2)); return true; }
     return false;
 }
 }

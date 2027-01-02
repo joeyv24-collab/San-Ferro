@@ -243,9 +243,19 @@ static void plan() {
         for (int j = std::max(0, (int)((s.z0 - 8) / CHUNK)); j <= std::min(NCH - 1, (int)((s.z1 + 8) / CHUNK)); j++) for (int i = std::max(0, (int)((s.x0 - 8) / CHUNK)); i <= std::min(NCH - 1, (int)((s.x1 + 8) / CHUNK)); i++) grid[j * NCH + i] = 1;
     }
     for (auto &s : S) if (s.kind == LUCKYBOWL && !prop::houses.empty()) { auto &h = prop::houses[0]; h.x = s.x - s.hw + 2.6f; h.z = s.z + s.hd - 6.6f; float gx, gz; if (nearestCell(h.x, h.z + 14, C_ROAD, 60, gx, gz)) { h.gx = gx; h.gz = gz; } }   // home's the stairs next to the noodles
+    for (auto &s : S) if (s.kind == SEALIONS) { s.x += 15; s.x0 += 15; s.x1 += 15; }   // out into the middle of the slip: the boats are moored where they used to sleep
     if (getenv("SF_LOG")) printf("TOWN %d places in %.0f ms (%s)\n", (int)S.size(), (plat_time() - t0) * 1000, known ? "written down" : "from scratch");
 }
 void bakePlan(const char *file) { sites(); FILE *f = fopen(file, "w"); if (!f) return; fprintf(f, "// written by tools/plan.sh: don't edit\nstatic const uint64_t PLAN_KEY = 0x%016llxull;\nstatic const Placed PLACED[] = {\n", (unsigned long long)planKey()); for (auto &s : S) { int w = 0; for (int i = 0; i < (int)(sizeof WANTS / sizeof WANTS[0]); i++) if (WANTS[i].kind == s.kind && WANTS[i].var == s.var && WANTS[i].name == s.name && WANTS[i].joke == s.joke) w = i; fprintf(f, "    {%d, %d, %a, %a, %a, %a, %a, %a, %a, %a, %a},\n", w, s.dir, s.x, s.z, s.hw, s.hd, s.x0, s.z0, s.x1, s.z1, s.y); } fprintf(f, "};\n"); fclose(f); }
+bool raftBox(float b[4]) {
+    static int at = -1; if (at < 0 || at >= (int)S.size() || S[at].kind != SEALIONS) { at = -1; for (size_t i = 0; i < S.size(); i++) if (S[i].kind == SEALIONS) at = (int)i; if (at < 0) return false; }
+    const Site &s = S[at]; const bool turned = s.dir >= 2; const float hx = turned ? 6.9f : 10.1f, hz = turned ? 10.1f : 6.9f; b[0] = s.x - hx; b[1] = s.z - hz; b[2] = s.x + hx; b[3] = s.z + hz; return true;   // one big one: the gaps are for sea lions
+}
+bool rafts(float x, float z, float r, float &px, float &pz) {
+    float b[4]; px = pz = 0; if (!raftBox(b)) return false; const float qx = x - clampf(x, b[0], b[2]), qz = z - clampf(z, b[1], b[3]), d2 = qx * qx + qz * qz; if (d2 >= r * r) return false;
+    if (d2 > 1e-6f) { const float d = sqrtf(d2); px = qx / d * (r - d); pz = qz / d * (r - d); return true; }
+    const float l = x - b[0], e = b[2] - x, n = z - b[1], f = b[3] - z, m = std::min(std::min(l, e), std::min(n, f)); if (m == l) px = -l - r; else if (m == e) px = e + r; else if (m == n) pz = -n - r; else pz = f + r; return true;
+}
 const std::vector<Site> &sites() { if (!planned) plan(); return S; }
 bool blocks(float x0, float z0, float x1, float z1) {
     if (!planned) plan();

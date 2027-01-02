@@ -1,5 +1,5 @@
 // The sound. Everything you hear was made in tools/sound and packed into two files: snd.bin (effects, loops, engines; stays in memory)
-// and radio.bin (six stations, read off the card a second and a half ahead). This file mixes them: 32 kHz stereo, on a core of its own.
+// and radio.bin (eight stations, read off the card a second and a half ahead). This file mixes them: 32 kHz stereo, on a core of its own.
 // The game thread only drops events in a ring and sets targets; the mixer eases towards them, so nothing ever clicks or waits.
 //   world bus: one-shots (placed, muffled by distance) + loops + engines + a small reverb; sinks underwater when time stops
 //   radio:     clear in the car, a thump through somebody else's door on the street
@@ -59,8 +59,8 @@ enum { LOOPS(X) NLOOP };
 static const char *LPN[] = {LOOPS(X)};
 #undef X
 static int lpAt[NLOOP];
-enum { E_I4, E_HATCH, E_SPORT, E_V8, E_TRUCK, E_BOAT, E_SKI, E_EV, NENG };
-static const char *ENGN[NENG] = {"i4", "hatch", "sport", "v8", "truck", "boat", "ski", "ev"};
+enum { E_I4, E_HATCH, E_SPORT, E_V8, E_TRUCK, E_BOAT, E_SKI, E_EV, E_MOTO, E_TWIN, E_THUMP, E_MOPED, NENG };
+static const char *ENGN[NENG] = {"i4", "hatch", "sport", "v8", "truck", "boat", "ski", "ev", "moto", "twin", "thump", "moped"};
 static const int LAY = 5; static const float CYCLES = 20;   // every engine loop holds twenty turns of the engine, whatever its speed
 struct EngLayer { const int16_t *d[2]; float len[2], rpm; }; static EngLayer eng[NENG][LAY]; static bool engOk = false;
 
@@ -343,11 +343,11 @@ void nearMiss(uint32_t id, float x, float z) { at(F_whoosh, x, z, 0.5f, 14, 60, 
 
 // ---------------------------------------------------------------- engines: a gearbox for each one you can hear
 struct Box_ { uint32_t id = 0; int g = 0; float shiftT = 0, rpm = 800, was = 0, dist = 0; bool fresh = true; }; static Box_ box[NE];
-static int engSet(int t) { return t == CAR_VELA || t == CAR_RAGAZZA ? E_SPORT : t == CAR_PICO || t == CAR_CROUTON || t == CAR_DAYDREAM ? E_HATCH : t == CAR_CRUISER || t == CAR_BISON || t == CAR_THUNDER || t == CAR_SUAVE || t == CAR_SOFA ? E_V8 : t == CAR_MULE || t == CAR_ENGINE || t == CAR_AMBULANCE || t == CAR_SHUTTLE || t == CAR_LANDLORD ? E_TRUCK : t == CAR_SPEEDER ? E_BOAT : t == CAR_JETSKI ? E_SKI : t == CAR_TOASTR || t == CAR_WAYNO || t == CAR_VIRTUE ? E_EV : E_I4; }
+static int engSet(int t) { return t == CAR_DONOR ? E_MOTO : t == CAR_MIDLIFE ? E_TWIN : t == CAR_KNEECAP ? E_THUMP : t == CAR_MOPEY ? E_MOPED : t == CAR_VELA || t == CAR_RAGAZZA ? E_SPORT : t == CAR_PICO || t == CAR_CROUTON || t == CAR_DAYDREAM ? E_HATCH : t == CAR_CRUISER || t == CAR_BISON || t == CAR_THUNDER || t == CAR_SUAVE || t == CAR_SOFA ? E_V8 : t == CAR_MULE || t == CAR_ENGINE || t == CAR_AMBULANCE || t == CAR_SHUTTLE || t == CAR_LANDLORD ? E_TRUCK : t == CAR_SPEEDER ? E_BOAT : t == CAR_JETSKI ? E_SKI : t == CAR_TOASTR || t == CAR_WAYNO || t == CAR_VIRTUE ? E_EV : E_I4; }
 static float runEngine(Box_ &b, const Car &c, float load, float dt, bool mine, float &loadOut) {
     const int set = engSet(c.type); const float idle = eng[set][0].rpm, red = eng[set][LAY - 1].rpm * 1.03f, span = red - idle, top = CAR_TYPES[c.type].top * 1.04f, sp = sqrtf(c.vx * c.vx + c.vz * c.vz), k = 12 * dt; if (b.fresh) { b.g = 0; b.shiftT = 0; b.rpm = idle; }
     if (isBoat(c.type)) { b.rpm += (idle + span * clampf(0.10f + 0.75f * load * (0.45f + 0.55f * sp / top) + 0.15f * sp / top, 0, 1) - b.rpm) * std::min(1.f, 4 * dt); loadOut = load; b.fresh = false; return b.rpm; }
-    const int n = set == E_EV ? 1 : set == E_SPORT || set == E_TRUCK ? 5 : 4; auto gt = [&](int g) { return top * powf((g + 1) / (float)n, 0.82f); };
+    const int n = set == E_EV || set == E_MOPED ? 1 : set == E_SPORT || set == E_TRUCK || set == E_MOTO ? 5 : 4; auto gt = [&](int g) { return top * powf((g + 1) / (float)n, 0.82f); };
     if (b.shiftT > 0) b.shiftT -= dt;
     else { const float u = sp / gt(b.g), keen = 0.60f + 0.40f * load; if (u > 0.90f * keen && b.g < n - 1) { b.g++; b.shiftT = set == E_TRUCK ? 0.34f : 0.20f; if (mine) { shifted++; close(F_gear, 0.30f, jitter(0.06f), 0); } } else if (b.g > 0 && sp < gt(b.g - 1) * 0.46f * keen) { b.g--; b.shiftT = 0.10f; } }
     if (b.fresh) { while (b.g < n - 1 && sp > gt(b.g) * 0.7f) b.g++; }
@@ -431,13 +431,13 @@ void update() {
 
     myDoor += dt;
     // ---- your car, and the two nearest others
-    Car *me = inCar ? &cars[P.car] : 0; const bool runs = me && !me->wrecked && !P.hide && me->type != CAR_TRAM; static uint32_t was = 0; static float startT = 0; const uint32_t id = me ? me->id : 0;
-    if (id != was) { if (id && !boat) { if (myDoor > 1.2f) close(F_door_close, 0.5f); if (rideCold) { if (engSet(me->type) == E_EV) { close(F_arrived, 0.26f, 1.5f); startT = 0.3f; } else { close(F_car_start, 0.5f); startT = 0.82f; } } }  was = id; rideCold = false; box[0].fresh = true; } if (sideDoorT >= 0 && (sideDoorT -= dt) < 0) close(F_door_close, 0.42f); if (startT > 0) startT -= dt;
+    Car *me = inCar ? &cars[P.car] : 0; const bool runs = me && !me->wrecked && !P.hide && me->type != CAR_TRAM && !isPedal(me->type); static uint32_t was = 0; static float startT = 0; const uint32_t id = me ? me->id : 0;
+    if (id != was) { if (id && !boat && !isPedal(me->type)) { if (myDoor > 1.2f && !isBike(me->type)) close(F_door_close, 0.5f); if (rideCold) { if (engSet(me->type) == E_EV) { close(F_arrived, 0.26f, 1.5f); startT = 0.3f; } else { close(F_car_start, 0.5f); startT = 0.82f; } } }  was = id; rideCold = false; box[0].fresh = true; } if (sideDoorT >= 0 && (sideDoorT -= dt) < 0) close(F_door_close, 0.42f); if (startT > 0) startT -= dt;
     float sp = me ? sqrtf(me->vx * me->vx + me->vz * me->vz) : 0; if (engOk) {
         EngT &e = ET[0]; if (runs) { const float load = P.passenger ? clampf((sp - box[0].was) / std::max(dt, 0.001f) * 0.12f + 0.25f, 0.05f, 1) : clampf(std::max(throttle, me->eng), 0, 1); float ld; const float r = runEngine(box[0], *me, load, dt, true, ld); box[0].was = sp; const float g = still ? 0 : startT > 0.09f ? 0 : 0.30f + 0.20f * ld + 0.10f * clampf(sp / 30, 0, 1); e.set = engSet(me->type); e.id = (int)id; e.rpm = r * (flow::boost(*me) > 0 ? 1.07f : 1); e.load = ld; e.gl = e.gr = g * (boat ? 1.1f : 0.9f) * (station >= 0 && volM > 0 ? 0.74f : 1);   // leave the radio some room
         e.lp = lpA(5200 + 7000 * ld); } else e.gl = e.gr = 0;
         for (int k = 1; k < NE; k++) {
-            Box_ &b = box[k]; const uint32_t other = box[3 - k].id; Car *best = 0; float bd = 55 * 55; for (auto &c : cars) { if (&c == me || c.id == other || c.wrecked || c.type == CAR_TRAM || (!c.hasDriver && !c.driven)) continue; const float dx = c.x - P.x, dz = c.z - P.z; float d2 = dx * dx + dz * dz; if (c.id == b.id) d2 *= 0.55f; if (d2 < bd) { bd = d2; best = &c; } }
+            Box_ &b = box[k]; const uint32_t other = box[3 - k].id; Car *best = 0; float bd = 55 * 55; for (auto &c : cars) { if (&c == me || c.id == other || c.wrecked || c.type == CAR_TRAM || isPedal(c.type) || (!c.hasDriver && !c.driven)) continue; const float dx = c.x - P.x, dz = c.z - P.z; float d2 = dx * dx + dz * dz; if (c.id == b.id) d2 *= 0.55f; if (d2 < bd) { bd = d2; best = &c; } }
             EngT &o = ET[k]; if (!best || still) { o.gl = o.gr = 0; if (!best) { b.id = 0; b.fresh = true; } continue; } float gl, gr; const float d = place(best->x, best->z, 9, 58, gl, gr); if (best->id != b.id) { b = Box_(); b.id = best->id; b.dist = d; } const float v = sqrtf(best->vx * best->vx + best->vz * best->vz), acc = (v - b.was) / std::max(dt, 0.001f); b.was = v; float ld; const float r = runEngine(b, *best, clampf(0.22f + acc * 0.10f, 0.05f, 1), dt, false, ld), dop = clampf(1 + (b.dist - d) / std::max(dt, 0.001f) / 170, 0.88f, 1.12f); b.dist = d; const float g = (best->cop && best->ai == AI_PURSUIT ? 0.55f : 0.42f) * (1 - 0.35f * shut); o.set = engSet(best->type); o.id = (int)best->id; o.rpm = r * dop; o.load = ld; o.gl = gl * g; o.gr = gr * g; o.lp = dull(d) * 0.8f;
         }
     }

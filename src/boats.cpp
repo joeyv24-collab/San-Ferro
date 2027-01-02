@@ -74,8 +74,8 @@ bool debug(const char *s) {
     if (!strcmp(s, "goto marina")) { if (!marinas.empty()) { Marina &m = marinas[0]; float lx = m.x, lz = m.z; float rx = cosf(m.h), rz = -sinf(m.h);
         for (int k = 1; k < 4; k++) { float x = m.x - rx * 4.f * k, z = m.z - rz * 4.f * k; if (!world::isWater(x, z)) { lx = x; lz = z; break; } x = m.x + rx * 4.f * k; z = m.z + rz * 4.f * k; if (!world::isWater(x, z)) { lx = x; lz = z; break; } }
         debugTeleport(lx, lz); spawnT = 0; } return true; }
-    if (!strcmp(s, "boat")) {   // test: put a speedboat right here (on the nearest water) and get in
-        float x, z, h; if (berth(P.x, P.z, x, z, h)) { Car c; c.type = CAR_SPEEDER; c.color = 1; c.x = x; c.z = z; c.h = h; c.y = -0.25f; int idx = addCar(c); debugEnterCar(idx); }
+    if (!strcmp(s, "boat") || !strcmp(s, "ski")) {   // test: put a speedboat right here (on the nearest water) and get in
+        float x, z, h; if (berth(P.x, P.z, x, z, h)) { Car c; c.type = *s == 's' ? CAR_JETSKI : CAR_SPEEDER; c.color = 1; c.x = x; c.z = z; c.h = h; c.y = -0.25f; int idx = addCar(c); debugEnterCar(idx); }
         return true;
     }
     if (!strcmp(s, "marinainfo")) { for (auto &m : marinas) printf("MARINA %s %.0f %.0f\n", m.name, m.x, m.z); return true; }

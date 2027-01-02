@@ -2,7 +2,7 @@
 // Everything's measured in metres along the glass itself, so a head's the same head in a van, a wedge and a toaster. Included by vehicle.cpp.
 struct Look { RGB hair, mark, top; int cut; };   // mark: the second colour in it. cut: see hairdo()
 enum { CUT_SHORT, CUT_NEATO, CUT_NYX, CUT_VAL, CUT_COP, CUT_LONG, CUT_ROUND, CUT_BUN, CUT_CAP };
-static const Look GIRL0[3] = {{rgb(206, 26, 62), rgb(44, 38, 50), rgb(246, 206, 48), CUT_NEATO}, {rgb(250, 212, 46), rgb(30, 26, 36), rgb(70, 62, 78), CUT_NYX}, {rgb(196, 160, 236), rgb(120, 88, 176), rgb(206, 178, 236), CUT_VAL}};
+static const Look GIRL0[3] = {{rgb(206, 26, 62), rgb(44, 38, 50), rgb(246, 206, 48), CUT_NEATO}, {rgb(250, 212, 46), rgb(30, 26, 36), rgb(70, 62, 78), CUT_NYX}, {rgb(58, 42, 92), rgb(112, 84, 166), rgb(112, 72, 172), CUT_VAL}};
 static Look girl[3] = {GIRL0[0], GIRL0[1], GIRL0[2]}; static int8_t riders[2] = {-1, -1};
 void riderLook(int who, const RGB *top, const RGB *hair) { if (who < 0 || who > 2) return; girl[who] = GIRL0[who]; if (top) girl[who].top = *top; if (hair) girl[who].hair = *hair; }   // dyed: the black bit stays black
 struct Glass {   // one window, and a way of drawing on it

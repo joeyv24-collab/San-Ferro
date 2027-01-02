@@ -233,7 +233,7 @@ static int spotNear() {
     return -1;
 }
 static int talkable() {   // her, unless you're closer to whatever she's stood next to. On the couch it's always her: the couch comes with her
-    const int c = crewNear(), s = spotNear(); if (c < 0 || s < 0 || onCouch(c)) return c; return hypotf(SPOTS[s].x - me.x, SPOTS[s].z - me.z) < hypotf(crewP[c].x - me.x, crewP[c].z - me.z) ? -1 : c;
+    const int c = crewNear(), s = spotNear(); if (c < 0 || s < 0 || onCouch(c)) return c; return hypotf(SPOTS[s].x - me.x, SPOTS[s].z - me.z) - 0.45f < hypotf(crewP[c].x - me.x, crewP[c].z - me.z) ? -1 : c;   // (the wardrobe can't come to you; she can)
 }
 void enter(int h) {
     house = h; on = true; enterT = 0;

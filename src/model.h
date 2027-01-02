@@ -1,5 +1,6 @@
 #pragma once
 #include "render.h"
+#include "shade.h"
 #include <vector>
 #include <string>
 
@@ -68,13 +69,15 @@ struct Model {
     V3 vtx(int i) const { return {scratch[i].x, scratch[i].y, scratch[i].z}; }
     bool later = false; void skin();   // later: the next set() only works out the bones, and leaves the skin to the second core (par.h)
     GLuint subTex(int si, bool &hide) const;   // the picture a piece wears right now, expression and all
+    M4 stood; V3 stoodAt = {0, 0, 0}; unsigned stoodN = 0;   // where she was the last time she was drawn, for her shadow
+    void shade(const M4 &m, const umbra::Ground &g) const;
     struct Piece { int sub, first, count; };
     void bust(float below, std::vector<Vtx> &out, std::vector<Piece> &pieces) const;   // a frozen copy of everything above a height, in the pose that was last set
     int vertexCount() const { return (int)scratch.size(); }
     V3 bonePos(int b) const { return bp[b]; }
     V3 boneDir(int b, V3 bind) const;         // a bind-pose direction carried along by a bone
 private:
-    std::vector<V3> vp; std::vector<uint8_t> vb, vw; std::vector<uint16_t> idx, sidx, from; std::vector<LeanVtx> skinned;   // skinned: one per point, and what the ink outline is drawn from; scratch: one per corner that looks different, from[] says which point it is; sidx: triangles, counted from the start of each sub
+    std::vector<V3> vp; std::vector<uint8_t> vb, vw; std::vector<uint16_t> idx, sidx, from, thinV, thinI; std::vector<LeanVtx> skinned;   // skinned: one per point, and what the ink outline is drawn from; scratch: one per corner that looks different, from[] says which point it is; sidx: triangles, counted from the start of each sub
     std::vector<std::pair<uint16_t, float>> hair; V3 lastSway = {0, 0, 0};
     V3 bp[MAXBONES]; float bm[MAXBONES][9], skinM[MAXBONES][12]; bool isSet = false; BonePose last;
     uint32_t cCol = 0, oCol = 0; bool cColOk = false, oColOk = false;
